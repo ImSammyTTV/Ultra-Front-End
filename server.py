@@ -3568,6 +3568,43 @@ def steam_store_info(appid):
                          for m in data.get("movies", [])[:4] if m.get("hls_h264") or m.get("id")]}
 
 
+def metacritic_score(title):
+    """A game's Metacritic score for games Steam has none for (not on Steam, or a store that doesn't show it): the number on its
+    Metacritic page, found by the game's name. 0 when there's no page or no score; None when it couldn't be asked (not saved).
+    Each answer is kept a week, so the site is asked about a game once."""
+    name = metadata_title(title)
+    slug = re.sub(r"[^a-z0-9]+", "-", unicodedata_ascii(name).lower()).strip("-")
+    if not slug:
+        return 0
+    cache = load("metacritic-cache.json", {})
+    hit = cache.get(slug)
+    if hit and time.time() - hit["t"] < 7 * 86400:
+        return hit["score"]
+    try:
+        req = urllib.request.Request(f"https://www.metacritic.com/game/{slug}/", headers={"User-Agent": UA, "Accept-Language": "en"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            page = r.read(1_500_000).decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        score = 0 if e.code == 404 else None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    else:
+        heading = re.search(r"<title>\s*(.*?)\s*(?:Reviews|for\s)", page, re.S)
+        rating = re.search(r'"ratingValue"\s*:\s*"?(\d{1,3})"?', page)
+        # the page must be this game's (its name matches), not a search result or a neighbour with a similar address
+        score = int(rating.group(1)) if heading and rating and metadata_key(html.unescape(heading.group(1))) == metadata_key(name) else 0
+    if score is None:
+        return None
+    cache[slug] = {"t": time.time(), "score": score}
+    store("metacritic-cache.json", dict(list(cache.items())[-1000:]))
+    return score
+
+
+def unicodedata_ascii(text):
+    import unicodedata
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
 def local_steam_art(g, appid):
     """Hero/logo files Steam already downloaded (instant, no network)."""
     out, sp = {}, steam_path()
@@ -3620,7 +3657,7 @@ def remote_info(g, appid, local):
     cache = load("info-cache.json", {})
     hit = cache.get(g["id"])
     # (a Steam game's details saved before the Metacritic score was added have no "metacritic" field: looked up once more)
-    if info_fresh(hit, g) and not (appid and g.get("source") != "Emulators" and "metacritic" not in hit["d"]):
+    if info_fresh(hit, g) and not (g.get("source") != "Emulators" and "metacritic" not in hit["d"]):
         d = hit["d"]
         small = re.match(r"https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/", ((d.get("screenshots") or [{}])[0]).get("thumb", ""))
         if small:  # YouTube's small stills: the full-size frames once they're cut (started now if they aren't yet)
@@ -3644,6 +3681,10 @@ def remote_info(g, appid, local):
     d.update(store_info)
     if store_info:
         d.setdefault("metacritic", None)  # Steam answered: no score is an answer too, so it isn't asked again for a week
+    if not d.get("metacritic") and g.get("source") != "Emulators" and cfg["onlineCovers"]:
+        score = metacritic_score(g["title"])  # not on Steam (or Steam shows none): Metacritic's own page
+        if score is not None:
+            d["metacritic"] = score or None
     sg = quiet(sgdb_f, {})
     d["hero"] = (cdn + "library_hero.jpg" if quiet(hero_ok, False) else "") or epic.get("hero", "") or sg.get("hero", "")
     d["logo"] = (cdn + "logo.png" if quiet(logo_ok, False) else "") or epic.get("logo", "") or sg.get("logo", "")
