@@ -3323,9 +3323,75 @@ def trailer_stills(trailers):
     vid = next((t["youtube"] for t in trailers or [] if t.get("youtube")), None)
     if not vid:
         return []
+    local = still_frames(vid)
+    if local:
+        return local
+    still_make(vid)  # real frames cut from the trailer in the background; YouTube's own small ones until they're there
     base = f"https://i.ytimg.com/vi/{vid}/"
     big = remote_ok(base + "maxres1.jpg")
     return [{"thumb": f"{base}mq{n}.jpg", "full": f"{base}{'maxres' if big else 'hq'}{n}.jpg"} for n in (1, 2, 3)]
+
+
+# ---------- full-size stills cut from a trailer ----------
+# YouTube's own stills are 480x360 and show soft on a full screen. With yt-dlp and ffmpeg (both already used here) the
+# trailer is fetched once at up to 1080p and six sharp frames are kept as JPEGs in data/stills.
+STILL_DIR = os.path.join(DATA, "stills")
+STILL_JOBS, STILL_LOCK = {}, threading.Lock()
+
+
+def still_frames(vid):
+    names = [f"{vid}-{n}.jpg" for n in range(1, 7)]
+    if not all(os.path.isfile(os.path.join(STILL_DIR, n)) for n in names):
+        return []
+    return [{"thumb": f"/api/still/{n}", "full": f"/api/still/{n}"} for n in names]
+
+
+def still_make(vid):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", str(vid or "")) or still_frames(vid):
+        return
+    with STILL_LOCK:
+        if vid in STILL_JOBS and time.time() - STILL_JOBS[vid] < 3600:  # tried (or trying) in the last hour
+            return
+        STILL_JOBS[vid] = time.time()
+
+    def run():
+        tmp = os.path.join(STILL_DIR, "tmp-" + vid)
+        try:
+            ffmpeg = ffmpeg_path()
+            if not ffmpeg:
+                return
+            os.makedirs(tmp, exist_ok=True)
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.run([yt_dlp_path(), "-f", "bv*[height<=1080][ext=mp4]/bv*[height<=1080]/bv*", "--no-playlist", "--no-progress",
+                            "-o", os.path.join(tmp, "v.%(ext)s"), f"https://www.youtube.com/watch?v={vid}"],
+                           capture_output=True, timeout=300, creationflags=flags)
+            video = next((os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith("v.") and not f.endswith((".part", ".ytdl"))), None)
+            if not video:
+                return
+            probe = subprocess.run([ffmpeg, "-i", video], capture_output=True, text=True, timeout=60, creationflags=flags).stderr
+            m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", probe)
+            length = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 60
+            made = []
+            for n, at in enumerate((0.12, 0.25, 0.38, 0.52, 0.66, 0.80), 1):
+                out = os.path.join(tmp, f"{vid}-{n}.jpg")
+                subprocess.run([ffmpeg, "-y", "-ss", f"{length * at:.2f}", "-i", video, "-frames:v", "1", "-q:v", "2", out],
+                               capture_output=True, timeout=60, creationflags=flags)
+                if os.path.isfile(out) and os.path.getsize(out) > 20000:
+                    made.append(out)
+            if len(made) == 6:
+                for out in made:
+                    os.replace(out, os.path.join(STILL_DIR, os.path.basename(out)))
+                cache = load("info-cache.json", {})  # games showing this trailer's small stills look again
+                stale = [k for k, v in cache.items() if vid in json.dumps((v.get("d") or {}).get("screenshots", []))]
+                for k in stale:
+                    cache.pop(k, None)
+                if stale:
+                    store("info-cache.json", cache)
+        except Exception:
+            pass
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    threading.Thread(target=run, daemon=True).start()
 
 
 WIKI_PAUSE = [0.0]  # Wikipedia said "too many requests": leave it alone until then instead of making it worse
@@ -3541,7 +3607,9 @@ def info_fresh(hit, g):
     return (bool(hit) and hit.get("title", g["title"]) == g["title"] and hit.get("wiki", "") == g.get("wikiPage", "")
             and (hit.get("version") == 10 or (hit.get("version") in (7, 8, 9) and g.get("source") != "Emulators")
                  or (hit.get("version") in (5, 6) and g.get("source") != "Emulators" and hit["d"].get("developer") and hit["d"].get("screenshots")))
-            and time.time() - hit["t"] < (INFO_TTL if hit.get("d", {}).get("description") else min(3 * 86400, 60 * 6 ** max(0, hit.get("tries", 1) - 1))))
+            and time.time() - hit["t"] < (
+                (600 if not hit["d"].get("trailers") and not hit["d"].get("screenshots") else INFO_TTL)  # no media: the lookup may have failed, retry soon
+                if hit.get("d", {}).get("description") else min(3 * 86400, 60 * 6 ** max(0, hit.get("tries", 1) - 1))))
 
 
 def remote_info(g, appid, local):
@@ -11460,6 +11528,12 @@ class Handler(SimpleHTTPRequestHandler):
             cid = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
             f = album_file(cid) if path.endswith("file") else album_thumb(cid)
             return self.send_path(f) if f else self.send_error(404)
+        if path.startswith("/api/still/"):  # a full-size frame cut from a trailer (still_make)
+            name = path.rsplit("/", 1)[-1]
+            f = os.path.join(STILL_DIR, name) if re.fullmatch(r"[A-Za-z0-9_-]{11}-[1-6]\.jpg", name) else ""
+            if not f or not os.path.isfile(f):
+                return self.send_error(404)
+            return self.send_path(f)
         if path.startswith("/api/art/"):
             key = path.rsplit("/", 1)[-1]
             f = ART.get(key) or DETAIL_ART.get(key)
