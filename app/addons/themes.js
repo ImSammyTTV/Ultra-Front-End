@@ -40,8 +40,22 @@ UFE.addon({
       const list = good.length ? good : results.filter(r => r.seconds >= 60 && r.seconds <= 900);
       return list.length ? list[skip % list.length] : null;
     };
+    // A song pinned to a game, so it never goes by the search: your own list in this add-on's folder,
+    // themes.json: { "Game title": "https://www.youtube.com/watch?v=VIDEOID" } (a video id works too). Beats the remembered pick.
+    const PINNED = {};  // (none built in: use Settings › Choose song, or themes.json)
+    const pinned = async g => {
+      const key = String(g.title || '').trim().toLowerCase();
+      let mine = {};
+      try {
+        if ((await api.ownFiles?.() || []).includes('themes.json')) mine = await (await fetch(api.fileUrl('themes.json'))).json();
+      } catch {}
+      const own = Object.entries(mine).find(([name]) => name.trim().toLowerCase() === key)?.[1];
+      const id = String(own || '').match(/(?:v=|youtu\.be\/|^)([A-Za-z0-9_-]{11})(?:[&?#]|$)/)?.[1];
+      return id ? { id, title: 'Your pinned song' } : PINNED[key] || null;
+    };
     const playYouTube = async (g, mine) => {
-      const saved = picks()[g.id];
+      const pin = await pinned(g), mineSong = picks()[g.id];
+      const saved = mineSong?.chosen ? mineSong : pin || mineSong;  // the song you chose in Settings beats a pinned one, which beats the search
       const pick = saved || await find(g);
       if (!pick || mine !== token) return;
       if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0 } });
@@ -90,6 +104,7 @@ UFE.addon({
     };
     // the song was wrong: the next result for this game, remembered from now on
     const next = async (g, quiet) => {
+      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(`${g.title} has a chosen song (Settings › Theme music › Reset song to change it)`, 4500); return; }  // (a pinned song that can't play stays silent)
       const was = picks()[g.id], n = (was?.n || 0) + 1;
       const pick = await find(g, n);
       if (!pick) return;
@@ -97,6 +112,19 @@ UFE.addon({
       if (!quiet) api.toast(`Theme for ${g.title}: ${pick.title}`, 3500);
       if (current === g.id) { current = ''; play(g); }
     };
+    // Settings: pick the song yourself from YouTube's results for this game; it's kept and beats the automatic choice
+    const choose = async g => {
+      api.toast(`Looking for songs for ${g.title}…`, 2500);
+      const lists = await Promise.all([`${g.title} main theme OST`, `${g.title} soundtrack`, `${g.title} theme song`].map(q => api.youtube(q)));
+      const seen = new Set(), results = lists.flat().filter(r => r.seconds >= 30 && r.seconds <= 1200 && !seen.has(r.id) && seen.add(r.id)).slice(0, 9);
+      if (!results.length) return api.toast('No songs found. Check your internet connection.', 3500);
+      const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      sysMenu(`Song for ${g.title}`, results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'),
+        run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } });
+          api.toast(`Theme for ${g.title}: ${r.title}`, 3500); if (current === g.id) current = ''; play(g); } })));
+    };
+    this.choose = choose;
+    this.reset = g => { const all = { ...picks() }; delete all[g.id]; api.store.set('picks', all); if (current === g.id) current = ''; play(g); };
     this.next = next;
     this.last = null;
     // silent while a video plays (a trailer has its own sound) or any game is running
@@ -126,6 +154,8 @@ UFE.addon({
       { kind: 'row', label: 'Data saver', value: s.saver ? 'On' : 'Off', sub: 'Lowest quality, plays once, stops after a minute. Your own songs use no data',
         act: () => { api.saveSettings({ saver: !s.saver }); renderPanel(); } },
       { kind: 'row', label: 'Volume', value: vols[at][1], act: () => { api.saveSettings({ volume: vols[(at + 1) % vols.length][0] }); renderPanel(); } },
+      ...(last ? [{ kind: 'row', label: `Choose song for ${last.title}`, sub: 'Pick it from YouTube’s results; it is remembered', act: () => this.choose?.(last) }] : []),
+      ...(last && pick?.chosen ? [{ kind: 'row', label: `Reset song for ${last.title}`, sub: `Now: ${pick.title}`, act: () => { this.reset?.(last); renderPanel(); } }] : []),
       ...(last ? [{ kind: 'row', label: `Next song for ${last.title}`, sub: pick ? `Now: ${pick.title}` : 'Tries another theme if this one is wrong',
         act: () => this.next?.(last).then(() => renderPanel()) }] : []),
     ];
