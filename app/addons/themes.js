@@ -40,11 +40,9 @@ UFE.addon({
       const list = good.length ? good : results.filter(r => r.seconds >= 60 && r.seconds <= 900);
       return list.length ? list[skip % list.length] : null;
     };
-    // A song pinned to a game, so it never goes by the search: built in below, plus your own list in this add-on's folder,
+    // A song pinned to a game, so it never goes by the search: your own list in this add-on's folder,
     // themes.json: { "Game title": "https://www.youtube.com/watch?v=VIDEOID" } (a video id works too). Beats the remembered pick.
-    const PINNED = {
-      'grand theft auto vi': { id: '7LEgcd9RD8k', title: 'Love Is A Long Road - Tom Petty (GTA VI trailer 1)' },
-    };
+    const PINNED = {};  // (none built in: use Settings › Choose song, or themes.json)
     const pinned = async g => {
       const key = String(g.title || '').trim().toLowerCase();
       let mine = {};
