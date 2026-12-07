@@ -53,10 +53,10 @@ UFE.addon({
       const id = String(own || '').match(/(?:v=|youtu\.be\/|^)([A-Za-z0-9_-]{11})(?:[&?#]|$)/)?.[1];
       return id ? { id, title: 'Your pinned song' } : PINNED[key] || null;
     };
-    const playYouTube = async (g, mine) => {
-      const pin = await pinned(g), mineSong = picks()[g.id];
+    const playYouTube = async (g, mine, preview) => {
+      const pin = preview ? null : await pinned(g), mineSong = picks()[g.id];  // (a preview plays that song, not the saved one)
       const autoSong = mineSong && (mineSong.chosen || mineSong.t === g.title) ? mineSong : null;  // a song found under another name (before a rename) is looked for again
-      const saved = mineSong?.chosen ? mineSong : pin || autoSong;  // the song you chose in Settings beats a pinned one, which beats the search
+      const saved = preview || (mineSong?.chosen ? mineSong : pin || autoSong);  // the song you chose in Settings beats a pinned one, which beats the search
       const pick = saved || await find(g);
       if (!pick || mine !== token) return;
       if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0, t: g.title } });
@@ -120,9 +120,18 @@ UFE.addon({
       const seen = new Set(), results = lists.flat().filter(r => r.seconds >= 30 && r.seconds <= 1200 && !seen.has(r.id) && seen.add(r.id)).slice(0, 9);
       if (!results.length) return api.toast('No songs found. Check your internet connection.', 3500);
       const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      sysMenu(`Song for ${g.title}`, results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'),
-        run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } });
-          api.toast(`Theme for ${g.title}: ${r.title}`, 3500); if (current === g.id) current = ''; play(g); } })));
+      const show = () => sysMenu(`Song for ${g.title}`, results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'), run: () => listen(r) })));
+      // selecting a song plays it at once; then keep it, go back to the list (it keeps playing), or leave things as they were
+      const listen = r => {
+        stop(); const mine = ++token; current = g.id;
+        playYouTube(g, mine, { id: r.id, title: r.title });
+        sysMenu(r.title, [
+          { label: 'Keep this song', ic: icon('music'), run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } }); api.toast(`Theme for ${g.title}: ${r.title}`, 3500); } },
+          { label: 'Back to the songs', ic: icon('library'), run: show },
+          { label: 'Cancel', ic: icon('close'), run: () => { current = ''; play(g); } },
+        ]);
+      };
+      show();
     };
     this.choose = choose;
     api.gameMenu(g => [{ label: 'Choose theme song', run: () => choose(g) },
