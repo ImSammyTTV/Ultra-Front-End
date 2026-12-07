@@ -1232,7 +1232,7 @@ function renderDetails() {
   }
   const metaLine = root.querySelector('.d-meta');
   metaLine.textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
-  if (d?.metacritic) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="Metacritic score">${d.metacritic}<small>Metacritic</small></span>`);  // next to the genres, Steam games only
+  if (d?.metacritic) metaLine.insertAdjacentHTML('afterbegin', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="Metacritic score">${d.metacritic}<small>Metacritic</small></span>`);  // first on the line, so it never drops to the next row when the line is long
   root.querySelector('.d-desc').textContent = d?.description || '';
   const shots = mediaItems().map((m, i) => `<div class="d-media${m.kind === 'video' ? ' video' : ''}" data-i="${i}"><img src="${esc(m.thumb)}" alt="" loading="lazy">${m.kind === 'video' ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
   if (root.querySelector('.d-shots').dataset.html !== shots) { root.querySelector('.d-shots').dataset.html = shots; root.querySelector('.d-shots').innerHTML = shots; }  // unchanged: left alone
