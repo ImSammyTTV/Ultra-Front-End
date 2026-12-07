@@ -3941,6 +3941,29 @@ def ra_progress(g):
                        "badge": f"{RA_MEDIA}/Badge/{a.get('BadgeName')}{'' if a.get('DateEarned') else '_lock'}.png"} for a in items]}
 
 
+def fill_metacritic(g):
+    """Adds the Metacritic score to a game's saved details when they don't have one yet (saved before it was shown): only the
+    score is asked for (Steam's page, then Metacritic's own), not the whole details lookup again."""
+    hit = load("info-cache.json", {}).get(g["id"])
+    if not hit or "metacritic" in hit.get("d", {}) or g.get("isFolder") or g.get("source") == "Emulators":
+        return
+    score = None
+    appid = steam_appid_for(g) if g.get("appid") else None
+    if appid:
+        try:
+            score = steam_store_info(appid).get("metacritic")
+        except Exception:
+            return  # Steam couldn't be asked: the next start tries again
+    if not score:
+        score = metacritic_score(g["title"])
+        if score is None:
+            return
+    cache = load("info-cache.json", {})
+    if g["id"] in cache and "metacritic" not in cache[g["id"]].get("d", {}):
+        cache[g["id"]]["d"]["metacritic"] = score or None
+        store("info-cache.json", cache)
+
+
 def warm_details():
     """After startup, quietly fetch details for games not cached yet (most recently played first), so details open instantly."""
     WIKI_BG.on = True  # (its Wikipedia requests step aside for anything someone's waiting on)
@@ -3958,6 +3981,15 @@ def warm_details():
         except Exception:
             pass
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
+    if config()["onlineCovers"]:  # then the Metacritic score for games whose details were saved without one
+        for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
+            try:
+                had = "metacritic" in load("info-cache.json", {}).get(g["id"], {}).get("d", {})
+                fill_metacritic(g)
+                if not had:
+                    time.sleep(1.5)
+            except Exception:
+                pass
 
 
 def game_details(g):
