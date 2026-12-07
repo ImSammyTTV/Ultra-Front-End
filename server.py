@@ -3619,7 +3619,14 @@ def remote_info(g, appid, local):
     cache = load("info-cache.json", {})
     hit = cache.get(g["id"])
     if info_fresh(hit, g):
-        return hit["d"]
+        d = hit["d"]
+        small = re.match(r"https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/", ((d.get("screenshots") or [{}])[0]).get("thumb", ""))
+        if small:  # YouTube's small stills: the full-size frames once they're cut (started now if they aren't yet)
+            sharp = still_frames(small.group(1))
+            if sharp:
+                return {**d, "screenshots": sharp}
+            still_make(small.group(1))
+        return d
     started = time.time()
     cfg, accounts = config(), load("accounts.json", {})
     cdn = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/" if appid else ""
