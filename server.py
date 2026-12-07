@@ -3561,6 +3561,7 @@ def steam_store_info(appid):
     return {"description": html.unescape(data.get("short_description", "")), "genres": [x["description"] for x in data.get("genres", [])][:3],
             "developer": ", ".join(data.get("developers", [])[:2]), "released": (data.get("release_date") or {}).get("date", ""),
             "screenshots": [{"thumb": x["path_thumbnail"], "full": x["path_full"]} for x in data.get("screenshots", [])[:12]],
+            "metacritic": int((data.get("metacritic") or {}).get("score") or 0) or None,  # Steam shows the game's Metacritic score
             # Steam streams trailers (HLS); older ones also exist as a plain MP4, used if the stream fails
             "trailers": [{"name": m.get("name", "").strip(), "thumb": m.get("thumbnail", ""), "hls": m.get("hls_h264", ""),
                           "mp4": f"https://video.akamai.steamstatic.com/store_trailers/{m['id']}/movie_max.mp4"}
