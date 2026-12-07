@@ -3619,7 +3619,8 @@ def remote_info(g, appid, local):
         return {"description": "", "genres": [], "developer": "", "released": "", "screenshots": [], "trailers": [], "descSource": "", "hero": "", "logo": ""}
     cache = load("info-cache.json", {})
     hit = cache.get(g["id"])
-    if info_fresh(hit, g):
+    # (a Steam game's details saved before the Metacritic score was added have no "metacritic" field: looked up once more)
+    if info_fresh(hit, g) and not (appid and g.get("source") != "Emulators" and "metacritic" not in hit["d"]):
         d = hit["d"]
         small = re.match(r"https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/", ((d.get("screenshots") or [{}])[0]).get("thumb", ""))
         if small:  # YouTube's small stills: the full-size frames once they're cut (started now if they aren't yet)
@@ -3639,7 +3640,10 @@ def remote_info(g, appid, local):
     if "sgdb" in accounts and ("hero" not in local or "logo" not in local):
         sgdb_f = POOL.submit(sgdb_art, accounts["sgdb"]["key"], g, "hero" not in local, "logo" not in local)
     d = {"description": "", "genres": [], "developer": "", "released": "", "screenshots": [], "trailers": [], "descSource": ""}
-    d.update(quiet(store_f, {}))
+    store_info = quiet(store_f, {})
+    d.update(store_info)
+    if store_info:
+        d.setdefault("metacritic", None)  # Steam answered: no score is an answer too, so it isn't asked again for a week
     sg = quiet(sgdb_f, {})
     d["hero"] = (cdn + "library_hero.jpg" if quiet(hero_ok, False) else "") or epic.get("hero", "") or sg.get("hero", "")
     d["logo"] = (cdn + "logo.png" if quiet(logo_ok, False) else "") or epic.get("logo", "") or sg.get("logo", "")
