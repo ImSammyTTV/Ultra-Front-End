@@ -1060,6 +1060,7 @@ function moreItems() {
     { label: 'Change background', run: () => openGame(g, 'hero') },
     ...(g.custom ? [{ label: 'Reset cover', run: () => resetArt(g, 'cover') }] : []),
     ...(g.customHero ? [{ label: 'Reset background', run: () => resetArt(g, 'hero') }] : []),
+    ...addonGameItems(g),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide this game' : 'Hide this game', run: () => setHidden(g, !g.hidden) },
   ];
 }

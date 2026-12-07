@@ -55,10 +55,11 @@ UFE.addon({
     };
     const playYouTube = async (g, mine) => {
       const pin = await pinned(g), mineSong = picks()[g.id];
-      const saved = mineSong?.chosen ? mineSong : pin || mineSong;  // the song you chose in Settings beats a pinned one, which beats the search
+      const autoSong = mineSong && (mineSong.chosen || mineSong.t === g.title) ? mineSong : null;  // a song found under another name (before a rename) is looked for again
+      const saved = mineSong?.chosen ? mineSong : pin || autoSong;  // the song you chose in Settings beats a pinned one, which beats the search
       const pick = saved || await find(g);
       if (!pick || mine !== token) return;
-      if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0 } });
+      if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0, t: g.title } });
       if (api.settings().save) {
         const c = await api.request('/api/themes/cached?id=' + pick.id).catch(() => ({}));
         if (mine !== token) return;
@@ -104,11 +105,11 @@ UFE.addon({
     };
     // the song was wrong: the next result for this game, remembered from now on
     const next = async (g, quiet) => {
-      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(`${g.title} has a chosen song (Settings › Theme music › Reset song to change it)`, 4500); return; }  // (a pinned song that can't play stays silent)
+      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(`${g.title} has a chosen song (game ⋯ menu › Reset theme song to change it)`, 4500); return; }  // (a pinned song that can't play stays silent)
       const was = picks()[g.id], n = (was?.n || 0) + 1;
       const pick = await find(g, n);
       if (!pick) return;
-      api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n } });
+      api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n, t: g.title } });
       if (!quiet) api.toast(`Theme for ${g.title}: ${pick.title}`, 3500);
       if (current === g.id) { current = ''; play(g); }
     };
@@ -124,6 +125,8 @@ UFE.addon({
           api.toast(`Theme for ${g.title}: ${r.title}`, 3500); if (current === g.id) current = ''; play(g); } })));
     };
     this.choose = choose;
+    api.gameMenu(g => [{ label: 'Choose theme song', run: () => choose(g) },
+      ...(picks()[g.id]?.chosen ? [{ label: 'Reset theme song', run: () => this.reset(g) }] : [])]);
     this.reset = g => { const all = { ...picks() }; delete all[g.id]; api.store.set('picks', all); if (current === g.id) current = ''; play(g); };
     this.next = next;
     this.last = null;
@@ -154,8 +157,6 @@ UFE.addon({
       { kind: 'row', label: 'Data saver', value: s.saver ? 'On' : 'Off', sub: 'Lowest quality, plays once, stops after a minute. Your own songs use no data',
         act: () => { api.saveSettings({ saver: !s.saver }); renderPanel(); } },
       { kind: 'row', label: 'Volume', value: vols[at][1], act: () => { api.saveSettings({ volume: vols[(at + 1) % vols.length][0] }); renderPanel(); } },
-      ...(last ? [{ kind: 'row', label: `Choose song for ${last.title}`, sub: 'Pick it from YouTube’s results; it is remembered', act: () => this.choose?.(last) }] : []),
-      ...(last && pick?.chosen ? [{ kind: 'row', label: `Reset song for ${last.title}`, sub: `Now: ${pick.title}`, act: () => { this.reset?.(last); renderPanel(); } }] : []),
       ...(last ? [{ kind: 'row', label: `Next song for ${last.title}`, sub: pick ? `Now: ${pick.title}` : 'Tries another theme if this one is wrong',
         act: () => this.next?.(last).then(() => renderPanel()) }] : []),
     ];
