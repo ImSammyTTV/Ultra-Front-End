@@ -3021,7 +3021,7 @@ def known_game_info(g):
                 rows += json.load(source)
         except (OSError, ValueError):
             pass
-    return next((dict(row) for row in rows if row["system"] == g.get("system") and metadata_key(row["title"]) == metadata_key(g["title"])), {})
+    return next((dict(row) for row in rows if row["system"] == (g.get("system") or g.get("group")) and metadata_key(row["title"]) == metadata_key(g["title"])), {})
 
 
 def trailer_for_game(g, known):
@@ -3644,9 +3644,9 @@ def remote_info(g, appid, local):
     d["hero"] = (cdn + "library_hero.jpg" if quiet(hero_ok, False) else "") or epic.get("hero", "") or sg.get("hero", "")
     d["logo"] = (cdn + "logo.png" if quiet(logo_ok, False) else "") or epic.get("logo", "") or sg.get("logo", "")
     d["description"] = d["description"] or html.unescape(epic.get("description", ""))
-    known = known_game_info(g) if g.get("source") == "Emulators" else {}
+    known = known_game_info(g)  # a hand-written row: for ROMs, and any game the online sources get wrong or lack
     if known:
-        d.update({k: known[k] for k in ("description", "genres", "developer", "released", "descSource", "sourceUrl")})
+        d.update({k: known[k] for k in ("description", "genres", "developer", "released", "descSource", "sourceUrl", "screenshots") if k in known})
         if known.get("logo"):
             d["logo"] = known["logo"]
     if not d["description"] and cfg["onlineCovers"]:
