@@ -593,7 +593,9 @@ body.details-open .d-left, body.details-open .d-right { transform: none; }
 /* Details text has room to breathe: the platform/genre line wraps with proper line spacing, the description stops at
    six lines instead of running into the stat cards, and the cards sit a little further down. */
 .d-meta { line-height: 1.75; }
-.d-mc { display: inline-flex; align-items: center; gap: .6vh; margin-right: 1.4vh; padding: .2vh 1vh; border-radius: .7vh; font-weight: 700; letter-spacing: 0; text-transform: none; color: #0b1220; vertical-align: middle; opacity: 1; }
+.d-meta { display: flex; align-items: center; white-space: nowrap; }
+.d-mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.d-mc { flex: none; display: inline-flex; align-items: center; gap: .6vh; margin-left: 1.4vh; padding: .2vh 1vh; border-radius: .7vh; font-weight: 700; letter-spacing: 0; text-transform: none; color: #0b1220; vertical-align: middle; opacity: 1; }
 .d-mc small { font-size: .78em; font-weight: 600; letter-spacing: .04em; opacity: .75; }
 .d-mc.good { background: #66cc33; }
 .d-mc.mixed { background: #ffcc33; }
