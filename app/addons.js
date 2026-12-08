@@ -4,7 +4,9 @@
 // Each add-on gets its own api (see ADDONS.md): places to draw, events, the library, the song playing, sound, its own
 // settings and storage, its own rows in Quick Access and Settings. Everything it adds through the api (listeners,
 // timers, styles, rows, elements) is taken away again when it's removed, so a removed add-on leaves nothing behind.
-const ADDONS = { catalog: [], loaded: {}, defs: {}, ctx: {}, events: {}, qa: {} };
+const ADDONS = { catalog: [], loaded: {}, defs: {}, ctx: {}, events: {}, qa: {}, gm: {} };
+// items add-ons put in a game's ⋯ menu: api.gameMenu(game => [{ label, run }])
+const addonGameItems = game => Object.values(ADDONS.gm).flatMap(fn => { try { return fn(game) || []; } catch (e) { console.error(e); return []; } });
 const addonState = () => { try { return JSON.parse(localStorage.getItem('fe-addons') || '{}'); } catch { return {}; } };
 const addonSave = st => { try { localStorage.setItem('fe-addons', JSON.stringify(st)); } catch {} };
 
@@ -36,6 +38,8 @@ function addonApi(id) {
     // events: 'game:details' {game} (a game's page opens), 'game:details:close', 'game:start' {game}, 'game:running' {games}, 'game:exit' {game}, 'song' {title, artist, playing, art} or null,
     // 'quickaccess:open', 'quickaccess:close', 'input' (the button pressed: return true to take it), 'library' (games list)
     on(name, fn) { (ADDONS.events[name] ||= []).push(fn); const off = () => { ADDONS.events[name] = (ADDONS.events[name] || []).filter(f => f !== fn); }; own.off.push(off); return off; },
+    // items for a game's ⋯ menu: fn(game) returns [{ label, run }] (asked each time the menu opens)
+    gameMenu: fn => { ADDONS.gm[id] = fn; },
     every(ms, fn) { const t = setInterval(fn, Math.max(1000, ms)); own.timers.push(t); return t; },  // at most once a second
     after(ms, fn) { const t = setTimeout(fn, ms); own.timers.push(t); return t; },
     // the library and what's running
@@ -84,7 +88,7 @@ function addonApi(id) {
   };
   ctx._cleanup = () => {
     own.off.forEach(f => f()); own.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
-    own.els.forEach(e => e.remove()); own.styles.forEach(s => s.remove()); delete ADDONS.qa[id];
+    own.els.forEach(e => e.remove()); own.styles.forEach(s => s.remove()); delete ADDONS.qa[id]; delete ADDONS.gm[id];
     if (own.hud) api('/api/addon-hud', { id, item: null }).catch(() => {});
     own.off = []; own.timers = []; own.els = []; own.styles = [];
   };

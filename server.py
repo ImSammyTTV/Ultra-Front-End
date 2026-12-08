@@ -3021,7 +3021,7 @@ def known_game_info(g):
                 rows += json.load(source)
         except (OSError, ValueError):
             pass
-    return next((dict(row) for row in rows if row["system"] == g.get("system") and metadata_key(row["title"]) == metadata_key(g["title"])), {})
+    return next((dict(row) for row in rows if row["system"] == (g.get("system") or g.get("group")) and metadata_key(row["title"]) == metadata_key(g["title"])), {})
 
 
 def trailer_for_game(g, known):
@@ -3323,9 +3323,75 @@ def trailer_stills(trailers):
     vid = next((t["youtube"] for t in trailers or [] if t.get("youtube")), None)
     if not vid:
         return []
+    local = still_frames(vid)
+    if local:
+        return local
+    still_make(vid)  # real frames cut from the trailer in the background; YouTube's own small ones until they're there
     base = f"https://i.ytimg.com/vi/{vid}/"
     big = remote_ok(base + "maxres1.jpg")
     return [{"thumb": f"{base}mq{n}.jpg", "full": f"{base}{'maxres' if big else 'hq'}{n}.jpg"} for n in (1, 2, 3)]
+
+
+# ---------- full-size stills cut from a trailer ----------
+# YouTube's own stills are 480x360 and show soft on a full screen. With yt-dlp and ffmpeg (both already used here) the
+# trailer is fetched once at up to 1080p and six sharp frames are kept as JPEGs in data/stills.
+STILL_DIR = os.path.join(DATA, "stills")
+STILL_JOBS, STILL_LOCK = {}, threading.Lock()
+
+
+def still_frames(vid):
+    names = [f"{vid}-{n}.jpg" for n in range(1, 7)]
+    if not all(os.path.isfile(os.path.join(STILL_DIR, n)) for n in names):
+        return []
+    return [{"thumb": f"/api/still/{n}", "full": f"/api/still/{n}"} for n in names]
+
+
+def still_make(vid):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", str(vid or "")) or still_frames(vid):
+        return
+    with STILL_LOCK:
+        if vid in STILL_JOBS and time.time() - STILL_JOBS[vid] < 3600:  # tried (or trying) in the last hour
+            return
+        STILL_JOBS[vid] = time.time()
+
+    def run():
+        tmp = os.path.join(STILL_DIR, "tmp-" + vid)
+        try:
+            ffmpeg = ffmpeg_path()
+            if not ffmpeg:
+                return
+            os.makedirs(tmp, exist_ok=True)
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.run([yt_dlp_path(), "-f", "bv*[height<=1080][ext=mp4]/bv*[height<=1080]/bv*", "--no-playlist", "--no-progress",
+                            "-o", os.path.join(tmp, "v.%(ext)s"), f"https://www.youtube.com/watch?v={vid}"],
+                           capture_output=True, timeout=300, creationflags=flags)
+            video = next((os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith("v.") and not f.endswith((".part", ".ytdl"))), None)
+            if not video:
+                return
+            probe = subprocess.run([ffmpeg, "-i", video], capture_output=True, text=True, timeout=60, creationflags=flags).stderr
+            m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", probe)
+            length = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 60
+            made = []
+            for n, at in enumerate((0.12, 0.25, 0.38, 0.52, 0.66, 0.80), 1):
+                out = os.path.join(tmp, f"{vid}-{n}.jpg")
+                subprocess.run([ffmpeg, "-y", "-ss", f"{length * at:.2f}", "-i", video, "-frames:v", "1", "-q:v", "2", out],
+                               capture_output=True, timeout=60, creationflags=flags)
+                if os.path.isfile(out) and os.path.getsize(out) > 20000:
+                    made.append(out)
+            if len(made) == 6:
+                for out in made:
+                    os.replace(out, os.path.join(STILL_DIR, os.path.basename(out)))
+                cache = load("info-cache.json", {})  # games showing this trailer's small stills look again
+                stale = [k for k, v in cache.items() if vid in json.dumps((v.get("d") or {}).get("screenshots", []))]
+                for k in stale:
+                    cache.pop(k, None)
+                if stale:
+                    store("info-cache.json", cache)
+        except Exception:
+            pass
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    threading.Thread(target=run, daemon=True).start()
 
 
 WIKI_PAUSE = [0.0]  # Wikipedia said "too many requests": leave it alone until then instead of making it worse
@@ -3495,10 +3561,48 @@ def steam_store_info(appid):
     return {"description": html.unescape(data.get("short_description", "")), "genres": [x["description"] for x in data.get("genres", [])][:3],
             "developer": ", ".join(data.get("developers", [])[:2]), "released": (data.get("release_date") or {}).get("date", ""),
             "screenshots": [{"thumb": x["path_thumbnail"], "full": x["path_full"]} for x in data.get("screenshots", [])[:12]],
+            "metacritic": int((data.get("metacritic") or {}).get("score") or 0) or None,  # Steam shows the game's Metacritic score
             # Steam streams trailers (HLS); older ones also exist as a plain MP4, used if the stream fails
             "trailers": [{"name": m.get("name", "").strip(), "thumb": m.get("thumbnail", ""), "hls": m.get("hls_h264", ""),
                           "mp4": f"https://video.akamai.steamstatic.com/store_trailers/{m['id']}/movie_max.mp4"}
                          for m in data.get("movies", [])[:4] if m.get("hls_h264") or m.get("id")]}
+
+
+def metacritic_score(title):
+    """A game's Metacritic score for games Steam has none for (not on Steam, or a store that doesn't show it): the number on its
+    Metacritic page, found by the game's name. 0 when there's no page or no score; None when it couldn't be asked (not saved).
+    Each answer is kept a week, so the site is asked about a game once."""
+    name = metadata_title(title)
+    slug = re.sub(r"[^a-z0-9]+", "-", unicodedata_ascii(name).lower()).strip("-")
+    if not slug:
+        return 0
+    cache = load("metacritic-cache.json", {})
+    hit = cache.get(slug)
+    if hit and time.time() - hit["t"] < 7 * 86400:
+        return hit["score"]
+    try:
+        req = urllib.request.Request(f"https://www.metacritic.com/game/{slug}/", headers={"User-Agent": UA, "Accept-Language": "en"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            page = r.read(1_500_000).decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        score = 0 if e.code == 404 else None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    else:
+        heading = re.search(r"<title>\s*(.*?)\s*(?:Reviews|for\s)", page, re.S)
+        rating = re.search(r'"ratingValue"\s*:\s*"?(\d{1,3})"?', page)
+        # the page must be this game's (its name matches), not a search result or a neighbour with a similar address
+        score = int(rating.group(1)) if heading and rating and metadata_key(html.unescape(heading.group(1))) == metadata_key(name) else 0
+    if score is None:
+        return None
+    cache[slug] = {"t": time.time(), "score": score}
+    store("metacritic-cache.json", dict(list(cache.items())[-1000:]))
+    return score
+
+
+def unicodedata_ascii(text):
+    import unicodedata
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
 def local_steam_art(g, appid):
@@ -3541,7 +3645,9 @@ def info_fresh(hit, g):
     return (bool(hit) and hit.get("title", g["title"]) == g["title"] and hit.get("wiki", "") == g.get("wikiPage", "")
             and (hit.get("version") == 10 or (hit.get("version") in (7, 8, 9) and g.get("source") != "Emulators")
                  or (hit.get("version") in (5, 6) and g.get("source") != "Emulators" and hit["d"].get("developer") and hit["d"].get("screenshots")))
-            and time.time() - hit["t"] < (INFO_TTL if hit.get("d", {}).get("description") else min(3 * 86400, 60 * 6 ** max(0, hit.get("tries", 1) - 1))))
+            and time.time() - hit["t"] < (
+                (600 if not hit["d"].get("trailers") and not hit["d"].get("screenshots") else INFO_TTL)  # no media: the lookup may have failed, retry soon
+                if hit.get("d", {}).get("description") else min(3 * 86400, 60 * 6 ** max(0, hit.get("tries", 1) - 1))))
 
 
 def remote_info(g, appid, local):
@@ -3550,8 +3656,16 @@ def remote_info(g, appid, local):
         return {"description": "", "genres": [], "developer": "", "released": "", "screenshots": [], "trailers": [], "descSource": "", "hero": "", "logo": ""}
     cache = load("info-cache.json", {})
     hit = cache.get(g["id"])
-    if info_fresh(hit, g):
-        return hit["d"]
+    # (a Steam game's details saved before the Metacritic score was added have no "metacritic" field: looked up once more)
+    if info_fresh(hit, g) and not (g.get("source") != "Emulators" and "metacritic" not in hit["d"]):
+        d = hit["d"]
+        small = re.match(r"https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/", ((d.get("screenshots") or [{}])[0]).get("thumb", ""))
+        if small:  # YouTube's small stills: the full-size frames once they're cut (started now if they aren't yet)
+            sharp = still_frames(small.group(1))
+            if sharp:
+                return {**d, "screenshots": sharp}
+            still_make(small.group(1))
+        return d
     started = time.time()
     cfg, accounts = config(), load("accounts.json", {})
     cdn = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/" if appid else ""
@@ -3563,14 +3677,21 @@ def remote_info(g, appid, local):
     if "sgdb" in accounts and ("hero" not in local or "logo" not in local):
         sgdb_f = POOL.submit(sgdb_art, accounts["sgdb"]["key"], g, "hero" not in local, "logo" not in local)
     d = {"description": "", "genres": [], "developer": "", "released": "", "screenshots": [], "trailers": [], "descSource": ""}
-    d.update(quiet(store_f, {}))
+    store_info = quiet(store_f, {})
+    d.update(store_info)
+    if store_info:
+        d.setdefault("metacritic", None)  # Steam answered: no score is an answer too, so it isn't asked again for a week
+    if not d.get("metacritic") and g.get("source") != "Emulators" and cfg["onlineCovers"]:
+        score = metacritic_score(g["title"])  # not on Steam (or Steam shows none): Metacritic's own page
+        if score is not None:
+            d["metacritic"] = score or None
     sg = quiet(sgdb_f, {})
     d["hero"] = (cdn + "library_hero.jpg" if quiet(hero_ok, False) else "") or epic.get("hero", "") or sg.get("hero", "")
     d["logo"] = (cdn + "logo.png" if quiet(logo_ok, False) else "") or epic.get("logo", "") or sg.get("logo", "")
     d["description"] = d["description"] or html.unescape(epic.get("description", ""))
-    known = known_game_info(g) if g.get("source") == "Emulators" else {}
+    known = known_game_info(g)  # a hand-written row: for ROMs, and any game the online sources get wrong or lack
     if known:
-        d.update({k: known[k] for k in ("description", "genres", "developer", "released", "descSource", "sourceUrl")})
+        d.update({k: known[k] for k in ("description", "genres", "developer", "released", "descSource", "sourceUrl", "screenshots") if k in known})
         if known.get("logo"):
             d["logo"] = known["logo"]
     if not d["description"] and cfg["onlineCovers"]:
@@ -3820,6 +3941,29 @@ def ra_progress(g):
                        "badge": f"{RA_MEDIA}/Badge/{a.get('BadgeName')}{'' if a.get('DateEarned') else '_lock'}.png"} for a in items]}
 
 
+def fill_metacritic(g):
+    """Adds the Metacritic score to a game's saved details when they don't have one yet (saved before it was shown): only the
+    score is asked for (Steam's page, then Metacritic's own), not the whole details lookup again."""
+    hit = load("info-cache.json", {}).get(g["id"])
+    if not hit or "metacritic" in hit.get("d", {}) or g.get("isFolder") or g.get("source") == "Emulators":
+        return
+    score = None
+    appid = steam_appid_for(g) if g.get("appid") else None
+    if appid:
+        try:
+            score = steam_store_info(appid).get("metacritic")
+        except Exception:
+            return  # Steam couldn't be asked: the next start tries again
+    if not score:
+        score = metacritic_score(g["title"])
+        if score is None:
+            return
+    cache = load("info-cache.json", {})
+    if g["id"] in cache and "metacritic" not in cache[g["id"]].get("d", {}):
+        cache[g["id"]]["d"]["metacritic"] = score or None
+        store("info-cache.json", cache)
+
+
 def warm_details():
     """After startup, quietly fetch details for games not cached yet (most recently played first), so details open instantly."""
     WIKI_BG.on = True  # (its Wikipedia requests step aside for anything someone's waiting on)
@@ -3837,6 +3981,15 @@ def warm_details():
         except Exception:
             pass
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
+    if config()["onlineCovers"]:  # then the Metacritic score for games whose details were saved without one
+        for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
+            try:
+                had = "metacritic" in load("info-cache.json", {}).get(g["id"], {}).get("d", {})
+                fill_metacritic(g)
+                if not had:
+                    time.sleep(1.5)
+            except Exception:
+                pass
 
 
 def game_details(g):
@@ -11460,6 +11613,12 @@ class Handler(SimpleHTTPRequestHandler):
             cid = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
             f = album_file(cid) if path.endswith("file") else album_thumb(cid)
             return self.send_path(f) if f else self.send_error(404)
+        if path.startswith("/api/still/"):  # a full-size frame cut from a trailer (still_make)
+            name = path.rsplit("/", 1)[-1]
+            f = os.path.join(STILL_DIR, name) if re.fullmatch(r"[A-Za-z0-9_-]{11}-[1-6]\.jpg", name) else ""
+            if not f or not os.path.isfile(f):
+                return self.send_error(404)
+            return self.send_path(f)
         if path.startswith("/api/art/"):
             key = path.rsplit("/", 1)[-1]
             f = ART.get(key) or DETAIL_ART.get(key)
