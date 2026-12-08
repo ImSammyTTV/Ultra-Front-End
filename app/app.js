@@ -32,6 +32,7 @@ const ICONS = {
   pad: '<rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="18" cy="13.8" r=".9" fill="currentColor"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>',
   album: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -78,6 +79,7 @@ const BUTTONS = [
   { name: 'Album', icon: 'album', run: () => openAlbum() },
   { name: 'Search', icon: 'search', run: () => openSearch() },
   { name: 'News', icon: 'news', run: () => openNewsPage() },
+  ...(API && /Windows/.test(navigator.userAgent) ? [{ name: 'Browser', icon: 'compass', run: () => api('/api/browser', {}).catch(e => toast(e.message)) }] : []),
   { name: 'Settings', icon: 'settings', run: () => openPanel() },
 ];
 
@@ -200,7 +202,7 @@ async function loadLibrary() {
   renderTabs(); drawButtons();
   decodeCoversIdle();
 }
-// The round buttons, always in this order: Library, Emulators, Album, Search, News, Settings
+// The round buttons, always in this order: Library, Emulators, Album, Search, News, Browser (Windows), Settings
 function drawButtons() {
   $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${b.name === 'News' && NEWS_DOT ? '<i class="btn-dot"></i>' : ''}</div><span>${b.name}</span></div>`).join('');
 }
@@ -1060,9 +1062,23 @@ function moreItems() {
     { label: 'Change background', run: () => openGame(g, 'hero') },
     ...(g.custom ? [{ label: 'Reset cover', run: () => resetArt(g, 'cover') }] : []),
     ...(g.customHero ? [{ label: 'Reset background', run: () => resetArt(g, 'hero') }] : []),
+    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', run: () => gameDisplay(g) }] : []),
     ...addonGameItems(g),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide this game' : 'Hide this game', run: () => setHidden(g, !g.hidden) },
   ];
+}
+// A resolution and refresh rate of this game's own: set as it starts, put back when it ends
+async function gameDisplay(g) {
+  let d;
+  try { d = await api('/api/gamedisplay?id=' + encodeURIComponent(g.id)); } catch (e) { return toast(e.message); }
+  const save = (w, h, hz) => api('/api/gamedisplay', { id: g.id, w, h, hz })
+    .then(() => toast(w ? `${g.title}: ${w} × ${h} at ${hz} Hz` : `${g.title} keeps your usual display mode`, 3500), e => toast(e.message));
+  const mark = on => icon(on ? 'star' : 'sun');
+  sysMenu(d.set ? `Now ${d.set.w} × ${d.set.h}, ${d.set.hz} Hz` : 'Display mode', [
+    { label: 'Don’t change it', ic: mark(!d.set), run: () => save(0, 0, 0) },
+    ...[...d.modes].reverse().map(m => ({ label: `${m.w} × ${m.h}`, ic: mark(d.set?.w === m.w && d.set?.h === m.h),
+      run: () => sysMenu(`${m.w} × ${m.h}`, [...m.hz].reverse().map(hz => ({ label: `${hz} Hz`, ic: mark(d.set?.w === m.w && d.set?.h === m.h && d.set?.hz === hz), run: () => save(m.w, m.h, hz) }))) })),
+  ]);
 }
 // ---------- favourites and collections ----------
 async function afterLibraryChange() {
@@ -2364,16 +2380,18 @@ function sysRows() {
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
     ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: 'Battery' })),
     ]),
-    ...group(SP.qa?.brightness != null ? 'Network and display' : 'Network', [
+    ...group(SP.qa?.brightness != null || SP.qa?.display ? 'Network and display' : 'Network', [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? 'Off' : chev('wifi'),
       sub: SP.qa.wifi.off ? 'A turns it on' : SP.qa.wifi.connected ? `${SP.qa.wifi.name}${SP.qa.wifi.signal != null ? ` · ${SP.qa.wifi.signal}% signal` : ''}` : 'Not connected · A shows networks',
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: 'Brightness', value: `${SP.qa.brightness}%`, sub: 'Left and right change it', run: () => {} }] : []),
+    ...displayRows(),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
     // Friends and Settings on their own, outside the categories
     { ic: 'friends', id: 'fold-friends', label: 'Friends', sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
+    ...(SP.qa?.padmouse != null ? [{ ic: 'pad', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
     { ic: 'settings', label: 'Settings', run: () => { closeSys(); closePages(); openPanel(); } },
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
     { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
@@ -2426,7 +2444,7 @@ function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700,
 function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); }
 async function openSys() {
   window.addonEmit?.('quickaccess:open');
-  SP.open = true; SP.i = 0; SP.p = 0; SP.confirm = null; SP.view = ''; SP.fold = ''; SP.bell = false; SP.mixOpen = false;
+  SP.open = true; SP.i = 0; SP.p = 0; SP.confirm = null; SP.view = ''; SP.fold = ''; SP.bell = false; SP.mixOpen = false; SP.dm = null;
   document.body.classList.add('sys-open'); tick(600, .07); renderSys();
   api('/api/padraw').then(r => { SP.battery = r.battery; if (SP.open) renderSys(); }).catch(() => {});
   api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {});
@@ -2478,6 +2496,7 @@ function sysSide(dir) {
   }
   if (row === 'output') return sysOutput(dir);
   if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
+  if (row === 'res' || row === 'hz') return displayStep(row, dir);
   if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
   const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
@@ -2527,6 +2546,33 @@ async function btPair(d) {
 }
 async function qaDo(body) {
   try { const r = await api('/api/qa', body); SP.qa = r; if (r.networks) SP.networks = r.networks; SP.confirm = null; tick(700, .03); renderSys(); } catch (e) { toast(e.message); }
+}
+// Resolution and refresh rate: left and right choose, A applies it, and A again keeps it (else it changes back by itself)
+const displayPick = () => SP.dm || SP.qa.display.current;
+function displayRows() {
+  const d = SP.qa?.display;
+  if (!d?.modes?.length) return [];
+  const p = displayPick(), keep = d.keep > 0, changed = p.w !== d.current.w || p.h !== d.current.h || p.hz !== d.current.hz;
+  const sub = keep ? 'Press A to keep it, or it changes back' : changed ? 'Press A to apply' : 'Left and right choose';
+  const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast('Display mode kept')) : changed ? displayApply(p) : null;
+  return [{ id: 'res', ic: 'sun', label: 'Resolution', value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'bolt', label: 'Refresh rate', value: `${p.hz} Hz`, sub, run }];
+}
+function displayStep(row, dir) {
+  const d = SP.qa?.display;
+  if (!d || d.keep > 0) return;
+  const p = displayPick(), at = d.modes.findIndex(m => m.w === p.w && m.h === p.h), mode = d.modes[at];
+  if (row === 'res') {
+    const n = d.modes[clamp(at + dir, 0, d.modes.length - 1)];  // (the nearest refresh rate that size has)
+    SP.dm = { w: n.w, h: n.h, hz: n.hz.reduce((a, b) => Math.abs(b - p.hz) < Math.abs(a - p.hz) ? b : a) };
+  } else if (mode) SP.dm = { w: p.w, h: p.h, hz: mode.hz[clamp(mode.hz.indexOf(p.hz) + dir, 0, mode.hz.length - 1)] };
+  tick(700, .03); renderSys();
+}
+async function displayApply(p) {
+  await qaDo({ action: 'display', w: p.w, h: p.h, hz: p.hz });
+  SP.dm = null; renderSys();
+  toast('Press A on Resolution to keep it', 6000);
+  // once the time to keep it has passed, show what the screen is now
+  setTimeout(async () => { try { SP.qa = await api('/api/qa'); renderSys(); } catch {} }, 16000);
 }
 function sysOutput(dir) {
   const o = SP.qa?.outputs || [], at = o.findIndex(x => x.on), next = o[(at + dir + o.length) % o.length];
@@ -3021,6 +3067,8 @@ function panelItems() {
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
       sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') }]),
+    ...(/Windows/.test(navigator.userAgent) ? [['cloudGeforce', 'GeForce NOW'], ['cloudXbox', 'Xbox Cloud Gaming'], ['cloudPs', 'PS Remote Play']].map(([k, name]) => (
+      { kind: 'row', label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) })) : []),
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },

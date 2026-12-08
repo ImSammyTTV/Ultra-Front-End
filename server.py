@@ -4170,6 +4170,29 @@ def game_news(g):
     return news
 
 
+# ---------- cloud and streaming services (Windows, each off until switched on in Settings) ----------
+# (setting, id, title, the official app's usual place or None, the website used without it)
+CLOUD = (
+    ("cloudGeforce", "cloud-geforcenow", "GeForce NOW", ("LOCALAPPDATA", r"NVIDIA Corporation\GeForceNOW\CEF\GeForceNOW.exe"), "https://play.geforcenow.com/"),
+    ("cloudXbox", "cloud-xbox", "Xbox Cloud Gaming", None, "https://www.xbox.com/play"),
+    ("cloudPs", "cloud-psremoteplay", "PS Remote Play", ("ProgramFiles(x86)", r"Sony\PS Remote Play\RemotePlay.exe"), "https://remoteplay.dl.playstation.net/remoteplay/"),
+)
+
+
+def scan_cloud(cfg):
+    """An entry for each service switched on: its app if it's installed, else its website in the usual browser (for PS
+    Remote Play, which has no web version, the page to get the app from)."""
+    found = []
+    for option, game_id, title, app, site in CLOUD:
+        if not cfg.get(option):
+            continue
+        exe = os.path.join(os.environ.get(app[0], ""), app[1]) if app else ""
+        launch = {"type": "exe", "exe": exe, "args": []} if os.path.isabs(exe) and os.path.isfile(exe) else {"type": "uri", "uri": site}
+        found.append({"id": game_id, "title": title, "group": "Cloud", "source": "Cloud", "installed": True,
+                      "minutes": 0, "lastPlayed": 0, "cover": "", "launch": launch})
+    return found
+
+
 # ---------------------------------------------------------------- library scan
 STATE = {"games": [], "byId": {}, "errors": [], "counts": {}, "scanned": 0}
 SCAN_LOCK = threading.Lock()
@@ -4229,6 +4252,8 @@ def scan_all():
         add("Steam account", lambda: scan_steam_account(accounts["steam"]))
     if cfg["steamLocal"]:
         add("Steam (installed)", scan_steam_local)
+    if WIN:
+        add("Cloud", lambda: scan_cloud(cfg))
     if WIN and any(cfg.get(p + "Local", True) for p in SERVICE_SCANS):
         try:
             programs = installed_programs()
@@ -4521,6 +4546,7 @@ def session_seen(game_id):
 
 def session_start(game_id):
     dnd_for_game(True)
+    game_display_start(game_id)
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -4549,6 +4575,7 @@ def session_end(game_id=None, min_age=0):
         record_play(s["game"], s["end"] - s["start"])
     if ended and not open_session():
         dnd_for_game(False)
+        game_display_end()
 
 
 def open_session():
@@ -6537,6 +6564,22 @@ START_ALONE = ("try { $r = Invoke-CimMethod -ClassName Win32_Process -MethodName
                "-Arguments @{CommandLine = $env:UFE_LINE; CurrentDirectory = $env:UFE_DIR}; exit [int]$r.ReturnValue } catch { exit 1 }")
 
 
+BROWSER = {"proc": None}  # the built-in browser, a program of its own (browser.py)
+
+
+def open_browser():
+    if not WIN:
+        raise ValueError("The browser is for Windows only for now")
+    proc = BROWSER["proc"]
+    if proc and proc.poll() is None:
+        hwnd = frontend_window("Browser - UFE")
+        if hwnd:
+            raise_window(hwnd, 2)
+        return
+    cmd = [frontend_exe()] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend.py")]
+    BROWSER["proc"] = subprocess.Popen([*cmd, "--browser"], cwd=ROOT, env=fresh_env())
+
+
 def start_alone(args):
     """Start the exe as a program of its own, as if from the desktop: through WMI its parent isn't this process, so Steam
     doesn't count it as part of a window it launched, and it gets a clean environment (its own unpacked copy)."""
@@ -7944,11 +7987,150 @@ def mixer_set(group, delta):
     return mixer_view()
 
 
+# ---------- Quick Access: resolution and refresh rate (Windows, the main display) ----------
+# Only modes Windows lists for the display are offered, each is tested before it's set, and it changes back by itself
+# unless it's kept (a mode the screen can't show would leave nothing to see). Nothing is saved to Windows' settings, so a
+# restart brings back the usual mode.
+DISPLAY_KEEP_SECONDS = 15
+DISPLAY_LOCK, DISPLAY_UNDO = threading.RLock(), {}  # while a new mode waits to be kept: {"mode", "timer", "until"}
+
+
+def devmode():
+    import ctypes
+    from ctypes import wintypes
+
+    class DEVMODEW(ctypes.Structure):
+        _fields_ = [("dmDeviceName", wintypes.WCHAR * 32), ("dmSpecVersion", wintypes.WORD), ("dmDriverVersion", wintypes.WORD),
+                    ("dmSize", wintypes.WORD), ("dmDriverExtra", wintypes.WORD), ("dmFields", wintypes.DWORD),
+                    ("dmPositionX", wintypes.LONG), ("dmPositionY", wintypes.LONG), ("dmDisplayOrientation", wintypes.DWORD),
+                    ("dmDisplayFixedOutput", wintypes.DWORD), ("dmColor", ctypes.c_short), ("dmDuplex", ctypes.c_short),
+                    ("dmYResolution", ctypes.c_short), ("dmTTOption", ctypes.c_short), ("dmCollate", ctypes.c_short),
+                    ("dmFormName", wintypes.WCHAR * 32), ("dmLogPixels", wintypes.WORD), ("dmBitsPerPel", wintypes.DWORD),
+                    ("dmPelsWidth", wintypes.DWORD), ("dmPelsHeight", wintypes.DWORD), ("dmDisplayFlags", wintypes.DWORD),
+                    ("dmDisplayFrequency", wintypes.DWORD), ("dmICMMethod", wintypes.DWORD), ("dmICMIntent", wintypes.DWORD),
+                    ("dmMediaType", wintypes.DWORD), ("dmDitherType", wintypes.DWORD), ("dmReserved1", wintypes.DWORD),
+                    ("dmReserved2", wintypes.DWORD), ("dmPanningWidth", wintypes.DWORD), ("dmPanningHeight", wintypes.DWORD)]
+    dm = DEVMODEW()
+    dm.dmSize = ctypes.sizeof(dm)
+    return dm
+
+
+def display_current():
+    import ctypes
+    dm = devmode()
+    if not ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(dm)):  # -1: the mode in use
+        return None
+    return {"w": dm.dmPelsWidth, "h": dm.dmPelsHeight, "hz": dm.dmDisplayFrequency}
+
+
+def display_view():
+    """{current, modes: [{w, h, hz: [..]}] smallest first, keep: seconds left to keep a new mode}; None where it can't be set."""
+    if not WIN:
+        return None
+    import ctypes
+    current = display_current()
+    if not current:
+        return None
+    found, i, dm = {}, 0, devmode()
+    while ctypes.windll.user32.EnumDisplaySettingsW(None, i, ctypes.byref(dm)):
+        i += 1
+        if dm.dmBitsPerPel == 32 and dm.dmPelsWidth >= 1024 and dm.dmPelsHeight >= 600 and dm.dmDisplayFrequency >= 24:
+            found.setdefault((dm.dmPelsWidth, dm.dmPelsHeight), set()).add(dm.dmDisplayFrequency)
+    modes = [{"w": w, "h": h, "hz": sorted(hz)} for (w, h), hz in sorted(found.items(), key=lambda m: (m[0][0] * m[0][1], m[0][0]))]
+    left = max(0, int(DISPLAY_UNDO.get("until", 0) - time.time()))
+    return {"current": current, "modes": modes, "keep": left}
+
+
+def display_apply(w, h, hz):
+    import ctypes
+    dm = devmode()
+    dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency = w, h, hz
+    dm.dmFields = 0x80000 | 0x100000 | 0x400000  # width, height, refresh rate
+    change = ctypes.windll.user32.ChangeDisplaySettingsExW
+    # tested first (CDS_TEST), then set for now only (no registry flag)
+    if change(None, ctypes.byref(dm), None, 0x2, None) != 0 or change(None, ctypes.byref(dm), None, 0, None) != 0:
+        raise ValueError("Windows wouldn't set that display mode")
+
+
+def display_set(w, h, hz):
+    view = display_view()
+    if not view or not any(m["w"] == w and m["h"] == h and hz in m["hz"] for m in view["modes"]):
+        raise ValueError("The display doesn't offer that mode")
+    with DISPLAY_LOCK:
+        before = DISPLAY_UNDO.get("mode") or view["current"]  # a second change before keeping still goes back to the first
+        display_apply(w, h, hz)
+        if DISPLAY_UNDO.get("timer"):
+            DISPLAY_UNDO["timer"].cancel()
+        timer = threading.Timer(DISPLAY_KEEP_SECONDS, display_undo)
+        timer.daemon = True
+        DISPLAY_UNDO.update(mode=before, timer=timer, until=time.time() + DISPLAY_KEEP_SECONDS)
+        timer.start()
+
+
+def display_keep():
+    with DISPLAY_LOCK:
+        if DISPLAY_UNDO.get("timer"):
+            DISPLAY_UNDO["timer"].cancel()
+        DISPLAY_UNDO.clear()
+
+
+def display_undo():
+    with DISPLAY_LOCK:
+        mode = DISPLAY_UNDO.get("mode")
+        DISPLAY_UNDO.clear()
+        if mode:
+            try:
+                display_apply(mode["w"], mode["h"], mode["hz"])
+            except Exception:
+                log_error()
+
+
+# A display mode of a game's own (its ⋯ menu): set as it starts, put back when it ends. What to put back is kept in a file,
+# so it still happens if the helper restarts mid-game.
+GAME_DISPLAY, DISPLAY_BEFORE = "display-games.json", "display-before.json"
+
+
+def game_display_save(game_id, w, h, hz):
+    """w = 0 takes the game's mode away."""
+    modes = load(GAME_DISPLAY, {})
+    if w:
+        view = display_view()
+        if not view or not any(m["w"] == w and m["h"] == h and hz in m["hz"] for m in view["modes"]):
+            raise ValueError("The display doesn't offer that mode")
+        modes[game_id] = {"w": w, "h": h, "hz": hz}
+    else:
+        modes.pop(game_id, None)
+    store(GAME_DISPLAY, modes)
+
+
+def game_display_start(game_id):
+    want = load(GAME_DISPLAY, {}).get(game_id) if WIN else None
+    if not want:
+        return game_display_end()
+    try:
+        display_keep()  # a change waiting to be kept in Quick Access would otherwise undo itself mid-game
+        before = load(DISPLAY_BEFORE, None) or display_current()
+        display_apply(want["w"], want["h"], want["hz"])
+        store(DISPLAY_BEFORE, before)
+    except Exception:  # a screen that no longer offers it: the game still starts
+        log_error()
+
+
+def game_display_end():
+    before = load(DISPLAY_BEFORE, None) if WIN else None
+    if before:
+        store(DISPLAY_BEFORE, None)
+        try:
+            display_apply(before["w"], before["h"], before["hz"])
+        except Exception:
+            log_error()
+
+
 def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
-                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view)):
+                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("padmouse", lambda: bool(config().get("padMouse")) if WIN else None)):
         try:
             view[k] = fn()
         except Exception:
@@ -8191,6 +8373,7 @@ def dolphin_shake_key():
 # and so do this program's own keys (marked OWN_KEYS).
 OWN_KEYS = 0x55464531  # "UFE1", in the extra info of every key this program presses
 KEY_GUARD = {"on": False, "hook": None, "thread": 0, "dropped": set(), "count": 0}
+PAD_MOUSE = {"active": False}  # the controller is working a launcher window as a mouse (browser.launcher_mouse)
 
 
 def pad_in_use():
@@ -8287,21 +8470,27 @@ def guarded_game_in_front():
     return bool(program and image) and os.path.normcase(os.path.abspath(image)) == os.path.normcase(os.path.abspath(program))
 
 
+def watch_pad_mouse():
+    import browser  # (here: it imports this module)
+    browser.launcher_mouse()
+
+
 def watch_key_guard():
     """The keyboard hook exists only while a guarded game is in front, so nothing else on the PC ever goes through it."""
     import ctypes
     while True:
         try:
-            on = bool(open_session()) and guarded_game_in_front()
+            game = bool(open_session()) and guarded_game_in_front()
         except Exception:
-            on = False
+            game = False
+        on = game or PAD_MOUSE["active"]
         was, KEY_GUARD["on"] = KEY_GUARD["on"], on
         if on and not KEY_GUARD["thread"]:
             threading.Thread(target=key_guard_hook, daemon=True).start()
         elif not on and KEY_GUARD["thread"]:
             ctypes.windll.user32.PostThreadMessageW(KEY_GUARD["thread"], 0x0012, 0, 0)  # WM_QUIT: the hook goes
             KEY_GUARD["thread"] = 0
-        if on and not was:
+        if game and not was:  # (a launcher keeps Steam's keyboard, for typing a password)
             threading.Thread(target=keep_steam_keyboard_shut, daemon=True).start()
         time.sleep(0.25 if on else 0.5)
 
@@ -8419,8 +8608,8 @@ def steam_button_reader(path, active):
     active.discard(path)
 
 
-def watch_steam_button():
-    """Keep a reader on each Valve controller interface, picking up controllers as they connect."""
+def steam_hid_paths():
+    """The device paths of Valve's controller interfaces connected now."""
     import ctypes
     import ctypes.wintypes as W
 
@@ -8435,22 +8624,31 @@ def watch_steam_button():
     setup.SetupDiEnumDeviceInterfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(GUID), W.DWORD, ctypes.POINTER(Iface)]
     setup.SetupDiGetDeviceInterfaceDetailW.argtypes = [ctypes.c_void_p, ctypes.POINTER(Iface), ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p]
     setup.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
-    guid, active = GUID(), set()
+    guid, found = GUID(), []
     ctypes.windll.hid.HidD_GetHidGuid(ctypes.byref(guid))
+    devs = setup.SetupDiGetClassDevsW(ctypes.byref(guid), None, None, 0x12)  # present, device interfaces
+    i, iface = 0, Iface()
+    iface.cbSize = ctypes.sizeof(Iface)
+    while setup.SetupDiEnumDeviceInterfaces(devs, None, ctypes.byref(guid), i, ctypes.byref(iface)):
+        i += 1
+        buf = ctypes.create_string_buffer(1024)
+        ctypes.cast(buf, ctypes.POINTER(W.DWORD))[0] = 8
+        if setup.SetupDiGetDeviceInterfaceDetailW(devs, ctypes.byref(iface), buf, 1024, None, None):
+            path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+            if "vid_28de" in path.lower():
+                found.append(path)
+    setup.SetupDiDestroyDeviceInfoList(devs)
+    return found
+
+
+def watch_steam_button():
+    """Keep a reader on each Valve controller interface, picking up controllers as they connect."""
+    active = set()
     while True:
-        devs = setup.SetupDiGetClassDevsW(ctypes.byref(guid), None, None, 0x12)  # present, device interfaces
-        i, iface = 0, Iface()
-        iface.cbSize = ctypes.sizeof(Iface)
-        while setup.SetupDiEnumDeviceInterfaces(devs, None, ctypes.byref(guid), i, ctypes.byref(iface)):
-            i += 1
-            buf = ctypes.create_string_buffer(1024)
-            ctypes.cast(buf, ctypes.POINTER(W.DWORD))[0] = 8
-            if setup.SetupDiGetDeviceInterfaceDetailW(devs, ctypes.byref(iface), buf, 1024, None, None):
-                path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
-                if "vid_28de" in path.lower() and path not in active:
-                    active.add(path)
-                    threading.Thread(target=steam_button_reader, args=[path, active], daemon=True).start()
-        setup.SetupDiDestroyDeviceInfoList(devs)
+        for path in steam_hid_paths():
+            if path not in active:
+                active.add(path)
+                threading.Thread(target=steam_button_reader, args=[path, active], daemon=True).start()
         time.sleep(30)
 
 
@@ -8735,7 +8933,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
 SERVICE_APPS = {
     "ea": [r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"],
     "ubisoft": [r"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe", r"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\upc.exe"],
@@ -9039,7 +9237,7 @@ def settings_view():
     chosen = set(cfg.get("systems") or []) | set(extra)
     platforms = [system_view(p, cfg, chosen) for p in ROM_FOLDERS + extra]
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
-    return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False),
+    return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
                         "wallpaperKeys": cfg.get("wallpaperKeys", False), "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": steam_suggested_id(),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
@@ -11485,6 +11683,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(spawn_next())
         if path == "/api/qa":  # Quick Access: sound outputs, controllers, Wi-Fi, notifications, brightness
             return self.reply(qa_view())
+        if path == "/api/gamedisplay":
+            gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
+            return self.reply({"modes": (display_view() or {}).get("modes", []), "set": load(GAME_DISPLAY, {}).get(gid_)})
         if path == "/api/padraw":
             return self.reply({"hex": PAD_RAW[0].hex(), "age": time.time() - PAD_RAW[1], "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None})
         if path == "/api/xinput":  # the controller tester, when the browser can't see an Xbox pad (Steam Input can hide it)
@@ -11679,6 +11880,12 @@ class Handler(SimpleHTTPRequestHandler):
                     elif path.endswith("done") and isinstance(job, int):
                         BROKER["done"][job] = int(body.get("exit") or 0)
                     BROKER_COND.notify_all()
+                return self.reply({"ok": True})
+            if path == "/api/gamedisplay":
+                game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))
+                return self.reply({"ok": True})
+            if path == "/api/browser":
+                open_browser()
                 return self.reply({"ok": True})
             if path == "/api/whatsnew":  # this version's notes were read: the News button's dot goes
                 store("whatsnew.json", {**load("whatsnew.json", {}), "seen": VERSION})
@@ -11910,6 +12117,13 @@ class Handler(SimpleHTTPRequestHandler):
                     do_not_disturb(bool(body.get("on")))
                 elif act == "brightness":
                     screen_brightness(max(5, min(100, int(body.get("level", 50)))))
+                elif act == "display":
+                    display_set(int(body.get("w", 0)), int(body.get("h", 0)), int(body.get("hz", 0)))
+                    time.sleep(1)  # the screen takes a moment to come back
+                elif act == "padmouse":
+                    store("config.json", {**config(), "padMouse": not config().get("padMouse")})
+                elif act == "displaykeep":
+                    display_keep()
                 elif act == "wifijoin":
                     return self.reply({**qa_view(), "joined": wifi_connect(str(body.get("ssid") or ""))})
                 elif act == "wifiscan":
@@ -13251,6 +13465,7 @@ def main():
             keep_running(watch_steam_button)
             keep_running(watch_running)
             keep_running(watch_key_guard)  # Steam's desktop keys kept out of games it didn't start
+            keep_running(watch_pad_mouse)
         try:
             scan()
         except Exception:

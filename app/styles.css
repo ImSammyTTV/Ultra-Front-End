@@ -86,7 +86,7 @@ body.zone-0 .tile.sel::after { opacity: 1; }
 
 /* ---------- round buttons ---------- */
 /* --bu is 1vh until the row (98.9 of them, times the UI scale) would be wider than 92% of the screen, then shrinks the whole row */
-#buttons { --bu: min(1vh, .93vw / var(--scale, 1)); position: absolute; top: 65.5vh; left: 50%; transform: translateX(-50%); display: flex; gap: calc(7.3 * var(--bu)); }
+#buttons { --bu: min(1vh, .79vw / var(--scale, 1)); position: absolute; top: 65.5vh; left: 50%; transform: translateX(-50%); display: flex; gap: calc(7.3 * var(--bu)); }
 .btn { width: calc(10.4 * var(--bu)); display: flex; flex-direction: column; align-items: center; gap: calc(1.6 * var(--bu)); font-size: calc(2.05 * var(--bu)); color: rgba(238, 244, 255, .92); cursor: pointer; }
 .btn .ring { width: calc(10.4 * var(--bu)); height: calc(10.4 * var(--bu)); border-radius: 50%; display: grid; place-items: center; border: .18vh solid rgba(230, 240, 255, .55);
   background: rgba(10, 18, 36, .35); backdrop-filter: blur(6px); transition: transform .35s var(--ease), border-color .3s, background .3s, box-shadow .3s; }
@@ -1019,9 +1019,12 @@ body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 #hubpage h1 { font-size: 5.6vh; }
 #hubpage .np-sub { font-size: 2.2vh; }
 
-/* home shortcuts: thin outlines, no glass. Selected is the same white as the menus */
-.btn .ring { border: .18vh solid rgba(255, 255, 255, .7); background: rgba(8, 12, 20, .35); box-shadow: none; backdrop-filter: none; }
-.btn.sel .ring { transform: scale(1.06); border-color: #fff; background: #fff; color: #0e1014; box-shadow: none; }
+/* home shortcuts: frosted glass tiles that pick up the background's colour. Selected turns the same white as the menus */
+.btn .ring { border-radius: calc(2.8 * var(--bu)); border: .1vh solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .13);
+  box-shadow: inset 0 .1vh 0 rgba(255, 255, 255, .5), 0 1.4vh 3vh rgba(0, 0, 0, .35);
+  -webkit-backdrop-filter: blur(1.8vh) saturate(1.6); backdrop-filter: blur(1.8vh) saturate(1.6); }
+.btn.sel .ring { transform: scale(1.08); border-color: #fff; background: rgba(255, 255, 255, .92); color: #0e1014;
+  box-shadow: 0 1.4vh 3vh rgba(0, 0, 0, .35); }
 /* bottom bar: no strip, just a thin line over the background, as in concept 36 */
 footer, .webkit footer { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-top: 0; }  /* (.webkit: an older Mac rule gave it a solid band) */
 .tab { text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); }
