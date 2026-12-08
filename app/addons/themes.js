@@ -40,11 +40,26 @@ UFE.addon({
       const list = good.length ? good : results.filter(r => r.seconds >= 60 && r.seconds <= 900);
       return list.length ? list[skip % list.length] : null;
     };
-    const playYouTube = async (g, mine) => {
-      const saved = picks()[g.id];
+    // A song pinned to a game, so it never goes by the search: your own list in this add-on's folder,
+    // themes.json: { "Game title": "https://www.youtube.com/watch?v=VIDEOID" } (a video id works too). Beats the remembered pick.
+    const PINNED = {};  // (none built in: use Settings › Choose song, or themes.json)
+    const pinned = async g => {
+      const key = String(g.title || '').trim().toLowerCase();
+      let mine = {};
+      try {
+        if ((await api.ownFiles?.() || []).includes('themes.json')) mine = await (await fetch(api.fileUrl('themes.json'))).json();
+      } catch {}
+      const own = Object.entries(mine).find(([name]) => name.trim().toLowerCase() === key)?.[1];
+      const id = String(own || '').match(/(?:v=|youtu\.be\/|^)([A-Za-z0-9_-]{11})(?:[&?#]|$)/)?.[1];
+      return id ? { id, title: 'Your pinned song' } : PINNED[key] || null;
+    };
+    const playYouTube = async (g, mine, preview) => {
+      const pin = preview ? null : await pinned(g), mineSong = picks()[g.id];  // (a preview plays that song, not the saved one)
+      const autoSong = mineSong && (mineSong.chosen || mineSong.t === g.title) ? mineSong : null;  // a song found under another name (before a rename) is looked for again
+      const saved = preview || (mineSong?.chosen ? mineSong : pin || autoSong);  // the song you chose in Settings beats a pinned one, which beats the search
       const pick = saved || await find(g);
       if (!pick || mine !== token) return;
-      if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0 } });
+      if (!saved) api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n: 0, t: g.title } });
       if (api.settings().save) {
         const c = await api.request('/api/themes/cached?id=' + pick.id).catch(() => ({}));
         if (mine !== token) return;
@@ -90,13 +105,38 @@ UFE.addon({
     };
     // the song was wrong: the next result for this game, remembered from now on
     const next = async (g, quiet) => {
+      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(`${g.title} has a chosen song (game ⋯ menu › Reset theme song to change it)`, 4500); return; }  // (a pinned song that can't play stays silent)
       const was = picks()[g.id], n = (was?.n || 0) + 1;
       const pick = await find(g, n);
       if (!pick) return;
-      api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n } });
+      api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n, t: g.title } });
       if (!quiet) api.toast(`Theme for ${g.title}: ${pick.title}`, 3500);
       if (current === g.id) { current = ''; play(g); }
     };
+    // Settings: pick the song yourself from YouTube's results for this game; it's kept and beats the automatic choice
+    const choose = async g => {
+      api.toast(`Looking for songs for ${g.title}…`, 2500);
+      const lists = await Promise.all([`${g.title} main theme OST`, `${g.title} soundtrack`, `${g.title} theme song`].map(q => api.youtube(q)));
+      const seen = new Set(), results = lists.flat().filter(r => r.seconds >= 30 && r.seconds <= 1200 && !seen.has(r.id) && seen.add(r.id)).slice(0, 9);
+      if (!results.length) return api.toast('No songs found. Check your internet connection.', 3500);
+      const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const show = () => sysMenu(`Song for ${g.title}`, results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'), run: () => listen(r) })));
+      // selecting a song plays it at once; then keep it, go back to the list (it keeps playing), or leave things as they were
+      const listen = r => {
+        stop(); const mine = ++token; current = g.id;
+        playYouTube(g, mine, { id: r.id, title: r.title });
+        sysMenu(r.title, [
+          { label: 'Keep this song', ic: icon('music'), run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } }); api.toast(`Theme for ${g.title}: ${r.title}`, 3500); } },
+          { label: 'Back to the songs', ic: icon('library'), run: show },
+          { label: 'Cancel', ic: icon('close'), run: () => { current = ''; play(g); } },
+        ]);
+      };
+      show();
+    };
+    this.choose = choose;
+    api.gameMenu(g => [{ label: 'Choose theme song', run: () => choose(g) },
+      ...(picks()[g.id]?.chosen ? [{ label: 'Reset theme song', run: () => this.reset(g) }] : [])]);
+    this.reset = g => { const all = { ...picks() }; delete all[g.id]; api.store.set('picks', all); if (current === g.id) current = ''; play(g); };
     this.next = next;
     this.last = null;
     // silent while a video plays (a trailer has its own sound) or any game is running
