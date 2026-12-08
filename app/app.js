@@ -1060,6 +1060,7 @@ function moreItems() {
     { label: 'Change background', run: () => openGame(g, 'hero') },
     ...(g.custom ? [{ label: 'Reset cover', run: () => resetArt(g, 'cover') }] : []),
     ...(g.customHero ? [{ label: 'Reset background', run: () => resetArt(g, 'hero') }] : []),
+    ...addonGameItems(g),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide this game' : 'Hide this game', run: () => setHidden(g, !g.hidden) },
   ];
 }
@@ -1229,7 +1230,10 @@ function renderDetails() {
       if (im) im.onload = () => { if (D.game?.id === g.id && logo.dataset.for === g.id + '|' + wantLogo) { logo.innerHTML = ''; logo.appendChild(im); } };
     }
   }
-  root.querySelector('.d-meta').textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
+  const metaLine = root.querySelector('.d-meta');
+  metaLine.innerHTML = '<span class="d-mt"></span>';  // one line: the words shorten with … when long, the score stays at the end
+  metaLine.firstChild.textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
+  if (d?.metacritic) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="Metacritic score">${d.metacritic}<small>Metacritic</small></span>`);  // at the end of the line, which never wraps
   root.querySelector('.d-desc').textContent = d?.description || '';
   const shots = mediaItems().map((m, i) => `<div class="d-media${m.kind === 'video' ? ' video' : ''}" data-i="${i}"><img src="${esc(m.thumb)}" alt="" loading="lazy">${m.kind === 'video' ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
   if (root.querySelector('.d-shots').dataset.html !== shots) { root.querySelector('.d-shots').dataset.html = shots; root.querySelector('.d-shots').innerHTML = shots; }  // unchanged: left alone

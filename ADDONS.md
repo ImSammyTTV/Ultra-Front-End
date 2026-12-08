@@ -151,6 +151,11 @@ api.on('game:start', ({ game }) => { ... });
 `api.every(ms, fn)` (at most once a second) and `api.after(ms, fn)` work like `setInterval` and `setTimeout`, but are
 stopped for you when the add-on is removed.
 
+### Items in a game's ⋯ menu
+
+`api.gameMenu(game => [{ label: 'Do something', run: () => {} }])` adds items to the ⋯ menu on a game's page. The function
+is asked each time the menu opens, and may return an empty list. They are taken away when the add-on is removed.
+
 ### Rows in Settings
 
 A row in `options()` looks like `{ kind: 'row', label: 'Show humidity', value: 'On', act: () => { ... } }`.
