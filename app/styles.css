@@ -86,7 +86,7 @@ body.zone-0 .tile.sel::after { opacity: 1; }
 
 /* ---------- round buttons ---------- */
 /* --bu is 1vh until the row (98.9 of them, times the UI scale) would be wider than 92% of the screen, then shrinks the whole row */
-#buttons { --bu: min(1vh, .79vw / var(--scale, 1)); position: absolute; top: 65.5vh; left: 50%; transform: translateX(-50%); display: flex; gap: calc(7.3 * var(--bu)); }
+#buttons { --bu: min(1vh, .68vw / var(--scale, 1)); position: absolute; top: 65.5vh; left: 50%; transform: translateX(-50%); display: flex; gap: calc(7.3 * var(--bu)); }
 .btn { width: calc(10.4 * var(--bu)); display: flex; flex-direction: column; align-items: center; gap: calc(1.6 * var(--bu)); font-size: calc(2.05 * var(--bu)); color: rgba(238, 244, 255, .92); cursor: pointer; }
 .btn .ring { width: calc(10.4 * var(--bu)); height: calc(10.4 * var(--bu)); border-radius: 50%; display: grid; place-items: center; border: .18vh solid rgba(230, 240, 255, .55);
   background: rgba(10, 18, 36, .35); backdrop-filter: blur(6px); transition: transform .35s var(--ease), border-color .3s, background .3s, box-shadow .3s; }
@@ -1332,3 +1332,5 @@ body.trim-open.quick-open #quick { z-index: 10; }
 .prow.sel .pv { background: rgba(56, 189, 248, .18); }
 .prow .pic svg { width: 3vh; height: 3vh; opacity: .85; }
 .prow .pl { font-weight: 500; }
+/* Store › Calendar: a month's heading across the grid */
+.np-month { grid-column: 1 / -1; font-size: 2.4vh; font-weight: 600; margin-top: 1vh; }

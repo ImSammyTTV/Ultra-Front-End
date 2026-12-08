@@ -620,7 +620,7 @@ def wishlist_item(x):
     soon = bool(release.get("is_coming_soon"))
     return {"appid": str(x.get("appid")), "name": x.get("name") or f"App {x.get('appid')}",
             "image": STEAM_ASSETS + fmt.replace("${FILENAME}", assets["header"]) if fmt and assets.get("header") else "",
-            "soon": soon, "date": int(release.get("steam_release_date") or 0),
+            "soon": soon, "date": int(release.get("steam_release_date") or 0), "dated": str(release.get("coming_soon_display") or ""),
             "when": str(release.get("custom_release_date_message") or ""),
             "price": str(offer.get("formatted_final_price") or ("Free" if x.get("is_free") else "")), "was": str(offer.get("formatted_original_price") or ""),
             "off": int(offer.get("discount_pct") or 0)}
@@ -629,6 +629,113 @@ def wishlist_item(x):
 def wishlist_order(items):
     """Upcoming games first, soonest first (no date yet: last of them); then the rest, biggest discount first."""
     return sorted(items, key=lambda i: (0, i["date"] or 1 << 62, i["name"].lower()) if i["soon"] else (1, -i["off"], i["name"].lower()))
+
+
+def store_items(ids):
+    """Name, picture, release date and price of Steam games, 50 to a request."""
+    items = []
+    for n in range(0, len(ids), 50):
+        q = json.dumps({"ids": [{"appid": int(a)} for a in ids[n:n + 50]], "context": {"language": "english", "country_code": store_country()},
+                        "data_request": {"include_assets": True, "include_release": True, "include_all_purchase_options": True}})
+        got = http_json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" + urllib.parse.urlencode({"input_json": q}))
+        items += [wishlist_item(x) for x in got.get("response", {}).get("store_items", []) if x.get("name")]
+    return items
+
+
+UPCOMING = {"at": 0.0, "items": []}
+
+
+def upcoming():
+    """The most wishlisted games Steam lists as coming soon. Kept an hour; the last answer if Steam can't be reached."""
+    if time.time() - UPCOMING["at"] < 3600:
+        return UPCOMING["items"]
+    try:
+        ids = store_search(50, filter="popularcomingsoon")
+        UPCOMING.update(at=time.time(), items=[i for i in store_items(ids) if i["soon"]])
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+        pass
+    return UPCOMING["items"]
+
+
+def store_search(count=20, **filters):
+    """App ids from Steam's own store search."""
+    found = http_json("https://store.steampowered.com/search/results/?" + urllib.parse.urlencode(
+        {"json": 1, "count": count, "category1": 998, "cc": store_country(), "l": "english", **filters}))
+    hits = (re.search(r"/apps/(\d+)/", str(i.get("logo") or "")) for i in found.get("items", []))
+    return list(dict.fromkeys(m.group(1) for m in hits if m))
+
+
+def new_releases():
+    front = http_json("https://store.steampowered.com/api/featuredcategories?" + urllib.parse.urlencode({"cc": store_country(), "l": "english"}))
+    return [str(i["id"]) for i in front.get("new_releases", {}).get("items", []) if i.get("id")]
+
+
+def top_tag(appid):
+    """The Steam tag that best describes a game, or 0."""
+    q = json.dumps({"ids": [{"appid": int(appid)}], "context": {"language": "english", "country_code": store_country()},
+                    "data_request": {"include_tag_count": 5}})
+    got = http_json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" + urllib.parse.urlencode({"input_json": q}))
+    tags = ((got.get("response", {}).get("store_items") or [{}])[0].get("tags")) or []
+    return max(tags, key=lambda t: t.get("weight", 0)).get("tagid", 0) if tags else 0
+
+
+def played_picks():
+    """Up to two of your most recently played Steam games, to suggest others like them."""
+    played = [g for g in STATE["games"] if g.get("appid") and g.get("lastPlayed") and not g.get("hidden")]
+    return sorted(played, key=lambda g: -g["lastPlayed"])[:2]
+
+
+DISCOVER = {"at": 0.0, "view": None}
+
+
+def discover():
+    """{items: games for the Discover tab, each with the "row" it belongs under, error}. Games you own are left out.
+    Kept an hour. A row Steam can't answer for is skipped."""
+    if DISCOVER["view"] and time.time() - DISCOVER["at"] < 3600:
+        return DISCOVER["view"]
+    owned = {str(g.get("appid")) for g in STATE["games"] if g.get("appid")}
+    rows = []
+    for g in played_picks():
+        def like(g=g):
+            tag = top_tag(g["appid"])
+            return store_search(filter="topsellers", tags=tag) if tag else []
+        rows.append((f"Because you played {g['title']}", like))
+    rows += [("Top sellers", lambda: store_search(filter="topsellers")),
+             ("New releases", new_releases),
+             ("On sale", lambda: store_search(filter="topsellers", specials=1))]
+    items, shown = [], set()
+    for name, find in rows:
+        try:
+            ids = [a for a in find() if a not in owned and a not in shown][:8]
+            got = {i["appid"]: i for i in store_items(ids)}
+        except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+            continue
+        shown.update(got)
+        items += [{**got[a], "row": name} for a in ids if a in got]
+    view = {"items": items, "error": "" if items else "Couldn't reach Steam. Check your internet connection."}
+    if items:
+        DISCOVER.update(at=time.time(), view=view)
+    return view
+
+
+def calendar():
+    """{items: upcoming games, yours and Steam's popular ones, soonest first, "mine" marking the wishlist's, error}."""
+    mine = [i for i in wishlist()["items"] if i["soon"]]
+    have = {i["appid"] for i in mine}
+    items = [{**i, "mine": True} for i in mine] + [{**i, "mine": False} for i in upcoming() if i["appid"] not in have]
+    exact = lambda i: i["date"] and i["dated"] in ("", "date_full", "date_month")  # a year or a quarter isn't a date to sort by
+    items.sort(key=lambda i: (0, i["date"], i["name"].lower()) if exact(i) else (1, 0, i["name"].lower()))
+    return {"items": items, "error": "" if items else "Nothing to show. Check your internet connection."}
+
+
+def wishlist_deals(seen_now=False):
+    """The wishlist games whose discount is new or bigger than when the wishlist was last looked at. `seen_now` notes today's."""
+    items = wishlist()["items"]
+    seen = load("wishlist-seen.json", {})
+    fresh = [i["appid"] for i in items if i["off"] > seen.get(i["appid"], 0)]
+    if seen_now and items:
+        store("wishlist-seen.json", {i["appid"]: i["off"] for i in items})
+    return fresh
 
 
 def wishlist():
@@ -641,12 +748,7 @@ def wishlist():
     try:
         listed = http_json("https://api.steampowered.com/IWishlistService/GetWishlist/v1/?" + urllib.parse.urlencode({"steamid": acc["steamid"]}))
         ids = [i["appid"] for i in listed.get("response", {}).get("items", [])][:500]
-        items = []
-        for n in range(0, len(ids), 50):
-            q = json.dumps({"ids": [{"appid": int(a)} for a in ids[n:n + 50]], "context": {"language": "english", "country_code": store_country()},
-                            "data_request": {"include_assets": True, "include_release": True, "include_all_purchase_options": True}})
-            got = http_json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" + urllib.parse.urlencode({"input_json": q}))
-            items += [wishlist_item(x) for x in got.get("response", {}).get("store_items", []) if x.get("name")]
+        items = store_items(ids)
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
         return {"items": [], "error": "Couldn't get your wishlist from Steam. Try again in a moment.", "connected": True}
     view = {"items": wishlist_order(items), "connected": True,
@@ -5951,7 +6053,132 @@ def hud_mode(cycle=False):
     return hud.MODE[0]
 
 
+# ---------- Quick Resume (Windows): freeze a running game, to carry on later while the PC stays on ----------
+# Off unless switched on for that game (its ⋯ menu). Freezing a game's programs can break online play and trips anti-cheat,
+# so a game with anti-cheat in its folder is never frozen. What's frozen is kept in a file, so it can still be woken after
+# the helper restarts; quitting the app wakes everything.
+QUICK_GAMES, QUICK_PAUSED = "quickresume.json", "paused.json"
+QUICK_LOCK = threading.Lock()
+ANTI_CHEAT = re.compile(r"easyanticheat|battleye|^beclient|^beservice|vanguard|xigncode|gameguard|nprotect|faceit|punkbuster|ricochet", re.I)
+
+
+def paused_games():
+    """{game id: [[pid, when it started], ..]}, only processes that are still those ones."""
+    kept = {}
+    for game_id, procs in (load(QUICK_PAUSED, {}) if WIN else {}).items():
+        alive = [[p, born] for p, born in procs if born and process_birth(p) == born]
+        if alive:
+            kept[game_id] = alive
+    return kept
+
+
+def freeze(pid, on):
+    import ctypes
+    k32, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    call = nt.NtSuspendProcess if on else nt.NtResumeProcess
+    call.argtypes = [ctypes.c_void_p]
+    h = k32.OpenProcess(0x0800, False, pid)  # PROCESS_SUSPEND_RESUME
+    if not h:
+        return False
+    try:
+        return call(h) == 0
+    finally:
+        k32.CloseHandle(h)
+
+
+def game_dir(game_id):
+    return next((d for d, g in game_folders().items() if g == game_id), "")
+
+
+def anti_cheat(folder):
+    """The name of anti-cheat software found in the game's folder (two levels down), or ''."""
+    if not folder or not os.path.isdir(folder):
+        return ""
+    top = folder.rstrip("\\/")
+    for root, dirs, files in os.walk(top):
+        hit = next((n for n in dirs + files if ANTI_CHEAT.search(n)), "")
+        if hit:
+            return hit
+        if root[len(top):].count(os.sep) >= 2:
+            dirs[:] = []
+    return ""
+
+
+def game_pids(game_id):
+    """The running programs that are this game: what was launched and its children, the window's, and its folder's."""
+    pids = set()
+    proc = RUNNING.get(game_id)
+    if proc:
+        pids |= game_tree(proc.pid)
+    window = RUN_NOW.get(game_id)
+    if window:
+        pids |= {window[1]} | set(process_tree(window[1]))
+    folder = game_dir(game_id)
+    if folder:
+        pids |= folder_processes(folder)
+    return {p for p in pids if p and p != os.getpid()}
+
+
+def quick_pause(game_id):
+    if not WIN or game_id not in load(QUICK_GAMES, []):
+        raise ValueError("Turn Quick Resume on for this game first")
+    with QUICK_LOCK:
+        found = anti_cheat(game_dir(game_id))
+        if found:
+            raise ValueError(f"This game uses anti-cheat ({found}), so it can't be paused")
+        pids = game_pids(game_id)
+        if not pids:
+            raise ValueError("The game isn't running")
+        import ctypes
+        hwnd = (RUN_NOW.get(game_id) or (None, 0))[0]
+        if hwnd:  # out of the way first: a frozen window can't be moved
+            ctypes.windll.user32.ShowWindowAsync(ctypes.c_void_p(hwnd), 6)  # SW_MINIMIZE
+            time.sleep(1)
+        frozen = [[p, process_birth(p)] for p in pids if freeze(p, True)]
+        if not frozen:
+            raise ValueError("Windows wouldn't let the game be paused (it may run as administrator)")
+        store(QUICK_PAUSED, {**paused_games(), game_id: frozen})
+    session_end(game_id)  # paused time isn't play time
+    front = frontend_window()
+    if front:
+        raise_window(front, 2)
+
+
+def quick_wake(game_id):
+    """Unfreeze a paused game: True if it was paused."""
+    with QUICK_LOCK:
+        paused = paused_games()
+        procs = paused.pop(game_id, None)
+        if not procs:
+            return False
+        for pid, _ in procs:
+            freeze(pid, False)
+        store(QUICK_PAUSED, paused)
+    return True
+
+
+def quick_wake_all():
+    for game_id in list(paused_games()):
+        quick_wake(game_id)
+
+
+def quick_set(game_id, on):
+    games = [g for g in load(QUICK_GAMES, []) if g != game_id]
+    if on:
+        found = anti_cheat(game_dir(game_id))
+        if found:
+            raise ValueError(f"This game uses anti-cheat ({found}), so Quick Resume stays off")
+        games.append(game_id)
+    else:
+        quick_wake(game_id)
+    store(QUICK_GAMES, games)
+
+
 def running_resume(game_id):
+    if quick_wake(game_id):
+        session_start(game_id)
     if POSIX:
         entry = RUN_NOW.get(game_id)
         return bool(entry) and PLAT.activate(entry[1])
@@ -5965,6 +6192,7 @@ def running_resume(game_id):
 
 
 def running_close(game_id):
+    quick_wake(game_id)
     if POSIX:
         entry = RUN_NOW.pop(game_id, None)
         if entry:
@@ -8188,11 +8416,41 @@ def game_display_end():
             log_error()
 
 
+# Windows' power mode (Settings › Power: best efficiency, balanced, best performance). No administrator needed.
+POWER_MODES = {"saver": "961cc777-2547-4f9d-8174-7d86181b8a7a", "balanced": "00000000-0000-0000-0000-000000000000",
+               "performance": "ded574b5-45a0-4f42-8737-46345c09c238"}
+
+
+def power_mode(want=None):
+    """The mode now ('saver', 'balanced', 'performance'), after setting `want` if given; None where Windows has no such choice."""
+    if not WIN:
+        return None
+    import ctypes
+    import uuid
+    guid = ctypes.c_ubyte * 16
+    dll = ctypes.WinDLL("powrprof")
+    try:
+        get, put = dll.PowerGetEffectiveOverlayScheme, dll.PowerSetActiveOverlayScheme
+    except AttributeError:
+        return None
+    if want:
+        if want not in POWER_MODES:
+            raise ValueError("Unknown power mode")
+        put.argtypes = [guid]  # (the GUID goes by value)
+        if put(guid(*uuid.UUID(POWER_MODES[want]).bytes_le)) != 0:
+            raise ValueError("Windows wouldn't set that: it needs the Balanced power plan")
+    now = guid()
+    if get(ctypes.byref(now)) != 0:
+        return None
+    found = str(uuid.UUID(bytes_le=bytes(now)))
+    return next((name for name, g in POWER_MODES.items() if g == found), None)
+
+
 def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
-                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("padmouse", lambda: bool(config().get("padMouse")) if WIN else None)):
+                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("powermode", power_mode), ("padmouse", lambda: bool(config().get("padMouse")) if WIN else None)):
         try:
             view[k] = fn()
         except Exception:
@@ -8840,6 +9098,9 @@ def launch(game):
     L = game["launch"]
     if L["type"] == "none":
         raise ValueError(L["message"])
+    if game["id"] in paused_games():
+        running_resume(game["id"])
+        return "running"
     running = RUNNING.get(game["id"])
     if running and WIN and game_tree(running.pid):  # already playing: bring it back instead of a second copy
         focus_process(running.pid, timeout=5)
@@ -11851,7 +12112,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/update":
             return self.reply(update_view())
         if path == "/api/running":
-            return self.reply({"games": list(RUN_NOW), "folders": len(RUN_DIRS[1])})
+            paused = paused_games()
+            return self.reply({"games": list(dict.fromkeys([*RUN_NOW, *paused])), "folders": len(RUN_DIRS[1]), "paused": list(paused),
+                               "quick": load(QUICK_GAMES, []) if WIN else []})
         if path == "/api/downloads":
             return self.reply({"items": steam_downloads()})
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
@@ -11881,7 +12144,14 @@ class Handler(SimpleHTTPRequestHandler):
             f = g and os.path.join(HERO_IMG, safe_name(g["id"]) + ".jpg")
             return self.send_path(f) if f and os.path.isfile(f) else self.send_error(404)
         if path == "/api/wishlist":
-            return self.reply(wishlist())
+            fresh = wishlist_deals(seen_now=True)
+            return self.reply({**wishlist(), "fresh": fresh})
+        if path == "/api/wishlist/deals":  # for the Store button's dot: looks, notes nothing
+            return self.reply({"new": len(wishlist_deals())})
+        if path == "/api/discover":
+            return self.reply(discover())
+        if path == "/api/calendar":
+            return self.reply(calendar())
         if path == "/api/news":
             return self.reply({"news": all_news()})
         if path == "/api/broker/next":  # the elevated install helper asking for work (it waits here up to 25 s)
@@ -12240,6 +12510,14 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("Not an export")
                 subprocess.Popen(["explorer.exe", "/select,", target])
                 return self.reply({"ok": True})
+            if path in ("/api/running/pause", "/api/running/quick"):
+                if body.get("id") not in STATE["byId"]:
+                    raise ValueError("Game not found")
+                if path.endswith("pause"):
+                    quick_pause(body["id"])
+                else:
+                    quick_set(body["id"], bool(body.get("on")))
+                return self.reply({"ok": True})
             if path in ("/api/running/resume", "/api/running/close"):
                 if body.get("id") not in STATE["byId"]:
                     raise ValueError("Game not found")
@@ -12265,6 +12543,8 @@ class Handler(SimpleHTTPRequestHandler):
                     time.sleep(1)  # the screen takes a moment to come back
                 elif act == "padmouse":
                     store("config.json", {**config(), "padMouse": not config().get("padMouse")})
+                elif act == "powermode":
+                    power_mode(str(body.get("name") or ""))
                 elif act == "displaykeep":
                     display_keep()
                 elif act == "wifijoin":

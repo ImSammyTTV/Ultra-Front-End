@@ -33,6 +33,7 @@ const ICONS = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>',
+  bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   album: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -66,6 +67,7 @@ const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const API = location.protocol.startsWith('http');
 let LIB = [];
 let TABS = [{ name: 'All Games', has: () => true }];
+let STORE_DOT = false;  // a wishlist game has a new or bigger discount: a dot on the Store button
 let NEWS_DOT = false;  // a new version's notes not seen yet: a dot on the News button
 // Steam's key page, step by step: the first time, Steam shows a Register form asking for a domain name
 const STEAM_KEY_STEPS = ['1. Choose “Open Steam’s API key page” below and sign in to Steam there.',
@@ -78,6 +80,7 @@ const BUTTONS = [
   { name: 'Emulators', icon: 'pad', run: () => openLibraryPage('emu') },
   { name: 'Album', icon: 'album', run: () => openAlbum() },
   { name: 'Search', icon: 'search', run: () => openSearch() },
+  { name: 'Store', icon: 'bag', run: () => openStorePage() },
   { name: 'News', icon: 'news', run: () => openNewsPage() },
   ...(API && /Windows/.test(navigator.userAgent) ? [{ name: 'Browser', icon: 'compass', run: () => api('/api/browser', {}).catch(e => toast(e.message)) }] : []),
   { name: 'Settings', icon: 'settings', run: () => openPanel() },
@@ -202,9 +205,9 @@ async function loadLibrary() {
   renderTabs(); drawButtons();
   decodeCoversIdle();
 }
-// The round buttons, always in this order: Library, Emulators, Album, Search, News, Browser (Windows), Settings
+// The round buttons, always in this order: Library, Emulators, Album, Search, Store, News, Browser (Windows), Settings
 function drawButtons() {
-  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${b.name === 'News' && NEWS_DOT ? '<i class="btn-dot"></i>' : ''}</div><span>${b.name}</span></div>`).join('');
+  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${(b.name === 'News' && NEWS_DOT) || (b.name === 'Store' && STORE_DOT) ? '<i class="btn-dot"></i>' : ''}</div><span>${b.name}</span></div>`).join('');
 }
 // Every cover decoded in idle time, a few at a time, so a fast scroll through games not seen yet still shows each
 // one's art (the browser keeps the bitmaps in its own cache; this only makes sure they're fetched once).
@@ -388,12 +391,15 @@ const NEW_FOR = 3 * 86400;
 const recency = g => Math.max(g.lastPlayed || 0, g.added && Date.now() / 1000 - g.added < NEW_FOR ? g.added : 0);
 const byRecent = (a, b) => recency(b) - recency(a) || (b.installed !== false) - (a.installed !== false) || a.title.localeCompare(b.title);
 // ---------- games that are already running ----------
-let RUN = new Set();
+let RUN = new Set(), PAUSED = new Set(), QUICK = new Set();  // running; frozen by Quick Resume; games it's switched on for
 async function watchRunning() {
   let r;
   try { r = await api('/api/running'); } catch { return; }
-  const next = new Set(r.games), same = next.size === RUN.size && [...next].every(x => RUN.has(x));
+  const next = new Set(r.games), paused = new Set(r.paused || []), same = next.size === RUN.size && [...next].every(x => RUN.has(x))
+    && paused.size === PAUSED.size && [...paused].every(x => PAUSED.has(x));
+  QUICK = new Set(r.quick || []);
   if (same) return;
+  PAUSED = paused;
   for (const gid of RUN) if (!next.has(gid)) window.addonEmit?.('game:exit', { game: LIB.find(g => g.id === gid) || { id: gid } });
   RUN = next;
   window.addonEmit?.('game:running', { games: [...RUN] });
@@ -409,6 +415,21 @@ function showRunning() {
 async function resumeGame(g) {
   try { await api('/api/running/resume', { id: g.id }); } catch (e) { toast(e.message); }
 }
+// Quick Resume: freeze this game and carry on later (Play or Resume wakes it)
+async function pauseGame(g) {
+  try { await api('/api/running/pause', { id: g.id }); toast(`${g.title} paused. Save games are safest: a restart closes it.`, 5000); watchRunning(); }
+  catch (e) { toast(e.message, 5000); }
+}
+async function setQuick(g, on) {
+  try {
+    await api('/api/running/quick', { id: g.id, on });
+    on ? QUICK.add(g.id) : QUICK.delete(g.id);
+    toast(on ? 'Quick Resume is on. Don’t use it for online games: it can get you disconnected or banned.' : 'Quick Resume is off', 6000);
+    if (D.open) renderActions();
+    watchRunning();
+  } catch (e) { toast(e.message, 5000); }
+}
+const canPause = g => RUN.has(g.id) && QUICK.has(g.id) && !PAUSED.has(g.id);
 // Close game ends the game without saving, so like Restart and Shut down it asks for a second A
 let closeAsk = null, closeAskT;
 function askClose(g) {
@@ -448,14 +469,14 @@ function tileHTML(g, i, animate) {
     <div class="art"><div class="ph"><span>${esc(g.title)}</span></div>
     ${g.cover ? `<img src="${esc(g.cover)}" alt="" draggable="false" loading="lazy" onerror="coverRetry(this)">` : ''}</div>
     ${g.coverAnim ? `<img class="anim-cover" data-anim="${esc(g.coverAnim)}" alt="" draggable="false" onerror="this.remove()">` : ''}
-    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${RUN.has(g.id) ? '<i class="runtag">Running</i>' : ''}<div class="frame"></div></div>`;
+    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="frame"></div></div>`;
 }
 let rowKey = '';
 function buildRow(animate) {
   S.list = LIB.filter(TABS[S.tab].has).sort(byRecent);
   select(idx());
   // A refresh that changed nothing (back from a game, a rescan) keeps the tiles, so no cover reloads or decodes again
-  const key = S.tab + '\n' + S.list.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, RUN.has(g.id)].join('\t')).join('\n');
+  const key = S.tab + '\n' + S.list.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, RUN.has(g.id), PAUSED.has(g.id)].join('\t')).join('\n');
   if (animate || key !== rowKey) {
     strip.innerHTML = S.list.map((g, i) => tileHTML(g, i, animate)).join('')
       || `<div class="empty"><b>No games ${API ? 'yet' : 'here yet'}</b>${API ? '<span>Open Settings to add your libraries and accounts.</span>' : ''}</div>`;
@@ -1042,6 +1063,7 @@ function detailActions() {
   const g = D.game;
   return [
     { label: RUN.has(g.id) ? 'Resume' : g.installed === false ? 'Install' : 'Play', html: ICON_PLAY, primary: true, run: () => launchGame(g) },
+    ...(canPause(g) ? [{ label: 'Pause', html: icon('bolt'), run: () => pauseGame(g) }] : []),
     ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? 'Press A again' : 'Close game', html: icon('close'), run: () => askClose(g) }] : []),
     ...(D.data?.trailers?.length ? [{ label: 'Watch trailer', html: ICON_FILM, run: () => openViewer(0) }] : []),
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
@@ -1062,7 +1084,8 @@ function moreItems() {
     { label: 'Change background', run: () => openGame(g, 'hero') },
     ...(g.custom ? [{ label: 'Reset cover', run: () => resetArt(g, 'cover') }] : []),
     ...(g.customHero ? [{ label: 'Reset background', run: () => resetArt(g, 'hero') }] : []),
-    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', run: () => gameDisplay(g) }] : []),
+    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', run: () => gameDisplay(g) },
+      { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
     ...addonGameItems(g),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide this game' : 'Hide this game', run: () => setHidden(g, !g.hidden) },
   ];
@@ -1596,13 +1619,25 @@ $('#details').addEventListener('click', e => {
 
 // ---------- news page: the latest news across your Steam games, and What's new in Ultra Front End (LB / RB) ----------
 const NP = { open: false, items: [], i: 0, tab: 'games', games: null, updates: null, upErr: '', version: '' };
-const NEWS_TABS = [['games', 'Game news'], ['new', 'What’s new'], ['wish', 'Wishlist']];
+const NEWS_TABS = [['games', 'Game news'], ['new', 'What’s new']];
+// The Store is the same page with its own tabs
+const STORE_TABS = [['disc', 'Discover'], ['wish', 'Wishlist'], ['cal', 'Calendar']];
+const pageTabs = () => NP.store ? STORE_TABS : NEWS_TABS;
+const drawPageTabs = () => { $('#newspage h1').textContent = NP.store ? 'Store' : 'News';
+  $('#newspage .al-tabs').innerHTML = pageTabs().map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join(''); };
 const RELEASE_STATE = { installed: 'Installed', update: 'Update ready' };
 let newsReq = null, whatsReq = null;
 // After an update the News button has a dot, and News opens on What's new, until its notes have been seen
+function openStorePage() {
+  if (!API) return toast('Start the frontend with Start Frontend.bat to see the store');
+  openPage(true, STORE_DOT ? 'wish' : 'disc');
+}
 async function openNewsPage(tab) {
   if (!API) return toast('Start the frontend with Start Frontend.bat to see news');
-  NP.open = true; NP.i = 0; NP.tab = tab || (NEWS_DOT ? 'new' : 'games');
+  openPage(false, tab || (NEWS_DOT ? 'new' : 'games'));
+}
+function openPage(store, tab) {
+  NP.store = store; NP.open = true; NP.i = 0; NP.tab = tab;
   document.body.classList.add('news-open');
   tick(600, .07);
   renderNewsPage(); loadNewsTab();
@@ -1610,7 +1645,11 @@ async function openNewsPage(tab) {
 async function loadNewsTab() {
   const tab = NP.tab;
   if (tab === 'wish') {
-    try { NP.wish = await api('/api/wishlist'); } catch (e) { NP.wish = { items: [], error: e.message, connected: true }; }
+    try { NP.wish = await api('/api/wishlist'); if (STORE_DOT) { STORE_DOT = false; drawButtons(); } } catch (e) { NP.wish = { items: [], error: e.message, connected: true }; }
+  } else if (tab === 'disc') {
+    try { NP.disc = await api('/api/discover'); } catch (e) { NP.disc = { items: [], error: e.message }; }
+  } else if (tab === 'cal') {
+    try { NP.cal = await api('/api/calendar'); } catch (e) { NP.cal = { items: [], error: e.message }; }
   } else if (tab === 'new') {
     try {
       whatsReq ??= api('/api/whatsnew').finally(() => setTimeout(() => whatsReq = null, 600000));
@@ -1628,18 +1667,56 @@ async function loadNewsTab() {
   }
   if (NP.open && NP.tab === tab) renderNewsPage();
 }
-// News › Wishlist: upcoming games by date, then released ones by discount
+// Store › Discover: rows of games from Steam, the first picked by what you've played
+function renderDiscover() {
+  const d = NP.disc, grid = $('#newspage .np-grid');
+  NP.items = d?.items || [];
+  NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
+  $('#newspage .np-sub').textContent = 'Games on Steam you don’t own yet';
+  drawPageTabs();
+  let last = '';
+  grid.innerHTML = !d ? '<div class="d-empty">Finding games…</div>' : !NP.items.length ? `<div class="d-empty">${esc(d.error || 'Nothing here yet.')}</div>`
+    : NP.items.map((n, i) => {
+      const head = n.row === last ? '' : `<h3 class="np-month">${esc(last = n.row)}</h3>`;
+      return `${head}<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
+        <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
+        <div class="nb"><div class="ng">${n.off ? `${n.off}% off` : n.soon ? 'Coming soon' : 'Steam'}</div><div class="nt">${esc(n.name)}</div>
+          <div class="ns">${esc(n.off && n.was ? `${n.price}, was ${n.was}` : n.price)}</div></div></div>`;
+    }).join('');
+  newsFocus();
+}
+// Store › Calendar: upcoming games under their month, your wishlist's marked
+function renderCalendar() {
+  const c = NP.cal, grid = $('#newspage .np-grid');
+  NP.items = c?.items || [];
+  NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
+  $('#newspage .np-sub').textContent = 'Coming up: your wishlist and Steam’s popular upcoming games';
+  drawPageTabs();
+  const exact = n => n.date && ['', 'date_full', 'date_month'].includes(n.dated);
+  const month = n => exact(n) ? new Date(n.date * 1000).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Date to be announced';
+  let last = '';
+  grid.innerHTML = !c ? '<div class="d-empty">Loading the calendar…</div>' : !NP.items.length ? `<div class="d-empty">${esc(c.error || 'Nothing here yet.')}</div>`
+    : NP.items.map((n, i) => {
+      const head = month(n) === last ? '' : `<h3 class="np-month">${esc(last = month(n))}</h3>`;
+      const day = !exact(n) ? n.when || 'Coming soon' : n.dated === 'date_month' ? 'This month, day to be announced' : fmtDate(n.date);
+      return `${head}<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
+        <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
+        <div class="nb"><div class="ng">${n.mine ? 'On your wishlist' : 'Popular'}</div><div class="nt">${esc(n.name)}</div><div class="ns">${esc(day)}</div><div class="nd">${esc(n.price)}</div></div></div>`;
+    }).join('');
+  newsFocus();
+}
+// Store › Wishlist: upcoming games by date, then released ones by discount
 function renderWishlist() {
   const w = NP.wish, grid = $('#newspage .np-grid');
   NP.items = w?.items || [];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
   $('#newspage .np-sub').textContent = 'Your Steam wishlist: what’s coming, then what’s on sale';
-  $('#newspage .al-tabs').innerHTML = NEWS_TABS.map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join('');
+  drawPageTabs();
   const when = n => n.when || (n.date ? fmtDate(n.date) : 'Date to be announced');
   grid.innerHTML = !w ? '<div class="d-empty">Loading your wishlist…</div>'
     : NP.items.length ? NP.items.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
-      <div class="nb"><div class="ng">${n.soon ? 'Coming soon' : n.off ? `${n.off}% off` : 'Out now'}</div><div class="nt">${esc(n.name)}</div>
+      <div class="nb"><div class="ng">${n.soon ? 'Coming soon' : n.off ? `${n.off}% off${w.fresh?.includes(n.appid) ? ' · New deal' : ''}` : 'Out now'}</div><div class="nt">${esc(n.name)}</div>
         <div class="ns">${esc(n.soon ? when(n) : n.off && n.was ? `${n.price}, was ${n.was}` : n.price)}</div>
         <div class="nd">${esc(n.soon ? n.price : '')}</div></div></div>`).join('')
     : `<div class="d-empty">${esc(w.error || 'Nothing here yet.')}${w.connected ? '' : 'Connect Steam to see your wishlist. Press A to connect.'}</div>`;
@@ -1647,11 +1724,13 @@ function renderWishlist() {
 }
 function renderNewsPage() {
   if (NP.tab === 'wish') return renderWishlist();
+  if (NP.tab === 'cal') return renderCalendar();
+  if (NP.tab === 'disc') return renderDiscover();
   const games = NP.tab === 'games', list = games ? NP.games : NP.updates, grid = $('#newspage .np-grid');
   NP.items = list || [];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
   $('#newspage .np-sub').textContent = games ? 'The latest from your Steam games' : `Updates to Ultra Front End${NP.version ? ` · you have version ${NP.version}` : ''}`;
-  $('#newspage .al-tabs').innerHTML = NEWS_TABS.map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join('');
+  drawPageTabs();
   if (!list) grid.innerHTML = `<div class="d-empty">${games ? 'Loading news from your games…' : 'Loading what’s new…'}</div>`;
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
@@ -1666,7 +1745,7 @@ function renderNewsPage() {
 // A release's own picture: the helper names it (image), or it's the first picture in its notes (an older helper)
 function relPicture(n) { return n.image ? n : { ...n, image: (n.body || []).find(b => b.t === 'img')?.src || '' }; }
 function newsTab(dir) {
-  const keys = NEWS_TABS.map(t => t[0]), k = keys[clamp(keys.indexOf(NP.tab) + dir, 0, keys.length - 1)];
+  const keys = pageTabs().map(t => t[0]), k = keys[clamp(keys.indexOf(NP.tab) + dir, 0, keys.length - 1)];
   if (k === NP.tab) return;
   NP.tab = k; NP.i = 0; tick(760, .04);
   renderNewsPage(); loadNewsTab();
@@ -1685,13 +1764,21 @@ function newsFocus() {
   glideTo($('#newspage .np-grid'), $('#newspage .np-card.sel'));
 }
 const newsCols = () => { const els = [...document.querySelectorAll('#newspage .np-card')]; return els.filter(e => e.offsetTop === els[0]?.offsetTop).length || 1; };
+function newsRow(dy) {
+  const els = [...document.querySelectorAll('#newspage .np-card')], at = els[NP.i];
+  if (!at) return NP.i;
+  const tops = els.map(e => e.offsetTop).filter(t => dy > 0 ? t > at.offsetTop : t < at.offsetTop);
+  if (!tops.length) return NP.i;
+  const top = dy > 0 ? Math.min(...tops) : Math.max(...tops);
+  return els.reduce((best, e, i) => e.offsetTop === top && (best < 0 || Math.abs(e.offsetLeft - at.offsetLeft) < Math.abs(els[best].offsetLeft - at.offsetLeft)) ? i : best, -1);
+}
 function newsMove(dx, dy) {
-  const n = clamp(NP.i + dx + dy * newsCols(), 0, NP.items.length - 1);
+  const n = (NP.tab === 'cal' || NP.tab === 'disc') && dy ? newsRow(dy) : clamp(NP.i + dx + dy * newsCols(), 0, NP.items.length - 1);
   if (n !== NP.i) { NP.i = n; tick(700, .04); newsFocus(); }
 }
 function newsOpen() {
   const n = NP.items[NP.i];
-  if (NP.tab === 'wish') {
+  if (['disc', 'wish', 'cal'].includes(NP.tab)) {
     if (n) return api('/api/wishlist', { id: n.appid }).then(() => toast(`Opening ${n.name} in Steam`), e => toast(e.message));
     return NP.wish?.connected === false ? connectSteam() : undefined;
   }
@@ -1700,7 +1787,7 @@ function newsOpen() {
 }
 $('#newspage').addEventListener('click', e => {
   const t = e.target.closest('.al-tab'), c = e.target.closest('.np-card');
-  if (t) { const keys = NEWS_TABS.map(x => x[0]); return newsTab(keys.indexOf(t.dataset.k) - keys.indexOf(NP.tab)); }
+  if (t) { const keys = pageTabs().map(x => x[0]); return newsTab(keys.indexOf(t.dataset.k) - keys.indexOf(NP.tab)); }
   if (c) { NP.i = +c.dataset.i; newsFocus(); newsOpen(); } else if (e.target.closest('.d-empty')) newsOpen();
 });
 
@@ -2171,6 +2258,7 @@ function portUpdates(g) {
 function quickItems(g) {
   const svg = n => n === 'play' ? ICON_PLAY : icon(n);
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
+    ...(canPause(g) ? [{ label: 'Pause game', ic: svg('bolt'), run: () => pauseGame(g) }] : []),
     ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? 'Press A again to close' : 'Close game', ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
     ...(D.open ? [] : [{ label: 'Game details', ic: svg('info'), run: () => openDetails(g) }]),
     { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
@@ -2410,6 +2498,7 @@ function sysRows() {
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: 'Brightness', value: `${SP.qa.brightness}%`, sub: 'Left and right change it', run: () => {} }] : []),
     ...displayRows(),
+    ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: 'Power mode', value: POWER_NAMES[SP.qa.powermode], sub: 'Left and right change it', run: () => {} }] : []),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
@@ -2521,6 +2610,7 @@ function sysSide(dir) {
   if (row === 'output') return sysOutput(dir);
   if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
   if (row === 'res' || row === 'hz') return displayStep(row, dir);
+  if (row === 'powermode') { const keys = Object.keys(POWER_NAMES); return qaDo({ action: 'powermode', name: keys[clamp(keys.indexOf(SP.qa.powermode) + dir, 0, 2)] }); }
   if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
   const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
@@ -2572,6 +2662,7 @@ async function qaDo(body) {
   try { const r = await api('/api/qa', body); SP.qa = r; if (r.networks) SP.networks = r.networks; SP.confirm = null; tick(700, .03); renderSys(); } catch (e) { toast(e.message); }
 }
 // Resolution and refresh rate: left and right choose, A applies it, and A again keeps it (else it changes back by itself)
+const POWER_NAMES = { saver: 'Efficiency', balanced: 'Balanced', performance: 'Performance' };
 const displayPick = () => SP.dm || SP.qa.display.current;
 function displayRows() {
   const d = SP.qa?.display;
@@ -2749,6 +2840,7 @@ if (API && !WALLPAPER) api('/api/update').then(u => {  // (the frontend shows it
   toast(`Updated to version ${u.updated.version}. See what’s new in News`, 6000);
   api('/api/update', { action: 'seen' }).catch(() => {});
 }).catch(() => {});
+if (API) setTimeout(() => api('/api/wishlist/deals').then(r => { if (r.new) { STORE_DOT = true; drawButtons(); } }).catch(() => {}), 8000);
 if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = true; drawButtons(); } }).catch(() => {});
 // An update that arrives while the frontend is open waits for it to close (never mid-game): say so once, with the way to install it now
 // and left alone for three minutes with no game running, it updates by itself and opens again (a handheld is rarely closed)
