@@ -441,6 +441,9 @@ def tray_icon():
 def stop_children():
     """The helper is leaving: nothing it started may outlive it. An in-game menu would stay on top with nothing to close it,
     a recording would never be saved, and PresentMon would keep running."""
+    browser = server.BROWSER.get("proc")
+    if browser and browser.poll() is None:
+        subprocess.run([os.path.join(server.SYSTEM32, "taskkill.exe"), "/T", "/F", "/PID", str(browser.pid)], capture_output=True, creationflags=0x08000000)
     proc = server.OVERLAY.get("proc")
     if proc and proc.poll() is None:
         subprocess.run([os.path.join(server.SYSTEM32, "taskkill.exe"), "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=0x08000000)
@@ -972,6 +975,9 @@ def main():
         return overlay()
     if "--hud" in sys.argv:
         return hud()
+    if "--browser" in sys.argv and server.WIN:
+        import browser
+        return browser.main()
     if "--install-broker" in sys.argv:  # the elevated install helper for setup (one administrator prompt): no window, no tray
         i = sys.argv.index("--install-broker")
         return server.install_broker(sys.argv[i + 1], sys.argv[i + 2])
