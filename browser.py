@@ -385,7 +385,8 @@ def controller(closed, active, engage, press, typing=lambda: False, clicked=None
 # ---------- the same pointer for game launchers' own windows (Quick Access › Controller mouse) ----------
 LAUNCHERS = {"steam.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "upc.exe",
              "ubisoftconnect.exe", "uplaywebcore.exe", "galaxyclient.exe", "galaxyclient helper.exe", "battle.net.exe",
-             "launcher.exe", "socialclubhelper.exe", "rockstarservice.exe"}
+             "launcher.exe", "socialclubhelper.exe", "rockstarservice.exe",
+             "amazon games.exe", "amazon games ui.exe", "xboxpcapp.exe"}
 LAUNCHER_KEYS = {B: [0x1B], START: [0x0D], RB: [0x09], LB: [0x10, 0x09]}  # Escape, Enter, Tab, Shift+Tab
 
 

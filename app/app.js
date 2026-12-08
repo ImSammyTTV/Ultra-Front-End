@@ -1596,7 +1596,7 @@ $('#details').addEventListener('click', e => {
 
 // ---------- news page: the latest news across your Steam games, and What's new in Ultra Front End (LB / RB) ----------
 const NP = { open: false, items: [], i: 0, tab: 'games', games: null, updates: null, upErr: '', version: '' };
-const NEWS_TABS = [['games', 'Game news'], ['new', 'What’s new']];
+const NEWS_TABS = [['games', 'Game news'], ['new', 'What’s new'], ['wish', 'Wishlist']];
 const RELEASE_STATE = { installed: 'Installed', update: 'Update ready' };
 let newsReq = null, whatsReq = null;
 // After an update the News button has a dot, and News opens on What's new, until its notes have been seen
@@ -1609,7 +1609,9 @@ async function openNewsPage(tab) {
 }
 async function loadNewsTab() {
   const tab = NP.tab;
-  if (tab === 'new') {
+  if (tab === 'wish') {
+    try { NP.wish = await api('/api/wishlist'); } catch (e) { NP.wish = { items: [], error: e.message, connected: true }; }
+  } else if (tab === 'new') {
     try {
       whatsReq ??= api('/api/whatsnew').finally(() => setTimeout(() => whatsReq = null, 600000));
       const r = await whatsReq;
@@ -1626,7 +1628,25 @@ async function loadNewsTab() {
   }
   if (NP.open && NP.tab === tab) renderNewsPage();
 }
+// News › Wishlist: upcoming games by date, then released ones by discount
+function renderWishlist() {
+  const w = NP.wish, grid = $('#newspage .np-grid');
+  NP.items = w?.items || [];
+  NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
+  $('#newspage .np-sub').textContent = 'Your Steam wishlist: what’s coming, then what’s on sale';
+  $('#newspage .al-tabs').innerHTML = NEWS_TABS.map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join('');
+  const when = n => n.when || (n.date ? fmtDate(n.date) : 'Date to be announced');
+  grid.innerHTML = !w ? '<div class="d-empty">Loading your wishlist…</div>'
+    : NP.items.length ? NP.items.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
+      <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
+      <div class="nb"><div class="ng">${n.soon ? 'Coming soon' : n.off ? `${n.off}% off` : 'Out now'}</div><div class="nt">${esc(n.name)}</div>
+        <div class="ns">${esc(n.soon ? when(n) : n.off && n.was ? `${n.price}, was ${n.was}` : n.price)}</div>
+        <div class="nd">${esc(n.soon ? n.price : '')}</div></div></div>`).join('')
+    : `<div class="d-empty">${esc(w.error || 'Nothing here yet.')}${w.connected ? '' : 'Connect Steam to see your wishlist. Press A to connect.'}</div>`;
+  newsFocus();
+}
 function renderNewsPage() {
+  if (NP.tab === 'wish') return renderWishlist();
   const games = NP.tab === 'games', list = games ? NP.games : NP.updates, grid = $('#newspage .np-grid');
   NP.items = list || [];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
@@ -1646,7 +1666,7 @@ function renderNewsPage() {
 // A release's own picture: the helper names it (image), or it's the first picture in its notes (an older helper)
 function relPicture(n) { return n.image ? n : { ...n, image: (n.body || []).find(b => b.t === 'img')?.src || '' }; }
 function newsTab(dir) {
-  const k = dir > 0 ? 'new' : 'games';
+  const keys = NEWS_TABS.map(t => t[0]), k = keys[clamp(keys.indexOf(NP.tab) + dir, 0, keys.length - 1)];
   if (k === NP.tab) return;
   NP.tab = k; NP.i = 0; tick(760, .04);
   renderNewsPage(); loadNewsTab();
@@ -1671,12 +1691,16 @@ function newsMove(dx, dy) {
 }
 function newsOpen() {
   const n = NP.items[NP.i];
+  if (NP.tab === 'wish') {
+    if (n) return api('/api/wishlist', { id: n.appid }).then(() => toast(`Opening ${n.name} in Steam`), e => toast(e.message));
+    return NP.wish?.connected === false ? connectSteam() : undefined;
+  }
   if (n && NP.tab === 'new') { const r = relPicture(n); return openReader({ ...r, source: 'Ultra Front End' }, r.image || 'assets/intro-wave.jpg'); }  // its own picture, else the wave
   if (n) openReader(n, n.image || n.cover); else if (NP.tab === 'games' && NP.games && !NP.items.length && !LIB.some(g => g.appid) && API) connectSteam();
 }
 $('#newspage').addEventListener('click', e => {
   const t = e.target.closest('.al-tab'), c = e.target.closest('.np-card');
-  if (t) return newsTab(t.dataset.k === 'new' ? 1 : -1);
+  if (t) { const keys = NEWS_TABS.map(x => x[0]); return newsTab(keys.indexOf(t.dataset.k) - keys.indexOf(NP.tab)); }
   if (c) { NP.i = +c.dataset.i; newsFocus(); newsOpen(); } else if (e.target.closest('.d-empty')) newsOpen();
 });
 
@@ -2625,6 +2649,7 @@ const GAME_SERVICES = [
   { id: 'gog', name: 'GOG', logo: 'gogdotcom' },
   { id: 'rockstar', name: 'Rockstar Games', logo: 'rockstargames' },
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
+  ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', ic: icon('pad') }] : []),
 ];
 const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', avatar: 'profile', timezone: 'profile', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
