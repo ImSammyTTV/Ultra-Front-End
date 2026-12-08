@@ -210,7 +210,7 @@ When they are:
   YouTube (fetching a trailer once to cut screenshots when a game has none) (turn off **Find artwork & info online** in Settings to skip the artwork and description lookups). It downloads emulators and
   RetroArch cores from their official sources (winget, libretro, Dolphin, GitHub) only when you install one, connects to SteamGridDB
   and RetroAchievements only if you add your own API key, to Epic Games only if you sign in to your Epic account
-  (for your library, its artwork and friends), and checks GitHub for updates. The setup guide shows this
+  (for your library, its artwork and friends), and checks GitHub for updates. The **Store** page asks Steam for games, prices and release dates, using your Windows country; with Steam connected it reads your wishlist, and it asks about your recently played Steam games to suggest others. The built-in **Browser** goes only where you take it (searches use DuckDuckGo). The setup guide shows this
   when you first open the app, with **Find artwork & info online** as a choice.
 - **Changes to your PC:** Setup installs for your Windows account only (no administrator prompt) and adds Start menu
   shortcuts and an entry in Settings › Apps. The setup guide then asks about starting with Windows and about

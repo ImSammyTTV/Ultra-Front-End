@@ -441,6 +441,10 @@ def tray_icon():
 def stop_children():
     """The helper is leaving: nothing it started may outlive it. An in-game menu would stay on top with nothing to close it,
     a recording would never be saved, and PresentMon would keep running."""
+    try:
+        server.quick_wake_all()  # nothing is left frozen with no way to wake it
+    except Exception:
+        pass
     browser = server.BROWSER.get("proc")
     if browser and browser.poll() is None:
         subprocess.run([os.path.join(server.SYSTEM32, "taskkill.exe"), "/T", "/F", "/PID", str(browser.pid)], capture_output=True, creationflags=0x08000000)
