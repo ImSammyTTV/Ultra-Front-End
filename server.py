@@ -600,6 +600,67 @@ def scan_steam_account(acc):
             for g in games if not STEAM_SKIP.search(g.get("name", ""))]
 
 
+# ---------- Steam wishlist: upcoming dates and discounts, for News › Wishlist ----------
+WISHLIST = {"at": 0.0, "who": "", "view": None}
+
+
+def store_country():
+    """Windows' two-letter country, so prices are in the local money; US if it can't be asked."""
+    if WIN:
+        import ctypes
+        name = ctypes.create_unicode_buffer(8)
+        if ctypes.windll.kernel32.GetUserDefaultGeoName(name, 8) and re.fullmatch(r"[A-Z]{2}", name.value):
+            return name.value
+    return "US"
+
+
+def wishlist_item(x):
+    release, offer, assets = x.get("release") or {}, x.get("best_purchase_option") or {}, x.get("assets") or {}
+    fmt = assets.get("asset_url_format") or ""
+    soon = bool(release.get("is_coming_soon"))
+    return {"appid": str(x.get("appid")), "name": x.get("name") or f"App {x.get('appid')}",
+            "image": STEAM_ASSETS + fmt.replace("${FILENAME}", assets["header"]) if fmt and assets.get("header") else "",
+            "soon": soon, "date": int(release.get("steam_release_date") or 0),
+            "when": str(release.get("custom_release_date_message") or ""),
+            "price": str(offer.get("formatted_final_price") or ("Free" if x.get("is_free") else "")), "was": str(offer.get("formatted_original_price") or ""),
+            "off": int(offer.get("discount_pct") or 0)}
+
+
+def wishlist_order(items):
+    """Upcoming games first, soonest first (no date yet: last of them); then the rest, biggest discount first."""
+    return sorted(items, key=lambda i: (0, i["date"] or 1 << 62, i["name"].lower()) if i["soon"] else (1, -i["off"], i["name"].lower()))
+
+
+def wishlist():
+    """{items, error, connected}. Steam shows a wishlist only if the profile's game details are public. Kept half an hour."""
+    acc = load("accounts.json", {}).get("steam")
+    if not acc:
+        return {"items": [], "error": "", "connected": False}
+    if WISHLIST["view"] and WISHLIST["who"] == acc["steamid"] and time.time() - WISHLIST["at"] < 1800:
+        return WISHLIST["view"]
+    try:
+        listed = http_json("https://api.steampowered.com/IWishlistService/GetWishlist/v1/?" + urllib.parse.urlencode({"steamid": acc["steamid"]}))
+        ids = [i["appid"] for i in listed.get("response", {}).get("items", [])][:500]
+        items = []
+        for n in range(0, len(ids), 50):
+            q = json.dumps({"ids": [{"appid": int(a)} for a in ids[n:n + 50]], "context": {"language": "english", "country_code": store_country()},
+                            "data_request": {"include_assets": True, "include_release": True, "include_all_purchase_options": True}})
+            got = http_json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" + urllib.parse.urlencode({"input_json": q}))
+            items += [wishlist_item(x) for x in got.get("response", {}).get("store_items", []) if x.get("name")]
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+        return {"items": [], "error": "Couldn't get your wishlist from Steam. Try again in a moment.", "connected": True}
+    view = {"items": wishlist_order(items), "connected": True,
+            "error": "" if items else "Nothing on your wishlist, or Steam keeps it private (Steam › Profile › Edit › Privacy › Game details)."}
+    WISHLIST.update(at=time.time(), who=acc["steamid"], view=view)
+    return view
+
+
+def wishlist_open(appid):
+    if not re.fullmatch(r"\d{1,10}", appid):
+        raise ValueError("Not a Steam game")
+    open_target(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
+
+
 # ---------------------------------------------------------------- Epic
 # Epic has no public library API. Like Legendary/Heroic, this uses the Epic Games launcher's own OAuth client.
 EPIC_CLIENT = ("34a02cf8f4414e29b15921876da36f9a", "daafbccc737745039dffe53d94fc76cf")
@@ -4260,7 +4321,8 @@ def scan_all():
         except Exception as e:
             programs = []
             errors.append(f"Installed programs: {e}")
-        for prov, fn in (("ea", scan_ea), ("ubisoft", scan_ubisoft), ("gog", scan_gog), ("battlenet", scan_battlenet), ("rockstar", scan_rockstar)):
+        for prov, fn in (("ea", scan_ea), ("ubisoft", scan_ubisoft), ("gog", scan_gog), ("battlenet", scan_battlenet), ("rockstar", scan_rockstar),
+                         ("amazon", scan_amazon), ("xbox", scan_xbox)):
             if cfg.get(prov + "Local", True):
                 add(f"{LOCAL_PROVIDERS[prov]} (installed)", lambda fn=fn: fn(programs, cfg))
     if "epic" in accounts:
@@ -8925,16 +8987,19 @@ def pick(kind, title, filetypes=None):
             root.destroy()
 
 
-LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "rockstar": "Rockstar Games", "battlenet": "Battle.net"}
+LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "rockstar": "Rockstar Games", "battlenet": "Battle.net",
+                   "amazon": "Amazon Games", "xbox": "Xbox"}
 
 
 # ---------------------------------------------------------------- EA app, Ubisoft Connect, GOG, Battle.net: installed games
 # None of them share your owned-games list without their own sign-in, so (like "Installed Steam games") this finds what
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
-SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar")   # each has an on/off option "<id>Local" (on by default)
+SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
 OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
 SERVICE_APPS = {
+    "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
+    "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
     "ea": [r"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"],
     "ubisoft": [r"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe", r"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\upc.exe"],
     "battlenet": [r"C:\Program Files (x86)\Battle.net\Battle.net.exe", r"C:\Program Files\Battle.net\Battle.net.exe"],
@@ -8947,6 +9012,8 @@ BNET_CODES = {"wow": "WoW", "d3": "D3", "pro": "Pro", "hs_beta": "WTCG", "heroes
 
 
 def service_app(provider):
+    if provider == "xbox":
+        return next(iter(xbox_folders()), None)
     return next((p for p in SERVICE_APPS[provider] if os.path.isfile(p)), None)
 
 
@@ -9047,6 +9114,77 @@ def scan_battlenet(programs, cfg):
                 continue
             launch = {"type": "exe", "exe": exe, "args": []}
         games.append(service_game("battlenet", uid, clean_title(p["name"]), folder, launch, cfg))
+    return games
+
+
+AMAZON_DB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "Data", "Games", "Sql", "GameInstallInfo.sqlite")
+
+
+def scan_amazon(programs, cfg):
+    """Amazon Games keeps what it has installed in a small database of its own, read here without changing it. Games start
+    through its amazon-games:// link."""
+    import sqlite3
+    if not os.path.isfile(AMAZON_DB):
+        return []
+    db = sqlite3.connect("file:" + urllib.request.pathname2url(AMAZON_DB) + "?mode=ro", uri=True, timeout=5)
+    try:
+        rows = db.execute("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1").fetchall()
+    finally:
+        db.close()
+    return [service_game("amazon", str(key), clean_title(str(title)), str(folder or ""),
+                         {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(str(key))}, cfg)
+            for key, title, folder in rows if key and title and os.path.isdir(str(folder or ""))]
+
+
+def xbox_folders():
+    """Each drive's XboxGames folder, where the Xbox app installs PC and Game Pass games."""
+    if not WIN:
+        return []
+    import ctypes
+    drives = ctypes.windll.kernel32.GetLogicalDrives()
+    found = (chr(65 + i) + ":\\XboxGames" for i in range(2, 26) if drives >> i & 1)
+    return [f for f in found if os.path.isdir(f)]
+
+
+def xbox_families():
+    """{package name: package family name} for this account's installed Store packages."""
+    r = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-AppxPackage | ForEach-Object { $_.Name + '|' + $_.PackageFamilyName }"],
+                       capture_output=True, text=True, errors="replace", timeout=60, creationflags=0x08000000)
+    return dict(line.strip().split("|", 1) for line in r.stdout.splitlines() if "|" in line)
+
+
+def xbox_config(path):
+    """(package name, app id, title) from a game's MicrosoftGame.config, or None."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return None
+    identity, exe, look = root.find("Identity"), root.find("ExecutableList/Executable"), root.find("ShellVisuals")
+    name = identity.get("Name", "") if identity is not None else ""
+    if not name or exe is None:
+        return None
+    title = look.get("DefaultDisplayName", "") if look is not None else ""
+    return name, exe.get("Id") or "Game", "" if title.startswith("ms-resource:") else title
+
+
+def scan_xbox(programs, cfg):
+    """Games in the XboxGames folders, started the way the Start menu starts a Store app."""
+    found = []
+    for root in xbox_folders():
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name, "Content")
+            info = xbox_config(os.path.join(folder, "MicrosoftGame.config"))
+            if info:
+                found.append((name, folder, info))
+    families = xbox_families() if found else {}
+    games = []
+    for name, folder, (package, app_id, title) in found:
+        family = families.get(package)
+        if family:  # (not installed for this account: it couldn't start)
+            games.append(service_game("xbox", package, clean_title(title or name), folder,
+                                      {"type": "uri", "uri": f"shell:AppsFolder\\{family}!{app_id}"}, cfg))
     return games
 
 
@@ -11742,6 +11880,8 @@ class Handler(SimpleHTTPRequestHandler):
             g = STATE["byId"].get((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0])
             f = g and os.path.join(HERO_IMG, safe_name(g["id"]) + ".jpg")
             return self.send_path(f) if f and os.path.isfile(f) else self.send_error(404)
+        if path == "/api/wishlist":
+            return self.reply(wishlist())
         if path == "/api/news":
             return self.reply({"news": all_news()})
         if path == "/api/broker/next":  # the elevated install helper asking for work (it waits here up to 25 s)
@@ -11883,6 +12023,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/gamedisplay":
                 game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))
+                return self.reply({"ok": True})
+            if path == "/api/wishlist":
+                wishlist_open(str(body.get("id") or ""))
                 return self.reply({"ok": True})
             if path == "/api/browser":
                 open_browser()

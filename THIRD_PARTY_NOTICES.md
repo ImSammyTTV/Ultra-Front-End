@@ -10,6 +10,7 @@ Ultra Front End is MIT (see [LICENSE](LICENSE)), but the Windows exe also contai
 | OpenSSL, inside CPython (libssl-3.dll, libcrypto-3.dll) | 3.0.16 | [Apache-2.0](licenses/Python-LICENSE.txt) | https://www.openssl.org |
 | Tcl/Tk, inside CPython (folder picker) | 8.6.15 | [Tcl/Tk licence](licenses/Python-LICENSE.txt) | https://www.tcl-lang.org |
 | Other libraries inside CPython: bzip2 1.0.8, libffi, zlib 1.3.1, expat 2.7.1, libmpdec 2.5.1, liblzma (xz) | as listed | [their own licences](licenses/Python-incorporated-software.txt) | https://docs.python.org/3.12/license.html |
+| SQLite, inside CPython (sqlite3.dll) | as in Python 3.12 | Public domain | https://www.sqlite.org |
 | Microsoft Visual C++ runtime (VCRUNTIME140.dll, VCRUNTIME140_1.dll), from the Python install | 14.42.34438 | Microsoft Distributable Code, under the "Additional Conditions for this Windows binary build" in [Python-LICENSE.txt](licenses/Python-LICENSE.txt) | https://docs.python.org/3.12/license.html |
 | PyInstaller bootloader and loader | 6.22.3 | [GPL-2.0-or-later with the Bootloader Exception](licenses/PyInstaller-COPYING.txt), which lets the exe ship under any licence | https://pyinstaller.org |
 | PyInstaller run-time hooks (pyi_rth_inspect, pyi_rth_pkgutil, pyi_rth_multiprocessing, pyi_rth__tkinter) | 6.22.3 | [Apache-2.0](licenses/PyInstaller-COPYING.txt) | https://github.com/pyinstaller/pyinstaller |
