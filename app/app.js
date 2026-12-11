@@ -1222,7 +1222,7 @@ function detailsFor(g) {
     news: (g.source === 'Emulators' ? Promise.resolve([]) : api('/api/game/news?id=' + q).then(r => r.news).catch(() => [])).then(n => (entry.newsD = n)) });  // emulated games show achievements instead
 }
 let prefetchTimer;
-function schedulePrefetch(g) { clearTimeout(prefetchTimer); prefetchTimer = setTimeout(() => detailsFor(g), 450); }  // while browsing the row
+function schedulePrefetch(g) { clearTimeout(prefetchTimer); prefetchTimer = setTimeout(() => afterSetup(() => detailsFor(g)), 450); }  // while browsing the row (and not before setup is done)
 async function openDetails(g, from = null) {  // from: the Library or Search page it was opened on, which B goes back to
   if (!g) return;
   Object.assign(D, { open: true, game: g, data: null, col: 0, row: 0, a: 0, m: 0, n: 0, menu: false, mi: 0, from });
@@ -3402,14 +3402,16 @@ if (API && !WALLPAPER) api('/api/update').then(u => {  // (the frontend shows it
   toast(`Updated to version ${u.updated.version}. See what’s new in News`, 6000);
   api('/api/update', { action: 'seen' }).catch(() => {});
 }).catch(() => {});
-if (API) setTimeout(checkWishlist, 8000);
+// (not before the setup guide's privacy step is answered: finishSetup starts them then)
+const afterSetup = fn => firstSettings.then(() => PROFILE.setupDone && fn());
+if (API) setTimeout(() => afterSetup(checkWishlist), 8000);
 const warmStore = () => api('/api/discover').then(d => {
   if (!d.items?.length) return;
   NP.disc = d;
   const n = spotItems(d.items)[0];
   spotPreload([n?.hero, ...d.items.map(i => i.image), ...spotItems(d.items).slice(1, 8).map(i => i.hero)]);
 }).catch(() => {});
-if (API) setTimeout(warmStore, 2500);
+if (API) setTimeout(() => afterSetup(warmStore), 2500);
 if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = true; drawButtons(); } }).catch(() => {});
 // An update that arrives while the frontend is open waits for it to close (never mid-game): say so once, with the way to install it now
 // and left alone for three minutes with no game running, it updates by itself and opens again (a handheld is rarely closed)
@@ -4050,6 +4052,7 @@ async function finishSetup(skipped) {
   // skipped or not, the choices (or the defaults) apply; Keep games on screen changes nothing on the PC before this
   if (API) await api('/api/options', { startup: mode, keepOnScreen: P.data?.options?.keepOnScreen !== false }).catch(() => {});
   await saveProfile({ setupDone: true });
+  if (API) { warmStore(); checkWishlist(); const g = game(); if (g) schedulePrefetch(g); }  // the lookups held until now
   P.setup = false;
   document.body.classList.remove('setup-mode');
   closePanel();
@@ -4074,7 +4077,8 @@ function setupItems(d, prof) {
           sub: 'Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata' },
         ...(WINDOWS ? [{ kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
           sub: 'Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it' }] : []),
-        { kind: 'note', label: 'Also: trailers play from YouTube when you open a game, updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork.' },
+        { kind: 'note', label: 'Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.' },
+        { kind: 'note', label: 'Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.' },
         next,
       ];
     }
