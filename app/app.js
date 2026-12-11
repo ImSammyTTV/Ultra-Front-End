@@ -846,6 +846,7 @@ function quitFrontend() {
   playOutro(() => {
     if (window.pywebview?.api?.quit) window.pywebview.api.quit();
     else if (window.AndroidApp) window.AndroidApp.quit();
+    else if (window.top !== window) parent.postMessage('ufe:exit', '*');  // inside ultrafrontend.app: back to the website
     else window.close();
   });
 }
