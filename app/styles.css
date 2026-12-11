@@ -347,7 +347,7 @@ body.settings-page .plist { animation: pageIn .4s var(--ease); }
   color: rgba(255, 255, 255, .86); text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)), rgba(6, 12, 26, .5);
   box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
 body.ready #hintbar.on { opacity: 1; visibility: visible; }
-body.ptr #hintbar, body.video-playing #hintbar { opacity: 0; visibility: hidden; }
+body.ready.ptr #hintbar.on, body.ready.video-playing #hintbar.on { opacity: 0; visibility: hidden; }
 #hintbar span { display: flex; align-items: center; gap: .5vh; white-space: nowrap; }
 #hintbar b { margin-left: .5vh; font-weight: 500; }
 .hg { display: inline-grid; place-items: center; min-width: 2.6vh; height: 2.6vh; padding: 0 .9vh; border-radius: 99px; font: normal 700 1.4vh/1 var(--ui); letter-spacing: .02em; color: #fff;
@@ -1203,6 +1203,7 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 .sp-time b { font-weight: 600; color: var(--text); margin-right: 1.2vh; }
 .sp-list { flex: 1; min-height: 0; overflow: hidden; gap: .4vh; }
 #syspanel .sp-box { padding-top: 5vh; }
+#syspanel .sp-box, #quick.sys .q-inner { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
 #syspanel .sp-time { margin-bottom: 2vh; display: flex; align-items: center; }
 .sp-dnd { margin-right: 1.4vh; display: flex; align-items: center; gap: .8vh; cursor: pointer; opacity: .55; }
 .sp-dnd svg { width: 2.6vh; height: 2.6vh; }
