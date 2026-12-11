@@ -93,7 +93,7 @@ if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.us
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, optKey: S.optKey, tabIcons: S.tabIcons, trailerVolume: S.trailerVolume, trailerMuted: S.trailerMuted })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, trailerMuted: S.trailerMuted })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
@@ -440,7 +440,7 @@ function askClose(g) {
   closeAskT = setTimeout(() => { closeAsk = null; if (D.open) renderActions(); if (Q.open) quickRelabel(); }, 4000);
   if (D.open) renderActions();
   if (Q.open) quickRelabel();
-  toast('Press A again to close it. Unsaved progress is lost.', 4000);
+  toast(`Press ${btn('a')} again to close it. Unsaved progress is lost.`, 4000);
 }
 async function closeRunning(g) {
   try { await api('/api/running/close', { id: g.id }); RUN.delete(g.id); showRunning(); toast(`${g.title} closed`); watchRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions(); }
@@ -794,7 +794,7 @@ function introWave(c = $('#introwave'), clock = s => s, alive = () => !!$('#intr
 }
 function endIntro(skipped) {
   if (!INTRO.open) return;
-  INTRO.open = false; clearTimeout(INTRO.timer);
+  INTRO.open = false; clearTimeout(INTRO.timer); hintsDraw();
   if (skipped === true) api('/api/introsound', { play: false }).catch(() => {});
   $('#intro').classList.add('out');
   setTimeout(() => $('#intro')?.remove(), 700);
@@ -1009,7 +1009,7 @@ function scanShow(p) {
     box = document.createElement('div');
     box.id = 'scanbox';
     box.innerHTML = `<div class="sc-card"><h2>Updating your library</h2><div class="sc-line"></div><div class="sc-bar"><i></i></div>
-      <div class="sc-foot">Press A or B to keep browsing while it finishes</div></div><div class="sc-pill"><span></span><div class="sc-bar"><i></i></div></div>`;
+      <div class="sc-foot">Press ${btn('a')} or ${btn('b')} to keep browsing while it finishes</div></div><div class="sc-pill"><span></span><div class="sc-bar"><i></i></div></div>`;
     box.addEventListener('click', e => { e.stopPropagation(); SC.mini = !SC.mini; box.classList.toggle('mini', SC.mini); });
     document.body.appendChild(box);
   }
@@ -1067,7 +1067,7 @@ function detailActions() {
   return [
     { label: RUN.has(g.id) ? 'Resume' : g.installed === false ? 'Install' : 'Play', html: ICON_PLAY, primary: true, run: () => launchGame(g) },
     ...(canPause(g) ? [{ label: 'Pause', html: icon('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? 'Press A again' : 'Close game', html: icon('close'), run: () => askClose(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? `Press ${btn('a')} again` : 'Close game', html: icon('close'), run: () => askClose(g) }] : []),
     ...(D.data?.trailers?.length ? [{ label: 'Watch trailer', html: ICON_FILM, run: () => openViewer(0) }] : []),
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
   ];  // no Back button: B (or Esc) goes back
@@ -1650,7 +1650,7 @@ const drawPageTabs = () => { $('#newspage h1').textContent = NP.store ? 'Store' 
   $('#newspage').classList.toggle('cal', !!NP.store && NP.tab === 'cal');
   $('#newspage').classList.toggle('spot', !!NP.store && NP.tab === 'disc');  // the Store's tabs are a nav bar with a search button
   const tabs = pageTabs().map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join('');
-  $('#newspage .al-tabs').innerHTML = NP.store ? `<b class="st-name">Store</b>${tabs}<div class="st-find">Y&ensp;Search</div>` : tabs; };
+  $('#newspage .al-tabs').innerHTML = NP.store ? `<b class="st-name">Store</b>${tabs}<div class="st-find">${btn('y')}&ensp;Search</div>` : tabs; };
 // Search from anywhere in the Store: the answers are on Prices
 function storeSearch() {
   if (NP.tab !== 'price') { NP.tab = 'price'; NP.i = 0; NP.deal = null; renderNewsPage(); loadNewsTab(); }
@@ -2094,11 +2094,11 @@ function renderPrices() {
   // the list starts with a search bar; a game's shops are cheapest first, so a shop's place is its number
   NP.items = !p || off ? [] : d ? d.deals || [] : [{ search: true }, ...p.items];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
-  $('#newspage .np-sub').textContent = d ? 'A opens the shop · B goes back to all games' : 'A compares shops for a game';
+  $('#newspage .np-sub').textContent = d ? `${btn('a')} opens the shop · ${btn('b')} goes back to all games` : `${btn('a')} compares shops for a game`;
   drawPageTabs();
   let last = '';
   if (!p) grid.innerHTML = '<div class="d-empty">Comparing prices…</div>';
-  else if (off) grid.innerHTML = '<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press A to add it.</div>';
+  else if (off) grid.innerHTML = `<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press ${btn('a')} to add it.</div>`;
   else if (d) grid.innerHTML = `<div class="pl-list"><div class="pr-head">${d.image ? `<div class="pr-art" style="background-image:url(&quot;${esc(d.image)}&quot;)"></div>` : ''}
       <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
     + NP.items.map((n, i) => priceRow(i, i ? '' : 'pr-best', `${shopLogo(n.shop)}
@@ -2290,7 +2290,7 @@ function renderWishlist() {
       const fresh = !n.soon && n.off && w.fresh?.includes(n.appid);
       return head + steamCard(n, i, fresh ? 'New deal' : '', n.soon ? when(n) : '');
     }).join('')
-    : `<div class="d-empty">${esc(w.error || 'Nothing here yet.')}${w.connected ? '' : 'Connect Steam to see your wishlist (press A), or GOG in Settings › Accounts.'}</div>`;
+    : `<div class="d-empty">${esc(w.error || 'Nothing here yet.')}${w.connected ? '' : `Connect Steam to see your wishlist (press ${btn('a')}), or GOG in Settings › Accounts.`}</div>`;
   newsFocus();
 }
 function renderNewsPage() {
@@ -2307,7 +2307,7 @@ function renderNewsPage() {
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
       <div class="nb"><div class="ng">${esc(n.game)}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div></div></div>`).join('')
-    : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : '<br>Press A to connect Steam.'}</div>`;
+    : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : `<br>Press ${btn('a')} to connect Steam.`}</div>`;
   else grid.innerHTML = list.length ? list.map(relPicture).map((n, i) => `<div class="np-card np-rel${n.image ? ' own' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni"${n.image ? ` style="background-image:linear-gradient(180deg, rgba(4, 8, 20, 0) 40%, rgba(4, 8, 20, .7)), url(&quot;${esc(n.image)}&quot;)"` : ''}>${n.image ? '' : `<span class="np-ver">${esc(n.version)}</span>`}${n.state ? `<span class="np-state ${n.state}">${RELEASE_STATE[n.state]}</span>` : ''}</div>
       <div class="nb"><div class="ng">Ultra Front End</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}</div></div></div>`).join('')
@@ -2565,8 +2565,8 @@ function lpSort() { LP.sort = (LP.sort + 1) % LP_SORTS.length; LP.i = 0; tick(68
 function renderLibraryPage() {
   const items = LP.shown = lpItems(), cat = LP.cats[LP.cat];  // (LP.shown: what's drawn, which a rescan doesn't change)
   $('#libpage .lp-head').innerHTML = `<div><h1>${LP.mode === 'emu' ? 'Emulators' : 'Library'}</h1>
-      <div class="np-sub">${items.length} game${items.length === 1 ? '' : 's'}${cat && cat.name !== 'All' ? ` · ${esc(cat.name)}` : ''} · LB and RB change category</div></div>
-    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}Search</div><div class="lp-btn lp-sort"><b>Y</b> Sort: ${LP_SORTS[LP.sort][0]}</div></div>`;
+      <div class="np-sub">${items.length} game${items.length === 1 ? '' : 's'}${cat && cat.name !== 'All' ? ` · ${esc(cat.name)}` : ''} · ${btn('lb')} and ${btn('rb')} change category</div></div>
+    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}Search</div><div class="lp-btn lp-sort"><b>${btn('y')}</b> Sort: ${LP_SORTS[LP.sort][0]}</div></div>`;
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
       c.genre ? '' : LP.mode === 'emu' && i ? tabIcon(c.name) : ''}${LP.mode === 'emu' && i && !c.genre && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
@@ -2690,7 +2690,7 @@ function renderAlbum() {
   });
   const how = 'In a game, use the overlay, or hold View and press RB for a screenshot and View + LB to start or stop recording.';
   $('#albumpage .al-grid').innerHTML = html || `<div class="d-empty">${AL.still ? (AL.view === 'video' ? 'No gameplay recordings yet.' : 'No screenshots yet.') : 'Take a screenshot or record a video from the in-game menu while you play, and it shows up here.'}</div>`;
-  $('#albumpage .np-sub').textContent = how + (items.length ? ' Press Y (or ⋯) to trim, export for sharing or delete one.' : '');
+  $('#albumpage .np-sub').textContent = how + (items.length ? ` Press ${btn('y')} (or ⋯) to trim, export for sharing or delete one.` : '');
   albumFocus();
 }
 function albumFocus() {
@@ -2746,7 +2746,7 @@ function openTrim(c) {
     <video class="tr-video" src="/api/album/file?id=${encodeURIComponent(c.id)}" preload="auto" playsinline></video>
     <div class="tr-bar"><div class="tr-keep"></div><i class="tr-mark s"></i><i class="tr-mark e"></i><b class="tr-now"></b></div>
     <div class="tr-times"><span class="tr-s"></span><span class="tr-len"></span><span class="tr-e"></span></div>
-    <div class="tr-hint">Left and right move it · Up: start, Down: end · LB and RB: 5 seconds · A plays · Y exports · B goes back</div>
+    <div class="tr-hint">Left and right move it · Up: start, Down: end · ${btn('lb')} and ${btn('rb')}: 5 seconds · ${btn('a')} plays · ${btn('y')} exports · ${btn('b')} goes back</div>
     <div class="tr-btns"><button class="tr-b" data-a="play">Play</button><button class="tr-b" data-a="export">Export</button><button class="tr-b" data-a="back">Back</button></div>`;
   const v = box.querySelector('video');
   v.addEventListener('loadedmetadata', () => { if (isFinite(v.duration) && v.duration > 0) { TR.dur = v.duration; if (!TR.end || TR.end > TR.dur) TR.end = TR.dur; trimDraw(); } });
@@ -2855,7 +2855,7 @@ function quickItems(g) {
   const svg = n => n === 'play' ? ICON_PLAY : icon(n);
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
     ...(canPause(g) ? [{ label: 'Pause game', ic: svg('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? 'Press A again to close' : 'Close game', ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? `Press ${btn('a')} again to close` : 'Close game', ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
     ...(D.open ? [] : [{ label: 'Game details', ic: svg('info'), run: () => openDetails(g) }]),
     { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
     { label: 'Collections', ic: svg('library'), run: () => openCollections(g) },
@@ -2971,7 +2971,7 @@ function renderHub() {
   const played = LIB.filter(g => !g.hidden && g.minutes), total = played.reduce((n, g) => n + g.minutes, 0);
   $('#hubpage h1').textContent = friends ? 'Friends' : stats ? 'Play Stats' : 'Downloads';
   $('#hubpage .np-sub').textContent = stats ? `${Math.round(total / 60).toLocaleString('en-US')} hours across ${played.length} games`
-    : friends ? (HUB.items.length ? `${on} online of ${HUB.items.length}` : 'Your Steam friends') : HUB.items.length ? 'Press A to pause, resume or reorder them in Steam' : 'Steam downloads and games being unpacked';
+    : friends ? (HUB.items.length ? `${on} online of ${HUB.items.length}` : 'Your Steam friends') : HUB.items.length ? `Press ${btn('a')} to pause, resume or reorder them in Steam` : 'Steam downloads and games being unpacked';
   $('#hubpage .hub-grid').innerHTML = HUB.items.map(hubRow).join('')
     || `<div class="d-empty">${esc(HUB.loading ? 'Loading…' : HUB.error || (friends ? 'No friends to show.' : stats ? 'Play a game and it will show up here.' : 'Nothing is downloading.'))}</div>`;
   hubFocus();
@@ -3028,14 +3028,14 @@ function sysRows() {
   if (SP.view === 'output') return [{ head: 'Sound output' }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
     label: shortDev(o.name), value: o.on ? '✓' : '', run: () => o.on ? sysView('') : qaDo({ action: 'output', id: o.id }).then(() => toast(`Sound plays on ${shortDev(o.name)}`, 2500)) })), back];
   if (SP.view === 'bt') return [{ head: 'Bluetooth audio · paired devices' }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? 'Connected' : '',
-    sub: SP.confirm === 'forget' + d.addr ? 'Press Y again to forget it' : d.connected ? 'Paired and connected · A disconnects · Y forgets' : 'Paired · A connects · Y forgets',
+    sub: SP.confirm === 'forget' + d.addr ? `Press ${btn('y')} again to forget it` : d.connected ? `Paired and connected · ${btn('a')} disconnects · ${btn('y')} forgets` : `Paired · ${btn('a')} connects · ${btn('y')} forgets`,
     run: () => btToggle(d), opt: () => SP.confirm === 'forget' + d.addr ? qaDo({ action: 'btforget', addr: d.addr }).then(() => toast(`Forgot ${d.name}: search to pair it again`, 3500)) : (SP.confirm = 'forget' + d.addr, renderSys()) })),
     ...(SP.btFound === undefined ? [] : SP.btFound === null ? [{ ic: 'search', label: 'Searching for devices…', sub: 'Put it in pairing mode now' }]
       : SP.btFound.length ? SP.btFound.map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', over: 'New', label: devName(d.name), sub: 'A pairs and connects it', run: () => btPair(d) }))
       : [{ ic: 'headset', label: 'Nothing new found', sub: 'Check it’s in pairing mode, then search again' }]),
     ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? 'Search again' : 'Search for new devices', sub: 'Pairs headphones and speakers right here', run: btScan }]), back];  // one row while it searches
   if (SP.view === 'wifi') return [{ head: 'Wi-Fi' },
-    { ic: 'wifi', label: SP.qa?.wifi?.off ? 'Wi-Fi is off' : 'Wi-Fi is on', value: SP.qa?.wifi?.off ? 'Off' : 'On', sub: SP.qa?.wifi?.off ? 'A turns it on' : 'A turns it off',
+    { ic: 'wifi', label: SP.qa?.wifi?.off ? 'Wi-Fi is off' : 'Wi-Fi is on', value: SP.qa?.wifi?.off ? 'Off' : 'On', sub: SP.qa?.wifi?.off ? `${btn('a')} turns it on` : `${btn('a')} turns it off`,
       run: () => { SP.networks = SP.qa?.wifi?.off ? null : []; renderSys(); qaDo({ action: 'wifiradio', on: !!SP.qa?.wifi?.off }); } },
     ...(SP.qa?.wifi?.off ? [] : SP.networks == null ? [{ ic: 'wifi', label: 'Looking for networks…' }]
       : SP.networks.length ? SP.networks.map(n => ({ ic: 'wifi', label: n.ssid, value: n.on ? '✓' : `${n.signal}%`,
@@ -3077,7 +3077,7 @@ function sysRows() {
     ...group('Batteries', [
     // each controller's battery; a wireless Xbox-style one can be turned off from here
     ...(SP.qa?.pads || []).map((p, n) => ({ ic: 'pad', label: SP.qa.handheld ? (SP.qa.detach ? `${SP.qa.handheld} controllers` : `${SP.qa.handheld} controls`) : (SP.qa.pads.length > 1 ? `Controller ${n + 1}` : 'Controller'), value: p.battery ? p.battery[0].toUpperCase() + p.battery.slice(1) : '',
-      sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? 'Press A again to turn it off' : 'A turns it off') : p.battery === 'wired' ? 'Plugged in' : '',
+      sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? `Press ${btn('a')} again to turn it off` : `${btn('a')} turns it off`) : p.battery === 'wired' ? 'Plugged in' : '',
       run: p.wireless ? () => SP.confirm === 'pad' + p.slot ? qaDo({ action: 'padoff', slot: p.slot }).then(() => toast('Controller turned off')) : (SP.confirm = 'pad' + p.slot, renderSys()) : null })),
     // the handheld's (or laptop's) own battery
     ...(SP.qa?.power ? [{ ic: 'bolt', label: SP.qa.handheld || 'This PC', value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? 'Charging' : 'Battery' }] : []),
@@ -3090,7 +3090,7 @@ function sysRows() {
     ]),
     ...group(SP.qa?.brightness != null || SP.qa?.display ? 'Network and display' : 'Network', [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? 'Off' : chev('wifi'),
-      sub: SP.qa.wifi.off ? 'A turns it on' : SP.qa.wifi.connected ? `${SP.qa.wifi.name || 'Connected'}${SP.qa.wifi.signal != null ? ` · ${SP.qa.wifi.signal}% signal` : ''}` : 'Not connected · A shows networks',
+      sub: SP.qa.wifi.off ? `${btn('a')} turns it on` : SP.qa.wifi.connected ? `${SP.qa.wifi.name || 'Connected'}${SP.qa.wifi.signal != null ? ` · ${SP.qa.wifi.signal}% signal` : ''}` : `Not connected · ${btn('a')} shows networks`,
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: 'Brightness', value: `${SP.qa.brightness}%`, sub: 'Left and right change it', run: () => {} }] : []),
     ...displayRows(),
@@ -3123,7 +3123,7 @@ function renderSys() {
   while (SP.rows[SP.i]?.head && SP.i < SP.rows.length - 1) SP.i++;
   const z = PROFILE.timezone;
   // Do not disturb is the bell up by the time: Y (or a click) turns it on and off
-  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="Do not disturb (Y)">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? 'Do not disturb' : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
+  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="Do not disturb (${btn('y')})">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? 'Do not disturb' : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
   $('#syspanel .sp-dnd').onclick = sysDnd;
   SP.p = clamp(SP.p || 0, 0, powerChoices().length - 1);
   const html = SP.rows.map((r, i) => r.head ? `<div class="sp-head">${esc(r.head)}</div>` : r.mix
@@ -3135,7 +3135,7 @@ function renderSys() {
     ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? 'Paused' : 'Now playing', SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2]].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
     : r.id === 'power'
-    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? 'Press A again' : p.label}</span></div>`).join('')}</div>`
+    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? `Press ${btn('a')} again` : p.label}</span></div>`).join('')}</div>`
     : `<div class="sp-row${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
   // the power choices and the song stay put at the bottom; the rest scrolls above them
   $('#syspanel .sp-list').innerHTML = html.filter((h, i) => !SP.rows[i].foot).join('');
@@ -3264,7 +3264,7 @@ function displayRows() {
   const d = SP.qa?.display;
   if (!d?.modes?.length) return [];
   const p = displayPick(), keep = d.keep > 0, changed = p.w !== d.current.w || p.h !== d.current.h || p.hz !== d.current.hz;
-  const sub = keep ? 'Press A to keep it, or it changes back' : changed ? 'Press A to apply' : 'Left and right choose';
+  const sub = keep ? `Press ${btn('a')} to keep it, or it changes back` : changed ? `Press ${btn('a')} to apply` : 'Left and right choose';
   const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast('Display mode kept')) : changed ? displayApply(p) : null;
   return [{ id: 'res', ic: 'sun', label: 'Resolution', value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'bolt', label: 'Refresh rate', value: `${p.hz} Hz`, sub, run }];
 }
@@ -3281,7 +3281,7 @@ function displayStep(row, dir) {
 async function displayApply(p) {
   await qaDo({ action: 'display', w: p.w, h: p.h, hz: p.hz });
   SP.dm = null; renderSys();
-  toast('Press A on Resolution to keep it', 6000);
+  toast(`Press ${btn('a')} on Resolution to keep it`, 6000);
   // once the time to keep it has passed, show what the screen is now
   setTimeout(async () => { try { SP.qa = await api('/api/qa'); renderSys(); } catch {} }, 16000);
 }
@@ -3486,7 +3486,7 @@ function panelItems() {
   const acc = d.accounts;
   const prof = d.profile || PROFILE;
   const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
-  const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = 'Press A / Enter again to remove') => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
+  const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = `Press ${btn('a', 1)} again to remove`) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
@@ -3556,7 +3556,7 @@ function panelItems() {
         act: () => work(api('/api/emulators/set', { system: p.name })).then(r => { const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(`${p.name} games will start in ${e}`, 3000); }) },
       // a second A to stop, like every removal
       ...(p.emulator ? [removable(`stop-${p.name}`, `Stop using ${p.emulator}`, 'Its games won’t start until you choose a program again. The emulator stays installed', '/api/emulators/clear', { system: p.name },
-        `${p.name} no longer uses ${p.emulator}`, 'Press A / Enter again to stop using it')] : []),
+        `${p.name} no longer uses ${p.emulator}`, `Press ${btn('a', 1)} again to stop using it`)] : []),
       { kind: 'head', label: 'BIOS and firmware' },
       ...(b.folder ? [
         ...b.needs.map(n => ({ kind: 'info', label: n.file, sub: n.why, value: n.found ? '✓ Found' : n.req ? 'Needed' : 'Optional' })),
@@ -3566,7 +3566,7 @@ function panelItems() {
       ] : [{ kind: 'info', label: `${p.recommended || 'Its emulator'} needs no BIOS or firmware`, value: 'Nothing needed' }]),
       ...(p.steps ? [{ kind: 'note', label: p.steps }] : []),
       ...(p.group === 'Other' ? [] : [{ kind: 'row', key: `rm-${p.name}`, warn: P.confirm === `rm-${p.name}`, label: 'Remove this system',
-        sub: P.confirm === `rm-${p.name}` ? 'Press A / Enter again to remove' : `Your games, BIOS files and the emulator stay on ${HERE}`,
+        sub: P.confirm === `rm-${p.name}` ? `Press ${btn('a', 1)} again to remove` : `Your games, BIOS files and the emulator stay on ${HERE}`,
         act: () => P.confirm === `rm-${p.name}` ? work(api('/api/systems/remove', { system: p.name }), `Removed ${p.name}`).then(r => r && setView('systems')) : (P.confirm = `rm-${p.name}`, renderPanel()) }]),
       { kind: 'row', label: 'Back', act: () => setView('systems') },
     ];
@@ -3722,7 +3722,7 @@ function panelItems() {
     ...(d.homeMove && (d.homeMove.roms || d.homeMove.emus.length) ? [(() => {
       const m = d.homeMove, what = [m.roms && 'your ROMs folder', m.emus.length && `${m.emus.join(', ')}`].filter(Boolean).join(' and ');
       return { kind: 'row', key: 'home-move', ic: icon('folder'), warn: P.confirm === 'home-move', label: `Move into ${m.home}`, value: 'Move',
-        sub: P.confirm === 'home-move' ? 'Press A / Enter again to move. Close any emulator first'
+        sub: P.confirm === 'home-move' ? `Press ${btn('a', 1)} again to move. Close any emulator first`
           : `Moves ${what} there, with every game’s playtime, favourites and artwork${m.why ? `. ${m.why}` : ''}`,
         act: async () => {
           if (P.confirm !== 'home-move') { P.confirm = 'home-move'; return renderPanel(); }
@@ -3752,7 +3752,7 @@ function panelItems() {
       ({ kind: 'row', label, value: onOff(d.options[k]), sub: 'Among the scores beside a game on the Store’s Prices page', act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
     { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
     ...(ON_ANDROID ? [] : [{ kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') }]),
-    { kind: 'note', label: 'To change one game’s art, select it and press Y (or O) for its quick menu.' },
+    { kind: 'note', label: `To change one game’s art, select it and press ${btn('y')}${lastSrc === 'key' ? '' : ' (or O)'} for its quick menu.` },
   ];
   return [  // general
     ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', label: 'Start with Windows', value: STARTUP.find(s => s.mode === startupMode(d)).label.replace(/^Don’t start with Windows$/, 'Off'),
@@ -3781,6 +3781,7 @@ function panelItems() {
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
+    { kind: 'row', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right of every screen', act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
     { kind: 'row', label: 'Sounds', value: onOff(S.sound), act: () => { S.sound = !S.sound; save(); renderPanel(); } },
     { kind: 'row', label: 'UI sounds volume', value: `${S.uiVolume ?? 60}`, sub: 'Press left or right to change it', bar: S.uiVolume ?? 60, adjust: dx => setUiVolume(dx * 10), act: () => setUiVolume((S.uiVolume ?? 60) >= 100 ? -100 : 10) },
     // the app's own window is always full screen (and a page can't go full screen from a controller press)
@@ -3804,7 +3805,7 @@ function launcherRows(d, setup) {
     : work(api('/api/launchers/install', { id: l.id })).then(r => { if (r) { toast(`Installing ${l.name}…`, 3000); watchQueue(); } });
   return [
     { kind: 'head', label: 'Game launchers' },
-    { kind: 'note', label: missing.length ? `${setup ? 'Don’t have one you use? ' : ''}Press A to install it from its maker. Their games then show up here by themselves.`
+    { kind: 'note', label: missing.length ? `${setup ? 'Don’t have one you use? ' : ''}Press ${btn('a')} to install it from its maker. Their games then show up here by themselves.`
       : 'Every launcher is installed.' },
     ...list.map(l => {
       const job = !l.installed && l.job && l.job.state !== 'ready' ? l.job : null;
@@ -3826,13 +3827,13 @@ function recorderRows(d, setup) {
   if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: setup ? `Video recording: ${what}` : 'Video recording',
     value: job ? (job.state === 'failed' ? 'Try again' : jobValue(job)) : setup ? '' : 'Set up',
     sub: job?.state === 'failed' ? `Couldn’t set it up: ${job.error}` : job?.state === 'installing' && job.stage ? progressText(job) : job ? 'Downloading FFmpeg (about 80 MB, once)…'
-      : setup ? 'Press A to tick it. Ultra Front End downloads FFmpeg (about 80 MB, once) to record with' : `${what}. Downloads FFmpeg (about 80 MB, once)`,
+      : setup ? `Press ${btn('a')} to tick it. Ultra Front End downloads FFmpeg (about 80 MB, once) to record with` : `${what}. Downloads FFmpeg (about 80 MB, once)`,
     ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'rec-rm';
   return [
     { kind: 'row', key: 'rec', ic: icon('album'), label: setup ? `Video recording: ${what}` : 'Video recording', value: setup ? '✓' : 'Ready',
       sub: 'Record video and take screenshots from the in-game menu; they appear in the Album', act: () => toast('Ready: use Record video in the in-game menu', 3000) },
-    ...(setup ? [] : [{ kind: 'row', key: 'rec-rm', warn: rm, label: 'Remove video recording', sub: rm ? 'Press A / Enter again to remove' : 'Deletes FFmpeg from the data folder (your videos stay)',
+    ...(setup ? [] : [{ kind: 'row', key: 'rec-rm', warn: rm, label: 'Remove video recording', sub: rm ? `Press ${btn('a', 1)} again to remove` : 'Deletes FFmpeg from the data folder (your videos stay)',
       act: () => rm ? work(api('/api/extras/remove', { name: 'recorder' }), 'Video recording removed') : (P.confirm = 'rec-rm', renderPanel()) }]),
   ];
 }
@@ -3845,18 +3846,18 @@ function extraRows(d, setup) {
   if (!pm.installed) return [{ kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? `Performance overlay: ${what}` : 'Performance overlay',
     value: job ? (job.state === 'failed' ? 'Try again' : jobValue(job)) : setup ? '' : 'Install',
     sub: job?.state === 'failed' ? `Install failed: ${job.error}` : job?.state === 'installing' && job.stage ? progressText(job) : job ? 'Downloading Intel’s PresentMon from its GitHub page…'
-      : setup ? 'Press A to tick it and install Intel’s PresentMon, which reads frame times from Windows' : `${what}. Installs Intel’s PresentMon`, ...jobBar({ job }), act: install }];
+      : setup ? `Press ${btn('a')} to tick it and install Intel’s PresentMon, which reads frame times from Windows` : `${what}. Installs Intel’s PresentMon`, ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'pm-rm';
   return [
     { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? `Performance overlay: ${what}` : 'Performance overlay', value: setup ? '✓' : PM_RIGHTS[pm.rights],
       sub: `PresentMon ${pm.version} · ${{ ready: 'Ready to show in games', signout: 'Windows gives you the permission at your next sign-in',
         needed: 'PresentMon needs permission to read frame times' }[pm.rights]}`, act: () => pm.rights === 'needed' ? allowPresentmon() : toast(PM_RIGHTS[pm.rights], 3000) },
     ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: 'Show in games', value: pm.mode[0].toUpperCase() + pm.mode.slice(1),
-      sub: 'Off, Compact (FPS) or Full (frame times, CPU and GPU). Press A to change',
+      sub: `Off, Compact (FPS) or Full (frame times, CPU and GPU). Press ${btn('a')} to change`,
       act: () => api('/api/hud', {}).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
     ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: 'Give permission', value: 'Allow', act: allowPresentmon,
       sub: 'Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in' }] : []),
-    ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: 'Remove the performance overlay', sub: rm ? 'Press A / Enter again to remove' : 'Deletes PresentMon from the data folder',
+    ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: 'Remove the performance overlay', sub: rm ? `Press ${btn('a', 1)} again to remove` : 'Deletes PresentMon from the data folder',
       act: () => rm ? work(api('/api/extras/remove', { name: 'presentmon' }), 'Performance overlay removed') : (P.confirm = 'pm-rm', renderPanel()) }]),
   ];
 }
@@ -4009,7 +4010,7 @@ function autologonRows(d, setup) {
   if (!al?.available) return [];
   const sure = P.confirm === 'autologon';
   const sub = al.on ? 'Windows skips its sign-in screen when the PC starts and when it wakes from sleep'
-    : sure ? `Anyone who turns on ${HERE} is signed in as you. Press A again to turn it on`
+    : sure ? `Anyone who turns on ${HERE} is signed in as you. Press ${btn('a')} again to turn it on`
     : al.other ? `Windows signs in ${al.other} by itself now. Turn it on to sign in ${al.user} instead`
     : 'Skip Windows’ sign-in screen, so the PC goes straight to Ultra Front End. Windows asks for permission first';
   return [
@@ -4069,7 +4070,7 @@ function setupItems(d, prof) {
     case 'setup-privacy': {
       const WINDOWS = /Windows/.test(navigator.userAgent);
       return [
-        { kind: 'note', label: 'No account, ads or tracking: your library stays on this device. Press A to turn a choice on or off. You can change them later in Settings.' },
+        { kind: 'note', label: `No account, ads or tracking: your library stays on this device. Press ${btn('a')} to turn a choice on or off. You can change them later in Settings.` },
         { kind: 'row', label: 'Find artwork & info online', value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
           sub: 'Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata' },
         ...(WINDOWS ? [{ kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
@@ -4126,7 +4127,7 @@ function setupItems(d, prof) {
         sub: todo.length ? `Installs the emulators for ${todo.length} ticked system${todo.length === 1 ? '' : 's'}` : P.pick.size ? `${P.pick.size} system${P.pick.size === 1 ? '' : 's'} ticked` : '',
         act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast('Installing… Windows may ask once for permission. You can carry on', 5000); watchQueue(); } setupGo(1); } } };
       return [
-        { kind: 'note', label: 'Which systems do you play? Press A to tick or untick one. Each gets its own folder in your ROMs folder' + (ON_ANDROID ? '. Get its emulator from Google Play: Settings › Systems shows which one.' : ', and its emulator is installed for you.') },
+        { kind: 'note', label: `Which systems do you play? Press ${btn('a')} to tick or untick one. Each gets its own folder in your ROMs folder` + (ON_ANDROID ? '. Get its emulator from Google Play: Settings › Systems shows which one.' : ', and its emulator is installed for you.') },
         ...queueLine(d.queue),
         ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: `Install emulators for ${todo.length} system${todo.length === 1 ? '' : 's'}`,
           sub: 'One at a time, from each emulator’s own project. You can carry on while they install',
@@ -4142,7 +4143,7 @@ function setupItems(d, prof) {
       const pm = d.extras?.presentmon, rec = d.extras?.recorder;
       const chosen = pm?.installed || pm?.job && pm.job.state !== 'failed' || rec?.installed || rec?.job && rec.job.state !== 'failed';
       return [
-        { kind: 'note', label: 'Optional extras. Press A to tick one and it installs. You can add or remove them later in Settings › General.' },
+        { kind: 'note', label: `Optional extras. Press ${btn('a')} to tick one and it installs. You can add or remove them later in Settings › General.` },
         ...recorderRows(d, true),
         ...extraRows(d, true),
         { ...next, key: 'extras-next', label: chosen ? 'Next' : 'Skip', sub: chosen ? '' : 'Nothing extra for now' },
@@ -4156,7 +4157,7 @@ function setupItems(d, prof) {
       next,
     ];
     default: return [
-      { kind: 'html', html: `<div class="sw-hero"><span class="avatar big">${avatarHTML(prof)}</span><div class="sw-big">You’re all set${prof.name ? ', ' + esc(prof.name) : ''}</div><p>Press A on a game to see its details, Y for its quick menu, and LB / RB to switch platforms.</p></div>` },
+      { kind: 'html', html: `<div class="sw-hero"><span class="avatar big">${avatarHTML(prof)}</span><div class="sw-big">You’re all set${prof.name ? ', ' + esc(prof.name) : ''}</div><p>Press ${btn('a')} on a game to see its details, ${btn('y')} for its quick menu, and ${btn('lb')} / ${btn('rb')} to switch platforms.</p></div>` },
       { kind: 'row', label: 'Start playing', primary: true, act: finishSetup },
     ];
   }
@@ -4207,7 +4208,7 @@ async function addLib(kind) {
 // Run a request, then refresh the panel and the game row.
 // Settings › About › Uninstall (Mac): press twice; the helper moves things to the Trash and the app quits
 function uninstallRow(key, wipe, label, sub) {
-  return { kind: 'row', key, label, warn: P.confirm === key, sub: P.confirm === key ? 'Press A / Enter again to uninstall' : sub,
+  return { kind: 'row', key, label, warn: P.confirm === key, sub: P.confirm === key ? `Press ${btn('a', 1)} again to uninstall` : sub,
     act: async () => {
       if (P.confirm !== key) { P.confirm = key; return renderPanel(); }
       P.confirm = null;
@@ -4279,7 +4280,7 @@ function renderPanel() {
     if (it.kind === 'head') return `<div class="phead">${esc(it.label)}</div>`;
     if (it.kind === 'html') return it.html;
     if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
-    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}A opens the keyboard</i></span><input data-id="${it.id}" value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
+    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${btn('a')} opens the keyboard</i></span><input data-id="${it.id}" value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
@@ -4604,6 +4605,78 @@ function input(action) {
           options: () => openQuick(game()), prevTab: () => setTab(S.tab - 1), nextTab: () => setTab(S.tab + 1) };
   layers[action]?.();
 }
+// ---------- button hints: the bar at the bottom right ----------
+// hintsFor() says what the buttons do right now, for whatever is focused. It follows input() above layer by layer, in the
+// same order, and reads the same state: the two must be kept in step. When a button changes in input() or in a page's own
+// handler, change its line here, or the bar tells people something untrue.
+function hintsFor() {
+  if (INTRO.open || S.busy || PT.open || SC.shown && !SC.mini || R.open) return [];  // (the reader has its own Zoom chip, in the same corner)
+  const ok = l => ['a', l], back = (l = 'Back') => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l];
+  const kb = () => [ok(SR.zone === 'res' ? 'Open' : 'Type'), y('Delete'), back(SR.entry || SR.prompt ? 'Cancel' : 'Back')];
+  if (SP.open) return [ok('Select'), ...(SP.rows[SP.i]?.opt ? [y('Forget')] : [y('Do not disturb')]), back(SP.view || SP.fold ? 'Back' : 'Close')];
+  if (SR.entry) return kb();
+  if (P.open) return P.mapping ? [back('Cancel')] : P.confirm ? [ok('Confirm'), back('Cancel')] : [ok(P.side ? 'Open' : 'Select'), back()];
+  if (Q.open) return [ok('Select'), back('Close')];
+  if (TR.open) return [ok('Play'), y('Export'), tabs('Skip 5 s'), back()];
+  if (V.open) return document.body.classList.contains('video-playing') ? [] : [tabs('Browse'), ...(V.items[V.i]?.capture ? [y('More')] : []), back('Close')];
+  if (AP.open) return [tabs('Filter'), back()];
+  if (GP.open) return [ok(GP.zone ? 'View' : 'Select'), back()];
+  if (NP.open) {
+    const store = NP.store, n = NP.items[NP.i];
+    const a = NP.tab === 'price' ? (NP.price?.connected === false ? 'Connect' : NP.side ? 'Open' : NP.deal ? 'Open shop' : n?.search ? 'Search' : 'Compare')
+      : spotting() ? (NP.btn === 1 ? 'Compare' : 'Open') : NP.tab === 'cal' || NP.tab === 'disc' || NP.tab === 'wish' ? 'Open' : 'Read';
+    return [ok(a), ...(spotting() && n ? [['x', 'Compare']] : []), ...(store ? [y('Search')] : []), tabs('Tabs'), back()];
+  }
+  if (SR.open) return kb();
+  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? 'Connect' : 'Open')] : []), back()];
+  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? 'Sort' : 'Search') : LP.zone === 'cats' ? 'Browse' : 'Open'), y('Sort'), tabs('Category'), back()];
+  if (AL.open) return [...(albumItems().length ? [ok('Open'), y('More')] : []), tabs('Views'), back()];
+  if (D.open) {
+    if (D.menu) return [ok('Select'), back('Close')];
+    const act = detailActions()[D.a], text = act?.more ? 'More' : /^Press/.test(act?.label) ? 'Confirm' : act?.label || 'Select';
+    return [ok(D.col ? (achList() ? 'Open' : 'Read') : D.row === 1 ? 'View' : D.row === -1 ? 'Open' : text), y('Menu'), back()];
+  }
+  const tab = TABS.length > 1 ? [tabs('Tabs')] : [];
+  if (S.zone === 2) return [ok('Done'), ...tab, back()];
+  if (S.zone === 1) return [ok('Open'), ...tab, back()];
+  return game() ? [ok('Open'), y('Menu'), ...tab, ['view', 'Quick Access']] : [ok('Add games'), ...tab];
+}
+// Which pad is in use, from the browser's id as the tester knows it (Xbox when the helper reads it: it only reads XInput)
+let padKind = 'xbox', padSeen = '';
+const KEY_OF = { a: 'Enter', b: 'Esc', x: 'X', y: 'O', lb: 'Q', rb: 'E', view: 'F2' };  // the key that does what each button does (KEYS and LETTER_KEYS below)
+const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', rb: 'R1', view: 'Create' };
+// A button's name for the pad in use ('a' gives A, or Cross on a PlayStation pad), or its key when the last press was on the
+// keyboard. Buttons are named by place: a face button is 'a' at the bottom, 'b' to the right, 'x' left, 'y' at the top.
+// both: a text that also names the key for people on a keyboard ("A / Enter") says so; the keyboard's own name stands alone.
+function btn(k, both) {
+  const key = k === 'y' && S.optKey ? S.optKey.toUpperCase() : KEY_OF[k];
+  if (lastSrc === 'key') return key;
+  const name = padKind.startsWith('ps') ? (k === 'view' ? { ps4: 'Share', ps3: 'Select' }[padKind] || 'Create' : PS_OF[k])
+    : padKind.startsWith('sw') ? { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', view: '−' }[k]  // Nintendo's letters sit swapped
+    : { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', view: 'View' }[k];
+  return both ? `${name} / ${key}` : name;
+}
+// The face buttons of a PlayStation pad are drawn as their shapes; the others are a round chip with the letter, or a pill
+const PS_SHAPES = { a: '<path d="M7 7l10 10M17 7L7 17"/>', b: '<circle cx="12" cy="12" r="5.6"/>', x: '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1.2"/>', y: '<path d="M12 5.8l6.4 11.2H5.6z"/>' };
+function glyph(k) {
+  const ps = lastSrc !== 'key' && padKind.startsWith('ps'), face = lastSrc !== 'key' && 'abxy'.includes(k);
+  return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${k}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[k]}</svg>` : esc(btn(k))}</i>`;
+}
+// Drawn after each press and when a page opens or closes, and only when what it would say has changed
+let hintsHtml = '';
+function hintsDraw() {
+  const html = S.hints === false || WALLPAPER ? '' : hintsFor().map(([k, label]) => `<span>${[].concat(k).map(glyph).join('')}<b>${esc(label)}</b></span>`).join('');
+  if (html === hintsHtml) return;
+  hintsHtml = html;
+  const bar = $('#hintbar');
+  bar.innerHTML = html;
+  bar.classList.toggle('on', !!html);
+}
+// A page opening or closing shows in the body's classes (the launch screen in its own)
+let hintsBody = '';
+new MutationObserver(() => { if (document.body.className !== hintsBody) { hintsBody = document.body.className; safely(hintsDraw); } })
+  .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => safely(hintsDraw)).observe($('#launch'), { attributes: true, attributeFilter: ['class'] });
 const KEYS = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right', enter: 'ok', escape: 'back', f2: 'system' };
 const LETTER_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'ok', backspace: 'back', o: 'options', x: 'alt', contextmenu: 'options',
   q: 'prevTab', e: 'nextTab', pageup: 'prevTab', pagedown: 'nextTab' };
@@ -4777,7 +4850,9 @@ function inputFrom(src, act) {
   if (last && last.src !== src && now - last.t < 220) return;
   LAST_INPUT[act] = { src, t: now }; lastSrc = src;
   if (src !== 'mouse') { pointerUsed(false); document.body.classList.add('idle'); }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
+  if (src === 'pad' || src === 'xinput') padKind = src === 'pad' ? padDrawing(padSeen) : 'xbox';  // what the hint bar and the texts call the buttons
   safely(() => input(act));
+  safely(hintsDraw);
 }
 function poll() {
   requestAnimationFrame(poll);
@@ -4787,6 +4862,7 @@ function poll() {
   const gp = !document.hasFocus() ? null : [...(navigator.getGamepads?.() || [])].find(p => p && !(HP.live && HP.pads && (ON_LINUX || /xinput|xbox/i.test(p.id))));  // (on Linux the helper reads every pad)
   if (gp) {
     const b = n => !!gp.buttons[n]?.pressed, ax = n => gp.axes[n] || 0;
+    padSeen = gp.id;
     if (!S.pad && (gp.buttons.some(x => x.pressed) || gp.axes.some(a => Math.abs(a) > .5))) S.pad = true;
     rep('u', b(12) || ax(1) < -.55, t, () => inputFrom('pad', 'up'));
     rep('d', b(13) || ax(1) > .55, t, () => inputFrom('pad', 'down'));
