@@ -110,6 +110,13 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-launch]'), function (b) { b.addEventListener('click', open); });
+  // on a Mac or Linux the button waits for their version: "Available soon"
+  var ua = navigator.userAgent, other = /Android|iPhone|iPad/.test(ua) ? '' : /Mac/.test(ua) ? 'macOS' : /Linux|X11/.test(ua) ? 'Linux' : '';
+  if (other) Array.prototype.forEach.call(document.querySelectorAll('[data-launch]'), function (b) {
+    b.disabled = true;
+    b.setAttribute('aria-label', 'Launch in your browser: available soon on ' + other);
+    var tag = document.createElement('span'); tag.className = 'badge'; tag.textContent = 'Available soon'; b.appendChild(tag);
+  });
   // ultrafrontend.app/?launch: how the Ultra Front End service opens this page (the Xbox button): straight into the app,
   // and the address goes back to plain ultrafrontend.app
   if (/[?&]launch\b/.test(location.search)) {
