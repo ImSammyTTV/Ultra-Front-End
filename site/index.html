@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ultra Front End: your games, one console-style home</title>
-  <meta name="description" content="Ultra Front End is a free, open-source, fullscreen game launcher for Windows 10 and 11, built for the controller. Your PC games, emulators and ROMs on one home screen.">
+  <meta name="description" content="Ultra Front End is a free, open-source, fullscreen game launcher for Windows 10 and 11. It works like a console's home screen: your PC games, emulators and ROMs in one place, used with a controller.">
   <meta name="theme-color" content="#070c1a">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://ultrafrontend.app/">
@@ -14,18 +14,18 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Ultra Front End">
   <meta property="og:title" content="Ultra Front End: your games, one console-style home">
-  <meta property="og:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller. Your PC games, emulators and ROMs on one home screen.">
+  <meta property="og:description" content="A free, open-source game launcher for Windows that works like a console's home screen. Your PC games, emulators and ROMs in one place, used with a controller.">
   <meta property="og:url" content="https://ultrafrontend.app/">
   <meta property="og:image" content="https://ultrafrontend.app/img/fe-home.jpg">
   <meta property="og:image:width" content="1920">
   <meta property="og:image:height" content="1080">
-  <meta property="og:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
+  <meta property="og:image:alt" content="The Ultra Front End home screen: a row of game covers over the selected game's artwork, with round buttons below for the Library, Store, Settings and more.">
   <meta property="og:locale" content="en_GB">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ultra Front End: your games, one console-style home">
-  <meta name="twitter:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller.">
+  <meta name="twitter:description" content="A free, open-source game launcher for Windows that works like a console's home screen. Use it with a controller.">
   <meta name="twitter:image" content="https://ultrafrontend.app/img/fe-home.jpg">
-  <meta name="twitter:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
+  <meta name="twitter:image:alt" content="The Ultra Front End home screen: a row of game covers over the selected game's artwork, with round buttons below for the Library, Store, Settings and more.">
 
   <link rel="stylesheet" href="style.css">
   <script src="site.js" defer></script>
@@ -37,7 +37,7 @@
     "name": "Ultra Front End",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Windows 10, Windows 11",
-    "description": "A free, open-source, fullscreen, controller-first game launcher for Windows.",
+    "description": "A free, open-source, fullscreen game launcher for Windows 10 and 11 that works like a console's home screen. It is used with a controller and puts PC games, emulators and ROMs in one place. It comes with no games, ROMs or BIOS files.",
     "url": "https://ultrafrontend.app/",
     "downloadUrl": "https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest",
     "license": "https://opensource.org/license/mit",
@@ -89,8 +89,8 @@
       <nav class="nav" aria-label="Page sections">
         <a href="#frontend">Front end</a>
         <a href="#libraries">Libraries</a>
-        <a href="#store">Store</a>
         <a href="#controls">Controls</a>
+        <a href="#store">Store</a>
         <a href="#extras">Extras</a>
         <a href="#install">Install</a>
       </nav>
@@ -112,7 +112,7 @@
         <img class="hero-logo" src="img/logo.png" alt="Ultra Front End logo" width="512" height="512">
         <p class="eyebrow">Free and open source · Windows 10 and 11</p>
         <h1 id="hero-title">Your games, one <span class="accent">console-style</span> home</h1>
-        <p class="lead">Ultra Front End is a fullscreen game launcher for Windows, built for the controller. Your PC games, emulators and ROMs sit on one home screen, with a menu you can open over any game.</p>
+        <p class="lead">Ultra Front End is a free game launcher for Windows that works like a console's home screen. It fills the screen and puts your PC games, emulators and ROMs in one place. It's made for playing with a controller, on a TV or at your desk.</p>
         <div class="cta-row">
           <a class="btn btn-primary btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">
             <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
@@ -123,13 +123,13 @@
             View on GitHub
           </a>
         </div>
-        <p class="cta-note">Free. MIT licence. No account needed.</p>
+        <p class="cta-note">Free, with no account needed. It doesn't come with any games, ROMs or BIOS files.</p>
 
         <figure class="hero-shot">
           <video autoplay muted loop playsinline preload="auto" poster="img/fe-home.jpg" width="1920" height="1080" aria-label="A tour of Ultra Front End: the home screen and its platform tabs, a game's page, the game menu, Quick Access, the Library and Settings.">
             <source src="img/tour.webm" type="video/webm">
             <source src="img/tour.mp4" type="video/mp4">
-            <img src="img/fe-home.jpg" alt="The Ultra Front End home screen: a row of game covers over the selected game's artwork, with round buttons for Library, Store, Settings and more." width="1920" height="1080">
+            <img src="img/fe-home.jpg" alt="The Ultra Front End home screen: a row of game covers over the selected game's artwork, with round buttons below for the Library, Store, Settings and more." width="1920" height="1080">
           </video>
         </figure>
       </div>
@@ -141,81 +141,81 @@
         <div class="section-head reveal">
           <p class="eyebrow">The front end</p>
           <h2 id="frontend-title">Feels like a console</h2>
-          <p>Every screen is made for the controller and the TV, from the home screen to the settings.</p>
+          <p>Every screen is made for a controller and a TV. These are the ones you'll use most.</p>
         </div>
 
         <div class="feature reveal">
           <div class="feature-copy">
             <h3>A home screen for all your games</h3>
-            <p>Your games sit in one row of covers, with the selected game's artwork filling the screen behind them. Tabs along the bottom sort them by platform.</p>
+            <p>Your games sit in one row of covers, and the selected game's artwork can fill the screen behind them. Tabs along the bottom choose which games the row shows.</p>
             <ul class="ticks">
-              <li>PC, PS5, Switch, Wii and the rest each get a tab</li>
+              <li>PC and each emulated system get their own tab</li>
               <li>Recently played games come first</li>
-              <li>Round buttons for the Library, Album, Search, Store and Settings</li>
+              <li>Round buttons open the Library, Emulators, Album, Search, Store, News, your web browser and Settings</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/fe-home.jpg" alt="The home screen: a row of game covers over Fortnite's artwork, with round buttons below for Library, Emulators, Album, Search, Store, News and Settings." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/fe-home.jpg" alt="The home screen: a row of game covers over the selected game's artwork, with round buttons below for Library, Emulators, Album, Search, Store, News, Browser and Settings." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
 
         <div class="feature feature-flip reveal">
           <div class="feature-copy">
             <h3>A page for every game</h3>
-            <p>Press A on a game for its page: what it's about, how long you've played, achievements, screenshots, its trailer and the latest news.</p>
+            <p>Press A on a game to open its page. Read what it's about, watch the trailer, then play or install it from there.</p>
             <ul class="ticks">
               <li>Playtime, last played and achievements</li>
-              <li>Screenshots and the trailer, right there</li>
-              <li>News from the game's developers</li>
+              <li>Screenshots and trailers on the same page</li>
+              <li>Its Metacritic score, when it has one</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/fe-details.jpg" alt="Fortnite's game page: its logo, description, playtime and release date, Install and Watch trailer buttons, and screenshots." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/fe-details.jpg" alt="A game's page: its logo, Metacritic score and description, playtime and last played, Install and Watch trailer buttons, and a row of screenshots." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
 
         <div class="feature reveal">
           <div class="feature-copy">
             <h3>Make each game your own</h3>
-            <p>Press Y on any game to add it to your favourites or a collection, change its artwork or name, or hide it.</p>
+            <p>Press Y on any game for its menu. Add it to your favourites or a collection, rename it, change its artwork, or hide it.</p>
             <ul class="ticks">
-              <li>Favourites and your own collections</li>
-              <li>Pick its artwork, or rename it</li>
-              <li>Hide what you don't play</li>
+              <li>Favourites get their own tab on the home screen</li>
+              <li>Collections are groups you make yourself</li>
+              <li>Hidden games come back from Settings › Hidden games</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/fe-gamemenu.jpg" alt="The game menu for Fortnite, beside the home screen: Game details, Add to Favourites, Collections, Artwork, Rename, App location and Hide game." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/fe-gamemenu.jpg" alt="The game menu open beside the home screen: Game details, Add to Favourites, Collections, Artwork, Rename, App location and Hide game." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
 
         <div class="feature feature-flip reveal">
           <div class="feature-copy">
             <h3>Quick Access, from anywhere</h3>
-            <p>Press View for the things you'd reach for mid-game: sound, controller batteries, network and display, friends, and your music.</p>
+            <p>Press View for Quick Access. It has the things you'd otherwise go to Windows for: sound, batteries, Wi-Fi and display, friends, music and power.</p>
             <ul class="ticks">
-              <li>Volume and audio output</li>
-              <li>Controller batteries at a glance</li>
+              <li>Volume, sound output and Bluetooth headphones</li>
+              <li>Controller batteries, Wi-Fi, resolution and refresh rate</li>
               <li>Sleep, restart or shut down the PC</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/fe-quickaccess.jpg" alt="Quick Access open over the home screen: Sound, Batteries, Network and display, Friends, Controller mouse, Settings, power buttons and the music that's playing." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/fe-quickaccess.jpg" alt="Quick Access open beside the home screen: Sound, Batteries, Network and display, Friends, Controller mouse and Settings, with power buttons and music controls below." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
 
         <div class="feature reveal">
           <div class="feature-copy">
             <h3>Your whole library</h3>
-            <p>Every game as a grid, sorted the way you like, with categories along the top. Start typing to search it.</p>
+            <p>The Library shows your PC games as a grid, and Emulators does the same for your emulated games. Filter them by category, sort them, or search.</p>
             <ul class="ticks">
-              <li>Categories such as Action, Racing and Indie</li>
+              <li>Categories for favourites, collections, stores and genres</li>
               <li>Sort by name, recently played or most played</li>
-              <li>Search as you type</li>
+              <li>Start typing on a keyboard to search</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/fe-library.jpg" alt="The Library page: six game covers in a grid, with category filters and Search and Sort buttons above them." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/fe-library.jpg" alt="The Library page: six game covers in a grid, each with its name and store, with category filters and Search and Sort buttons above." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
       </div>
@@ -227,7 +227,7 @@
         <div class="section-head reveal">
           <p class="eyebrow">Libraries</p>
           <h2 id="libraries-title">Every game in one place</h2>
-          <p>Installed games are found by themselves. Store games start through their own launcher, so sign-in, updates and cloud saves still work.</p>
+          <p>Games you've installed from these launchers show up by themselves. Each still starts through its own launcher, so sign-in, updates and cloud saves keep working. Connect Steam or Epic to see the games you own but haven't installed.</p>
         </div>
 
         <ul class="chips reveal" aria-label="Supported libraries">
@@ -247,45 +247,19 @@
         <div class="cards cards-3">
           <article class="card reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg></span>
-            <h3>Emulators set up for you</h3>
-            <p>Pick the consoles you play and their emulators are set up for you. Add more any time in Settings › Systems.</p>
+            <h3>Emulators installed for you</h3>
+            <p>Choose from about 70 systems, and each one's emulator is installed for you from its own project. Put your games in that system's folder and they join your home screen. Add systems any time in Settings › Systems.</p>
           </article>
           <article class="card reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></span>
-            <h3>A menu over any game</h3>
-            <p>Open the in-game menu for volume, music, screenshots, recording and Close game. While it's open, your controller works the menu, not the game.</p>
+            <h3>A menu over your game</h3>
+            <p>Press the Xbox button while you play for volume, music, screenshots, video recording and Close game. While the menu is open, your controller works the menu, not the game.</p>
           </article>
           <article class="card reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></span>
             <h3>Artwork that fills itself in</h3>
-            <p>Covers come from Steam and libretro. Connect SteamGridDB (free, optional) to pick any game's cover, background and logo, animated ones too.</p>
+            <p>Covers, backgrounds and descriptions are looked up for you. Connect SteamGridDB (free, optional) to choose any game's cover, logo and background yourself, with animated covers and backgrounds too.</p>
           </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ Store ============ -->
-    <section class="section" id="store" aria-labelledby="store-title">
-      <div class="wrap">
-        <div class="section-head reveal">
-          <p class="eyebrow">The Store</p>
-          <h2 id="store-title">Find what to play next</h2>
-          <p>Browse games, sales and release dates from the sofa. When you buy, it's from the shop itself.</p>
-        </div>
-
-        <div class="feature reveal">
-          <div class="feature-copy">
-            <h3>Discover, compare and plan</h3>
-            <p>Picks shaped by what you play, each with its own page of screenshots, trailers and review scores. Compare prices across shops, and see what's coming out.</p>
-            <ul class="ticks">
-              <li>Suggestions based on your recently played games, and Epic's free games</li>
-              <li>Prices at each shop and a year of price history, with your own free IsThereAnyDeal key</li>
-              <li>A release calendar, and your Steam wishlist with its sales</li>
-            </ul>
-          </div>
-          <figure class="shot">
-            <img src="img/discover.jpg" alt="The Store's Discover page: a featured game fills the screen, with View game and Compare prices buttons and a row of games picked for you." width="1920" height="1080" loading="lazy" decoding="async">
-          </figure>
         </div>
       </div>
     </section>
@@ -300,8 +274,8 @@
             <p>It can start with Windows and wait in the background. Press the Xbox button and you're on your home screen.</p>
             <ul class="ticks">
               <li>Starts with Windows, if you want it to</li>
-              <li>Opens with the Xbox button</li>
-              <li>Keeps itself up to date, and installs updates when you're not playing</li>
+              <li>Opens with the Xbox button, or by holding View and Start</li>
+              <li>Can keep Windows notifications hidden while you play</li>
             </ul>
           </div>
           <figure class="shot">
@@ -317,7 +291,7 @@
         <div class="section-head reveal">
           <p class="eyebrow">Controls</p>
           <h2 id="controls-title">Built for the controller</h2>
-          <p>Everything works from the sofa. A keyboard, a mouse and touch screens work too.</p>
+          <p>Every screen works with a controller, and text fields open an on-screen keyboard. A keyboard, a mouse and touch screens work too.</p>
         </div>
 
         <div class="controls reveal">
@@ -328,7 +302,7 @@
               <div><dt><kbd class="k-y">Y</kbd> <span class="or">or</span> <kbd>Start</kbd></dt><dd>Game menu</dd></div>
               <div><dt><kbd>View</kbd></dt><dd>Quick Access</dd></div>
               <div><dt><kbd>LB</kbd> <kbd>RB</kbd></dt><dd>Change tab</dd></div>
-              <div><dt><kbd>Xbox</kbd> <span class="or">or</span> <kbd>Steam</kbd></dt><dd>Open the frontend</dd></div>
+              <div><dt><kbd>Xbox</kbd> <span class="or">or</span> <kbd>Steam</kbd></dt><dd>Open the app</dd></div>
             </dl>
           </div>
           <div class="panel">
@@ -344,24 +318,51 @@
       </div>
     </section>
 
+    <!-- ============ Store ============ -->
+    <section class="section" id="store" aria-labelledby="store-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">The Store</p>
+          <h2 id="store-title">Find what to play next</h2>
+          <p>Browse games, prices and release dates with the controller. Ultra Front End doesn't sell anything: when you choose to buy, the shop itself opens.</p>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>Discover, compare and plan</h3>
+            <p>Every game in the Store has its own page, with screenshots, trailers and its price. From there you can compare prices or open it in the shop.</p>
+            <ul class="ticks">
+              <li>Discover: picks based on the Steam games you've played, plus top sellers, new releases and this week's free games on Epic</li>
+              <li>Prices: what each shop charges and a year of price history, with your own free IsThereAnyDeal key</li>
+              <li>Calendar and Wishlist: upcoming games on their release day, and your Steam wishlist with its discounts</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/discover.jpg" alt="The Store's Discover page: a featured game fills the screen, with View game and Compare prices buttons and a row of games picked for you." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ Extras ============ -->
     <section class="section" id="extras" aria-labelledby="extras-title">
       <div class="wrap">
         <div class="section-head reveal">
           <p class="eyebrow">Extras</p>
           <h2 id="extras-title">The small things, included</h2>
+          <p>They all come with the app. Video recording and the performance overlay are optional downloads, added in the setup guide or in Settings.</p>
         </div>
 
         <ul class="tiles reveal">
-          <li><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><div><h3>Performance overlay</h3><p>See how a game is running while you play.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><div><h3>Controller tester</h3><p>Check every button and stick.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><div><h3>Achievements</h3><p>Your progress, next to your games.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-news"/></svg><div><h3>Game news</h3><p>News for the games you play.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-album"/></svg><div><h3>Album</h3><p>Your screenshots and videos in one place.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-resume"/></svg><div><h3>Quick Resume</h3><p>Get back to what you were playing.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><div><h3>Resolution and refresh rate</h3><p>Change them from Quick Access, or set them per game.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div><h3>Windows power mode</h3><p>Switch power mode without leaving the app.</p></div></li>
-          <li><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg><div><h3>Updates itself</h3><p>Updates install when you're not playing.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><div><h3>Performance overlay</h3><p>FPS, frame times, CPU and GPU use while you play.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><div><h3>Controller tester</h3><p>See every button, trigger and stick respond as you press it.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><div><h3>Achievements</h3><p>Steam achievements, and RetroAchievements for emulated games, once you connect your accounts.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-news"/></svg><div><h3>Game news</h3><p>The latest news from your Steam games, on one page.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-album"/></svg><div><h3>Album</h3><p>Your screenshots and recordings, grouped by game. Trim a video or export it to share.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-resume"/></svg><div><h3>Quick Resume</h3><p>Freeze a game and carry on later, while the PC stays on. You turn it on per game.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><div><h3>Resolution and refresh rate</h3><p>Change them from Quick Access, or set them for each game.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div><h3>Windows power mode</h3><p>Choose Efficiency, Balanced or Performance from Quick Access.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg><div><h3>Updates itself</h3><p>New versions download in the background and install when you're not playing.</p></div></li>
         </ul>
       </div>
     </section>
@@ -383,7 +384,7 @@
 
             <div class="note" role="note">
               <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
-              <p><strong>Windows may say it “protected your PC”.</strong> That's because the app isn't code-signed yet. Choose <strong>More info › Run anyway</strong>.</p>
+              <p><strong>Windows may say it “protected your PC”.</strong> The app isn't code-signed. Choose <strong>More info › Run anyway</strong>.</p>
             </div>
 
             <!--
@@ -404,7 +405,7 @@
                   <span class="copy-label">Copy</span>
                 </button>
               </div>
-              <p class="winget-note soon-only">The listing is waiting for Microsoft's approval, so this command won't work just yet. Use the download button for now.</p>
+              <p class="winget-note soon-only">The winget listing is waiting for Microsoft's approval, so this command doesn't work yet. Use the download button for now.</p>
               <p class="winget-note live-only">Open Terminal and run this command. winget skips the “protected your PC” message.</p>
               <span class="visually-hidden" role="status" aria-live="polite" id="copy-status"></span>
             </div>
@@ -415,21 +416,21 @@
               <span class="step-num" aria-hidden="true">1</span>
               <div>
                 <h3>Install it</h3>
-                <p>Download Setup and run it. Everything goes in <code>C:\Ultra-Front-End</code>, with your ROMs and emulators beside the app.</p>
+                <p>Download <code>UltraFrontEnd-Setup.exe</code> and run it. Everything goes in <code>C:\Ultra-Front-End</code>, with folders for your ROMs and emulators beside the app.</p>
               </div>
             </li>
             <li>
               <span class="step-num" aria-hidden="true">2</span>
               <div>
                 <h3>Follow the setup guide</h3>
-                <p>Pick your consoles and whether it starts with Windows.</p>
+                <p>Choose a name, the systems you play and whether it starts with Windows. If it installs emulators, Windows may ask for permission once.</p>
               </div>
             </li>
             <li>
               <span class="step-num" aria-hidden="true">3</span>
               <div>
                 <h3>Play</h3>
-                <p>Installed games are found by themselves. Connect store accounts in Settings › Accounts for the rest.</p>
+                <p>Your installed games are found by themselves. Connect Steam or Epic in Settings › Accounts to see the rest of what you own.</p>
               </div>
             </li>
           </ol>
@@ -450,12 +451,12 @@
           <article class="card card-compact reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg></span>
             <h3>Open source</h3>
-            <p>MIT licensed. The code is on GitHub.</p>
+            <p>Released under the MIT licence. All the code is on GitHub.</p>
           </article>
           <article class="card card-compact reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-user-off"/></svg></span>
             <h3>No account</h3>
-            <p>Nothing to sign up for. Your library stays on your PC.</p>
+            <p>Ultra Front End has no account of its own. Connecting your store accounts is optional, and your library stays on your PC.</p>
           </article>
           <article class="card card-compact reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
@@ -465,7 +466,7 @@
           <article class="card card-compact reveal">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg></span>
             <h3>Free</h3>
-            <p>If you'd like to say thanks, you can <a href="https://ko-fi.com/imsammy">buy me a drink on Ko-fi</a>.</p>
+            <p>It costs nothing. If you'd like to say thanks, you can <a href="https://ko-fi.com/imsammy">buy me a drink on Ko-fi</a>.</p>
           </article>
         </div>
 
