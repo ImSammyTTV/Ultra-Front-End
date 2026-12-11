@@ -471,13 +471,17 @@ function animPlan(root) {
     if (want) im.src = want; else im.removeAttribute('src');
   });
 }
+// A game that has to be downloaded before it plays gets a small download badge, on the home row, in Library
+// and in Search. Cloud entries (a streaming service's app or site) play with nothing installed, so they are never marked.
+const needsInstall = g => g.installed === false && g.source !== 'Cloud';
+const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="Not installed">${icon('download')}</i>` : '';
 function tileHTML(g, i, animate) {
   // The title card underneath shows whenever a cover is missing or fails to load.
-  return `<div class="tile${animate ? ' in' : ''}${g.installed === false ? ' cloud' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
+  return `<div class="tile${animate ? ' in' : ''}${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
     <div class="art"><div class="ph"><span>${esc(g.title)}</span></div>
     ${g.cover ? `<img src="${esc(g.cover)}" alt="" draggable="false" loading="lazy" onerror="coverRetry(this)">` : ''}</div>
     ${g.coverAnim ? `<img class="anim-cover" data-anim="${esc(g.coverAnim)}" alt="" draggable="false" onerror="this.remove()">` : ''}
-    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
+    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
 }
 let rowKey = '';
 function buildRow(animate) {
@@ -931,6 +935,7 @@ async function launchGame(g) {
   logo.removeAttribute('src');
   title.textContent = g.title;
   L.querySelector('.ls').textContent = g.installed === false ? 'Opening install' : 'Launching';
+  L.querySelector('.lh').textContent = (g.installed === false ? '' : 'The game is still starting. ') + 'Press B or tap to hide this screen.';
   L.querySelector('.ln').textContent = API ? '' : "Preview: games don't launch yet";
   heroOf(g).then(h => { if (h && L.classList.contains('on')) { bg.style.cssText = `background-image:url("${h}")`; L.classList.add('wide'); } });
   detailsFor(g)?.info.then(d => {
@@ -2488,8 +2493,8 @@ function searchRun() {
     .sort((a, b) => (normT(b.title).startsWith(words[0]) - normT(a.title).startsWith(words[0])) || byRecent(a, b)).slice(0, 40);
   SR.r = Math.min(SR.r, Math.max(0, SR.results.length - 1));
   if (!SR.results.length && SR.zone === 'res') SR.zone = 'kb';
-  $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit" data-i="${i}">
-      <div class="sr-cover">${coverHTML(g)}</div>
+  $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}">
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(platformOf(g))}</div></div>`).join('')
     : `<div class="d-empty">${words.length ? 'No games match that.' : 'Start typing to find a game.'}</div>`;
   searchFocus();
@@ -2600,8 +2605,8 @@ function renderLibraryPage() {
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
       c.genre ? '' : LP.mode === 'emu' && i ? tabIcon(c.name) : ''}${LP.mode === 'emu' && i && !c.genre && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
-      <div class="sr-cover">${coverHTML(g)}</div>
+  $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(LP.mode === 'emu' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
     : `<div class="d-empty">${LP.mode === 'pc' && !lpBase().length && LIB.some(g => g.source === 'Emulators') ? 'No PC games yet. Your emulated games are on the Emulators page.' : 'No games here.'}</div>`;
   lpFocus();
@@ -4740,6 +4745,8 @@ addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); saf
 // Touch and mouse: one round back button over every page and menu, doing what B does on the top one. It shows once a
 // pointer is used and goes again with the controller or the keys, so a controller-only screen never has it.
 const pointerUsed = on => document.body.classList.toggle('ptr', on);
+$('#backbtn').addEventListener('click', () => inputFrom('mouse', 'back'));  // exactly B: the page on top decides what that closes
+$('#launch').addEventListener('click', () => { if (S.busy) cancelLaunch(); });  // a tap hides the launch screen as B does
 document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
 addEventListener('pointerdown', () => pointerUsed(true), { capture: true, passive: true });
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch
