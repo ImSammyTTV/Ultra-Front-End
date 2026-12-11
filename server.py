@@ -903,7 +903,7 @@ def release_calendar():
 
 
 # ---------------------------------------------------------------- GOG wishlist (Store > Wishlist)
-# GOG has no public wishlist API. Like Heroic, this uses GOG Galaxy's own sign-in: the user signs in on GOG's site and
+# GOG has no public wishlist API. This uses GOG Galaxy's own sign-in: the user signs in on GOG's site and
 # pastes the address they land on.
 GOG_CLIENT = ("46899977096215655", "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9")
 GOG_REDIRECT = "https://embed.gog.com/on_login_success?origin=client"
@@ -1334,7 +1334,7 @@ def price_open(gid, n):
 
 
 # ---------------------------------------------------------------- Epic
-# Epic has no public library API. Like Legendary/Heroic, this uses the Epic Games launcher's own OAuth client.
+# Epic has no public library API. This uses the Epic Games launcher's own OAuth client.
 EPIC_CLIENT = ("34a02cf8f4414e29b15921876da36f9a", "daafbccc737745039dffe53d94fc76cf")
 EPIC_LOGIN_URL = "https://www.epicgames.com/id/login?redirectUrl=" + urllib.parse.quote(
     f"https://www.epicgames.com/id/api/redirect?clientId={EPIC_CLIENT[0]}&responseType=code", safe="")
