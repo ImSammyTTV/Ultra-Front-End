@@ -187,10 +187,16 @@ function tabIcon(name) {
   if (logo in WORDMARK) return `<span class="ticon wm ${logo}" style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo]}"></span>`;
   return logo ? `<span class="ticon ${logo}" style="--logo:url(assets/platforms/${logo}.svg)"></span>` : `<span class="tsvg">${icon('pad')}</span>`;
 }
+let LIB_ERRORS = new Set();
 async function loadLibrary() {
   if (API) {
     // (the tile for a game that's nearly out goes once it's been out two days, even with the app left open)
-    try { const r = await api('/api/library'); LIB = r.games; libStamp = r.scanned; window.addonEmit?.('library', LIB.length); } catch (e) { toast(e.message); }
+    try {
+      const r = await api('/api/library'); LIB = r.games; libStamp = r.scanned; window.addonEmit?.('library', LIB.length);
+      // one toast for what's newly wrong, not one for every scan that still has the same problem
+      const fresh = (r.errors || []).filter(e => !LIB_ERRORS.has(e)); LIB_ERRORS = new Set(r.errors || []);
+      if (fresh.length) toast(fresh[0] + (fresh.length > 1 ? ` (and ${fresh.length - 1} more in Settings)` : ''));
+    } catch (e) { toast(e.message); }
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
   }
@@ -1697,7 +1703,9 @@ async function loadNewsTab() {
   } else {
     try {
       newsReq ??= api('/api/news').finally(() => setTimeout(() => newsReq = null, 600000));
-      NP.games = (await newsReq).news;
+      const r = await newsReq;
+      NP.games = r.news; NP.gamesDown = !!r.offline;
+      if (r.offline) newsReq = null;  // not kept: asked again next time
     } catch (e) { NP.games ??= []; newsReq = null; toast(e.message); }  // (asked again next time, not in ten minutes)
   }
   if (NP.open && NP.tab === tab) renderNewsPage();
@@ -2100,7 +2108,7 @@ function renderPrices() {
   if (!p) grid.innerHTML = '<div class="d-empty">Comparing prices…</div>';
   else if (off) grid.innerHTML = '<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press A to add it.</div>';
   else if (d) grid.innerHTML = `<div class="pl-list"><div class="pr-head">${d.image ? `<div class="pr-art" style="background-image:url(&quot;${esc(d.image)}&quot;)"></div>` : ''}
-      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
+      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.failed ? 'Couldn’t load the shops. Press B and try again' : d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
     + NP.items.map((n, i) => priceRow(i, i ? '' : 'pr-best', `${shopLogo(n.shop)}
       <div class="pr-name"><b>${esc(n.shop)}</b><small>${esc([usedShop(n.shop) && 'In your launchers', n.drm && `Activates on ${n.drm}`, n.voucher && `Use code ${n.voucher}`].filter(Boolean).join(' · '))}</small></div>
       ${i ? '' : '<span class="pr-flag">Best price</span>'}<span class="pr-open">Open shop</span>${cutBadge(n)}<div class="pr-price">${priceTag(n)}</div>`)).join('') + '</div><aside class="pl-side"></aside>';
@@ -2126,12 +2134,21 @@ function priceLine(n, i) {
 // The list carries on with IsThereAnyDeal's hot deals, a page at a time as the end comes near. Not for a search.
 async function moreDeals() {
   const p = NP.price;
-  if (!p || p.loading || p.next === 0 || p.items[0]?.row === 'Search results' || p.connected === false) return;
+  if (!p || p.loading || p.next === 0 || p.items[0]?.row === 'Search results' || p.connected === false || Date.now() < (p.retryAt || 0)) return;
   p.loading = true;
   let r;
   try { r = await api('/api/prices?more=' + (p.next || 0)); } catch { r = { items: [], error: true }; }
   p.loading = false;
-  if (r.error) return;  // asked again on the next scroll
+  const list0 = $('#newspage .pl-list');
+  list0?.querySelector('.pl-moreerr')?.remove();
+  if (r.error) {  // not asked again for 20 seconds (scrolling at the end would ask on every tick); it says so, then tries again by itself
+    p.retryAt = Date.now() + 20000;
+    if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) {
+      list0?.insertAdjacentHTML('beforeend', `<div class="d-empty pl-moreerr">${esc(typeof r.error === 'string' ? r.error : 'Couldn’t load more deals.')}</div>`);
+      setTimeout(() => { if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) moreDeals(); }, 20000);
+    }
+    return;
+  }
   const have = new Set(p.items.map(n => n.id)), fresh = r.items.filter(n => !have.has(n.id));
   const first = !p.items.some(n => n.row === 'Hot deals right now');
   p.items = [...p.items, ...fresh];  // (a new list: the saved reply may still be in use)
@@ -2157,7 +2174,12 @@ function priceOk() {
     if (NP.deal !== deal) return;
     deal.deals = r.deals;
     if (NP.open && NP.tab === 'price') renderPrices();
-  }, e => toast(e.message));
+  }, e => {
+    toast(e.message);
+    if (NP.deal !== deal) return;
+    deal.deals = []; deal.failed = true;  // (so the panel says so, instead of "Loading shops…" for good)
+    if (NP.open && NP.tab === 'price') renderPrices();
+  });
 }
 function priceBack() { NP.i = NP.deal.from; NP.deal = null; tick(520, .05); renderPrices(); }
 async function priceSearch(text) {
@@ -2307,6 +2329,7 @@ function renderNewsPage() {
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
       <div class="nb"><div class="ng">${esc(n.game)}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div></div></div>`).join('')
+    : NP.gamesDown ? '<div class="d-empty">Couldn’t reach Steam’s news. Check your connection, then open News again.</div>'
     : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : '<br>Press A to connect Steam.'}</div>`;
   else grid.innerHTML = list.length ? list.map(relPicture).map((n, i) => `<div class="np-card np-rel${n.image ? ' own' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni"${n.image ? ` style="background-image:linear-gradient(180deg, rgba(4, 8, 20, 0) 40%, rgba(4, 8, 20, .7)), url(&quot;${esc(n.image)}&quot;)"` : ''}>${n.image ? '' : `<span class="np-ver">${esc(n.version)}</span>`}${n.state ? `<span class="np-state ${n.state}">${RELEASE_STATE[n.state]}</span>` : ''}</div>
@@ -3488,6 +3511,10 @@ function panelItems() {
   const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
   const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = 'Press A / Enter again to remove') => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
+  // An account's row says what its last scan found instead of "Connected": an expired sign-in connects again when selected
+  const accountRow = (a, key, label, view, sub, body) => a.problem?.kind === 'expired'
+    ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, act: () => setView(view) }
+    : removable(key, label, a.problem ? a.problem.text : sub, '/api/accounts/remove', body);
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
     { kind: 'input', id: 'pname', label: 'Your name', value: prof.name || '', placeholder: 'Shown in the top corner', max: NAME_MAX },
@@ -3667,11 +3694,11 @@ function panelItems() {
   ];
   if (P.view === 'accounts') return [
     ...(ON_MAC && !d.steamDetected ? [{ kind: 'note', label: 'Steam games play through the Steam app, which isn’t included. Install Steam for Mac from steampowered.com to play them.' }] : []),
-    { logo: 'steam', ...(acc.steam ? removable('acc-steam', 'Steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, '/api/accounts/remove', { name: 'steam' })
+    { logo: 'steam', ...(acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
       : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
-    { logo: 'epicgames', ...(acc.epic ? removable('acc-epic', 'Epic Games', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, '/api/accounts/remove', { name: 'epic' })
+    { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
       : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
-    { logo: 'gogdotcom', ...(acc.gog ? removable('acc-gog', 'GOG', 'Connected · your wishlist shows in the Store', '/api/accounts/remove', { name: 'gog' })
+    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG', 'gog', 'Connected · your wishlist shows in the Store', { name: 'gog' })
       : { kind: 'row', label: 'Connect GOG', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
     { img: SGDB_LOGO, ...(acc.sgdb ? removable('acc-sgdb', 'SteamGridDB', 'Connected · used for covers, backgrounds and logos', '/api/accounts/remove', { name: 'sgdb' })
       : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
