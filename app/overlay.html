@@ -206,7 +206,7 @@ const slide = show => Promise.race([window.pywebview?.api?.slide?.(show), new Pr
 async function go(it) {
   if (busy || !it) return;
   if (it.confirm && !it.armed) {  // the menu stays open, asking
-    it.armed = true; it.base ??= it.label; it.label = 'Press A again to close';
+    it.armed = true; it.base ??= it.label; it.label = 'Select again to close';
     clearTimeout(it.timer); it.timer = setTimeout(() => { disarm(); draw(); }, 4000);
     return draw();
   }
