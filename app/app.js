@@ -2393,15 +2393,20 @@ const SR = { open: false, zone: 'kb', row: 1, col: 0, r: 0, results: [], scope: 
 // laid out like a real keyboard (the rows are staggered in styles.css)
 const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ['Space', 'Clear']];
 // Typing into a Settings field (SR.entry) adds Shift, the symbols names and keys use, and Paste
-const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['@', '_', 'Space', 'Clear', 'Paste', 'Done']];
-const kbRows = () => SR.entry ? KB_TEXT : KB_ROWS;
-const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry ? [...row, 'Done'] : row; };
+const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', 'Paste', 'Done']];
+// The #+= key swaps the letters for every other symbol (Wi-Fi passwords and keys use them); ABC swaps back. Same five rows, so the highlight stays put.
+const KB_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', 'Space', 'Clear', 'Paste', 'Done']];
+// A secret (password, key) gets a Show / Hide key before Done; on the symbols page Done is last in the same way
+const kbRows = () => !SR.entry ? KB_ROWS : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? 'Hide' : 'Show', 'Done'] : row);
+// (Done joins only the last row of the naming keyboard: the number row is an array too)
+const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry && r === kbRows().length - 1 ? [...row, 'Done'] : row; };
 const kbCase = k => SR.shift ? k : k.toLowerCase();
 const normT = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '');
 // With a prompt the same keys name something instead of searching: Done hands the text to the prompt.
 // With an entry (a Settings or setup text field) they type it exactly as shown, starting from what the field holds.
 function openSearch(scope = null, prompt = null, entry = null) {
-  SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.typed = false;
+  SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.sym = false; SR.reveal = false; SR.typed = false;
+  $('#srq').type = entry?.secret ? 'password' : 'text';  // dots until Show is chosen
   $('#srq').placeholder = entry ? entry.label : prompt ? 'Name your collection' : scope === 'pc' ? 'Search your PC games' : scope === 'emu' ? 'Search your ROMs' : 'Search your games';
   document.body.classList.add('search-open'); $('#search').classList.toggle('entry', !!entry);
   kbDraw();
@@ -2477,6 +2482,8 @@ function searchType(k) {
   if (k === 'Done' && SR.entry) { SR.prompt(q.value); return closeSearch(); }  // exactly as typed; nothing at all clears the field
   if (k === 'Shift') { SR.shift = !SR.shift; tick(640, .04); kbDraw(); return searchFocus(); }
   if (k === 'Paste') return kbPaste();
+  if (k === '#+=' || k === 'ABC') { SR.sym = !SR.sym; SR.col = Math.min(SR.col, kbRow(SR.row).length - 1); tick(640, .04); kbDraw(); return searchFocus(); }
+  if (k === 'Show' || k === 'Hide') { SR.reveal = !SR.reveal; q.type = SR.reveal ? 'text' : 'password'; tick(640, .04); kbDraw(); return searchFocus(); }
   if (k === 'Done') {
     const name = q.value.trim().split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' '), done = SR.prompt;
     if (!name) return toast('Type a name first');
@@ -3069,7 +3076,7 @@ function sysRows() {
       // the app's own sounds: their level, and A turns them off and on
       { id: 'mix-ui', mix: 'ui', label: 'UI Volume', run: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderSys(); } }]),
     // where the sound plays: A opens the list of speakers, headsets and TVs (left and right still step through them)
-    ...(SP.qa?.outputs?.length ? [{ id: 'output', ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speaker', label: 'Sound output',
+    ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speaker', label: 'Sound output',
       id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || 'Choose one'), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
     // paired Bluetooth headphones and speakers: A opens them, and A on one connects or disconnects it
     ...(SP.qa?.bt ? [{ ic: 'headset', label: 'Bluetooth audio', sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? `${SP.qa.bt.length} paired` : 'Nothing paired yet'), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
@@ -3203,7 +3210,7 @@ function sysSide(dir) {
   if (row === 'volume') {  // 1 at a time; held, it speeds up (2, then 4 a step)
     return setSound({ delta: dir * volStep(dir, row) });
   }
-  if (row === 'output') return sysOutput(dir);
+  if (row === 'fold-output') return sysOutput(dir);  // (the row's id is also how sysView finds it, so it can't be plain 'output')
   if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
   if (row === 'res' || row === 'hz') return displayStep(row, dir);
   if (row === 'powermode') { const keys = Object.keys(POWER_NAMES); return qaDo({ action: 'powermode', name: keys[clamp(keys.indexOf(SP.qa.powermode) + dir, 0, 2)] }); }
@@ -3241,7 +3248,7 @@ async function wifiJoin(n) {
 function askWifiPassword(n, join) {
   closeSys();  // the keyboard takes the controller: Quick Access would hold on to it
   openSearch(null, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(`Connected to ${n.ssid}`, 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }),
-    { id: 'wifipw', label: `Password for ${n.ssid}`, max: 63 });
+    { id: 'wifipw', label: `Password for ${n.ssid}`, max: 63, secret: true });
 }
 async function btScan() {
   SP.btFound = null; renderSys();
@@ -3585,7 +3592,7 @@ function panelItems() {
     { kind: 'note', label: STEAM_KEY_STEPS },
     { kind: 'row', label: 'Open Steam’s API key page', sub: 'Opens steamcommunity.com/dev/apikey in your web browser', act: () => api('/api/accounts/steam/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'input', id: 'profile', label: 'Steam profile link or ID', value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
-    { kind: 'input', id: 'key', label: 'Steam Web API key', value: '', placeholder: '32 letters and numbers' },
+    { kind: 'input', id: 'key', label: 'Steam Web API key', secret: true, value: '', placeholder: '32 letters and numbers' },
     { kind: 'note', label: 'Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), 'Steam connected', subReturn()) },
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
@@ -3594,7 +3601,7 @@ function panelItems() {
     { kind: 'note', label: 'RetroAchievements adds achievements to classic games. Sign in on retroachievements.org (free), then copy the Web API key from your settings page. Sign in to RetroAchievements inside your emulators too (RetroArch, DuckStation, PCSX2, Dolphin…) so they can unlock achievements while you play.' },
     { kind: 'row', label: 'Open RetroAchievements settings', sub: 'Opens in your web browser; the key is under "Keys"', act: () => api('/api/accounts/ra/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'input', id: 'rauser', label: 'Username', value: '', placeholder: 'Your RetroAchievements username' },
-    { kind: 'input', id: 'rakey', label: 'Web API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'rakey', label: 'Web API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/ra', { user: val('rauser'), key: val('rakey') }), 'RetroAchievements connected', subReturn()) },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3602,7 +3609,7 @@ function panelItems() {
     { kind: 'note', label: 'Optional. Store › Prices compares shop prices using IsThereAnyDeal.com, with your own free key. Ultra Front End isn’t affiliated with IsThereAnyDeal, and its shop links are opened as they come, affiliate tags included.' },
     { kind: 'note', label: '1. Choose “Open IsThereAnyDeal” below and sign in.\n2. Register an app, then copy its API key (not the client ID or secret).\n3. Come back here, select the box below and choose Paste (or press Ctrl+V), then Connect.' },
     { kind: 'row', label: 'Open IsThereAnyDeal', sub: 'Your apps page, in your web browser', act: () => api('/api/accounts/itad/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'itadkey', label: 'IsThereAnyDeal API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'itadkey', label: 'IsThereAnyDeal API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/itad', { key: val('itadkey') }), 'IsThereAnyDeal connected', subReturn()) },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3611,7 +3618,7 @@ function panelItems() {
     { kind: 'note', label: 'Optional. Covers already come from Steam for Steam games and from libretro for emulated ones, with no account. SteamGridDB, a free community site, adds a choice of covers, backgrounds and logos for every game, animated covers and backgrounds, and covers for Switch games.' },
     { kind: 'note', label: '1. Choose “Open SteamGridDB” below. Its API page opens in your web browser.\n2. Sign in there, or make a free account if you don’t have one.\n3. On that page, choose “Generate API Key”, then copy the key.\n4. Come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.' },
     { kind: 'row', label: 'Open SteamGridDB', sub: 'Its API page, in your web browser', act: () => api('/api/accounts/sgdb/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'sgdbkey', label: 'SteamGridDB API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'sgdbkey', label: 'SteamGridDB API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: async () => { const r = await work(api('/api/accounts/sgdb', { key: val('sgdbkey') }), 'SteamGridDB connected', P.game ? 'game' : subReturn()); if (r && P.game) openArt(P.artKind); } },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3653,7 +3660,7 @@ function panelItems() {
     { kind: 'note', label: 'Epic has no official way to share your library, so this uses the same sign-in method as the Heroic and Legendary launchers. You sign in on Epic’s own website; this app never sees your password.' },
     { kind: 'row', label: '1. Open Epic sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/epic/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'note', label: 'After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.' },
-    { kind: 'input', id: 'code', label: '2. Paste the code', value: '', placeholder: 'authorizationCode…' },
+    { kind: 'input', id: 'code', label: '2. Paste the code', secret: true, value: '', placeholder: 'authorizationCode…' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), 'Epic connected', subReturn()) },
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
@@ -4279,7 +4286,7 @@ function renderPanel() {
     if (it.kind === 'head') return `<div class="phead">${esc(it.label)}</div>`;
     if (it.kind === 'html') return it.html;
     if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
-    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}A opens the keyboard</i></span><input data-id="${it.id}" value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
+    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}A opens the keyboard</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
@@ -4632,7 +4639,7 @@ addEventListener('keydown', e => {
   }
   // Quick Access over the Library page or Search takes the keys itself
   if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key) && k !== S.optKey
-      && !LETTER_KEYS[k]) { e.preventDefault(); openSearch(LP.mode); return searchKey(e.key); }  // typing on the Library page searches it
+      && (e.isTrusted || !LETTER_KEYS[k])) { e.preventDefault(); openSearch(LP.mode); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included; only a key the wallpaper forwards (not trusted) stays a button
   if (SR.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.key === 'Backspace') { e.preventDefault(); searchType('Delete'); return afterKey(); }
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
