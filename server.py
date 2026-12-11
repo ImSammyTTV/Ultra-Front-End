@@ -6,6 +6,7 @@ serves the UI in app/, serves cover art, and launches games. Listens on 127.0.0.
 Run: python server.py [--auto-exit]   then open http://127.0.0.1:8137
 User data (libraries, accounts, play log) lives in data/ and is never committed.
 """
+import concurrent.futures
 import base64
 import http.client
 import glob
@@ -154,7 +155,7 @@ PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 
 SELF_FILE = (LINUX and plat_linux.appimage()) or sys.executable  # (on Linux the AppImage, which an update replaces, not the program inside it)
 BUILD = "%d-%d" % (int(os.path.getmtime(SELF_FILE)), os.path.getsize(SELF_FILE)) if getattr(sys, "frozen", False) else "source"
 QUIT = [lambda: os._exit(0)]  # how this helper leaves when a newer build takes over; Game Frontend.exe takes its tray icon down too
-VERSION = "1.2.14"  # the release this is; tools/release.py publishes it as tag v<VERSION>
+VERSION = "1.2.15"  # the release this is; tools/release.py publishes it as tag v<VERSION>
 UPDATE_REPO = "ImSammyTTV/Ultra-Front-End"  # whose GitHub releases a copy of the exe keeps itself current from
 os.makedirs(DATA, exist_ok=True)
 
@@ -224,7 +225,7 @@ def store(name, obj):
                 time.sleep(0.05)
 
 
-DEFAULT_CONFIG = {"guideOpens": True, "startup": "background", "steamLocal": True, "onlineCovers": True, "showUninstalled": True, "artBackground": False, "libraries": [],
+DEFAULT_CONFIG = {"guideOpens": True, "startup": "background", "steamLocal": True, "onlineCovers": True, "showUninstalled": True, "artBackground": False, "showScore": True, "scoreSteam": True, "scoreUsers": True, "scoreOpenCritic": True, "libraries": [],
                   "eaLocal": True, "ubisoftLocal": True, "battlenetLocal": True, "wiiMotion": False}
 
 
@@ -618,8 +619,11 @@ def wishlist_item(x):
     release, offer, assets = x.get("release") or {}, x.get("best_purchase_option") or {}, x.get("assets") or {}
     fmt = assets.get("asset_url_format") or ""
     soon = bool(release.get("is_coming_soon"))
-    return {"appid": str(x.get("appid")), "name": x.get("name") or f"App {x.get('appid')}",
-            "image": STEAM_ASSETS + fmt.replace("${FILENAME}", assets["header"]) if fmt and assets.get("header") else "",
+    hero = assets.get("library_hero_2x") or assets.get("library_hero")  # the wide art; newer games keep it at a path only Steam knows
+    # Steam's own marks: 3 is adults-only sexual content, 4 frequent nudity or sexual content
+    return {"adult": bool({3, 4} & set(x.get("content_descriptorids") or [])), "hero": STEAM_ASSETS + fmt.replace("${FILENAME}", hero) if fmt and hero else "",
+            "appid": str(x.get("appid")), "name": x.get("name") or f"App {x.get('appid')}",
+            "image": STEAM_ASSETS + fmt.replace("${FILENAME}", assets.get("header_2x") or assets["header"]) if fmt and assets.get("header") else "",
             "soon": soon, "date": int(release.get("steam_release_date") or 0), "dated": str(release.get("coming_soon_display") or ""),
             "when": str(release.get("custom_release_date_message") or ""),
             "price": str(offer.get("formatted_final_price") or ("Free" if x.get("is_free") else "")), "was": str(offer.get("formatted_original_price") or ""),
@@ -651,7 +655,7 @@ def upcoming():
         return UPCOMING["items"]
     try:
         ids = store_search(50, filter="popularcomingsoon")
-        UPCOMING.update(at=time.time(), items=[i for i in store_items(ids) if i["soon"]])
+        UPCOMING.update(at=time.time(), items=[i for i in store_items(ids) if i["soon"] and not i["adult"]])
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
         pass
     return UPCOMING["items"]
@@ -688,37 +692,143 @@ def played_picks():
 DISCOVER = {"at": 0.0, "view": None}
 
 
+# ---------------------------------------------------------------- Epic's free games (Store > Discover)
+EPIC_FREE = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions"
+FREE_ROW = "Free on Epic this week"
+
+
+def epic_free_items(data, now):
+    """The games Epic is giving away at `now` (UTC), from its public promotions list."""
+    items = []
+    for e in (((data.get("data") or {}).get("Catalog") or {}).get("searchStore") or {}).get("elements") or []:
+        offers = [o for group in (e.get("promotions") or {}).get("promotionalOffers") or [] for o in group.get("promotionalOffers") or []]
+        live = next((o for o in offers if (o.get("discountSetting") or {}).get("discountPercentage") == 0  # the share of the price left
+                     and str(o.get("startDate") or "") <= now < str(o.get("endDate") or "")), None)
+        maps = [m.get("pageSlug") for m in ((e.get("catalogNs") or {}).get("mappings") or []) + (e.get("offerMappings") or [])]
+        slug = next((x for x in maps + [e.get("productSlug"), e.get("urlSlug")] if x and re.fullmatch(r"[a-z0-9][a-z0-9-]*", x)), "")
+        if not live or not slug or not e.get("title"):
+            continue
+        imgs = {i.get("type"): i.get("url") for i in e.get("keyImages") or []}
+        price = ((e.get("price") or {}).get("totalPrice") or {}).get("fmtPrice") or {}
+        items.append({"appid": "", "epic": slug, "name": e["title"], "shop": "Epic",
+                      "image": imgs.get("OfferImageWide") or imgs.get("DieselStoreFrontWide") or imgs.get("Thumbnail") or "",
+                      "soon": False, "price": "Free", "was": str(price.get("originalPrice") if price.get("originalPrice") not in (None, "0") else ""), "off": 100,
+                      "until": str(live["endDate"])[:10], "row": FREE_ROW})
+    return items
+
+
+def epic_free():
+    try:
+        data = http_json(EPIC_FREE + "?" + urllib.parse.urlencode({"locale": "en-US", "country": store_country(), "allowCountries": store_country()}))
+        return epic_free_items(data, time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()))
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError, AttributeError, TypeError):
+        return []
+
+
+def epic_store_open(slug):
+    """A free game's page, in the Epic launcher if it's here. Only pages the list itself named."""
+    items = (DISCOVER["view"] or {}).get("items") or []
+    if not any(i.get("epic") == slug for i in items):
+        raise ValueError("That offer has ended")
+    open_target(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
+
+
+DISCOVER_LOCK = threading.Lock()
+
+
+def store_art(key, appid):
+    """SteamGridDB's large pictures for a Steam game: {"image": 920x430, "hero": 3840x1240}, whichever it has."""
+    art = {}
+    for name, kind, size in (("image", "grids", "920x430"), ("hero", "heroes", "3840x1240")):
+        try:
+            found = sgdb(f"/{kind}/steam/{appid}", key, types="static", nsfw="false", humor="false", dimensions=size)
+        except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+            continue  # nothing for it there, or unreachable: Steam's own picture stays
+        if found:
+            art[name] = found[0]["url"]
+    return art
+
+
+def with_store_art(items):
+    """SteamGridDB's art, where a key is saved, for games Steam has no wide picture of. Steam's own comes first: community
+    art varies (some has blurred bars painted into it). Kept on disk, so each game is asked about once."""
+    key = (load("accounts.json", {}).get("sgdb") or {}).get("key")
+    if not key:
+        return items
+    cache = load("store-art.json", {})
+    new = list(dict.fromkeys(i["appid"] for i in items if i["appid"] and not i.get("hero") and i["appid"] not in cache))
+    if new:
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            cache.update(zip(new, pool.map(lambda a: store_art(key, a), new)))
+        store("store-art.json", {a: v for a, v in list(cache.items())[-600:] if v})
+    return [i if i.get("hero") else {**i, **cache.get(i["appid"], {})} for i in items]
+
+
 def discover():
     """{items: games for the Discover tab, each with the "row" it belongs under, error}. Games you own are left out.
-    Kept an hour. A row Steam can't answer for is skipped."""
-    if DISCOVER["view"] and time.time() - DISCOVER["at"] < 3600:
-        return DISCOVER["view"]
-    owned = {str(g.get("appid")) for g in STATE["games"] if g.get("appid")}
-    rows = []
-    for g in played_picks():
-        def like(g=g):
-            tag = top_tag(g["appid"])
-            return store_search(filter="topsellers", tags=tag) if tag else []
-        rows.append((f"Because you played {g['title']}", like))
-    rows += [("Top sellers", lambda: store_search(filter="topsellers")),
-             ("New releases", new_releases),
-             ("On sale", lambda: store_search(filter="topsellers", specials=1))]
-    items, shown = [], set()
-    for name, find in rows:
-        try:
-            ids = [a for a in find() if a not in owned and a not in shown][:8]
-            got = {i["appid"]: i for i in store_items(ids)}
-        except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
-            continue
-        shown.update(got)
-        items += [{**got[a], "row": name} for a in ids if a in got]
-    view = {"items": items, "error": "" if items else "Couldn't reach Steam. Check your internet connection."}
-    if items:
-        DISCOVER.update(at=time.time(), view=view)
+    The last list is kept on disk and given at once; one over an hour old is fetched again behind it."""
+    if not DISCOVER["view"]:
+        kept = load("discover-cache.json", {})
+        if (kept.get("view") or {}).get("items"):
+            DISCOVER.update(at=kept.get("at") or 0, view=kept["view"])
+    view = DISCOVER["view"]
+    if not view:
+        return fetch_discover()
+    if time.time() - DISCOVER["at"] >= 3600 and not DISCOVER_LOCK.locked():
+        threading.Thread(target=fetch_discover, daemon=True).start()
     return view
 
 
-def calendar():
+def fetch_discover():
+    """Asks Steam (and Epic) for the rows, all at once. A row that can't be answered is skipped."""
+    with DISCOVER_LOCK:
+        if DISCOVER["view"] and time.time() - DISCOVER["at"] < 3600:
+            return DISCOVER["view"]  # fetched while this one waited
+        owned = {str(g.get("appid")) for g in STATE["games"] if g.get("appid")}
+        rows = []
+        for g in played_picks():
+            def like(g=g):
+                tag = top_tag(g["appid"])
+                return store_search(filter="topsellers", tags=tag) if tag else []
+            rows.append((f"Because you played {g['title']}", like))
+        rows += [("Top sellers", lambda: store_search(filter="topsellers")),
+                 ("New releases", new_releases),
+                 ("On sale", lambda: store_search(filter="topsellers", specials=1))]
+
+        def row(entry):
+            try:
+                ids = [a for a in entry[1]() if a not in owned][:20]  # spares, for the ones left out below
+                return entry[0], ids, {i["appid"]: i for i in store_items(ids) if not i["adult"]}
+            except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+                return entry[0], [], {}
+
+        items, shown = [], set()
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            free = pool.submit(epic_free)
+            for name, ids, got in pool.map(row, rows):
+                picked = [a for a in ids if a in got and a not in shown][:8]
+                shown.update(picked)
+                items += [{**got[a], "row": name} for a in picked]
+        items = free.result() + with_store_art(items)
+        view = {"items": items, "error": "" if items else "Couldn't reach Steam. Check your internet connection."}
+        if items:
+            DISCOVER.update(at=time.time(), view=view)
+            store("discover-cache.json", {"at": DISCOVER["at"], "view": view})
+        return view
+
+
+def warm_discover():
+    """At start: the Store's pages ready before they're opened."""
+    time.sleep(6)  # (the library is read first: it says what you own and played)
+    try:
+        if time.time() - (load("discover-cache.json", {}).get("at") or 0) >= 3600:
+            fetch_discover()
+        warm_prices((prices() or {}).get("items") or [])
+    except Exception:
+        log_error()
+
+
+def release_calendar():
     """{items: upcoming games, yours and Steam's popular ones, soonest first, "mine" marking the wishlist's, error}."""
     mine = [i for i in wishlist()["items"] if i["soon"]]
     have = {i["appid"] for i in mine}
@@ -726,6 +836,82 @@ def calendar():
     exact = lambda i: i["date"] and i["dated"] in ("", "date_full", "date_month")  # a year or a quarter isn't a date to sort by
     items.sort(key=lambda i: (0, i["date"], i["name"].lower()) if exact(i) else (1, 0, i["name"].lower()))
     return {"items": items, "error": "" if items else "Nothing to show. Check your internet connection."}
+
+
+# ---------------------------------------------------------------- GOG wishlist (Store > Wishlist)
+# GOG has no public wishlist API. Like Heroic, this uses GOG Galaxy's own sign-in: the user signs in on GOG's site and
+# pastes the address they land on.
+GOG_CLIENT = ("46899977096215655", "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9")
+GOG_REDIRECT = "https://embed.gog.com/on_login_success?origin=client"
+GOG_LOGIN_URL = "https://auth.gog.com/auth?" + urllib.parse.urlencode(
+    {"client_id": GOG_CLIENT[0], "redirect_uri": GOG_REDIRECT, "response_type": "code", "layout": "client2"})
+GOG_LOCK = threading.Lock()
+
+
+def gog_token(**form):
+    return http_json("https://auth.gog.com/token?" + urllib.parse.urlencode({"client_id": GOG_CLIENT[0], "client_secret": GOG_CLIENT[1], **form}))
+
+
+def gog_login(text):
+    m = re.search(r"code=([\w.~-]{20,})", text) or re.fullmatch(r"\s*([\w.~-]{20,})\s*", text)
+    if not m:
+        raise ValueError("Paste the whole address of the page you land on after signing in")
+    tok = gog_token(grant_type="authorization_code", code=m.group(1), redirect_uri=GOG_REDIRECT)
+    return {"refresh_token": tok["refresh_token"]}
+
+
+def gog_access():
+    """A current GOG access token. The refresh token changes each time, so one refresh at a time."""
+    with GOG_LOCK:
+        acc = load("accounts.json", {}).get("gog")
+        if not acc:
+            raise ValueError("GOG isn't connected")
+        tok = gog_token(grant_type="refresh_token", refresh_token=acc["refresh_token"])
+        accounts = load("accounts.json", {})
+        if accounts.get("gog"):
+            accounts["gog"]["refresh_token"] = tok["refresh_token"]
+            store("accounts.json", accounts)
+        return tok["access_token"]
+
+
+def gog_price(data):
+    """(price, price before, percent off) from GOG's price answer, whose amounts read "1999 USD"."""
+    prices = ((data.get("_embedded") or {}).get("prices")) or []
+    if not prices:
+        return "", "", 0
+    base, final = (int(str(prices[0].get(k) or "0").split()[0]) for k in ("basePrice", "finalPrice"))
+    code = (prices[0].get("currency") or {}).get("code") or "USD"
+    text = lambda cents: "Free" if not cents else f"${cents / 100:.2f}" if code == "USD" else f"{cents / 100:.2f} {code}"
+    return text(final), text(base) if final < base else "", round(100 * (base - final) / base) if base else 0
+
+
+def gog_item(product):
+    pid = str(int(product["id"]))
+    try:
+        price, was, off = gog_price(http_json(f"https://api.gog.com/products/{pid}/prices?countryCode={store_country()}"))
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+        price, was, off = "", "", 0
+    image = str((product.get("images") or {}).get("logo2x") or "")
+    release = str(product.get("release_date") or "")
+    soon = release[:10] > time.strftime("%Y-%m-%d")
+    try:
+        date = int(calendar.timegm(time.strptime(release[:10], "%Y-%m-%d")))
+    except ValueError:
+        date = 0
+    return {"appid": "gog:" + pid, "name": product.get("title") or f"GOG game {pid}", "shop": "GOG",
+            "image": "https:" + image if image.startswith("//") else image, "url": str((product.get("links") or {}).get("product_card") or ""),
+            "soon": soon, "date": date, "dated": "", "when": "", "price": price, "was": was, "off": off}
+
+
+def gog_wishlist():
+    listed = http_json("https://embed.gog.com/user/wishlist.json", headers={"Authorization": f"Bearer {gog_access()}"})
+    wanted = listed.get("wishlist") or {}
+    ids = [str(int(k)) for k, v in wanted.items() if v][:100] if isinstance(wanted, dict) else []
+    products = []
+    for n in range(0, len(ids), 50):
+        products += http_json("https://api.gog.com/products?" + urllib.parse.urlencode({"ids": ",".join(ids[n:n + 50])}))
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        return list(pool.map(gog_item, products))
 
 
 def wishlist_deals(seen_now=False):
@@ -738,29 +924,339 @@ def wishlist_deals(seen_now=False):
     return fresh
 
 
+def steam_wishlist(steamid):
+    listed = http_json("https://api.steampowered.com/IWishlistService/GetWishlist/v1/?" + urllib.parse.urlencode({"steamid": steamid}))
+    ids = [i["appid"] for i in listed.get("response", {}).get("items", [])][:500]
+    return store_items(ids)
+
+
 def wishlist():
-    """{items, error, connected}. Steam shows a wishlist only if the profile's game details are public. Kept half an hour."""
-    acc = load("accounts.json", {}).get("steam")
-    if not acc:
+    """{items, error, connected}: your Steam and GOG wishlists. Steam shows one only if the profile's game details are
+    public. Kept half an hour."""
+    accounts = load("accounts.json", {})
+    steam, gog = accounts.get("steam"), accounts.get("gog")
+    if not steam and not gog:
         return {"items": [], "error": "", "connected": False}
-    if WISHLIST["view"] and WISHLIST["who"] == acc["steamid"] and time.time() - WISHLIST["at"] < 1800:
+    who = (steam and steam["steamid"], bool(gog))
+    if WISHLIST["view"] and WISHLIST["who"] == who and time.time() - WISHLIST["at"] < 1800:
         return WISHLIST["view"]
-    try:
-        listed = http_json("https://api.steampowered.com/IWishlistService/GetWishlist/v1/?" + urllib.parse.urlencode({"steamid": acc["steamid"]}))
-        ids = [i["appid"] for i in listed.get("response", {}).get("items", [])][:500]
-        items = store_items(ids)
-    except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
-        return {"items": [], "error": "Couldn't get your wishlist from Steam. Try again in a moment.", "connected": True}
-    view = {"items": wishlist_order(items), "connected": True,
-            "error": "" if items else "Nothing on your wishlist, or Steam keeps it private (Steam › Profile › Edit › Privacy › Game details)."}
-    WISHLIST.update(at=time.time(), who=acc["steamid"], view=view)
+    items, failed = [], []
+    for name, on, get in (("Steam", steam, lambda: steam_wishlist(steam["steamid"])), ("GOG", gog, gog_wishlist)):
+        if on:
+            try:
+                items += get()
+            except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError):
+                failed.append(name)
+    error = f"Couldn't get your wishlist from {' or '.join(failed)}. Try again in a moment." if failed else ""
+    if not items and not error:
+        error = "Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details)."
+    view = {"items": wishlist_order(items), "connected": True, "error": error}
+    if not failed:
+        WISHLIST.update(at=time.time(), who=who, view=view)
     return view
 
 
 def wishlist_open(appid):
+    if appid.startswith("gog:"):
+        item = next((i for i in (WISHLIST["view"] or {}).get("items", []) if i["appid"] == appid), None)
+        if not item or not item["url"].startswith("https://www.gog.com/"):
+            raise ValueError("Open the Store again, then retry")
+        return open_target(item["url"])
     if not re.fullmatch(r"\d{1,10}", appid):
         raise ValueError("Not a Steam game")
     open_target(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
+
+
+# ---------------------------------------------------------------- IsThereAnyDeal (Store > Prices)
+# Needs the user's own API key. Their terms: credit them, and show prices and links exactly as given.
+ITAD = "https://api.isthereanydeal.com"
+ITAD_SITE = "https://isthereanydeal.com/"
+ITAD_KEY_PAGE = "https://isthereanydeal.com/apps/my/"
+ITAD_STEAM = 61  # their number for the Steam shop
+PRICES = {"at": 0.0, "view": None, "deals": {}}
+
+
+def itad(path, key, body=None, **params):
+    url = ITAD + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    headers = {"ITAD-API-Key": key, **({"Content-Type": "application/json"} if body is not None else {})}
+    return http_json(url, data=None if body is None else json.dumps(body).encode(), headers=headers)
+
+
+def itad_key():
+    return (load("accounts.json", {}).get("itad") or {}).get("key")
+
+
+def itad_problem(e):
+    code = getattr(e, "code", 0)
+    if code in (401, 403):
+        return "IsThereAnyDeal didn't accept your key. Disconnect it in Settings, Accounts, and paste it again."
+    if code == 429:
+        return "IsThereAnyDeal asked for a short break. Try again in a few minutes."
+    return "Couldn't get prices from IsThereAnyDeal. Try again in a moment."
+
+
+def itad_priced(key, games):
+    """Each of `games` ({id, name, image}) with its cheapest price now and lowest ever; ones no shop sells are left out."""
+    got = {}
+    for n in range(0, len(games), 200):
+        for p in itad("/games/prices/v3", key, [g["id"] for g in games[n:n + 200]], country=store_country()):
+            got[p["id"]] = p
+    items = []
+    for g in games:
+        p = got.get(g["id"]) or {}
+        deals = sorted((d for d in p.get("deals") or [] if d.get("price")), key=lambda d: d["price"]["amount"])
+        if not deals:
+            continue
+        PRICES["deals"][g["id"]] = deals
+        best = deals[0]
+        items.append({**g, "price": best["price"], "regular": best.get("regular"), "cut": best.get("cut") or 0,
+                      "shop": best["shop"]["name"], "shops": len(deals), "low": (p.get("historyLow") or {}).get("all")})
+    return items
+
+
+def lowest_over_time(history):
+    """[[when, price], ...], oldest first: the cheapest any shop asked, each time that changed. Some entries are in
+    another country's money (US, euros, pounds): only the local one is compared, taken from what Steam asks."""
+    money = [(h.get("shop") or {}, h["deal"]["price"].get("currency")) for h in history if (h.get("deal") or {}).get("price")]
+    local = next((c for shop, c in money if shop.get("name") == "Steam"), None) or max((c for _, c in money), key=[c for _, c in money].count, default=None)
+    asking, points = {}, []
+    for h in sorted(history, key=lambda h: h.get("timestamp") or ""):
+        shop, deal = (h.get("shop") or {}).get("id"), h.get("deal")
+        if deal and deal.get("price") and deal["price"].get("currency") == local:
+            asking[shop] = deal["price"]["amount"]
+        else:
+            asking.pop(shop, None)  # the shop stopped selling it
+        if asking and (not points or points[-1][1] != min(asking.values())):
+            points.append([h["timestamp"], min(asking.values())])
+    return points
+
+
+# The side panel's history and details are kept on disk and given at once; an old one is fetched again behind it
+PRICE_DETAILS_LOCK = threading.Lock()
+PRICE_DETAILS = {}  # "history" / "info" -> {ITAD id: [when, value]}
+PRICE_DETAILS_BUSY = set()
+
+
+def kept_detail(kind, gid, fetch):
+    """The saved value, refreshed in the background once it's six hours old; else fetched now. A failure isn't saved."""
+    with PRICE_DETAILS_LOCK:
+        if not PRICE_DETAILS:
+            saved = load("price-details.json", {})
+            PRICE_DETAILS.update({"history-local": saved.get("history-local") or {}, "info-3": saved.get("info-3") or {}})
+        hit = PRICE_DETAILS[kind].get(gid)
+
+    def again():
+        try:
+            value = fetch()
+            if not value.get("error"):
+                with PRICE_DETAILS_LOCK:
+                    PRICE_DETAILS[kind][gid] = [time.time(), value]
+                    for k, v in PRICE_DETAILS.items():  # the newest 200 of each
+                        PRICE_DETAILS[k] = dict(sorted(v.items(), key=lambda x: x[1][0])[-200:])
+                    store("price-details.json", PRICE_DETAILS)
+            return value
+        finally:
+            PRICE_DETAILS_BUSY.discard((kind, gid))
+
+    if not hit:
+        return again()
+    if time.time() - hit[0] >= 6 * 3600 and (kind, gid) not in PRICE_DETAILS_BUSY:
+        PRICE_DETAILS_BUSY.add((kind, gid))
+        threading.Thread(target=again, daemon=True).start()
+    return hit[1]
+
+
+def price_history(gid):
+    """A year of a game's lowest price, for the graph beside the price list."""
+    key = itad_key()
+    if not key or not re.fullmatch(r"[0-9a-fA-F-]{8,64}", gid):
+        return {"points": []}
+    def fetch():
+        since = time.strftime("%Y-%m-%dT00:00:00Z", time.gmtime(time.time() - 365 * 86400))
+        try:
+            return {"points": lowest_over_time(itad("/games/history/v2", key, id=gid, country=store_country(), since=since) or [])}
+        except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError):
+            return {"points": [], "error": "Couldn't get the price history."}
+
+    return kept_detail("history-local", gid, fetch)
+
+
+def price_info(gid):
+    """What the price page's side panel says about a game: IsThereAnyDeal's facts and review scores, and Steam's
+    description for games it sells."""
+    key = itad_key()
+    if not key or not re.fullmatch(r"[0-9a-fA-F-]{8,64}", gid):
+        return {}
+    return kept_detail("info-3", gid, lambda: fetch_info(key, gid))
+
+
+# an edition's name after the game's: "Skull and Bones Deluxe Edition" is about Skull and Bones
+EDITION = re.compile(r"(?i)[\s:\u2013\u2014-]+(digital |standard |deluxe |premium |gold |ultimate |complete |definitive |special |collector.?s |"
+                     r"goty |game of the year |anniversary |launch |legendary )+(edition|bundle|pack|upgrade)?\s*$")
+
+
+def itad_facts(d):
+    appid = str(d.get("appid") or "")
+    return {"developer": ", ".join(dict.fromkeys(x["name"] for x in d.get("developers") or [])),
+            "publisher": ", ".join(dict.fromkeys(x["name"] for x in d.get("publishers") or [])),
+            "released": str(d.get("releaseDate") or ""), "tags": (d.get("tags") or [])[:5], "earlyAccess": bool(d.get("earlyAccess")),
+            "reviews": [{"source": r["source"], "score": r["score"]} for r in d.get("reviews") or [] if r.get("score")],
+            "players": (d.get("players") or {}).get("recent") or 0,
+            **{k: v for k, v in (store_game(appid) if appid else {}).items()
+               if k in ("description", "about", "features", "controller", "languages", "requirements", "achievements", "dlc", "screenshots", "trailers")}}
+
+
+def fetch_info(key, gid):
+    try:
+        d = itad("/games/info/v2", key, id=gid)
+        info = itad_facts(d)
+        base = EDITION.sub("", d.get("title") or "")
+        if base and base != d.get("title") and not (info.get("screenshots") and info["reviews"]):
+            # an edition often has no store page or scores of its own: the game's fill what's missing
+            hit = next((h for h in itad("/games/search/v1", key, title=base[:80], results=10)
+                        if h["id"] != gid and title_words(h["title"]) == title_words(base)), None)
+            if hit:
+                for k, v in itad_facts(itad("/games/info/v2", key, id=hit["id"])).items():
+                    if v and not info.get(k):
+                        info[k] = v
+    except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError):
+        return {"error": "Couldn't get this game's details."}
+    return info
+
+
+def warm_prices(items):
+    """Get the listed games' history and details ahead of being looked at, one at a time."""
+    for item in items:
+        price_history(item["id"])
+        price_info(item["id"])
+        time.sleep(.2)  # (easy on both services)
+
+
+def prices():
+    """{items, error, connected}: the best price for your wishlist's games and the Discover tab's. The last list is kept
+    on disk and given at once; one over half an hour old is fetched again behind it."""
+    key = itad_key()
+    if not key:
+        return {"items": [], "error": "", "connected": False}
+    if not PRICES["view"]:
+        kept = load("prices-cache.json", {})
+        if (kept.get("view") or {}).get("items"):
+            PRICES.update(at=kept.get("at") or 0, view=kept["view"], deals=kept.get("deals") or {})
+    if PRICES["view"]:
+        if time.time() - PRICES["at"] >= 1800 and not PRICES_LOCK.locked():
+            threading.Thread(target=fetch_prices, args=[key], daemon=True).start()
+        return PRICES["view"]
+    return fetch_prices(key)
+
+
+PRICES_LOCK = threading.Lock()
+
+
+def fetch_prices(key):
+    with PRICES_LOCK:
+        if PRICES["view"] and time.time() - PRICES["at"] < 1800:
+            return PRICES["view"]
+        return ask_prices(key)
+
+
+def ask_prices(key):
+    listed = {}
+    for row, games in (("Your wishlist", wishlist()["items"][:100]), ("Popular and on sale", discover()["items"])):
+        for g in games:
+            if not g["soon"] and g["appid"].isdigit():
+                listed.setdefault(g["appid"], {"appid": g["appid"], "name": g["name"], "image": g["image"], "row": row})
+    if not listed:
+        return {"items": [], "error": "No games to price yet. Search for one above.", "connected": True}
+    try:
+        ids = itad(f"/lookup/id/shop/{ITAD_STEAM}/v1", key, [f"app/{a}" for a in listed])
+        items = itad_priced(key, [{**g, "id": ids[f"app/{a}"]} for a, g in listed.items() if ids.get(f"app/{a}")])
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as e:
+        return {"items": [], "error": itad_problem(e), "connected": True}
+    view = {"items": items, "error": "" if items else "No prices found.", "connected": True}
+    if items:
+        PRICES.update(at=time.time(), view=view)
+        store("prices-cache.json", {"at": PRICES["at"], "view": view, "deals": {i["id"]: PRICES["deals"].get(i["id"]) for i in items}})
+    return view
+
+
+def more_deals(offset):
+    """The next of IsThereAnyDeal's hottest current deals, for the list to carry on with: {items, next} (next 0: no more)."""
+    key = itad_key()
+    if not key:
+        return {"items": [], "next": 0}
+    try:
+        page = itad("/deals/v2", key, country=store_country(), sort="-hot", limit=40, offset=max(0, offset))
+        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": "Hot deals right now",
+                  "image": (h.get("assets") or {}).get("banner400") or (h.get("assets") or {}).get("boxart") or ""}
+                 for h in page.get("list") or [] if h.get("type") == "game" and not h.get("mature")]
+        items = itad_priced(key, games) if games else []
+    except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError) as e:
+        return {"items": [], "next": offset, "error": itad_problem(e)}
+    return {"items": items, "next": page.get("nextOffset") if page.get("hasMore") else 0}
+
+
+def price_search(title):
+    key = itad_key()
+    if not key:
+        return {"items": [], "error": "", "connected": False}
+    try:
+        hits = itad("/games/search/v1", key, title=title[:80], results=20)
+        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": "Search results",
+                  "image": (h.get("assets") or {}).get("banner400") or (h.get("assets") or {}).get("boxart") or ""} for h in hits]
+        items = itad_priced(key, games) if games else []
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as e:
+        return {"items": [], "error": itad_problem(e), "connected": True}
+    return {"items": items, "error": "" if items else f"No shop prices found for \u201c{title}\u201d.", "connected": True}
+
+
+PRICE_ART_LOCK = threading.Lock()
+
+
+def price_art(name):
+    """{image}: SteamGridDB's wide picture for a game on the Prices tab, "" without a key or when it has none under this
+    very title (another game's art would be worse than the shop's own). Kept on disk, so each title is asked about once."""
+    key = (load("accounts.json", {}).get("sgdb") or {}).get("key")
+    words = title_words(name[:120])
+    if not key or not words:
+        return {"image": ""}
+    title = " ".join(sorted(words))
+    cache = load("price-art.json", {})
+    if title in cache:
+        return {"image": cache[title]}
+    try:
+        # (an exact title, then one that only adds to it: "... The Complete Edition" has the game's own art)
+        hits = sgdb_search(key, name[:120], 10)
+        hit = next((h for h in hits if title_words(h["name"]) == words), None) or \
+            next((h for h in hits if len(title_words(h["name"])) > 1 and title_words(h["name"]) <= words
+                  and words - title_words(h["name"]) <= {"complete", "definitive", "edition", "enhanced", "remastered", "goty", "game", "year", "deluxe", "ultimate"}), None)
+        found = hit and sgdb(f"/grids/game/{hit['id']}", key, types="static", nsfw="false", humor="false", epilepsy="false",
+                             dimensions="920x430,460x215")
+        image = found[0]["url"] if found else ""
+    except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError):
+        return {"image": ""}  # unreachable: asked again another time
+    with PRICE_ART_LOCK:
+        cache = load("price-art.json", {})
+        cache[title] = image
+        store("price-art.json", dict(list(cache.items())[-1500:]))
+    return {"image": image}
+
+
+def price_deals(gid):
+    """Every shop's price for a game already listed, cheapest first."""
+    return {"deals": [{"shop": d["shop"]["name"], "price": d["price"], "regular": d.get("regular"), "cut": d.get("cut") or 0,
+                       "voucher": d.get("voucher") or "", "drm": ", ".join(x.get("name", "") for x in d.get("drm") or [])}
+                      for d in PRICES["deals"].get(gid, [])]}
+
+
+def price_open(gid, n):
+    """Opens a shop's link exactly as IsThereAnyDeal gave it (never one the page sends); no game: their site."""
+    if not gid:
+        return open_target(ITAD_SITE)
+    deals = PRICES["deals"].get(gid) or []
+    url = deals[n].get("url", "") if 0 <= n < len(deals) else ""
+    if not url.startswith("https://"):
+        raise ValueError("That price has gone. Open the game again.")
+    open_target(url)
 
 
 # ---------------------------------------------------------------- Epic
@@ -3718,10 +4214,24 @@ INFO_TTL = 7 * 86400           # store text, screenshots and art URLs are kept o
 NEWS = {}                      # game id -> (time, news); news refreshes after 30 minutes
 
 
+def plain_text(markup):
+    """A Steam description or requirements list as plain lines; a heading starts with "## " and a bullet with "• "."""
+    text = markup if isinstance(markup, str) else ""
+    text = re.sub(r"(?i)<\s*h\d[^>]*>", "\n## ", text)
+    text = re.sub(r"(?i)<\s*li[^>]*>", "\n• ", text)
+    text = re.sub(r"(?i)<\s*(br|/?p\b|/li|/h\d|/?ul)[^>]*>", "\n", text)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    return "\n".join(line for line in (" ".join(x.split()) for x in text.split("\n")) if line not in ("", "##", "•"))
+
+
 def steam_store_info(appid):
     info = http_json(f"https://store.steampowered.com/api/appdetails?appids={appid}&l=english", timeout=8).get(str(appid)) or {}
     data = (info.get("data") or {}) if info.get("success") else {}
-    return {"description": html.unescape(data.get("short_description", "")), "genres": [x["description"] for x in data.get("genres", [])][:3],
+    return {"about": plain_text(data.get("about_the_game"))[:4000], "features": [x["description"] for x in data.get("categories", [])][:14],
+            "controller": data.get("controller_support", ""), "languages": plain_text(data.get("supported_languages")).split("\n")[0].replace(" *", "").replace("*", "").replace(" ,", ",").strip(),
+            "requirements": plain_text((data.get("pc_requirements") or {}).get("minimum") if isinstance(data.get("pc_requirements"), dict) else ""),
+            "achievements": (data.get("achievements") or {}).get("total", 0), "dlc": len(data.get("dlc") or []),
+            "description": html.unescape(data.get("short_description", "")), "genres": [x["description"] for x in data.get("genres", [])][:3],
             "developer": ", ".join(data.get("developers", [])[:2]), "released": (data.get("release_date") or {}).get("date", ""),
             "screenshots": [{"thumb": x["path_thumbnail"], "full": x["path_full"]} for x in data.get("screenshots", [])[:12]],
             "metacritic": int((data.get("metacritic") or {}).get("score") or 0) or None,  # Steam shows the game's Metacritic score
@@ -3729,6 +4239,39 @@ def steam_store_info(appid):
             "trailers": [{"name": m.get("name", "").strip(), "thumb": m.get("thumbnail", ""), "hls": m.get("hls_h264", ""),
                           "mp4": f"https://video.akamai.steamstatic.com/store_trailers/{m['id']}/movie_max.mp4"}
                          for m in data.get("movies", [])[:4] if m.get("hls_h264") or m.get("id")]}
+
+
+STORE_GAMES = {}  # appid -> (when, details), for the Store's game page
+
+
+def store_game(appid):
+    """A Steam game's description, genres, screenshots and trailers for the Store's own game page. Kept an hour."""
+    if not re.fullmatch(r"\d{1,10}", appid):
+        raise ValueError("Not a Steam game")
+    hit = STORE_GAMES.get(appid)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    try:
+        info = steam_store_info(appid)
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError, OSError):
+        return {"error": "Couldn't get the details from Steam."}
+    STORE_GAMES[appid] = (time.time(), info)
+    return info
+
+
+def store_game_named(name):
+    """The same for a game from another shop (Epic, GOG), found on Steam by its name, an edition's by the game's. {}
+    when Steam has no game of exactly that name."""
+    base = EDITION.sub("", name[:120])
+    try:
+        found = http_json("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode({"term": base, "l": "english", "cc": "US"}), timeout=8).get("items", [])
+    except (urllib.error.URLError, ValueError, TimeoutError, OSError):
+        return {"error": "Couldn't get the details from Steam."}
+    hit = next((x for x in found if title_words(x["name"]) == title_words(base)), None)
+    info = store_game(str(hit["id"])) if hit else {}
+    if info.get("error") or info.get("metacritic"):
+        return info
+    return {**info, "metacritic": metacritic_score(base) or None}  # Steam often leaves it out: Metacritic's own page
 
 
 def metacritic_score(title):
@@ -4315,8 +4858,6 @@ def whats_new_unseen():
     if not saved.get("seen"):
         store("whatsnew.json", {**saved, "seen": VERSION})
         return False
-    if is_nightly(VERSION) or is_dev(VERSION):
-        return False  # nightly and dev builds have no notes of their own in News: only the releases do
     return version_key(saved["seen"]) < version_key(VERSION)
 
 
@@ -4757,6 +5298,78 @@ def still_library():
             and re.fullmatch(r"[\w .-]+", str(e.get("fileName", ""))) and ".." not in e["fileName"]]
 
 
+# ---- when the game was really in front: the album only takes captures of the game, not of whatever else was on screen
+GAME_FOCUS = {"data": None, "saved": 0.0}
+GAME_FOCUS_LOCK = threading.Lock()
+
+
+def focus_data():
+    """{"since": when this began to be noted, "spans": [[from, to], ...]: the times a game's window was in front}."""
+    if GAME_FOCUS["data"] is None:
+        data = load("focus.json", {})
+        GAME_FOCUS["data"] = {"since": data.get("since") or time.time(), "spans": data.get("spans") or []}
+    return GAME_FOCUS["data"]
+
+
+def focus_note(now, focused):
+    """Stretches the current span, or starts one, when the game is in front at `now`. Saved now and then."""
+    with GAME_FOCUS_LOCK:
+        data = focus_data()
+        fresh = False
+        if focused:
+            if data["spans"] and now - data["spans"][-1][1] <= 3:
+                data["spans"][-1][1] = now
+            else:
+                data["spans"] = data["spans"][-4999:] + [[now, now]]
+                fresh = True
+        if fresh or now - GAME_FOCUS["saved"] >= 10:
+            GAME_FOCUS["saved"] = now
+            store("focus.json", data)
+
+
+def in_focus(t):
+    """Whether a capture made at `t` shows a game. Ones from before this was noted can't be told, so they count."""
+    with GAME_FOCUS_LOCK:
+        data = focus_data()
+        return t < data["since"] or any(a - 1.5 <= t <= b + 1.5 for a, b in data["spans"])
+
+
+def game_focused(game_id):
+    """Is the window in front this game's (or the in-game menu over it)?"""
+    if overlay_open():
+        return True
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(pid))
+    window = RUN_NOW.get(game_id)
+    if window and pid.value == window[1]:
+        return True
+    pids = game_pids(game_id)
+    # a game whose program can't be told (some store apps): a window filling the screen is taken to be it
+    return pid.value in pids if pids else bool(fullscreen_process())
+
+
+def watch_focus():
+    """Notes each second whether the playing game is in front, and ends a recording that has moved off the game."""
+    away = 0
+    while True:
+        time.sleep(1)
+        try:
+            session = open_session()
+            focused = bool(session) and game_focused(session["game"])
+            focus_note(time.time(), focused)
+            away = 0 if focused or not RECORD["proc"] else away + 1
+            if away >= 3:
+                with RECORD_LOCK:
+                    stop_recording()
+                away = 0
+        except Exception:
+            log_error()
+            time.sleep(10)
+
+
 CAPTURES = os.path.join(DATA, "captures")
 RECORD = {"proc": None, "entry": None}
 RECORD_LOCK = threading.Lock()
@@ -4822,6 +5435,8 @@ def take_capture(mode):
     session = open_session()
     if not session:
         return
+    if not (mode == "record" and RECORD["proc"]) and not game_focused(session["game"]):
+        return  # something else is in front (stopping a recording is always allowed)
     if mode == "record":
         # one start or stop at a time: a second press while the recorder is still starting (it waits up to 1.5 s for the
         # sound) would otherwise start a second recorder, or stop one that isn't running yet
@@ -5053,6 +5668,8 @@ def album():
         s = next((s for s in reversed(sessions) if s["start"] - 2 <= t <= (s.get("end") or now) + 2), None)
         if not s:
             continue  # taken outside a game (desktop screenshots stay in Still only)
+        if WIN and not in_focus(t):
+            continue  # a game was open, but something else was in front
         g = STATE["byId"].get(s["game"]) or {}
         video = e.get("kind") != "screenshot" or e["fileName"].lower().endswith(VIDEO_EXT)
         out.append({"id": e["id"], "kind": "video" if video else "screenshot", "created": t, "game": s["game"],
@@ -6854,20 +7471,18 @@ START_ALONE = ("try { $r = Invoke-CimMethod -ClassName Win32_Process -MethodName
                "-Arguments @{CommandLine = $env:UFE_LINE; CurrentDirectory = $env:UFE_DIR}; exit [int]$r.ReturnValue } catch { exit 1 }")
 
 
-BROWSER = {"proc": None}  # the built-in browser, a program of its own (browser.py)
+BROWSE = {"on": False, "at": 0.0}  # the Browser button was used: the controller works the web browser as a mouse
+BROWSER_HOME = "https://www.google.com"
 
 
 def open_browser():
+    """The PC's own default web browser, with the controller as its mouse (browser.launcher_mouse)."""
     if not WIN:
         raise ValueError("The browser is for Windows only for now")
-    proc = BROWSER["proc"]
-    if proc and proc.poll() is None:
-        hwnd = frontend_window("Browser - UFE")
-        if hwnd:
-            raise_window(hwnd, 2)
-        return
-    cmd = [frontend_exe()] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend.py")]
-    BROWSER["proc"] = subprocess.Popen([*cmd, "--browser"], cwd=ROOT, env=fresh_env())
+    BROWSE.update(on=True, at=time.time())
+    os.startfile(BROWSER_HOME)
+    import browser  # (here: it imports this module)
+    bring_forward(browser.default_browser())  # Windows opens it behind the fullscreen frontend
 
 
 def start_alone(args):
@@ -7108,7 +7723,7 @@ def open_frontend():
         threading.Thread(target=bring_forward, daemon=True).start()
 # Menu navigation straight from XInput (Xbox pads, and the Steam Controller or any pad Steam Input presents as one), so the
 # frontend works with a controller even when the browser's own gamepad support doesn't see it.
-PAD_BUTTONS = {0x1000: "ok", 0x2000: "back", 0x8000: "options", 0x0010: "options", 0x0100: "prevTab", 0x0200: "nextTab"}  # Start, like Y: the game's menu
+PAD_BUTTONS = {0x1000: "ok", 0x2000: "back", 0x4000: "alt", 0x8000: "options", 0x0010: "options", 0x0100: "prevTab", 0x0200: "nextTab"}  # Start, like Y: the game's menu
 PAD_DIRS = {"up": 0x0001, "down": 0x0002, "left": 0x0004, "right": 0x0008}
 PAD = {"seq": 0, "events": [], "cond": threading.Condition(), "pads": 0, "seen": 0.0, "last": {}}
 # ---------- Wallpaper Engine: the frontend as the desktop's wallpaper ----------
@@ -7587,9 +8202,25 @@ def xinput_off(slot):
     raise OSError("This controller can't be turned off from here: hold its own button")
 
 
-def wlan_native():
+def location_allowed():
+    """Whether Windows already lets desktop apps use location. Newer Windows counts Wi-Fi network names as location data
+    and shows a permission prompt when an app asks for them without it."""
+    import winreg
+    store = r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location"
+    for hive, path in ((winreg.HKEY_LOCAL_MACHINE, store), (winreg.HKEY_CURRENT_USER, store), (winreg.HKEY_CURRENT_USER, store + r"\NonPackaged")):
+        try:
+            with winreg.OpenKey(hive, path) as key:
+                if winreg.QueryValueEx(key, "Value")[0] != "Allow":
+                    return False
+        except OSError:
+            pass  # (an older Windows without the setting: nothing to ask)
+    return True
+
+
+def wlan_native(scan=False):
     """Windows' own Wi-Fi API (wlanapi.dll): the same answers in every Windows language, unlike netsh's text.
-    Returns (status, networks) for the first Wi-Fi adapter, or None on a PC without one."""
+    Returns (status, networks) for the first Wi-Fi adapter, or None on a PC without one. The networks in range are only
+    asked for with scan (the user opened the Wi-Fi list), so just showing the status never brings up the location prompt."""
     import ctypes
     from ctypes import wintypes as W
 
@@ -7647,13 +8278,13 @@ def wlan_native():
             if radio.count and all(radio.phys[i][1] == 2 or radio.phys[i][2] == 2 for i in range(min(radio.count, 64))):
                 status = {"connected": False, "name": "", "signal": None, "off": True}
             api.WlanFreeMemory(data)
-        if connected and not api.WlanQueryInterface(handle, ctypes.byref(guid), 7, None, ctypes.byref(size), ctypes.byref(data), None):
+        if connected and (scan or location_allowed()) and not api.WlanQueryInterface(handle, ctypes.byref(guid), 7, None, ctypes.byref(size), ctypes.byref(data), None):
             conn = ctypes.cast(data, ctypes.POINTER(CONN)).contents
             status.update(name=name(conn.assoc.ssid), signal=int(conn.assoc.quality))
             api.WlanFreeMemory(data)
         nets = {}
         lst = ctypes.POINTER(NETS)()
-        if not status.get("off") and not api.WlanGetAvailableNetworkList(handle, ctypes.byref(guid), 0, None, ctypes.byref(lst)):
+        if scan and not status.get("off") and not api.WlanGetAvailableNetworkList(handle, ctypes.byref(guid), 0, None, ctypes.byref(lst)):
             try:
                 items = ctypes.cast(ctypes.addressof(lst.contents.items), ctypes.POINTER(NET))
                 for i in range(lst.contents.count):
@@ -7682,6 +8313,8 @@ def wifi_status():
         return native and native[0]
     except Exception:
         pass  # (the API itself unavailable: netsh's English text, below)
+    if not location_allowed():
+        return None  # (netsh asks for the network's name too)
     try:
         r = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, encoding="oem", errors="replace", timeout=5, creationflags=0x08000000)
     except (OSError, subprocess.SubprocessError):
@@ -7705,7 +8338,7 @@ def wifi_networks():
     if not WIN:
         return []
     try:
-        native = wlan_native()
+        native = wlan_native(scan=True)
         return native[1] if native else []
     except Exception:
         pass
@@ -8631,7 +9264,7 @@ def foreground_title():
 PAD_BATTERY = [None, 0.0]
 PAD_RAW = [b"", 0.0]  # the latest report, for the tester in Settings > Controllers
 # Report 0x42: (byte, bit) of each menu control; the left stick is two signed words at bytes 10 and 12. D-pad directions repeat.
-STEAM_PAD = {"system": (3, 6), "ok": (2, 0), "back": (2, 1), "options": (2, 3), "start": (2, 6), "up": (3, 5), "down": (3, 2), "left": (3, 4), "right": (3, 3), "prevTab": (4, 3), "nextTab": (3, 1)}
+STEAM_PAD = {"system": (3, 6), "ok": (2, 0), "back": (2, 1), "alt": (2, 2), "options": (2, 3), "start": (2, 6), "up": (3, 5), "down": (3, 2), "left": (3, 4), "right": (3, 3), "prevTab": (4, 3), "nextTab": (3, 1)}
 STEAM_ALIAS = {"start": "options"}  # Start (Menu), like Y: the game's menu
 
 
@@ -9257,7 +9890,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
 SERVICE_APPS = {
     "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
     "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
@@ -9628,8 +10261,12 @@ def settings_view():
         acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0)}
     if "epic" in accounts:
         acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0)}
+    if "gog" in accounts:
+        acc["gog"] = {"label": "connected"}
     if "sgdb" in accounts:
         acc["sgdb"] = {"label": "API key saved"}
+    if "itad" in accounts:
+        acc["itad"] = {"label": "API key saved"}
     if "ra" in accounts:
         acc["ra"] = {"label": accounts["ra"]["user"], "points": accounts["ra"].get("points", 0)}
     extra = sorted({k.split("/", 1)[1] for k in STATE["counts"] if k.startswith("ROMs/")} - set(ROM_FOLDERS))  # folders it doesn't know
@@ -12147,11 +12784,29 @@ class Handler(SimpleHTTPRequestHandler):
             fresh = wishlist_deals(seen_now=True)
             return self.reply({**wishlist(), "fresh": fresh})
         if path == "/api/wishlist/deals":  # for the Store button's dot: looks, notes nothing
-            return self.reply({"new": len(wishlist_deals())})
+            listed = wishlist()  # "has": whether the Store shows a Wishlist tab (kept when a list couldn't be fetched)
+            return self.reply({"new": len(wishlist_deals()), "has": bool(listed["items"]) or listed["error"].startswith("Couldn't")})
+        if path == "/api/storegame":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self.reply(store_game_named(q["name"][0]) if q.get("name") else store_game((q.get("appid") or [""])[0]))
+        if path == "/api/priceart":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self.reply(price_art((q.get("name") or [""])[0]))
         if path == "/api/discover":
             return self.reply(discover())
         if path == "/api/calendar":
-            return self.reply(calendar())
+            return self.reply(release_calendar())
+        if path == "/api/prices":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if q.get("more"):
+                return self.reply(more_deals(int(q["more"][0]) if q["more"][0].isdigit() else 0))
+            if q.get("info"):  # (each shop's price is added fresh, not kept with the rest)
+                return self.reply({**price_info(q["info"][0]), "shops": price_deals(q["info"][0])["deals"][:10]})
+            if q.get("history"):
+                return self.reply(price_history(q["history"][0]))
+            if q.get("game"):
+                return self.reply(price_deals(q["game"][0]))
+            return self.reply(price_search(q["q"][0]) if q.get("q") else prices())
         if path == "/api/news":
             return self.reply({"news": all_news()})
         if path == "/api/broker/next":  # the elevated install helper asking for work (it waits here up to 25 s)
@@ -12297,6 +12952,25 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/wishlist":
                 wishlist_open(str(body.get("id") or ""))
                 return self.reply({"ok": True})
+            if path == "/api/prices":
+                price_open(str(body.get("id") or ""), int(body.get("n") or 0))
+                return self.reply({"ok": True})
+            if path == "/api/accounts/itad/open":
+                open_target(ITAD_KEY_PAGE)
+                return self.reply({"ok": True})
+            if path == "/api/accounts/itad":
+                key = (body.get("key") or "").strip()
+                if not re.fullmatch(r"[0-9A-Za-z]{20,64}", key):
+                    raise ValueError("Paste the API key from your IsThereAnyDeal app page (not the client ID or secret)")
+                try:
+                    itad("/games/search/v1", key, title="portal", results=1)
+                except urllib.error.HTTPError as e:
+                    raise ValueError("IsThereAnyDeal didn't accept that key") from e
+                accounts = load("accounts.json", {})
+                accounts["itad"] = {"key": key}
+                store("accounts.json", accounts)
+                PRICES.update(at=0.0, view=None, deals={})
+                return self.reply(settings_view())
             if path == "/api/browser":
                 open_browser()
                 return self.reply({"ok": True})
@@ -12306,22 +12980,6 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/update":  # Settings > About: check now, install now, or the page has shown "Updated"
                 if body.get("action") == "seen":
                     store("update.json", {**load("update.json", {}), "updated": None})
-                elif body.get("action") == "channel" and is_dev(VERSION):
-                    pass  # a dev build stays on the dev builds (Settings doesn't offer the choice)
-                elif body.get("action") == "devtoken" and is_dev(VERSION):  # Settings › About on a dev build: the owner's GitHub token
-                    set_dev_token(body.get("token"))
-                    UPDATE.update(latest=None, state="", error="", retry=0.0)
-                    if dev_token() and not updates_off():
-                        threading.Thread(target=update_step, args=["check"], daemon=True).start()
-                        time.sleep(1.5)  # long enough, mostly, for the page to show whether GitHub took it
-                elif body.get("action") == "channel":  # Settings › About: main releases or nightly builds, then a check on that channel
-                    cfg = config()
-                    cfg["updateChannel"] = "nightly" if body.get("channel") == "nightly" else "main"
-                    store("config.json", cfg)
-                    UPDATE.update(latest=None, state="", error="", retry=0.0)
-                    if not updates_off():
-                        threading.Thread(target=update_step, args=["check"], daemon=True).start()
-                        time.sleep(0.3)
                 elif body.get("action") in ("check", "install"):
                     threading.Thread(target=update_step, args=[body["action"]], daemon=True).start()
                     time.sleep(0.3)
@@ -12767,6 +13425,21 @@ class Handler(SimpleHTTPRequestHandler):
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
+            if path == "/api/accounts/gog/open":
+                open_target(GOG_LOGIN_URL)
+                return self.reply({"ok": True})
+            if path == "/api/accounts/gog":
+                accounts = load("accounts.json", {})
+                try:
+                    accounts["gog"] = gog_login(body.get("code") or "")
+                except urllib.error.HTTPError as e:
+                    raise ValueError("That GOG code is wrong or has expired. Sign in again and copy the new address.") from e
+                store("accounts.json", accounts)
+                WISHLIST.update(at=0.0, view=None)
+                return self.reply(settings_view())
+            if path == "/api/free":
+                epic_store_open(str(body.get("id") or ""))
+                return self.reply({"ok": True})
             if path == "/api/accounts/sgdb":
                 key = (body.get("key") or "").strip()
                 if not re.fullmatch(r"[0-9A-Za-z]{20,64}", key):
@@ -12844,6 +13517,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/remove":
                 accounts = load("accounts.json", {})
                 accounts.pop(body.get("name"), None)
+                if body.get("name") == "itad":
+                    PRICES.update(at=0.0, view=None, deals={})
+                    store("prices-cache.json", {})
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
@@ -12890,120 +13566,15 @@ UPDATE_EVERY = 3600  # GitHub is asked this often (fixes reach everyone within t
 UPDATE_ASSET = "UltraFrontEnd-mac.zip" if MAC else plat_linux.update_asset() if LINUX else "UltraFrontEnd.exe"  # the release file tools/release.py uploads (the Mac app zipped)
 
 
-NIGHTLY_TAG = "nightly"  # the pre-release the nightly build job (.github/workflows/nightly.yml) replaces each night
-
-
 def version_key(v):
-    """Comparable versions: 1.2.7-nightly.202611080300 comes after 1.2.6 and before 1.2.7 (the release it leads up to)."""
-    v = v or ""
-    m = re.search(r"-(?:nightly|dev)\.(\d+)", v)
-    nums = tuple(int(x) for x in re.findall(r"\d+", v[:m.start()] if m else v)[:3]) or (0,)
-    return nums + (0,) * (3 - len(nums)) + ((0, int(m.group(1))) if m else (1, 0))
-
-
-def is_nightly(v):
-    return "-nightly." in (v or "")
-
-
-def is_dev(v):
-    """A dev build (.github/workflows/dev.yml): a branch's code, built to try out before it goes into main."""
-    return "-dev." in (v or "")
-
-
-DEV_TAG = "dev"  # the draft release the dev build job (.github/workflows/dev.yml) replaces on every push to the dev branch
-DEV_EVERY = 300  # a dev copy asks for a newer dev build this often
-
-
-# Dev builds are draft releases, which GitHub shows only to the project's owner: a dev copy reads them with the owner's
-# own GitHub token (Settings › About), kept in its data folder and sent to api.github.com only.
-def dev_token_path():
-    return os.path.join(DATA, "dev-token.txt")
-
-
-def dev_token():
-    try:
-        with open(dev_token_path(), encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
-def set_dev_token(token):
-    token = (token or "").strip()
-    if not token:
-        try:
-            os.remove(dev_token_path())
-        except OSError:
-            pass
-        return
-    if not re.fullmatch(r"(github_pat_|ghp_)[A-Za-z0-9_]{20,250}", token):
-        raise ValueError("That doesn't look like a GitHub token: it starts with github_pat_ (or ghp_)")
-    os.makedirs(DATA, exist_ok=True)
-    with open(dev_token_path(), "w", encoding="utf-8") as f:
-        f.write(token)
-
-
-class GitHubOnlyAuth(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect without the token: GitHub sends an asset download on to its file storage, which mustn't get it."""
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and urllib.parse.urlparse(newurl).hostname != "api.github.com":
-            new.remove_header("Authorization")
-        return new
-
-
-def dev_request(url, accept="application/vnd.github+json"):
-    token = dev_token()
-    if not token:
-        raise ValueError("dev builds need your GitHub token: add it below")
-    return urllib.request.Request(url, headers={"Accept": accept, "User-Agent": UA, "Authorization": f"Bearer {token}",
-                                                "X-GitHub-Api-Version": "2022-11-28"})
-
-
-def fetch_dev_release():
-    """The newest dev build (a draft release tagged dev), read with the owner's token, or None while there's none."""
-    try:
-        with urllib.request.build_opener(GitHubOnlyAuth).open(dev_request(f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=30"), timeout=15) as r:
-            listed = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code in (401, 403, 404):
-            raise ValueError("GitHub didn't accept the dev token (it may have expired, or can't see drafts): add a new one below") from e
-        raise
-    drafts = sorted((x for x in listed if x.get("draft") and x.get("tag_name") == DEV_TAG), key=lambda x: x.get("created_at") or "", reverse=True)
-    if not drafts:
-        return None
-    rel = drafts[0]
-    body = str(rel.get("body") or "")
-    m = re.search(r"\d+\.\d+\.\d+-dev\.\d+", f'{rel.get("name") or ""} {body}')
-    asset = next((a for a in rel.get("assets") or [] if a.get("name") == UPDATE_ASSET), None) or {}
-    # the SHA-256 GitHub lists for the file, else the one the build wrote in the notes
-    digest = str(asset.get("digest") or "").lower()
-    sha = digest[7:] if digest.startswith("sha256:") else (re.search(r"SHA-256: ([0-9a-f]{64})", body) or [None, ""])[1]
-    url = str(asset.get("url") or "")
-    ok = m and sha and asset.get("size") and url.startswith(f"https://api.github.com/repos/{UPDATE_REPO}/releases/assets/")
-    release = {"version": m.group(0) if m else "", "notes": body, "page": "",
-               "exe": {"url": url, "size": asset["size"], "sha256": sha, "auth": True} if ok else None}
-    store("update.json", {**load("update.json", {}), "devRelease": release})
-    return release
-
-
-def update_channel():
-    """Settings › About: "main" (the releases) or "nightly" (a build of the newest code every night, and the releases too).
-    A dev build is always on "dev": it follows the dev builds, and only them, until a release is downloaded over it (its
-    settings may be shared with a normal copy, so the choice isn't saved)."""
-    if is_dev(VERSION):
-        return "dev"
-    return "nightly" if config().get("updateChannel") == "nightly" else "main"
+    """A version as three numbers, to compare."""
+    nums = tuple(int(x) for x in re.findall(r"\d+", v or "")[:3])
+    return nums + (0,) * (3 - len(nums))
 
 
 def wanted_release(rel):
-    """Whether this copy should move to that release: a newer one, or the main release when someone on a nightly build
-    has gone back to the main channel (that one is older, by number)."""
-    if not rel or not rel.get("version") or rel["version"] == VERSION:
-        return False
-    if version_key(rel["version"]) > version_key(VERSION):
-        return True
-    return update_channel() == "main" and is_nightly(VERSION) and not is_nightly(rel["version"])
+    """Whether this copy should move to that release: only to a newer one."""
+    return bool(rel and rel.get("version")) and version_key(rel["version"]) > version_key(VERSION)
 
 
 def exe_build(path):
@@ -13052,37 +13623,21 @@ def updates_off():
 
 
 def latest_release():
-    """The release this copy's channel offers (version, notes, and its exe with GitHub's SHA-256), or None while there's
-    none: the newest main release, or on the nightly channel whichever is newer of that and the latest nightly build."""
-    if update_channel() == "dev":  # the newest dev build only: the releases would put this copy back on main
-        return fetch_dev_release()
-    main = fetch_release(f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest", "release")
-    if update_channel() != "nightly":
-        return main
-    try:
-        night = fetch_release(f"https://api.github.com/repos/{UPDATE_REPO}/releases/tags/{NIGHTLY_TAG}", "nightlyRelease")
-    except (urllib.error.URLError, OSError, ValueError):
-        night = None  # no nightly build yet, or GitHub didn't answer: the main release still counts
-    found = [r for r in (main, night) if r and r.get("version")]
-    return max(found, key=lambda r: version_key(r["version"])) if found else None
-
-
-def fetch_release(api_url, key):
-    """One release from GitHub's API, remembered in update.json under key (with its ETag, so an unchanged answer is free)."""
+    """The newest release (version, notes, and its exe with GitHub's SHA-256), or None while there's none. Remembered in
+    update.json (with its ETag, so an unchanged answer is free)."""
     saved = load("update.json", {})
-    etag_key = "etag" if key == "release" else key + "Etag"
-    # a stand-in for GitHub's answer on this PC, to try an update end to end without publishing one (main channel only)
-    test = os.environ.get("UFE_UPDATE_API", "") if key == "release" else ""
+    # a stand-in for GitHub's answer on this PC, to try an update end to end without publishing one
+    test = os.environ.get("UFE_UPDATE_API", "")
     test = test if test.startswith(("http://127.0.0.1:", "http://localhost:")) else ""
     headers = {"Accept": "application/vnd.github+json", "User-Agent": UA}
-    if saved.get(etag_key) and saved.get(key) and not test:
-        headers["If-None-Match"] = saved[etag_key]
+    if saved.get("etag") and saved.get("release") and not test:
+        headers["If-None-Match"] = saved["etag"]
     try:
-        with urllib.request.urlopen(urllib.request.Request(test or api_url, headers=headers), timeout=15) as r:
+        with urllib.request.urlopen(urllib.request.Request(test or f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest", headers=headers), timeout=15) as r:
             rel, etag = json.loads(r.read().decode("utf-8")), r.headers.get("ETag", "")
     except urllib.error.HTTPError as e:
         if e.code == 304:
-            return saved[key]
+            return saved["release"]
         if e.code == 404:  # nothing published yet
             return None
         raise
@@ -13090,18 +13645,10 @@ def fetch_release(api_url, key):
     url, digest = asset.get("browser_download_url", ""), str(asset.get("digest") or "").lower()
     # only this project's own download, and only with a SHA-256 to check it against
     ok = digest.startswith("sha256:") and asset.get("size") and (test or on_project(url, UPDATE_REPO))
-    # a nightly or dev build's version is in its release title or notes (its tag, "nightly" or "dev", stays the same)
-    kind = {"nightlyRelease": "nightly"}.get(key, "")
-    version = str(rel.get("name") if key != "release" else rel.get("tag_name") or "").strip().lstrip("vV")
-    if kind:  # a readable title ("Ultra Front End 1.2.7 Nightly, 6 November 2026"): the exact version is in its notes
-        m = re.search(rf"\d+\.\d+\.\d+-{kind}\.\d+", f'{rel.get("name") or ""} {rel.get("body") or ""}')
-        version = m.group(0) if m else version
-    release = {"version": version, "notes": str(rel.get("body") or ""), "page": str(rel.get("html_url") or ""),
+    release = {"version": str(rel.get("tag_name") or "").strip().lstrip("vV"), "notes": str(rel.get("body") or ""), "page": str(rel.get("html_url") or ""),
                "exe": {"url": url, "size": asset["size"], "sha256": digest[7:]} if ok else None}
-    if key != "release" and f"-{kind}." not in version:
-        release["exe"] = None  # not a nightly (or dev) build's title: never installed from here
     if not test:
-        store("update.json", {**load("update.json", {}), etag_key: etag, key: release})
+        store("update.json", {**load("update.json", {}), "etag": etag, "release": release})
     return release
 
 
@@ -13111,10 +13658,7 @@ def download_update(release):
     part, ready = update_paths()
     digest = hashlib.sha256()
     try:
-        if asset.get("auth"):  # a dev build: GitHub's API hands over a draft's file to the owner's token only
-            get = urllib.request.build_opener(GitHubOnlyAuth).open(dev_request(asset["url"], "application/octet-stream"), timeout=60)
-        else:
-            get = urllib.request.urlopen(urllib.request.Request(asset["url"], headers={"User-Agent": UA}), timeout=60)
+        get = urllib.request.urlopen(urllib.request.Request(asset["url"], headers={"User-Agent": UA}), timeout=60)
         UPDATE["got"], UPDATE["size"] = 0, asset["size"]
         with get as r, open(part, "wb") as f:
             while chunk := r.read(1 << 18):  # (a quarter of a megabyte at a time, so the bar moves smoothly)
@@ -13244,7 +13788,7 @@ def update_step(action=None):
             tag = latest_tag()
             known = (UPDATE["latest"] or {}).get("version") or VERSION
             newer = bool(tag) and version_key(tag) > version_key(known)
-        if action or newer or now - UPDATE["checked"] > (DEV_EVERY if update_channel() == "dev" else UPDATE_EVERY):
+        if action or newer or now - UPDATE["checked"] > UPDATE_EVERY:
             UPDATE["checked"], UPDATE["state"] = now, "checking"
             UPDATE["latest"] = latest_release()
         rel, saved = UPDATE["latest"], load("update.json", {})
@@ -13326,7 +13870,7 @@ def watch_updates():
     if saved.get("installing") == VERSION:  # this copy is the update: the page says so once, and reopens if it was open
         store("update.json", {**saved, "installing": None, "reopen": False,
                               "updated": {"version": VERSION, "from": saved.get("from"),
-                                          "notes": (saved.get("nightlyRelease" if is_nightly(VERSION) else "devRelease" if is_dev(VERSION) else "release") or {}).get("notes", "")}})
+                                          "notes": (saved.get("release") or {}).get("notes", "")}})
         if saved.get("reopen"):
             threading.Thread(target=open_frontend, daemon=True).start()
     elif saved.get("installing"):  # the release said one version but its exe is another: don't install it over and over
@@ -13342,10 +13886,9 @@ def watch_updates():
 
 def update_view():
     saved = load("update.json", {})
-    rel = UPDATE["latest"] or (saved.get("release") if update_channel() == "main" else None) or {}
+    rel = UPDATE["latest"] or saved.get("release") or {}
     newer = wanted_release(rel)
-    return {"version": VERSION, "channel": update_channel(), "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
-            **({"devToken": bool(dev_token())} if is_dev(VERSION) else {}),
+    return {"version": VERSION, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
             **({"progress": min(100, round(UPDATE["got"] * 100 / UPDATE["size"])), "got": UPDATE["got"], "size": UPDATE["size"]}
                if UPDATE["state"] == "downloading" and UPDATE["size"] else {}),
             "latest": rel.get("version") if newer else None, "notes": rel.get("notes", "") if newer else "", "updated": saved.get("updated")}
@@ -13887,6 +14430,8 @@ def main():
             keep_running(watch_controller)
             keep_running(watch_steam_button)
             keep_running(watch_running)
+            keep_running(watch_focus)
+            threading.Thread(target=warm_discover, daemon=True).start()
             keep_running(watch_key_guard)  # Steam's desktop keys kept out of games it didn't start
             keep_running(watch_pad_mouse)
         try:

@@ -595,7 +595,7 @@ body.details-open .d-left, body.details-open .d-right { transform: none; }
 .d-meta { line-height: 1.75; }
 .d-meta { display: flex; align-items: center; white-space: nowrap; }
 .d-mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.d-mc { flex: none; display: inline-flex; align-items: center; gap: .6vh; margin-left: 1.4vh; padding: .2vh 1vh; border-radius: .7vh; font-weight: 700; letter-spacing: 0; text-transform: none; color: #0b1220; vertical-align: middle; opacity: 1; }
+.d-mc { flex: none; display: inline-flex; align-items: center; gap: .5vh; margin-left: 1.4vh; padding: 0 .8vh; line-height: 1.3; font-size: 1em; border-radius: .6vh; font-weight: 700; letter-spacing: 0; text-transform: none; color: #0b1220; vertical-align: middle; opacity: 1; }
 .d-mc small { font-size: .78em; font-weight: 600; letter-spacing: .04em; opacity: .75; }
 .d-mc.good { background: #66cc33; }
 .d-mc.mixed { background: #ffcc33; }
@@ -718,7 +718,7 @@ body.search-open #search { opacity: 1; pointer-events: auto; }
 .sr-kb, .sr-krow { gap: var(--ku); }
 .sr-hit { width: 16vh; }
 /* Typing into a Settings or setup field: the keyboard comes up over the panel, and Shift lights while it's on */
-body.panel-open.search-open #search { z-index: 10; }
+body.panel-open.search-open #search, body.news-open.search-open #search { z-index: 10; }
 #search.entry .sr-field svg { display: none; }  /* a field, not a search */
 .sr-key.on { background: var(--glass-strong), rgba(56, 189, 248, .3); color: #fff; }
 .sr-results .d-empty b { font-weight: 600; }
@@ -1211,14 +1211,6 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 .sr-cover > * { grid-area: 1 / 1; }  /* one cell: the picture is drawn over the name (and stays under the highlight's outline) */
 
 /* ---------- touch and mouse ---------- */
-/* One back button for every page and menu (app.js pointerUsed): a small round ‹ in the top-left corner, shown once a
-   mouse or a finger is used */
-#backbtn { position: fixed; left: 2vh; top: 1.8vh; z-index: 30; width: 5.2vh; height: 5.2vh; border-radius: 50%; display: none; place-items: center; cursor: pointer;
-  color: #fff; background: var(--glass), rgba(10, 20, 40, .45); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
-#backbtn svg { width: 2.6vh; height: 2.6vh; margin-left: -.2vh; }
-@media (hover: hover) { #backbtn:hover { background: #fff; color: var(--menu-ink); } }
-body.ptr:is(.details-open, .reader-open, .news-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open):not(.quick-open, .sys-open) #backbtn,  /* side menus close with a tap beside them */
-body.ptr:has(#launch.on, #padtester) #backbtn { display: grid; }
 /* the name and clock corner opens Quick Access */
 .user, .status { cursor: pointer; }
 /* faded platform tabs can't be hit by a stray tap; a touch at the bottom brings them back first */
@@ -1334,3 +1326,341 @@ body.trim-open.quick-open #quick { z-index: 10; }
 .prow .pl { font-weight: 500; }
 /* Store › Calendar: a month's heading across the grid */
 .np-month { grid-column: 1 / -1; font-size: 2.4vh; font-weight: 600; margin-top: 1vh; }
+
+/* Store > Prices */
+.np-card.pr-row { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 2vh; padding: 1.6vh 2.4vh; width: 100%; max-width: 130vh; box-sizing: border-box; }
+.pr-row.pr-search { font-size: 2.1vh; border-radius: 99px; }
+.pr-row.pr-search svg { width: 2.8vh; height: 2.8vh; fill: none; stroke: currentColor; stroke-width: 2; }
+.pr-row.pr-slim { font-size: 1.6vh; opacity: .75; padding-block: 1.1vh; }
+.shop-logo { flex: none; width: 5vh; height: 5vh; border-radius: 1.2vh; display: grid; place-items: center; color: #fff; }
+.shop-logo i { width: 62%; height: 62%; background: #fff; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
+.shop-logo b { font-size: 1.7vh; font-weight: 700; }
+.pr-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .4vh; }
+.pr-name b { font-size: 2.2vh; font-weight: 600; }
+.pr-name small { font-size: 1.5vh; opacity: .6; }
+.pr-price { display: flex; align-items: baseline; gap: 1vh; }
+.pr-price .pr-now { font-size: 2.6vh; font-weight: 700; }
+.pr-price s { font-size: 1.6vh; opacity: .5; }
+.pr-row .pr-price { min-width: 20vh; justify-content: flex-end; }
+.pr-cut { padding: .4vh 1vh; border-radius: .8vh; background: #3f8f3a; color: #fff; font-size: 1.6vh; font-weight: 700; }
+.pr-flag { padding: .4vh 1.3vh; border-radius: 99px; background: var(--accent); color: #04121f; font-size: 1.4vh; font-weight: 700; }
+.pr-game .ni { position: relative; }
+.pr-game .ni .pr-cut { position: absolute; right: 1.2vh; bottom: 1.2vh; font-size: 1.9vh; }
+.pr-shop { display: flex; align-items: center; gap: 1vh; font-size: 1.6vh; opacity: .85; }
+.pr-shop .shop-logo { width: 3vh; height: 3vh; border-radius: .7vh; }
+.pr-shop .shop-logo b { font-size: 1.15vh; }
+.np-card .nd.pr-low { color: #8fe388; opacity: 1; font-weight: 600; }
+.pr-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 2.4vh; }
+.pr-art { width: 28vh; height: 13vh; flex: none; border-radius: 1.2vh; background: #0b1426 center / cover no-repeat; }
+.pr-head h2 { font-size: 3.2vh; font-weight: 700; }
+.pr-head p { font-size: 1.7vh; opacity: .65; margin-top: .6vh; }
+.pr-tag { position: absolute; left: 1.2vh; top: 1.2vh; padding: .4vh 1.2vh; border-radius: 99px; background: rgba(5, 10, 22, .8); color: #bfe6ff; font-size: 1.4vh; font-weight: 600; }
+.pr-game .pr-price { min-height: 3.4vh; }
+
+/* Store: nav bar, carousel and shelves */
+#newspage.store { gap: 1.8vh; padding-top: 4vh; }
+#newspage.store .np-head { display: flex; align-items: baseline; gap: 2vh; }
+#newspage.store .np-head h1 { font-size: 3.4vh; }
+#newspage.store .al-tabs { align-items: center; gap: .6vh; padding: .8vh 1.4vh; border-radius: 1.6vh; background: rgba(8, 15, 32, .8); box-shadow: var(--glass-edge); }
+#newspage.store .al-tab { border-radius: 1vh; box-shadow: none; background: none; }
+#newspage.store .al-tab.sel { background: rgba(56, 189, 248, .18); box-shadow: inset 0 -.35vh 0 var(--accent); }
+#newspage.store kbd { font: 700 1.3vh system-ui, sans-serif; padding: .3vh .8vh; border-radius: .6vh; border: .15vh solid rgba(255, 255, 255, .3); opacity: .6; }
+.st-find { margin-left: auto; display: flex; align-items: center; gap: 1.2vh; min-width: 38vh; padding: 1vh 1.8vh; border-radius: 99px; background: rgba(255, 255, 255, .08); font-size: 1.7vh; cursor: pointer; }
+.st-find svg { width: 2.2vh; height: 2.2vh; fill: none; stroke: currentColor; stroke-width: 2; }
+.st-find kbd { margin-left: auto; }
+/* Store > Discover, "Spotlight" */
+#newspage.spot .np-sub { display: none; }
+#newspage.spot .al-tabs { background: none; box-shadow: none; position: relative; }
+#newspage.spot .np-head { position: relative; }
+#newspage.spot .np-grid { display: flex; flex-direction: column; justify-content: space-between; gap: 2vh; overflow: hidden; padding: 0; margin: 0; mask-image: none; -webkit-mask-image: none; }
+.spot-back { position: fixed; inset: 0; z-index: -1; background: #060910; }
+.spot-back div { position: absolute; inset: 0; background-size: cover; background-position: center; animation: spot-in .5s ease; }
+.spot-back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 9, 16, .96) 16%, rgba(6, 9, 16, .5) 52%, rgba(6, 9, 16, 0) 80%),
+  linear-gradient(0deg, #060910 3%, rgba(6, 9, 16, 0) 52%), linear-gradient(180deg, rgba(6, 9, 16, .75), rgba(6, 9, 16, 0) 22%); }
+@keyframes spot-in { from { opacity: 0; } }
+.spot-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2vh; max-width: 95vh; padding: 4vh 1vh 0; }
+.spot-why { font-size: 2vh; opacity: .75; }
+.spot-info h2 { font-size: 7vh; font-weight: 700; line-height: 1.08; }
+.spot-info .pr-price { align-items: center; }
+.spot-info .pr-price .pr-now { font-size: 3.6vh; }
+.spot-info .pr-cut { font-size: 2.6vh; }
+.spot-btns { display: flex; gap: 1.6vh; margin-top: 1vh; }
+.spot-btn { display: flex; align-items: center; gap: 1.2vh; padding: 1.5vh 3vh; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .16); color: #fff; font: 600 2vh system-ui, sans-serif; cursor: pointer; }
+.spot-btn.main { background: #fff; color: #000; }
+#newspage .spot-btn kbd { border-color: currentColor; color: inherit; }
+.spot-shelf { min-width: 0; }
+.spot-shelf h3 { font-size: 2.2vh; font-weight: 600; padding: 0 1vh; }
+.spot-shelf h3 small { margin-left: 2vh; font-size: 1.6vh; font-weight: 400; opacity: .55; }
+.spot-tiles { display: flex; align-items: flex-end; gap: 1.8vh; overflow-x: auto; scrollbar-width: none; padding: 1.6vh 1vh; height: 20vh; }
+.spot-tile { flex: 0 0 24vh; height: 11.2vh; border-radius: 1.2vh; background: #0b1426 center / cover no-repeat; cursor: pointer; transition: flex-basis .2s, height .2s; }
+.spot-tile.sel { flex-basis: 32vh; height: 15vh; box-shadow: 0 0 0 .4vh #fff, 0 1.4vh 4vh #000; }
+
+/* Store, as the Spotlight mockup: the name and plain tabs on one line, search at the far end */
+#newspage.store { padding: 3.6vh 4.5vw 3vh; }
+#newspage.store .np-head { display: none; }
+#newspage.store .al-tabs { align-items: center; gap: 5.2vh; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.st-name { font-size: 3.1vh; font-weight: 700; margin-right: 2vh; }
+#newspage.store .al-tab { padding: .6vh 0; font-size: 2.6vh; border-radius: 0; background: none; box-shadow: none; opacity: .6; border-bottom: .35vh solid transparent; }
+#newspage.store .al-tab.sel { opacity: 1; background: none; box-shadow: none; border-bottom-color: #fff; }
+#newspage.store .st-find { min-width: 0; padding: .6vh 0; background: none; font-size: 2.6vh; opacity: .75; text-shadow: 0 .2vh 1vh rgba(0, 0, 0, .8); }
+.spot-info { gap: 0; padding: 7vh 0 0; max-width: 100vh; }
+.spot-why { font-size: 2.3vh; opacity: .7; }
+.spot-info h2 { font-size: 9vh; line-height: 1.05; margin: 1.4vh 0 2.6vh; }
+.spot-info .pr-price .pr-now { font-size: 4vh; }
+.spot-info .pr-price s { font-size: 3.2vh; }
+.spot-info .pr-cut { font-size: 3.4vh; }
+.spot-btns { gap: 1.9vh; margin-top: 3.6vh; }
+.spot-btn { padding: 1.8vh 4vh; font-size: 2.4vh; }
+.spot-shelf h3 { font-size: 2.5vh; padding: 0; }
+.spot-tiles { gap: 2.1vh; height: 21vh; padding: 2.1vh .5vh 1vh; margin: 0 -.5vh; }
+.spot-tile { flex-basis: 27.4vh; height: 12.9vh; border-radius: 1.4vh; }
+.spot-tile.sel { flex-basis: 35.7vh; height: 16.8vh; box-shadow: 0 0 0 .5vh #fff, 0 1.7vh 4.8vh #000; }
+#newspage.store { padding-top: 4vh; padding-bottom: 1.6vh; }
+#newspage.spot { color: #fff; }
+.spot-back::after { background: linear-gradient(90deg, rgba(6, 9, 16, .96) 18%, rgba(6, 9, 16, .45) 55%, rgba(6, 9, 16, 0) 80%), linear-gradient(0deg, #060910 4%, rgba(6, 9, 16, 0) 55%); }
+.spot-info { padding-top: 9.6vh; }
+.spot-info h2 { color: #fff; }
+.spot-tiles { gap: 2.1vh; height: 16.8vh; padding: 2.1vh .6vh 3.4vh; margin: 0 -.6vh; box-sizing: content-box; }
+.spot-end { flex: 0 0 100%; }
+/* the chosen tile's ring needs room inside the row: anything left of the page's edge is cut off */
+.spot-tiles { margin: 0; }
+.spot-shelf h3 { padding-left: .6vh; }
+/* the button the controller is on */
+.spot-btns.on .spot-btn.main { box-shadow: inset 0 0 0 .35vh #fff, inset 0 0 0 .75vh #000; }
+/* the games' groups sit closer together */
+#albumpage { gap: 1.6vh; }
+#albumpage .al-grid { row-gap: 1.1vh; }
+#albumpage .al-game { margin-top: .2vh; font-size: 2vh; }
+/* a mouse over a home button: it lifts, leans and glows like the chosen game's cover */
+.btn .ring { transition: transform .18s ease-out, box-shadow .25s; }
+.btn .ring::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .45), transparent 62%); }
+@media (hover: hover) {
+  body:not(.idle) .btn:hover .ring { transform: perspective(60vh) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.13);
+    box-shadow: 0 0 0 .35vh var(--accent), 0 0 3.4vh var(--accent-glow), 0 1.8vh 3.6vh rgba(0, 0, 0, .45); }
+  body:not(.idle) .btn:hover .ring::after { opacity: 1; }
+}
+/* the row of games fades out as it runs off the right-hand side */
+.spot-tiles { -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent); mask-image: linear-gradient(90deg, #000 78%, transparent); }
+/* the chosen tile glows in its own picture's colours: a blurred copy of it behind, no white ring.
+   The row gets room around it for the glow, reaching past the page's edge without moving the tiles. */
+#newspage.spot .np-grid { overflow: visible; }
+.spot-tiles { height: 16.8vh; padding: 3.4vh 3.4vh 4vh; margin: -1.3vh -3.4vh -.6vh;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3.4vh, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3.4vh, #000 78%, transparent); }
+.spot-tile { position: relative; }
+.spot-tile.sel { box-shadow: none; }
+.spot-tile.sel::before { content: ""; position: absolute; inset: -.3vh; z-index: -1; border-radius: inherit; background: inherit; filter: blur(1.8vh) saturate(2.2) brightness(1.25); opacity: .95; }
+/* the chosen game glows in its cover's own colours: a blurred copy of the cover behind it, in place of the blue frame */
+.tile .frame { display: none; }
+.tile::before { inset: -.4vh; border-radius: 1.6vh; background: var(--cover, var(--c)) center / cover; box-shadow: none; filter: blur(2.8vh) saturate(2.1) brightness(1.2); transition: opacity .45s ease; }
+.tile.sel::before { opacity: .55; animation: coverGlow 3.2s ease-in-out infinite; }
+body:not(.zone-0) .tile.sel::before { opacity: .25; animation: none; }
+@keyframes coverGlow { 50% { opacity: .42; } }
+/* home covers: a short, misty reflection, a glow that sits low, and the chosen cover casting its colours on the floor */
+.tile .art, .tile.nearby .art { -webkit-box-reflect: none; }
+.mirror { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 1.4vh); height: 46%; border-radius: .9vh; pointer-events: none;
+  background: var(--cover, var(--c)) center bottom / 100% 217% no-repeat; transform: scaleY(-1); filter: blur(.4vh) saturate(.9); opacity: .15;
+  -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+.tile.nearby .mirror { display: block; }
+.tile::before { inset: 8% -1% -1% -1%; filter: blur(2.6vh) saturate(1.4); }
+.tile.sel .art { outline: .14vh solid rgba(255, 255, 255, .35); outline-offset: -.14vh; }
+.tile.sel::after { content: ""; position: absolute; left: -8%; right: -8%; top: calc(100% + .7vh); height: 2.4vh; border-radius: 50%; pointer-events: none; opacity: .3;
+  background: var(--cover, var(--c)) center / cover; filter: blur(2vh) saturate(1.4); }
+body:not(.zone-0) .tile.sel::after { opacity: .15; }
+/* ---------- the Store's game page ---------- */
+#gamepage { position: fixed; inset: 0; z-index: 7; display: flex; flex-direction: column; justify-content: space-between; padding: 7vh 4.5vw 4vh; background: #060910; opacity: 0; pointer-events: none; transition: opacity .3s; }
+body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
+.gp-back { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.gp-back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 9, 16, .97) 24%, rgba(6, 9, 16, .6) 55%, rgba(6, 9, 16, .1) 85%), linear-gradient(0deg, #060910 6%, rgba(6, 9, 16, 0) 55%); }
+.gp-info, .gp-media { position: relative; }
+.gp-info { max-width: 92vh; display: flex; flex-direction: column; align-items: flex-start; gap: 2vh; }
+.gp-info h2 { font-size: 7vh; line-height: 1.05; color: #fff; }
+.gp-meta { display: flex; flex-wrap: wrap; align-items: center; font-size: 1.8vh; opacity: .8; }
+.gp-info .pr-price { display: flex; align-items: center; gap: 1.4vh; }
+.gp-info .pr-price .pr-now { font-size: 3.6vh; }
+.gp-info .pr-cut { position: static; font-size: 3vh; }
+.gp-btns { display: flex; gap: 1.6vh; margin: .6vh 0; }
+.gp-btn { padding: 1.6vh 3.4vh; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .16); color: #fff; font: 600 2.2vh system-ui, sans-serif; cursor: pointer; transition: background .2s, transform .2s; }
+.gp-btn.sel, .gp-btn:hover { background: #fff; color: #000; transform: scale(1.05); }
+.gp-info p { font-size: 2vh; line-height: 1.55; opacity: .85; max-width: 78vh; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.gp-media { display: flex; gap: 1.6vh; overflow-x: auto; scrollbar-width: none; padding: 1.6vh .6vh; min-height: 18vh; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.gp-shot { flex: 0 0 27vh; height: 15.2vh; border-radius: 1.2vh; background: #0b1426 center / cover no-repeat; position: relative; display: grid; place-items: center; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.gp-shot span { width: 5vh; height: 5vh; border-radius: 50%; background: rgba(0, 0, 0, .55); display: grid; place-items: center; }
+.gp-shot span svg { width: 2.4vh; height: 2.4vh; fill: #fff; }
+.gp-shot.sel, .gp-shot:hover { transform: scale(1.07); box-shadow: 0 0 3vh rgba(120, 200, 255, .55); }
+/* ---------- Store prices: the list across the page, the chosen game's price graph beside it ---------- */
+#newspage.prices .np-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 36%); align-items: start; gap: 2.4vh; }
+.pl-list { display: flex; flex-direction: column; gap: .8vh; min-width: 0; }
+.pl-list .np-month { margin: 1.4vh 0 .4vh; }
+#newspage.prices .np-card.pr-row { max-width: none; border-radius: 1.2vh; }
+#newspage.prices .np-card.pr-row.sel { transform: none; }
+#newspage.prices .np-card.pr-line { padding: .9vh 2vh .9vh .9vh; }
+.pl-thumb { width: 15vh; height: 7vh; flex: none; border-radius: .8vh; background: #0b1426 center / cover no-repeat; }
+.pr-line .pr-name { flex: 1; min-width: 0; }
+.pr-line .pr-name b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pl-shop { display: flex; align-items: center; gap: 1vh; width: 24vh; flex: none; font-size: 1.6vh; opacity: .8; overflow: hidden; white-space: nowrap; }
+.pr-line .pr-cut { position: static; flex: none; }
+.pl-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 1.2vh; padding: 2vh; border-radius: 1.6vh; background: rgba(8, 15, 32, .72); box-shadow: var(--glass-edge); }
+.pl-side h2 { font-size: 2.6vh; }
+.pl-side small { font-size: 1.5vh; opacity: .6; }
+.pl-side p { font-size: 1.7vh; opacity: .7; }
+.pl-art { height: 16vh; border-radius: 1vh; background: #0b1426 center / cover no-repeat; }
+.pl-side svg { width: 100%; height: 24vh; }
+.pl-side path { fill: none; vector-effect: non-scaling-stroke; }
+.pl-side .gh-line { stroke: var(--accent); stroke-width: 2.5; }
+.pl-side .gh-fill { fill: rgba(56, 189, 248, .14); }
+.pl-side .gh-low { stroke: #7fd35c; stroke-width: 1; stroke-dasharray: 5 5; opacity: .7; }
+.gh-axis, .gh-stats { display: flex; justify-content: space-between; font-size: 1.4vh; opacity: .8; }
+.gh-stats { opacity: 1; margin-top: .6vh; }
+.gh-stats b { display: block; font-size: 2.2vh; }
+.gh-good { color: #7fd35c; }
+@media (max-aspect-ratio: 1/1) { #newspage.prices .np-grid { grid-template-columns: minmax(0, 1fr); } .pl-side { display: none; } }
+/* the panel's facts and scores; it scrolls by itself when there's more than the screen holds */
+.pl-side { max-height: calc(100% - 1vh); overflow-y: auto; scrollbar-width: none; }
+#newspage.prices .np-grid { grid-template-rows: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+#newspage.prices .pl-list { overflow-y: auto; scrollbar-width: none; min-height: 0; padding: .8vh; margin: -.8vh; }
+.pl-side { position: static; min-height: 0; align-self: start; max-height: 100%; }
+.pl-side > * { flex: none; }
+.pl-art { height: 13vh; }
+.pl-side svg { height: 17vh; }
+/* review scores: one quiet strip, each score a thin ring filled as far as it goes */
+.gs-row { display: flex; padding: 1.4vh .4vh; border-radius: 1.4vh; background: rgba(255, 255, 255, .05); }
+.gs { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .8vh; }
+.gs + .gs { border-left: 1px solid rgba(255, 255, 255, .08); }
+.gs-ring { width: 7vh; height: 7vh; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--sc) calc(var(--p) * 1%), rgba(255, 255, 255, .1) 0); position: relative; }
+.gs-ring::before { content: ""; position: absolute; inset: .55vh; border-radius: 50%; background: #0b1326; }
+.gs-ring b { position: relative; font-size: 2.2vh; }
+.gs-ring i { font-style: normal; font-size: 1.2vh; opacity: .7; }
+.pl-side .gs small { font-size: 1.35vh; opacity: .65; white-space: nowrap; }
+.gs.good { --sc: #6fcf6a; }
+.gs.mixed { --sc: #e8b94a; }
+.gs.bad { --sc: #e8706c; }
+.pl-side p.pl-desc { opacity: .85; line-height: 1.5; }
+.pl-side dl { display: grid; grid-template-columns: auto 1fr; gap: .4vh 1.6vh; font-size: 1.6vh; }
+.pl-side dt { opacity: .55; }
+.pl-tags { display: flex; flex-wrap: wrap; gap: .8vh; }
+.pl-tags span { padding: .4vh 1.2vh; border-radius: 99px; background: rgba(255, 255, 255, .12); font-size: 1.4vh; }
+.pl-list > * { flex: none; }
+/* ---------- Store calendar ---------- */
+#newspage.cal .np-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30%); grid-template-rows: minmax(0, 1fr); gap: 2.4vh; overflow: hidden; }
+.cal-month, .cal-side { min-height: 0; display: flex; flex-direction: column; gap: 1.2vh; }
+.cal-head { display: flex; align-items: center; gap: 2vh; }
+.cal-head h2 { font-size: 3vh; min-width: 28vh; text-align: center; }
+.cal-nav { width: 4.6vh; height: 4.6vh; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; font-size: 3vh; line-height: 1; cursor: pointer; }
+.cal-nav:disabled { opacity: .25; cursor: default; }
+.cal-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); gap: .8vh; padding: .4vh; }
+.cal-wd { font-size: 1.5vh; opacity: .55; padding-left: .6vh; }
+.cal-day { position: relative; overflow: hidden; border-radius: 1.2vh; background: rgba(255, 255, 255, .06); cursor: pointer; }
+.cal-day.empty { background: none; cursor: default; }
+.cal-art { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.cal-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4, 8, 20, .75), rgba(4, 8, 20, .05) 55%); }
+.cal-day b, .cal-day i, .cal-day em { position: absolute; font-style: normal; text-shadow: 0 1px 4px #000; }
+.cal-day b { top: .6vh; left: 1vh; font-size: 2vh; }
+.cal-day i { top: .6vh; right: 1vh; color: #ffcc33; font-size: 2vh; }
+.cal-day em { right: .8vh; bottom: .8vh; padding: .2vh .9vh; border-radius: 99px; background: rgba(0, 0, 0, .75); font-size: 1.4vh; }
+.cal-day.today { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
+.cal-day.on { outline: .35vh solid var(--accent); box-shadow: 0 0 2.4vh rgba(56, 189, 248, .55); }
+.cal-side { overflow-y: auto; scrollbar-width: none; padding: 1.6vh; border-radius: 1.6vh; background: rgba(8, 15, 32, .72); box-shadow: var(--glass-edge); }
+.cal-side > * { flex: none; }
+.cal-side h3 { font-size: 2vh; }
+.cal-side p { font-size: 1.7vh; opacity: .6; }
+#newspage.cal .np-card.cal-game { flex-direction: row; align-items: center; gap: 1.4vh; padding: .8vh; border-radius: 1.2vh; }
+#newspage.cal .np-card.cal-game.sel { transform: none; }
+.cal-thumb { width: 13vh; height: 6.1vh; flex: none; border-radius: .8vh; background: #0b1426 center / cover no-repeat; }
+.cal-game b { display: block; font-size: 1.8vh; }
+.cal-game small { display: block; font-size: 1.4vh; opacity: .65; margin-top: .3vh; }
+/* the fade under the tabs, and the panel's longer reading */
+.pl-list.scrolled, .pl-side.scrolled { -webkit-mask-image: linear-gradient(180deg, transparent, #000 9vh); mask-image: linear-gradient(180deg, transparent, #000 9vh); }
+.pl-side.reading { box-shadow: inset 0 0 0 .3vh var(--accent); }
+.pl-side h3 { font-size: 1.9vh; margin-top: 1vh; }
+.pl-media { display: flex; gap: 1vh; overflow-x: auto; scrollbar-width: none; }
+.pl-shot { flex: 0 0 17vh; height: 9.6vh; border-radius: .9vh; background: #0b1426 center / cover no-repeat; display: grid; place-items: center; cursor: pointer; }
+.pl-shot span { width: 3.4vh; height: 3.4vh; border-radius: 50%; background: rgba(0, 0, 0, .6); display: grid; place-items: center; }
+.pl-shot svg { width: 1.7vh; height: 1.7vh; fill: #fff; }
+.pl-shops { display: flex; flex-direction: column; gap: .6vh; font-size: 1.6vh; }
+.pl-shops div { display: flex; align-items: center; gap: 1.2vh; }
+.pl-shops span:not([class]) { flex: 1; }
+.pl-shops em { font-style: normal; color: #7fd35c; }
+.pl-side p.pl-text { white-space: pre-line; line-height: 1.55; opacity: .8; }
+.pl-shops .shop-logo { width: 3.4vh; height: 3.4vh; font-size: 1.2vh; flex: none; }
+.mbars { display: flex; gap: .5vh; height: 22vh; flex: none; margin-top: .6vh; }
+.mbars div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .5vh; }
+.mbars span { font-size: 1.35vh; opacity: .8; white-space: nowrap; }
+.mbars i { width: 100%; max-height: calc(100% - 5vh); min-height: .4vh; border-radius: .6vh .6vh .2vh .2vh; background: linear-gradient(180deg, #38bdf8, rgba(56, 189, 248, .35)); }
+.mbars .best i { background: linear-gradient(180deg, #7fd35c, rgba(127, 211, 92, .35)); }
+.mbars .best span { color: #7fd35c; opacity: 1; font-weight: 700; }
+.pl-side .mbars small { font-size: 1.3vh; }
+/* one tight line per game: picture, name, shop, discount, price, each in its own column */
+.pl-list { gap: .5vh; }
+#newspage.prices .np-card.pr-line { display: grid; grid-template-columns: 11vh minmax(0, 1fr) 24vh 7.5vh 21vh; align-items: center; column-gap: 1.6vh; padding: .6vh 1.6vh .6vh .6vh; border-radius: 1vh; }
+#newspage.prices .pl-thumb { width: 11vh; height: 5.2vh; border-radius: .6vh; }
+.pr-line .pr-name b { font-size: 1.85vh; line-height: 1.25; }
+.pr-line .pr-name small { display: block; font-size: 1.35vh; line-height: 1.3; }
+.pr-line .pl-shop { width: auto; gap: .9vh; font-size: 1.55vh; }
+.pr-line .shop-logo { width: 3.2vh; height: 3.2vh; flex: none; border-radius: .7vh; font-size: 1.05vh; }
+.pr-line .shop-logo i { width: 62%; height: 62%; }
+.pr-line .pl-cut { display: flex; justify-content: center; }
+.pr-line .pr-cut { padding: .3vh .8vh; font-size: 1.5vh; border-radius: .6vh; }
+#newspage.prices .pr-line .pr-price { flex-direction: row-reverse; justify-content: flex-start; align-items: baseline; gap: .9vh; min-width: 0; margin: 0; }
+.pr-line .pr-price .pr-now { font-size: 2.1vh; }
+.pr-line .pr-price s { font-size: 1.35vh; }
+.pr-line .shop-logo b, .pl-shops .shop-logo b { font-size: 1.05vh; }
+/* the on-screen keyboard with room to breathe: wider keys, more space between them, bigger still when it's only typing */
+.sr-kb { --ku: min(1.05vh, (100vw / var(--scale, 1) - 8vw) / 112); }
+#search.entry .sr-kb { --ku: min(1.3vh, (100vw / var(--scale, 1) - 8vw) / 112); }
+.sr-kb, .sr-krow { gap: calc(1.7 * var(--ku)); }
+.sr-key { width: calc(9.4 * var(--ku)); height: calc(7 * var(--ku)); border-radius: calc(1.5 * var(--ku)); font-size: calc(2.8 * var(--ku)); }
+.sr-key.wide { width: auto; min-width: calc(15 * var(--ku)); padding: 0 calc(3 * var(--ku)); font-size: calc(2.2 * var(--ku)); }
+.sr-krow:last-child .sr-key.wide:first-child { min-width: calc(30 * var(--ku)); }  /* Space */
+/* staggered like a real keyboard: Delete at the top right, Shift bottom left, a long space bar, both edges level */
+.sr-kb { --ku: min(1.05vh, (100vw / var(--scale, 1) - 8vw) / 140); --u: calc(11.1 * var(--ku)); align-items: stretch; width: calc(12 * var(--u) - 1.7 * var(--ku)); }
+#search.entry .sr-kb { --ku: min(1.3vh, (100vw / var(--scale, 1) - 8vw) / 140); }
+.sr-krow { justify-content: flex-start; }
+.sr-krow:nth-child(2) { padding-left: calc(.5 * var(--u)); }
+.sr-krow:nth-child(3) { padding-left: calc(.75 * var(--u)); }
+.sr-krow:nth-child(4) { padding-left: calc(1.25 * var(--u)); }
+.sr-key, .sr-key.wide { flex: none; }
+.sr-key.wide { min-width: 0; padding: 0; width: calc(1.5 * var(--u) - 1.7 * var(--ku)); }
+.sr-krow:first-child .sr-key:last-child, .sr-krow:last-child .sr-key.wide:not(:nth-last-child(-n+2)):not(:only-child) { flex: 1; }
+#search.entry .sr-krow:nth-child(4) { padding-left: 0; }
+#search.entry .sr-krow:nth-child(4) .sr-key:first-child { width: calc(2.25 * var(--u) - 1.7 * var(--ku)); }
+#search.entry .sr-krow:nth-child(-n+4) .sr-key:last-child { flex: 1; }
+#search.entry .sr-krow:last-child .sr-key:nth-child(3), #search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: 1; min-width: 0; }
+#search.entry .sr-krow:last-child .sr-key:not(:nth-child(3)) { flex: none; }
+.pl-text { font-size: 1.7vh; line-height: 1.55; color: rgba(255, 255, 255, .78); }
+.pl-text p { font-size: inherit; opacity: 1; margin: 0 0 1.1vh; }
+.pl-text h4 { font-size: 1.85vh; color: #fff; margin: 1.8vh 0 .8vh; }
+.pl-text h4:first-child { margin-top: 0; }
+.pl-text ul { margin: 0 0 1.2vh; padding-left: 2vh; }
+.pl-text li { margin-bottom: .7vh; }
+.pl-text li::marker { color: var(--accent); }
+.pl-text b { color: #fff; font-weight: 600; }
+.pl-side { scroll-padding-block: 11vh; }
+.pl-shot.on { outline: .35vh solid var(--accent); outline-offset: -.35vh; box-shadow: 0 0 2vh rgba(56, 189, 248, .6); }
+.pl-shops div { padding: .4vh .8vh; border-radius: .9vh; cursor: pointer; }
+.pl-shops div.on, .pl-shops div:hover { background: rgba(56, 189, 248, .22); box-shadow: inset 0 0 0 .22vh var(--accent); }
+/* the search keyboard: a space bar of ordinary length, centred under the letters */
+#search:not(.entry) .sr-krow:last-child { justify-content: center; }
+#search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: none; width: calc(5 * var(--u) - 1.7 * var(--ku)); }
+/* the row below, peeking in at the bottom of Discover and fading out */
+.spot-next { height: 9vh; overflow: hidden; margin-top: -1.8vh; opacity: .55; cursor: pointer;
+  -webkit-mask-image: linear-gradient(#000 25%, transparent); mask-image: linear-gradient(#000 25%, transparent); }
+.spot-next > div { display: flex; gap: 2.1vh; overflow: hidden; margin-top: 1.4vh; }
+.spot-next:empty { cursor: default; }
+/* only the picked shop offers to open */
+.pr-open { display: none; padding: .7vh 1.8vh; border-radius: 99px; background: #fff; color: #000; font-size: 1.5vh; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.np-card.sel .pr-open { display: inline-block; }
+/* header banners show the whole artwork, never cut off; where its shape differs, a blurred copy fills the rest */
+.pl-art, .pr-art { position: relative; overflow: hidden; isolation: isolate; }
+.pl-art { width: 100%; height: auto; aspect-ratio: 460 / 215; }  /* (Steam's header shape: edge to edge, nothing cut) */
+.pr-art { width: 30vh; height: 14vh; }
+.pl-art::before, .pl-art::after, .pr-art::before, .pr-art::after { content: ""; position: absolute; inset: 0; background: inherit; }
+.pl-art::before, .pr-art::before { inset: -3vh; filter: blur(2.4vh) brightness(.55) saturate(1.3); }
+.pl-art::after, .pr-art::after { background-color: transparent; background-size: contain; }
+.pr-head { margin-bottom: 1.2vh; }
+/* a shop's own icon covers its initials once it arrives */
+.shop-logo { position: relative; overflow: hidden; }
+.shop-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12%; box-sizing: border-box; background: #fff; }
+
+/* room round the strip, so the chosen picture grows and glows without being cut off at its edges */
+.gp-media { padding: 3vh; margin: -1.4vh -3vh; scroll-padding-inline: 3vh; }
