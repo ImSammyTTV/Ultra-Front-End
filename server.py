@@ -234,6 +234,18 @@ def config():
     return {**DEFAULT_CONFIG, **load("config.json", {})}
 
 
+def setup_pending():
+    """True until the first-run setup guide is finished (its privacy step comes before any of this): the optional online
+    lookups wait for it, so nothing is sent before the person has seen what is."""
+    return not (config().get("profile") or {}).get("setupDone")
+
+
+def wait_for_setup():
+    """For the background threads that start with the helper: sleep until setup is done, then carry on (no restart needed)."""
+    while setup_pending():
+        time.sleep(3)
+
+
 # ---------------------------------------------------------------- helpers
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GameFrontend/0.1"
 
@@ -259,6 +271,29 @@ def http_json(url, data=None, headers=None, timeout=15):
 def offline(e):
     """True for "couldn't reach the site" (no internet, DNS, timeout), not for the site answering with an error."""
     return isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError)
+
+
+NET_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
+
+
+def fail_text(name, e):
+    """(kind, one plain sentence) for a request to `name` that failed, never the exception's own text: that can carry a
+    URL with a key in it. kind: "expired" (the sign-in isn't accepted any more), "offline" or "error". Epic and GOG
+    answer 400 when a saved sign-in has run out, so for them that means expired too."""
+    code = e.code if isinstance(e, urllib.error.HTTPError) else 0
+    if code in (401, 403) or (code == 400 and name in ("Epic", "GOG")):
+        return "expired", "Sign-in expired. Reconnect it in Settings \u203a Accounts."
+    if code == 429:
+        return "error", f"{name} asked for a short break. Try again in a few minutes."
+    if code >= 500:
+        return "error", f"{name} is having problems right now. Try again later."
+    if code:
+        return "error", f"{name} turned the request down. Try again later."
+    if isinstance(getattr(e, "reason", e), TimeoutError):
+        return "offline", f"{name} took too long to answer. Check your connection."
+    if isinstance(e, NET_ERRORS):
+        return "offline", f"Couldn't reach {name}. Check your connection."
+    return "error", f"{name} sent something unexpected. Try again later."
 
 
 def read(path):
@@ -307,6 +342,14 @@ def open_target(target):
         plat_linux.open_target(target)
     else:
         subprocess.Popen(["open", target])
+
+
+def open_link(target):
+    """A page the user works in (sign-in, key page, shop): a web address goes through open_browser so the controller can drive
+    the browser as a mouse and it comes to the front; anything else (steam://, folders) and other systems use open_target."""
+    if WIN and target.lower().startswith(("http://", "https://")):
+        return open_browser(target)
+    open_target(target)
 
 
 def program(path):
@@ -595,15 +638,32 @@ def resolve_steam_id(text, key):
     return r["steamid"]
 
 
+class StaleScan(Exception):
+    """A scan that couldn't ask its service but still has the last good answer: carries those games and why it failed."""
+    def __init__(self, games, cause):
+        super().__init__(games, cause)
+        self.games, self.cause = games, cause
+
+
 def scan_steam_account(acc):
+    """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
+    no internet doesn't drop the owned-but-not-installed games from the library."""
     q = urllib.parse.urlencode({"key": acc["key"], "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
-    games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
-    return [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
-            for g in games if not STEAM_SKIP.search(g.get("name", ""))]
+    try:
+        games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
+    except (urllib.error.URLError, ValueError, KeyError) as e:
+        kept = load("steam-owned-cache.json", {})
+        if kept.get("steamid") == acc["steamid"] and kept.get("games"):
+            raise StaleScan(kept["games"], e) from e
+        raise
+    found = [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
+             for g in games if not STEAM_SKIP.search(g.get("name", ""))]
+    store("steam-owned-cache.json", {"steamid": acc["steamid"], "games": found})
+    return found
 
 
 # ---------- Steam wishlist: upcoming dates and discounts, for News › Wishlist ----------
-WISHLIST = {"at": 0.0, "who": "", "view": None}
+WISHLIST = {"at": 0.0, "who": "", "view": None, "gog": None}  # "gog": why the last GOG wishlist fetch failed, for its Accounts row
 
 
 def store_country():
@@ -731,7 +791,7 @@ def epic_store_open(slug):
     items = (DISCOVER["view"] or {}).get("items") or []
     if not any(i.get("epic") == slug for i in items):
         raise ValueError("That offer has ended")
-    open_target(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
+    open_link(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
 
 
 DISCOVER_LOCK = threading.Lock()
@@ -821,6 +881,7 @@ def fetch_discover():
 def warm_discover():
     """At start: the Store's pages ready before they're opened."""
     time.sleep(6)  # (the library is read first: it says what you own and played)
+    wait_for_setup()  # (it sends tags from your recent games to Steam)
     try:
         if time.time() - (load("discover-cache.json", {}).get("at") or 0) >= 3600:
             fetch_discover()
@@ -946,9 +1007,17 @@ def wishlist():
         if on:
             try:
                 items += get()
-            except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError):
-                failed.append(name)
-    error = f"Couldn't get your wishlist from {' or '.join(failed)}. Try again in a moment." if failed else ""
+                if name == "GOG":
+                    WISHLIST["gog"] = None
+            except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError) as e:
+                failed.append((name, *fail_text(name, e)))
+                if name == "GOG":
+                    WISHLIST["gog"] = {"kind": failed[-1][1], "text": failed[-1][2]}
+    # say what to do: a sign-in that has run out needs redoing, no connection needs the connection, anything else a retry
+    of = lambda kind: " and ".join(n for n, k, _ in failed if k == kind)
+    tips = [f"Reconnect {of('expired')} in Settings \u203a Accounts." if of("expired") else "", "Check your connection." if of("offline") else "",
+            "Try again in a moment." if of("error") else ""]
+    error = f"Couldn't get your wishlist from {' or '.join(n for n, _, _ in failed)}. {' '.join(t for t in tips if t)}" if failed else ""
     if not items and not error:
         error = "Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details)."
     view = {"items": wishlist_order(items), "connected": True, "error": error}
@@ -962,10 +1031,10 @@ def wishlist_open(appid):
         item = next((i for i in (WISHLIST["view"] or {}).get("items", []) if i["appid"] == appid), None)
         if not item or not item["url"].startswith("https://www.gog.com/"):
             raise ValueError("Open the Store again, then retry")
-        return open_target(item["url"])
+        return open_link(item["url"])
     if not re.fullmatch(r"\d{1,10}", appid):
         raise ValueError("Not a Steam game")
-    open_target(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
+    open_link(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
 
 
 # ---------------------------------------------------------------- IsThereAnyDeal (Store > Prices)
@@ -993,6 +1062,8 @@ def itad_problem(e):
         return "IsThereAnyDeal didn't accept your key. Disconnect it in Settings, Accounts, and paste it again."
     if code == 429:
         return "IsThereAnyDeal asked for a short break. Try again in a few minutes."
+    if offline(e) or isinstance(e, TimeoutError):
+        return "Couldn't reach IsThereAnyDeal. Check your connection."
     return "Couldn't get prices from IsThereAnyDeal. Try again in a moment."
 
 
@@ -1252,12 +1323,12 @@ def price_deals(gid):
 def price_open(gid, n):
     """Opens a shop's link exactly as IsThereAnyDeal gave it (never one the page sends); no game: their site."""
     if not gid:
-        return open_target(ITAD_SITE)
+        return open_link(ITAD_SITE)
     deals = PRICES["deals"].get(gid) or []
     url = deals[n].get("url", "") if 0 <= n < len(deals) else ""
     if not url.startswith("https://"):
         raise ValueError("That price has gone. Open the game again.")
-    open_target(url)
+    open_link(url)
 
 
 # ---------------------------------------------------------------- Epic
@@ -3312,6 +3383,185 @@ def sgdb_fill_missing(key, games):
         store("sgdb-misses.json", misses)
 
 
+# ---------------------------------------------------------------- local copies of online artwork
+# Covers, backgrounds and logos found online (SteamGridDB, Epic, libretro, Steam) are saved once in data/art/remote, so a
+# game keeps its art with no connection and the page doesn't fetch the same picture again at every start. Saving happens
+# on a couple of background threads, never inside a scan or a request: until a copy exists the page is handed the online
+# address as before. A copy's name comes from a hash of its address, so it never changes once written.
+REMOTE_ART_DIR = os.path.join(ART_DIR, "remote")
+REMOTE_ART_MAX = 15 * 1024 * 1024
+REMOTE_ART_TILE = 720      # a cover's tile-sized copy: its longest side
+REMOTE_ART_WORKERS = 2
+REMOTE_ART_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+REMOTE_ART_EXT = ("jpg", "jpeg", "png", "webp", "gif")
+REMOTE_ART = {}            # file name without extension -> (path, mtime) of the copies that exist
+REMOTE_TODO, REMOTE_QUEUED, REMOTE_TRIES = [], set(), {}
+REMOTE_LOCK, REMOTE_WORKERS, REMOTE_LOADED = threading.Lock(), [0], [False]
+
+
+def remote_art_host_ok(url):
+    """https, and only the sites this helper already takes artwork from (SteamGridDB, libretro's thumbnails, Steam's image
+    servers, Epic's image servers): a copy is never made of an address from anywhere else."""
+    try:
+        u = urllib.parse.urlparse(url)
+        host = (u.hostname or "").lower()
+        plain = u.scheme == "https" and u.port in (None, 443) and not u.username and not u.password
+    except ValueError:
+        return False
+    return plain and (host in ("steamgriddb.com", "thumbnails.libretro.com", "cdn.cloudflare.steamstatic.com", "shared.steamstatic.com")
+                      or host.endswith(".steamgriddb.com") or bool(re.fullmatch(r"cdn\d*\.(?:epicgames|unrealengine)\.com", host)))
+
+
+class ArtRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is only followed to another allowed artwork address (a ValueError, not a URLError: that isn't "offline")."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not remote_art_host_ok(newurl):
+            raise ValueError("redirected away from the artwork sites")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def remote_art_key(url):
+    return "web-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
+
+
+def remote_art_index():
+    """The copies on disk, read once; copies saved later are added as they're written."""
+    with REMOTE_LOCK:
+        if not REMOTE_LOADED[0]:
+            REMOTE_LOADED[0] = True
+            try:
+                names = os.listdir(REMOTE_ART_DIR)
+            except OSError:
+                names = []
+            for n in names:  # (a ".part" file is a download that was cut off: it has no allowed extension)
+                stem, ext = os.path.splitext(n)
+                if ext[1:] in REMOTE_ART_EXT and re.fullmatch(r"web-[0-9a-f]{32}(-t)?", stem):
+                    try:
+                        REMOTE_ART[stem] = (os.path.join(REMOTE_ART_DIR, n), int(os.path.getmtime(os.path.join(REMOTE_ART_DIR, n))))
+                    except OSError:
+                        pass
+    return REMOTE_ART
+
+
+def remote_art_file(key):
+    """The file behind /api/art/web-..., or None."""
+    hit = remote_art_index().get(key)
+    return hit[0] if hit else None
+
+
+def image_ext(data):
+    """The extension for what the bytes really are (from the allowed list), or None: the file's name never comes from the server."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[:4] == b"GIF8":
+        return "gif"
+    return None
+
+
+def make_art_tile(src, dest):
+    """A tile-sized JPEG of a still cover (longest side REMOTE_ART_TILE), written only if it's clearly smaller. Needs Pillow;
+    without it, or for an animated or see-through picture, there's simply no tile and the full picture is used."""
+    try:
+        from PIL import Image
+        with Image.open(src) as im:
+            if getattr(im, "is_animated", False) or "A" in im.getbands() or "transparency" in im.info:
+                return False
+            im = im.convert("RGB")
+            if max(im.size) <= REMOTE_ART_TILE and src.lower().endswith(".jpg"):
+                return False
+            im.thumbnail((REMOTE_ART_TILE, REMOTE_ART_TILE), Image.LANCZOS)
+            im.save(dest + ".part", "JPEG", quality=88, optimize=True)
+        if os.path.getsize(dest + ".part") >= os.path.getsize(src) * 0.9:
+            os.remove(dest + ".part")
+            return False
+        os.replace(dest + ".part", dest)
+        return True
+    except Exception:
+        try:
+            os.remove(dest + ".part")
+        except OSError:
+            pass
+        return False
+
+
+def save_remote_art(url, kind):
+    """Download one allowed address into data/art/remote: at most 15 MB, an image type, written under a temporary name and
+    renamed so a half-written file is never served. Raises if anything is wrong."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.build_opener(ArtRedirect).open(req, timeout=20) as r:
+        if (r.headers.get("Content-Type") or "").split(";")[0].strip().lower() not in REMOTE_ART_TYPES:
+            raise ValueError("not an image")
+        data = r.read(REMOTE_ART_MAX + 1)
+    ext = image_ext(data)
+    if len(data) > REMOTE_ART_MAX or not ext:
+        raise ValueError("too big or not an image")
+    key = remote_art_key(url)
+    os.makedirs(REMOTE_ART_DIR, exist_ok=True)
+    path = os.path.join(REMOTE_ART_DIR, f"{key}.{ext}")
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+    found = {key: (path, int(os.path.getmtime(path)))}
+    tile = os.path.join(REMOTE_ART_DIR, key + "-t.jpg")
+    if kind == "cover" and make_art_tile(path, tile):
+        found[key + "-t"] = (tile, int(os.path.getmtime(tile)))
+    remote_art_index()
+    REMOTE_ART.update(found)  # (the copies count once both files are in place)
+
+
+def remote_art_worker():
+    while True:
+        with REMOTE_LOCK:
+            if not REMOTE_TODO:
+                REMOTE_WORKERS[0] -= 1
+                return
+            url, kind = REMOTE_TODO.pop(0)
+            REMOTE_TRIES[url] = REMOTE_TRIES.get(url, 0) + 1
+        try:
+            save_remote_art(url, kind)
+        except Exception as e:
+            if offline(e) or isinstance(e, (ConnectionError, TimeoutError, http.client.HTTPException)):
+                NET_DOWN[0] = time.time()  # no internet: the rest wait for the next time the page asks, not a timeout each
+                with REMOTE_LOCK:
+                    REMOTE_QUEUED.difference_update(u for u, _ in REMOTE_TODO)
+                    REMOTE_TODO.clear()
+        finally:
+            with REMOTE_LOCK:
+                REMOTE_QUEUED.discard(url)
+
+
+def queue_remote_art(url, kind):
+    """Ask for a copy, unless it's already queued, failed twice this run (one try and one retry), or the net is down."""
+    if time.time() - NET_DOWN[0] < 60:
+        return
+    with REMOTE_LOCK:
+        if url in REMOTE_QUEUED or REMOTE_TRIES.get(url, 0) >= 2:
+            return
+        REMOTE_QUEUED.add(url)
+        REMOTE_TODO.append((url, kind))
+        if REMOTE_WORKERS[0] < REMOTE_ART_WORKERS:
+            REMOTE_WORKERS[0] += 1
+            threading.Thread(target=remote_art_worker, daemon=True).start()
+
+
+def web_art(url, cfg, kind="cover"):
+    """What to hand the page for an online picture: our own copy's address once it's saved (a cover's tile-sized one), else
+    the online address, and a copy is started if online lookups are on and the address is one we may fetch from."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return url
+    have, key = remote_art_index(), remote_art_key(url)
+    hit = (have.get(key + "-t") if kind == "cover" else None) or have.get(key)
+    if hit:
+        return f"/api/art/{os.path.splitext(os.path.basename(hit[0]))[0]}?v={hit[1]}"
+    if cfg.get("onlineCovers") and remote_art_host_ok(url):
+        queue_remote_art(url, kind)
+    return url
+
+
 # ---------------------------------------------------------------- game details (news, store info, hero art)
 DETAILS = {}      # game id -> (time, details); news refreshes after 30 minutes
 DETAIL_ART = {}   # local hero/logo files, kept across rescans
@@ -4675,6 +4925,7 @@ def warm_details():
     """After startup, quietly fetch details for games not cached yet (most recently played first), so details open instantly."""
     WIKI_BG.on = True  # (its Wikipedia requests step aside for anything someone's waiting on)
     time.sleep(5)
+    wait_for_setup()
     try:
         all_news()  # so the News page opens instantly
     except Exception:
@@ -4727,18 +4978,19 @@ def game_details(g):
     d["news"] = news[1] if news and time.time() - news[0] < 1800 else None
     if g.get("source") == "Emulators":
         d["raConnected"] = bool(ra_account())
-    DETAILS[g["id"]] = (time.time(), d)
-    return d
+    DETAILS[g["id"]] = (time.time(), d)  # (the online addresses: the home background keeps its own copy of the hero)
+    return {**d, "hero": web_art(d.get("hero"), cfg, "hero"), "logo": web_art(d.get("logo"), cfg, "logo")}
 
 
 def all_news():
     """News from your Steam games (most recently played first), merged newest first, for the News page."""
     games = [g for g in STATE["games"] if g.get("appid") and not g.get("hidden")]
     games.sort(key=lambda g: (-(g.get("lastPlayed") or 0), not g["installed"], g["title"]))
-    results = list(POOL.map(lambda g: (g, game_news(g)), games[:30]))
+    failed = []
+    results = list(POOL.map(lambda g: (g, game_news(g, failed)), games[:30]))
     items = [{**n, "game": g["title"], "gameId": g["id"], "cover": g["cover"]} for g, news in results for n in news[:4]]
     items.sort(key=lambda n: -n["date"])
-    return items[:80]
+    return items[:80], bool(failed) and not items  # (nothing at all and asks that failed: offline, not "no news")
 
 
 # ---------- What's new: this app's own releases, for the News page ----------
@@ -4862,7 +5114,8 @@ def whats_new_unseen():
     return version_key(saved["seen"]) < version_key(VERSION)
 
 
-def game_news(g):
+def game_news(g, failed=None):
+    """A game's news, kept half an hour. A failed ask isn't kept; `failed` (a list) is told, so "couldn't reach Steam" can be told from "no news"."""
     hit = NEWS.get(g["id"])
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
@@ -4870,6 +5123,8 @@ def game_news(g):
     try:
         news = steam_news(appid) if appid else []
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+        if failed is not None:
+            failed.append(g["id"])
         return []
     NEWS[g["id"]] = (time.time(), news)
     return news
@@ -4899,7 +5154,7 @@ def scan_cloud(cfg):
 
 
 # ---------------------------------------------------------------- library scan
-STATE = {"games": [], "byId": {}, "errors": [], "counts": {}, "scanned": 0}
+STATE = {"games": [], "byId": {}, "errors": [], "problems": {}, "counts": {}, "scanned": 0}
 SCAN_LOCK = threading.Lock()
 # How far a scan has got, for the app's progress window (a big batch of ROMs can take a while to read and find covers for):
 # phase "games" counts files read, phase "covers" counts covers looked up online
@@ -4929,15 +5184,25 @@ def scan(only_if_never=False):
 
 def scan_all():
     cfg, accounts = config(), load("accounts.json", {})
+    if setup_pending():  # no online cover lookups before setup is done: finishing it scans again (see /api/profile)
+        cfg = {**cfg, "onlineCovers": False}
     ART_SEEN.clear()
-    games, errors, counts = {}, [], {}
+    games, errors, counts, problems = {}, [], {}, {}
+
+    def problem(label, key, e):
+        """Notes why a source failed: a plain sentence for the lists, and its kind for the account's row in Settings."""
+        kind, text = fail_text(label.split()[0], e) if isinstance(e, NET_ERRORS) or label in ("Steam account", "Epic account") else ("error", str(e))
+        errors.append(f"{label}: {text}")
+        problems[key or label] = {"kind": kind, "text": text}
 
     def add(label, fn, key=None):
         try:
             found = fn()
+        except StaleScan as s:  # couldn't ask, but the last good list stands in so the library doesn't shrink
+            found = s.games
+            problem(label, key, s.cause)
         except Exception as e:  # one broken source shouldn't hide the rest
-            rejected = isinstance(e, urllib.error.HTTPError) and e.code in (401, 403)
-            errors.append(f"{label}: the saved key was rejected. Reconnect it in Settings › Accounts." if rejected else f"{label}: {e}")
+            problem(label, key, e)
             return
         counts[key or label] = len(found)
         for g in found:
@@ -5075,7 +5340,7 @@ def scan_all():
             g["title"], g["renamed"] = g.pop("renameTo"), True
     for k in [k for k in ART if k not in ART_SEEN]:
         ART.pop(k, None)
-    STATE.update(games=list(games.values()), byId=games, errors=errors, counts=counts, scanned=time.time())
+    STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     sync_systems(counts)
 
 
@@ -5177,6 +5442,7 @@ def tidy_genres(raw):
 def public_games():
     cfg, info = config(), load("info-cache.json", {})
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
+             "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -5976,6 +6242,9 @@ VIDEO_PRESETS = {
     "vertical": ("Vertical 1080 × 1920", (1080, 1920), 24),
     "square": ("Square 1080 × 1080", (1080, 1080), 24),
 }
+
+
+EXPORTING = []  # one entry per Album export or trim being written (append/pop are safe across the request threads)
 
 
 def export_dir(video):
@@ -7288,6 +7557,7 @@ def overlay_state(tip=False):
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", "Game"), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
+            "pause": bool(WIN and OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None,
             **({"tip": overlay_tip(g.get("title", "This game"))} if tip and WIN else {})}
 
@@ -7349,6 +7619,16 @@ def overlay_action(action):
                 take_foreground(menu)
         return None
     if proc is None:
+        return
+    if action in ("pause", "frontend"):  # the game stays behind, not brought back: the frontend comes forward instead
+        overlay_show(False)
+        if action == "frontend":
+            return open_frontend()  # the game keeps running; its Resume (or the menu again) brings it back
+        try:
+            quick_pause(game)  # freezes it, ends its session and raises the frontend, where Resume wakes it
+        except Exception:  # it couldn't be frozen: back to the game, as Back to game does
+            if pids:
+                focus_process(pids[0], timeout=6)
         return
     if action != "close" and pids:  # the game in front first, so closing the overlay doesn't hand the focus to some other window
         bring_back_game(pids)
@@ -7476,12 +7756,12 @@ BROWSE = {"on": False, "at": 0.0}  # the Browser button was used: the controller
 BROWSER_HOME = "https://www.google.com"
 
 
-def open_browser():
-    """The PC's own default web browser, with the controller as its mouse (browser.launcher_mouse)."""
+def open_browser(url=BROWSER_HOME):
+    """The PC's own default web browser (at url), with the controller as its mouse (browser.launcher_mouse)."""
     if not WIN:
         raise ValueError("The browser is for Windows only for now")
     BROWSE.update(on=True, at=time.time())
-    os.startfile(BROWSER_HOME)
+    os.startfile(url)
     import browser  # (here: it imports this module)
     bring_forward(browser.default_browser())  # Windows opens it behind the fullscreen frontend
 
@@ -9906,6 +10186,10 @@ def pick(kind, title, filetypes=None):
         root.withdraw()
         root.attributes("-topmost", True)
         root.update()
+        # The dialog is Windows' own, so a controller can't drive it: the controller-mouse is on while it's open (browser.py
+        # lets it work a dialog too), and goes back to how it was when it closes, even if the dialog raised
+        was = dict(BROWSE)
+        BROWSE.update(on=True, at=time.time(), dialog=True)
         try:
             if kind == "dir":
                 path = filedialog.askdirectory(parent=root, title=title, mustexist=True)
@@ -9913,6 +10197,7 @@ def pick(kind, title, filetypes=None):
                 path = filedialog.askopenfilename(parent=root, title=title, filetypes=filetypes or [("Programs", "*.exe")])
             return os.path.normpath(path) if path else None
         finally:
+            BROWSE.update(on=was["on"], at=was["at"], dialog=False)
             root.destroy()
 
 
@@ -9926,6 +10211,9 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
 OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+# The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
+# onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
+RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS))
 SERVICE_APPS = {
     "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
     "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
@@ -10293,11 +10581,11 @@ def settings_view():
              "provider": l.get("provider"), "count": STATE["counts"].get("lib:" + l["id"], 0)} for l in cfg["libraries"]]
     acc = {}
     if "steam" in accounts:
-        acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0)}
+        acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0), "problem": STATE["problems"].get("Steam account")}
     if "epic" in accounts:
-        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0)}
+        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0), "problem": STATE["problems"].get("Epic account")}
     if "gog" in accounts:
-        acc["gog"] = {"label": "connected"}
+        acc["gog"] = {"label": "connected", "problem": WISHLIST["gog"]}
     if "sgdb" in accounts:
         acc["sgdb"] = {"label": "API key saved"}
     if "itad" in accounts:
@@ -12047,6 +12335,7 @@ def watch_emulator_updates():
     """Once a day: look for newer emulators. Downloaded ones update by themselves while nothing is running; ones with an
     installer wait for a press in Settings › Systems (their installers may ask Windows for permission)."""
     time.sleep(300)  # after start-up, an update of the app itself, and the first scans
+    wait_for_setup()
     while True:
         try:
             if time.time() - (load("emu-versions.json", {}).get("_checked") or 0) > 86400 or not EMU_UPDATES["checked"]:
@@ -12595,17 +12884,21 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", getattr(self, "cache", "no-store"))
-        if "wallpaper=1" not in (self.path or ""):  # never inside another site's page (only the wallpaper frames it, and it can't shut down or delete)
-            # ...except ultrafrontend.app, whose Launch button shows the app full screen in the browser. Browsers that
-            # know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't sent: DENY would win in old ones.
-            self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS)
+        # Never inside another site's page, except ultrafrontend.app, whose Launch button shows the app full screen in the
+        # browser. Wallpaper Engine's page is a file on this PC, so the page asked for as the wallpaper (?wallpaper=1) may
+        # also sit inside a local file. (Asking for it that way used to drop the rule altogether, which let any website
+        # frame the app.) Browsers that know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't
+        # sent: DENY would win in old ones.
+        wall = "wallpaper=1" in urllib.parse.urlparse(getattr(self, "path", "") or "").query.split("&")
+        self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS + (" file:" if wall else ""))
         super().end_headers()
 
-    def revalidate(self, f):
+    def revalidate(self, f, immutable=False):
         """Images and the app's own files can be kept by the page: it asks again each time, and an unchanged file
-        costs a 304 instead of being read and sent again."""
+        costs a 304 instead of being read and sent again. An address that changes whenever its file does (immutable)
+        isn't asked about again at all."""
         st = os.stat(f)
-        self.cache, self.etag = "no-cache", f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        self.cache, self.etag = "max-age=31536000, immutable" if immutable else "no-cache", f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
         if self.etag not in self.headers.get("If-None-Match", ""):
             return False
         self.send_response(304)
@@ -12848,7 +13141,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(price_deals(q["game"][0]))
             return self.reply(price_search(q["q"][0]) if q.get("q") else prices())
         if path == "/api/news":
-            return self.reply({"news": all_news()})
+            items, offline_now = all_news()
+            return self.reply({"news": items, "offline": offline_now})
         if path == "/api/broker/next":  # the elevated install helper asking for work (it waits here up to 25 s)
             token = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("token") or [""])[0]
             if not BROKER["token"] or not secrets_equal(token, BROKER["token"]):
@@ -12927,14 +13221,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_path(f)
         if path.startswith("/api/art/"):
             key = path.rsplit("/", 1)[-1]
-            f = ART.get(key) or DETAIL_ART.get(key)
+            f = ART.get(key) or DETAIL_ART.get(key) or remote_art_file(key)
             if not f or not os.path.isfile(f):
                 return self.send_error(404)
+            # The address carries ?v=<the file's modified time>, so one that matches the file now names exactly this
+            # content and can be kept for good; without it (or an old one) the page keeps asking, as before.
+            v = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v") or [""])[0]
+            fixed = v == str(int(os.path.getmtime(f)))
             if key.endswith("--anim"):
                 f = light_anim(f)  # only ever the light copy (a cover is offered as animated once it exists)
                 if not f:
                     return self.send_error(404)
-            if self.revalidate(f):
+            if self.revalidate(f, fixed):
                 return
             with open(f, "rb") as fh:
                 data = fh.read()
@@ -12996,7 +13294,7 @@ class Handler(SimpleHTTPRequestHandler):
                 price_open(str(body.get("id") or ""), int(body.get("n") or 0))
                 return self.reply({"ok": True})
             if path == "/api/accounts/itad/open":
-                open_target(ITAD_KEY_PAGE)
+                open_link(ITAD_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/itad":
                 key = (body.get("key") or "").strip()
@@ -13201,7 +13499,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/bambu":  # {ip?, serial?, code?}: the printer the Bambu Lab add-on shows
                 return self.reply(bambu_setup(body))
             if path == "/api/album/export":  # {id, preset, start?, end?}: a trimmed or resized copy for sharing
-                return self.reply(export_view(export_capture(body.get("id"), str(body.get("preset") or "original"), body.get("start"), body.get("end"))))
+                EXPORTING.append(1)  # (update_busy: an update would cut the video short)
+                try:
+                    return self.reply(export_view(export_capture(body.get("id"), str(body.get("preset") or "original"), body.get("start"), body.get("end"))))
+                finally:
+                    EXPORTING.pop()
             if path == "/api/album/reveal":  # shows an export in its folder
                 target = os.path.realpath(str(body.get("path") or ""))
                 if not any(target.startswith(os.path.realpath(export_dir(v)) + os.sep) for v in (False, True)) or not os.path.isfile(target):
@@ -13286,11 +13588,13 @@ class Handler(SimpleHTTPRequestHandler):
                     set_autostart(cfg["startup"])
                 if "keepOnScreen" in body:
                     keep_on_screen(cfg["keepOnScreen"])
-                scan()
+                if RESCAN_OPTIONS & body.keys():
+                    scan()
                 return self.reply(settings_view())
             if path == "/api/profile":
                 cfg = config()
                 p = cfg.setdefault("profile", {})
+                was_pending = not p.get("setupDone")
                 if isinstance(body.get("name"), str):
                     p["name"] = body["name"].strip()[:32]
                 if "avatar" in body:
@@ -13302,6 +13606,8 @@ class Handler(SimpleHTTPRequestHandler):
                     p["setupDone"] = bool(body["setupDone"])
                 store("config.json", cfg)
                 note_data_folder(DATA)  # a finished setup is the one a new copy should find
+                if was_pending and p.get("setupDone"):  # the covers held back until now
+                    threading.Thread(target=scan, daemon=True).start()
                 return self.reply(profile())
             if path == "/api/profile/picture":
                 src = pick("file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
@@ -13406,7 +13712,7 @@ class Handler(SimpleHTTPRequestHandler):
                 site = system_site(body.get("system") or "")
                 if not site:
                     raise ValueError("No project page for this console")
-                open_target(site)
+                open_link(site)
                 return self.reply({"ok": True})
             if path == "/api/emulators/clear":
                 cfg = config()
@@ -13448,13 +13754,13 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/epic/open":
-                open_target(EPIC_LOGIN_URL)
+                open_link(EPIC_LOGIN_URL)
                 return self.reply({"ok": True})
             if path == "/api/steam/downloads":  # pause, resume and reorder happen there
                 open_in_steam("steam://open/downloads")
                 return self.reply({"ok": True})
             if path == "/api/accounts/steam/open":
-                open_target("https://steamcommunity.com/dev/apikey")
+                open_link("https://steamcommunity.com/dev/apikey")
                 return self.reply({"ok": True})
             if path == "/api/accounts/epic":
                 accounts = load("accounts.json", {})
@@ -13466,7 +13772,7 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/gog/open":
-                open_target(GOG_LOGIN_URL)
+                open_link(GOG_LOGIN_URL)
                 return self.reply({"ok": True})
             if path == "/api/accounts/gog":
                 accounts = load("accounts.json", {})
@@ -13494,10 +13800,10 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/sgdb/open":
-                open_target(SGDB_KEY_PAGE)
+                open_link(SGDB_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/ra/open":
-                open_target(RA_KEY_PAGE)
+                open_link(RA_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/ra":
                 user, key = (body.get("user") or "").strip(), (body.get("key") or "").strip()
@@ -13720,8 +14026,10 @@ def download_update(release):
 
 
 def update_busy():
-    """A game, its in-game menu or a recording is going: an update would cut into it."""
-    return bool(RUN_NOW or RUNNING or LAUNCHING or overlay_open() or RECORD["proc"])
+    """A game, its in-game menu, a recording, an emulator install or download, an Album export or a library scan is going:
+    an update would cut into it."""
+    return bool(RUN_NOW or RUNNING or LAUNCHING or overlay_open() or RECORD["proc"] or EXPORTING or SCAN_PROG["active"]
+                or any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]))
 
 
 def note_start():
@@ -13918,6 +14226,7 @@ def watch_updates():
     clean_after_update()
     if PORT != 8137:
         return  # a test copy updates only when asked (Settings, or POST /api/update)
+    wait_for_setup()  # (no look at GitHub before the privacy step has been answered)
     time.sleep(90)  # after the first scan, and after a takeover has settled
     while True:
         update_step()

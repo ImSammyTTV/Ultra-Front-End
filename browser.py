@@ -272,7 +272,7 @@ def launcher_mouse():
             # back in Ultra Front End (after a moment for the browser to appear), or a game started: the browsing is over
             if server.BROWSE["on"] and time.time() - server.BROWSE["at"] > 8 and (title.startswith("Ultra Front End") or server.open_session()):
                 server.BROWSE["on"] = False
-            web = server.BROWSE["on"] and bool(name) and (name in BROWSERS or name == mine)
+            web = server.BROWSE["on"] and bool(name) and (name in BROWSERS or name == mine or server.BROWSE.get("dialog"))  # (a file picker of the helper's)
             seen.update(at=time.time(), web=web, on=bool(pid.value) and not server.overlay_open()
                         and (web or (bool(server.config().get("padMouse")) and launcher_window(image, title))))
         return seen["on"]
