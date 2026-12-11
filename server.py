@@ -12595,10 +12595,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", getattr(self, "cache", "no-store"))
-        if "wallpaper=1" not in (self.path or ""):  # never inside another site's page (only the wallpaper frames it, and it can't shut down or delete)
-            # ...except ultrafrontend.app, whose Launch button shows the app full screen in the browser. Browsers that
-            # know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't sent: DENY would win in old ones.
-            self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS)
+        # Never inside another site's page, except ultrafrontend.app, whose Launch button shows the app full screen in the
+        # browser. Wallpaper Engine's page is a file on this PC, so the page asked for as the wallpaper (?wallpaper=1) may
+        # also sit inside a local file. (Asking for it that way used to drop the rule altogether, which let any website
+        # frame the app.) Browsers that know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't
+        # sent: DENY would win in old ones.
+        wall = "wallpaper=1" in urllib.parse.urlparse(getattr(self, "path", "") or "").query.split("&")
+        self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS + (" file:" if wall else ""))
         super().end_headers()
 
     def revalidate(self, f):
