@@ -309,6 +309,14 @@ def open_target(target):
         subprocess.Popen(["open", target])
 
 
+def open_link(target):
+    """A page the user works in (sign-in, key page, shop): a web address goes through open_browser so the controller can drive
+    the browser as a mouse and it comes to the front; anything else (steam://, folders) and other systems use open_target."""
+    if WIN and target.lower().startswith(("http://", "https://")):
+        return open_browser(target)
+    open_target(target)
+
+
 def program(path):
     """The file to run for a program: on a Mac, the executable inside an .app bundle."""
     if MAC and path.lower().rstrip("/").endswith(".app") and os.path.isdir(path):
@@ -731,7 +739,7 @@ def epic_store_open(slug):
     items = (DISCOVER["view"] or {}).get("items") or []
     if not any(i.get("epic") == slug for i in items):
         raise ValueError("That offer has ended")
-    open_target(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
+    open_link(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
 
 
 DISCOVER_LOCK = threading.Lock()
@@ -962,10 +970,10 @@ def wishlist_open(appid):
         item = next((i for i in (WISHLIST["view"] or {}).get("items", []) if i["appid"] == appid), None)
         if not item or not item["url"].startswith("https://www.gog.com/"):
             raise ValueError("Open the Store again, then retry")
-        return open_target(item["url"])
+        return open_link(item["url"])
     if not re.fullmatch(r"\d{1,10}", appid):
         raise ValueError("Not a Steam game")
-    open_target(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
+    open_link(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
 
 
 # ---------------------------------------------------------------- IsThereAnyDeal (Store > Prices)
@@ -1252,12 +1260,12 @@ def price_deals(gid):
 def price_open(gid, n):
     """Opens a shop's link exactly as IsThereAnyDeal gave it (never one the page sends); no game: their site."""
     if not gid:
-        return open_target(ITAD_SITE)
+        return open_link(ITAD_SITE)
     deals = PRICES["deals"].get(gid) or []
     url = deals[n].get("url", "") if 0 <= n < len(deals) else ""
     if not url.startswith("https://"):
         raise ValueError("That price has gone. Open the game again.")
-    open_target(url)
+    open_link(url)
 
 
 # ---------------------------------------------------------------- Epic
@@ -5978,6 +5986,9 @@ VIDEO_PRESETS = {
 }
 
 
+EXPORTING = []  # one entry per Album export or trim being written (append/pop are safe across the request threads)
+
+
 def export_dir(video):
     base = os.path.join(os.path.expanduser("~"), "Videos" if video else "Pictures", "Ultra Front End")
     os.makedirs(base, exist_ok=True)
@@ -7487,12 +7498,12 @@ BROWSE = {"on": False, "at": 0.0}  # the Browser button was used: the controller
 BROWSER_HOME = "https://www.google.com"
 
 
-def open_browser():
-    """The PC's own default web browser, with the controller as its mouse (browser.launcher_mouse)."""
+def open_browser(url=BROWSER_HOME):
+    """The PC's own default web browser (at url), with the controller as its mouse (browser.launcher_mouse)."""
     if not WIN:
         raise ValueError("The browser is for Windows only for now")
     BROWSE.update(on=True, at=time.time())
-    os.startfile(BROWSER_HOME)
+    os.startfile(url)
     import browser  # (here: it imports this module)
     bring_forward(browser.default_browser())  # Windows opens it behind the fullscreen frontend
 
@@ -9917,6 +9928,10 @@ def pick(kind, title, filetypes=None):
         root.withdraw()
         root.attributes("-topmost", True)
         root.update()
+        # The dialog is Windows' own, so a controller can't drive it: the controller-mouse is on while it's open (browser.py
+        # lets it work a dialog too), and goes back to how it was when it closes, even if the dialog raised
+        was = dict(BROWSE)
+        BROWSE.update(on=True, at=time.time(), dialog=True)
         try:
             if kind == "dir":
                 path = filedialog.askdirectory(parent=root, title=title, mustexist=True)
@@ -9924,6 +9939,7 @@ def pick(kind, title, filetypes=None):
                 path = filedialog.askopenfilename(parent=root, title=title, filetypes=filetypes or [("Programs", "*.exe")])
             return os.path.normpath(path) if path else None
         finally:
+            BROWSE.update(on=was["on"], at=was["at"], dialog=False)
             root.destroy()
 
 
@@ -9937,6 +9953,9 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
 OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+# The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
+# onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
+RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS))
 SERVICE_APPS = {
     "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
     "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
@@ -13010,7 +13029,7 @@ class Handler(SimpleHTTPRequestHandler):
                 price_open(str(body.get("id") or ""), int(body.get("n") or 0))
                 return self.reply({"ok": True})
             if path == "/api/accounts/itad/open":
-                open_target(ITAD_KEY_PAGE)
+                open_link(ITAD_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/itad":
                 key = (body.get("key") or "").strip()
@@ -13215,7 +13234,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/bambu":  # {ip?, serial?, code?}: the printer the Bambu Lab add-on shows
                 return self.reply(bambu_setup(body))
             if path == "/api/album/export":  # {id, preset, start?, end?}: a trimmed or resized copy for sharing
-                return self.reply(export_view(export_capture(body.get("id"), str(body.get("preset") or "original"), body.get("start"), body.get("end"))))
+                EXPORTING.append(1)  # (update_busy: an update would cut the video short)
+                try:
+                    return self.reply(export_view(export_capture(body.get("id"), str(body.get("preset") or "original"), body.get("start"), body.get("end"))))
+                finally:
+                    EXPORTING.pop()
             if path == "/api/album/reveal":  # shows an export in its folder
                 target = os.path.realpath(str(body.get("path") or ""))
                 if not any(target.startswith(os.path.realpath(export_dir(v)) + os.sep) for v in (False, True)) or not os.path.isfile(target):
@@ -13300,7 +13323,8 @@ class Handler(SimpleHTTPRequestHandler):
                     set_autostart(cfg["startup"])
                 if "keepOnScreen" in body:
                     keep_on_screen(cfg["keepOnScreen"])
-                scan()
+                if RESCAN_OPTIONS & body.keys():
+                    scan()
                 return self.reply(settings_view())
             if path == "/api/profile":
                 cfg = config()
@@ -13420,7 +13444,7 @@ class Handler(SimpleHTTPRequestHandler):
                 site = system_site(body.get("system") or "")
                 if not site:
                     raise ValueError("No project page for this console")
-                open_target(site)
+                open_link(site)
                 return self.reply({"ok": True})
             if path == "/api/emulators/clear":
                 cfg = config()
@@ -13462,13 +13486,13 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/epic/open":
-                open_target(EPIC_LOGIN_URL)
+                open_link(EPIC_LOGIN_URL)
                 return self.reply({"ok": True})
             if path == "/api/steam/downloads":  # pause, resume and reorder happen there
                 open_in_steam("steam://open/downloads")
                 return self.reply({"ok": True})
             if path == "/api/accounts/steam/open":
-                open_target("https://steamcommunity.com/dev/apikey")
+                open_link("https://steamcommunity.com/dev/apikey")
                 return self.reply({"ok": True})
             if path == "/api/accounts/epic":
                 accounts = load("accounts.json", {})
@@ -13480,7 +13504,7 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/gog/open":
-                open_target(GOG_LOGIN_URL)
+                open_link(GOG_LOGIN_URL)
                 return self.reply({"ok": True})
             if path == "/api/accounts/gog":
                 accounts = load("accounts.json", {})
@@ -13508,10 +13532,10 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/sgdb/open":
-                open_target(SGDB_KEY_PAGE)
+                open_link(SGDB_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/ra/open":
-                open_target(RA_KEY_PAGE)
+                open_link(RA_KEY_PAGE)
                 return self.reply({"ok": True})
             if path == "/api/accounts/ra":
                 user, key = (body.get("user") or "").strip(), (body.get("key") or "").strip()
@@ -13734,8 +13758,10 @@ def download_update(release):
 
 
 def update_busy():
-    """A game, its in-game menu or a recording is going: an update would cut into it."""
-    return bool(RUN_NOW or RUNNING or LAUNCHING or overlay_open() or RECORD["proc"])
+    """A game, its in-game menu, a recording, an emulator install or download, an Album export or a library scan is going:
+    an update would cut into it."""
+    return bool(RUN_NOW or RUNNING or LAUNCHING or overlay_open() or RECORD["proc"] or EXPORTING or SCAN_PROG["active"]
+                or any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]))
 
 
 def note_start():
