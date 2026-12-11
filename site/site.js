@@ -81,7 +81,7 @@
       }
       probe('/icon.png').then(function (old) {
         if (old) say('Update Ultra Front End', 'Your version can\'t open here yet. Update it in Settings › About, then try again.', true);
-        else say('Ultra Front End isn\'t running', 'If it\'s installed, open it from the Start menu (or let it start with Windows), then try again. If not, download it first.', true);
+        else say('Ultra Front End isn\'t running', 'If it\'s installed, open it from the Start menu (or let it start with Windows), then try again. If your browser asked whether this site can reach apps on this device, choose Allow (or turn it back on from the icon beside the address). If it isn\'t installed, download it first.', true);
       });
     });
   }
