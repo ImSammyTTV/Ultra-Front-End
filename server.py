@@ -3312,6 +3312,185 @@ def sgdb_fill_missing(key, games):
         store("sgdb-misses.json", misses)
 
 
+# ---------------------------------------------------------------- local copies of online artwork
+# Covers, backgrounds and logos found online (SteamGridDB, Epic, libretro, Steam) are saved once in data/art/remote, so a
+# game keeps its art with no connection and the page doesn't fetch the same picture again at every start. Saving happens
+# on a couple of background threads, never inside a scan or a request: until a copy exists the page is handed the online
+# address as before. A copy's name comes from a hash of its address, so it never changes once written.
+REMOTE_ART_DIR = os.path.join(ART_DIR, "remote")
+REMOTE_ART_MAX = 15 * 1024 * 1024
+REMOTE_ART_TILE = 720      # a cover's tile-sized copy: its longest side
+REMOTE_ART_WORKERS = 2
+REMOTE_ART_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+REMOTE_ART_EXT = ("jpg", "jpeg", "png", "webp", "gif")
+REMOTE_ART = {}            # file name without extension -> (path, mtime) of the copies that exist
+REMOTE_TODO, REMOTE_QUEUED, REMOTE_TRIES = [], set(), {}
+REMOTE_LOCK, REMOTE_WORKERS, REMOTE_LOADED = threading.Lock(), [0], [False]
+
+
+def remote_art_host_ok(url):
+    """https, and only the sites this helper already takes artwork from (SteamGridDB, libretro's thumbnails, Steam's image
+    servers, Epic's image servers): a copy is never made of an address from anywhere else."""
+    try:
+        u = urllib.parse.urlparse(url)
+        host = (u.hostname or "").lower()
+        plain = u.scheme == "https" and u.port in (None, 443) and not u.username and not u.password
+    except ValueError:
+        return False
+    return plain and (host in ("steamgriddb.com", "thumbnails.libretro.com", "cdn.cloudflare.steamstatic.com", "shared.steamstatic.com")
+                      or host.endswith(".steamgriddb.com") or bool(re.fullmatch(r"cdn\d*\.(?:epicgames|unrealengine)\.com", host)))
+
+
+class ArtRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is only followed to another allowed artwork address (a ValueError, not a URLError: that isn't "offline")."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not remote_art_host_ok(newurl):
+            raise ValueError("redirected away from the artwork sites")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def remote_art_key(url):
+    return "web-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
+
+
+def remote_art_index():
+    """The copies on disk, read once; copies saved later are added as they're written."""
+    with REMOTE_LOCK:
+        if not REMOTE_LOADED[0]:
+            REMOTE_LOADED[0] = True
+            try:
+                names = os.listdir(REMOTE_ART_DIR)
+            except OSError:
+                names = []
+            for n in names:  # (a ".part" file is a download that was cut off: it has no allowed extension)
+                stem, ext = os.path.splitext(n)
+                if ext[1:] in REMOTE_ART_EXT and re.fullmatch(r"web-[0-9a-f]{32}(-t)?", stem):
+                    try:
+                        REMOTE_ART[stem] = (os.path.join(REMOTE_ART_DIR, n), int(os.path.getmtime(os.path.join(REMOTE_ART_DIR, n))))
+                    except OSError:
+                        pass
+    return REMOTE_ART
+
+
+def remote_art_file(key):
+    """The file behind /api/art/web-..., or None."""
+    hit = remote_art_index().get(key)
+    return hit[0] if hit else None
+
+
+def image_ext(data):
+    """The extension for what the bytes really are (from the allowed list), or None: the file's name never comes from the server."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[:4] == b"GIF8":
+        return "gif"
+    return None
+
+
+def make_art_tile(src, dest):
+    """A tile-sized JPEG of a still cover (longest side REMOTE_ART_TILE), written only if it's clearly smaller. Needs Pillow;
+    without it, or for an animated or see-through picture, there's simply no tile and the full picture is used."""
+    try:
+        from PIL import Image
+        with Image.open(src) as im:
+            if getattr(im, "is_animated", False) or "A" in im.getbands() or "transparency" in im.info:
+                return False
+            im = im.convert("RGB")
+            if max(im.size) <= REMOTE_ART_TILE and src.lower().endswith(".jpg"):
+                return False
+            im.thumbnail((REMOTE_ART_TILE, REMOTE_ART_TILE), Image.LANCZOS)
+            im.save(dest + ".part", "JPEG", quality=88, optimize=True)
+        if os.path.getsize(dest + ".part") >= os.path.getsize(src) * 0.9:
+            os.remove(dest + ".part")
+            return False
+        os.replace(dest + ".part", dest)
+        return True
+    except Exception:
+        try:
+            os.remove(dest + ".part")
+        except OSError:
+            pass
+        return False
+
+
+def save_remote_art(url, kind):
+    """Download one allowed address into data/art/remote: at most 15 MB, an image type, written under a temporary name and
+    renamed so a half-written file is never served. Raises if anything is wrong."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.build_opener(ArtRedirect).open(req, timeout=20) as r:
+        if (r.headers.get("Content-Type") or "").split(";")[0].strip().lower() not in REMOTE_ART_TYPES:
+            raise ValueError("not an image")
+        data = r.read(REMOTE_ART_MAX + 1)
+    ext = image_ext(data)
+    if len(data) > REMOTE_ART_MAX or not ext:
+        raise ValueError("too big or not an image")
+    key = remote_art_key(url)
+    os.makedirs(REMOTE_ART_DIR, exist_ok=True)
+    path = os.path.join(REMOTE_ART_DIR, f"{key}.{ext}")
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+    found = {key: (path, int(os.path.getmtime(path)))}
+    tile = os.path.join(REMOTE_ART_DIR, key + "-t.jpg")
+    if kind == "cover" and make_art_tile(path, tile):
+        found[key + "-t"] = (tile, int(os.path.getmtime(tile)))
+    remote_art_index()
+    REMOTE_ART.update(found)  # (the copies count once both files are in place)
+
+
+def remote_art_worker():
+    while True:
+        with REMOTE_LOCK:
+            if not REMOTE_TODO:
+                REMOTE_WORKERS[0] -= 1
+                return
+            url, kind = REMOTE_TODO.pop(0)
+            REMOTE_TRIES[url] = REMOTE_TRIES.get(url, 0) + 1
+        try:
+            save_remote_art(url, kind)
+        except Exception as e:
+            if offline(e) or isinstance(e, (ConnectionError, TimeoutError, http.client.HTTPException)):
+                NET_DOWN[0] = time.time()  # no internet: the rest wait for the next time the page asks, not a timeout each
+                with REMOTE_LOCK:
+                    REMOTE_QUEUED.difference_update(u for u, _ in REMOTE_TODO)
+                    REMOTE_TODO.clear()
+        finally:
+            with REMOTE_LOCK:
+                REMOTE_QUEUED.discard(url)
+
+
+def queue_remote_art(url, kind):
+    """Ask for a copy, unless it's already queued, failed twice this run (one try and one retry), or the net is down."""
+    if time.time() - NET_DOWN[0] < 60:
+        return
+    with REMOTE_LOCK:
+        if url in REMOTE_QUEUED or REMOTE_TRIES.get(url, 0) >= 2:
+            return
+        REMOTE_QUEUED.add(url)
+        REMOTE_TODO.append((url, kind))
+        if REMOTE_WORKERS[0] < REMOTE_ART_WORKERS:
+            REMOTE_WORKERS[0] += 1
+            threading.Thread(target=remote_art_worker, daemon=True).start()
+
+
+def web_art(url, cfg, kind="cover"):
+    """What to hand the page for an online picture: our own copy's address once it's saved (a cover's tile-sized one), else
+    the online address, and a copy is started if online lookups are on and the address is one we may fetch from."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return url
+    have, key = remote_art_index(), remote_art_key(url)
+    hit = (have.get(key + "-t") if kind == "cover" else None) or have.get(key)
+    if hit:
+        return f"/api/art/{os.path.splitext(os.path.basename(hit[0]))[0]}?v={hit[1]}"
+    if cfg.get("onlineCovers") and remote_art_host_ok(url):
+        queue_remote_art(url, kind)
+    return url
+
+
 # ---------------------------------------------------------------- game details (news, store info, hero art)
 DETAILS = {}      # game id -> (time, details); news refreshes after 30 minutes
 DETAIL_ART = {}   # local hero/logo files, kept across rescans
@@ -4727,8 +4906,8 @@ def game_details(g):
     d["news"] = news[1] if news and time.time() - news[0] < 1800 else None
     if g.get("source") == "Emulators":
         d["raConnected"] = bool(ra_account())
-    DETAILS[g["id"]] = (time.time(), d)
-    return d
+    DETAILS[g["id"]] = (time.time(), d)  # (the online addresses: the home background keeps its own copy of the hero)
+    return {**d, "hero": web_art(d.get("hero"), cfg, "hero"), "logo": web_art(d.get("logo"), cfg, "logo")}
 
 
 def all_news():
@@ -5177,6 +5356,7 @@ def tidy_genres(raw):
 def public_games():
     cfg, info = config(), load("info-cache.json", {})
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
+             "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -12601,11 +12781,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS)
         super().end_headers()
 
-    def revalidate(self, f):
+    def revalidate(self, f, immutable=False):
         """Images and the app's own files can be kept by the page: it asks again each time, and an unchanged file
-        costs a 304 instead of being read and sent again."""
+        costs a 304 instead of being read and sent again. An address that changes whenever its file does (immutable)
+        isn't asked about again at all."""
         st = os.stat(f)
-        self.cache, self.etag = "no-cache", f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        self.cache, self.etag = "max-age=31536000, immutable" if immutable else "no-cache", f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
         if self.etag not in self.headers.get("If-None-Match", ""):
             return False
         self.send_response(304)
@@ -12927,14 +13108,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_path(f)
         if path.startswith("/api/art/"):
             key = path.rsplit("/", 1)[-1]
-            f = ART.get(key) or DETAIL_ART.get(key)
+            f = ART.get(key) or DETAIL_ART.get(key) or remote_art_file(key)
             if not f or not os.path.isfile(f):
                 return self.send_error(404)
+            # The address carries ?v=<the file's modified time>, so one that matches the file now names exactly this
+            # content and can be kept for good; without it (or an old one) the page keeps asking, as before.
+            v = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v") or [""])[0]
+            fixed = v == str(int(os.path.getmtime(f)))
             if key.endswith("--anim"):
                 f = light_anim(f)  # only ever the light copy (a cover is offered as animated once it exists)
                 if not f:
                     return self.send_error(404)
-            if self.revalidate(f):
+            if self.revalidate(f, fixed):
                 return
             with open(f, "rb") as fh:
                 data = fh.read()
