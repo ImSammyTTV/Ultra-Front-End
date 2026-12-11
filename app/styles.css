@@ -738,7 +738,7 @@ body.search-open #search { opacity: 1; pointer-events: auto; }
 .sr-kb, .sr-krow { gap: var(--ku); }
 .sr-hit { width: 16vh; }
 /* Typing into a Settings or setup field: the keyboard comes up over the panel, and Shift lights while it's on */
-body.panel-open.search-open #search, body.news-open.search-open #search { z-index: 10; }
+body.panel-open.search-open #search.asks, body.news-open.search-open #search { z-index: 10; }  /* (a plain search stays under a panel opened from a result's menu) */
 #search.entry .sr-field svg { display: none; }  /* a field, not a search */
 .sr-key.on { background: var(--glass-strong), rgba(56, 189, 248, .3); color: #fff; }
 .sr-results .d-empty b { font-weight: 600; }
