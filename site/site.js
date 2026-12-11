@@ -63,7 +63,7 @@
   }
 
   function say(head, body, buttons) {
-    msg.hidden = false; frame.hidden = true;
+    msg.hidden = false; frame.hidden = true; launcher.classList.remove('is-app', 'peek');
     title.textContent = head; text.textContent = body; actions.hidden = !buttons;
   }
 
@@ -74,7 +74,7 @@
     say('Looking for Ultra Front End on this PC', 'This takes a moment. Your browser may ask to let ultrafrontend.app reach apps on this device: choose Allow.', false);
     probe('/embed.png').then(function (ok) {
       if (ok) {
-        msg.hidden = true; frame.hidden = false;
+        msg.hidden = true; frame.hidden = false; launcher.classList.add('is-app');
         frame.src = APP + '/';
         frame.onload = function () { try { frame.focus(); } catch (e) {} };
         return;
@@ -125,6 +125,14 @@
   }
   launcher.querySelector('[data-launch-retry]').addEventListener('click', find);
   launcher.querySelector('[data-launch-close]').addEventListener('click', close);
+  // the mouse at the top right corner over the app brings the close button back for a few seconds
+  var peekTimer = 0, closeBtn = launcher.querySelector('[data-launch-close]');
+  function peek() {
+    launcher.classList.add('peek'); clearTimeout(peekTimer);
+    peekTimer = setTimeout(function () { if (!closeBtn.matches(':hover')) launcher.classList.remove('peek'); }, 2500);
+  }
+  launcher.querySelector('.launcher-peek').addEventListener('mousemove', peek);
+  closeBtn.addEventListener('mouseleave', peek);
   // Exit in the app's Quick Access comes back to the website
   window.addEventListener('message', function (e) {
     if (e.origin === APP && e.data === 'ufe:exit') close();

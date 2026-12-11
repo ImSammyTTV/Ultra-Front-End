@@ -38,6 +38,12 @@
 }
 .launcher-close:hover, .launcher-close:focus-visible { opacity: 1; }
 .launcher-close .icon { width: 18px; height: 18px; }
+/* over the app the button would cover its clock: hidden, and back when the mouse goes to the top right corner (the app's
+   own Exit also returns here) */
+.launcher-peek { display: none; position: absolute; top: 0; right: 0; width: 120px; height: 80px; z-index: 1; }
+.launcher.is-app .launcher-peek { display: block; }
+.launcher.is-app .launcher-close { z-index: 2; opacity: 0; pointer-events: none; }
+.launcher.is-app.peek .launcher-close, .launcher.is-app .launcher-close:focus-visible { opacity: 1; pointer-events: auto; }
 
 html {
   scroll-behavior: smooth;
