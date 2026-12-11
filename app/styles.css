@@ -1062,6 +1062,13 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 /* favourite star on a cover */
 .fav { position: absolute; top: 1vh; right: 1vh; z-index: 3; width: 3.4vh; height: 3.4vh; display: grid; place-items: center; border-radius: 50%; background: rgba(14, 16, 20, .72); color: #fff; }
 .fav svg { width: 2vh; height: 2vh; }
+/* A game that isn't installed: a small download badge in the bottom corner of its cover (a dark glass pill, readable over bright or dark art) */
+.dl-badge { position: absolute; right: 1vh; bottom: 1vh; z-index: 3; width: 3.2vh; height: 3.2vh; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 12, 22, .78); color: #fff;
+  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); backdrop-filter: blur(6px); }
+.dl-badge svg { width: 1.9vh; height: 1.9vh; stroke-width: 2; }
+.sr-hit.dl .sr-cover { position: relative; }
+.sr-hit .dl-badge { right: .8vh; bottom: .8vh; width: 2.8vh; height: 2.8vh; }
+.sr-hit .dl-badge svg { width: 1.6vh; height: 1.6vh; }
 /* ---------- startup intro: a glowing blue wave (app.js introWave), then a fade to the home screen ---------- */
 #intro { position: fixed; inset: 0; z-index: 60; background: #000; transition: opacity .6s ease-out; }
 #intro.out { opacity: 0; pointer-events: none; }
@@ -1200,8 +1207,9 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 .sp-pw.warn span { color: #ff8a80; }
 .sp-row.sel .sp-pw.on.warn span { color: #c62828; }
 
-/* The launch screen catches the mouse too: a click mustn't reach the details screen or menus hidden under it */
-#launch.on { pointer-events: auto; }
+/* The launch screen catches the mouse too: a click mustn't reach the details screen or menus hidden under it (app.js hides it) */
+#launch.on { pointer-events: auto; cursor: pointer; }
+#launch .lh { margin-top: 2.4vh; font-size: 1.7vh; opacity: .6; }
 /* a ⋯ menu taller than the column scrolls inside itself (app.js renderActions) */
 .d-menu { scrollbar-width: none; }
 /* a button that doesn't fit moves to a new line instead of wrapping its label (four of them while a game runs) */
@@ -1216,6 +1224,13 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 .sr-cover > * { grid-area: 1 / 1; }  /* one cell: the picture is drawn over the name (and stays under the highlight's outline) */
 
 /* ---------- touch and mouse ---------- */
+/* One back button for every page and menu (app.js pointerUsed): a round arrow in the top-left corner, shown only while a
+   mouse or a finger is in use and a page that B would close is open. Above them all, in their left padding. */
+#backbtn { position: fixed; left: 1.2vh; top: 1.2vh; z-index: 30; width: 6vh; height: 6vh; border-radius: 50%; display: none; place-items: center; cursor: pointer;
+  color: #fff; background: var(--glass), rgba(10, 20, 40, .45); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
+#backbtn svg { width: 3vh; height: 3vh; margin-left: -.2vh; }
+@media (hover: hover) { #backbtn:hover { background: #fff; color: var(--menu-ink); } }
+body.ptr:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
 /* the name and clock corner opens Quick Access */
 .user, .status { cursor: pointer; }
 /* faded platform tabs can't be hit by a stray tap; a touch at the bottom brings them back first */
