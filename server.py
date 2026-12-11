@@ -3399,6 +3399,9 @@ REMOTE_ART_EXT = ("jpg", "jpeg", "png", "webp", "gif")
 REMOTE_ART = {}            # file name without extension -> (path, mtime) of the copies that exist
 REMOTE_TODO, REMOTE_QUEUED, REMOTE_TRIES = [], set(), {}
 REMOTE_LOCK, REMOTE_WORKERS, REMOTE_LOADED = threading.Lock(), [0], [False]
+REMOTE_FAILS = [0]         # downloads in a row that couldn't reach their site: one is a slow picture, two is no internet
+REMOTE_USED = {"days": None, "saved": 0.0, "dirty": False}  # copy -> the day it was last handed to the page (art-used.json)
+REMOTE_ART_KEEP_DAYS = 90
 
 
 def remote_art_host_ok(url):
@@ -3443,6 +3446,58 @@ def remote_art_index():
                     except OSError:
                         pass
     return REMOTE_ART
+
+
+def remote_art_used(key):
+    """Notes that a copy was handed to the page today (written at most once a minute), so prune_remote_art can tell
+    which copies nothing asks for any more."""
+    today = int(time.time() // 86400)
+    with REMOTE_LOCK:
+        if REMOTE_USED["days"] is None:
+            kept = load("art-used.json", {})
+            REMOTE_USED["days"] = kept if isinstance(kept, dict) else {}
+        days = REMOTE_USED["days"]
+        if days.get(key) != today:
+            days[key] = today
+            REMOTE_USED["dirty"] = True
+        save = REMOTE_USED["dirty"] and time.time() - REMOTE_USED["saved"] > 60
+        if save:
+            REMOTE_USED["saved"], REMOTE_USED["dirty"] = time.time(), False
+            days = dict(days)
+    if save:
+        store("art-used.json", days)
+
+
+def prune_remote_art():
+    """The copies nothing has asked for in 90 days go: artwork that was changed, games that left the library. One that is
+    asked for again is simply fetched again. Returns how many files went."""
+    index = remote_art_index()
+    with REMOTE_LOCK:
+        files = list(index.items())
+        if REMOTE_USED["days"] is None:
+            kept = load("art-used.json", {})
+            REMOTE_USED["days"] = kept if isinstance(kept, dict) else {}
+        days = dict(REMOTE_USED["days"])
+    today, gone = int(time.time() // 86400), 0
+    for stem, (path, mtime) in files:
+        base = stem[:-2] if stem.endswith("-t") else stem
+        last = days.get(base)
+        last = max(last if isinstance(last, int) else 0, mtime // 86400)  # never noted: counted from the day it was saved
+        if today - last <= REMOTE_ART_KEEP_DAYS:
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            continue
+        gone += 1
+        with REMOTE_LOCK:
+            REMOTE_ART.pop(stem, None)
+    with REMOTE_LOCK:
+        have = {s[:-2] if s.endswith("-t") else s for s in REMOTE_ART}
+        REMOTE_USED["days"] = {k: v for k, v in REMOTE_USED["days"].items() if k in have}
+        days = dict(REMOTE_USED["days"])
+    store("art-used.json", days)
+    return gone
 
 
 def remote_art_file(key):
@@ -3525,12 +3580,15 @@ def remote_art_worker():
             REMOTE_TRIES[url] = REMOTE_TRIES.get(url, 0) + 1
         try:
             save_remote_art(url, kind)
+            REMOTE_FAILS[0] = 0
         except Exception as e:
             if offline(e) or isinstance(e, (ConnectionError, TimeoutError, http.client.HTTPException)):
-                NET_DOWN[0] = time.time()  # no internet: the rest wait for the next time the page asks, not a timeout each
-                with REMOTE_LOCK:
-                    REMOTE_QUEUED.difference_update(u for u, _ in REMOTE_TODO)
-                    REMOTE_TODO.clear()
+                REMOTE_FAILS[0] += 1
+                if REMOTE_FAILS[0] >= 2:  # (one alone is a slow picture or a site having a moment: the others carry on)
+                    NET_DOWN[0] = time.time()  # no internet: the rest wait for the next time the page asks, not a timeout each
+                    with REMOTE_LOCK:
+                        REMOTE_QUEUED.difference_update(u for u, _ in REMOTE_TODO)
+                        REMOTE_TODO.clear()
         finally:
             with REMOTE_LOCK:
                 REMOTE_QUEUED.discard(url)
@@ -3558,6 +3616,7 @@ def web_art(url, cfg, kind="cover"):
     have, key = remote_art_index(), remote_art_key(url)
     hit = (have.get(key + "-t") if kind == "cover" else None) or have.get(key)
     if hit:
+        remote_art_used(key)
         return f"/api/art/{os.path.splitext(os.path.basename(hit[0]))[0]}?v={hit[1]}"
     # (no copies are fetched before the setup guide is finished: its privacy step says so)
     if cfg.get("onlineCovers") and (cfg.get("profile") or {}).get("setupDone") and remote_art_host_ok(url):
@@ -7629,9 +7688,12 @@ def overlay_action(action):
             return open_frontend()  # the game keeps running; its Resume (or the menu again) brings it back
         try:
             quick_pause(game)  # freezes it, ends its session and raises the frontend, where Resume wakes it
-        except Exception:  # it couldn't be frozen: back to the game, as Back to game does
+        except Exception as e:  # it couldn't be frozen: back to the game, as Back to game does, with a card saying why
             if pids:
                 focus_process(pids[0], timeout=6)
+            hud_set("pause-failed", {"text": "Couldn't pause the game", "place": "top",
+                                     "sub": str(e) if isinstance(e, ValueError) else "Windows wouldn't let it be paused"})
+            threading.Timer(8, lambda: hud_set("pause-failed", None)).start()
         return
     if action != "close" and pids:  # the game in front first, so closing the overlay doesn't hand the focus to some other window
         bring_back_game(pids)
@@ -10767,8 +10829,9 @@ def held_inside(folder):
 
 def move_to_home():
     """Settings › Libraries: the ROMs folder and Ultra Front End's own emulator downloads into C:\\Ultra-Front-End."""
-    if update_busy():
-        raise ValueError("Close the game first, then try again")
+    busy = busy_with()
+    if busy:
+        raise ValueError(BUSY_FIRST[busy] + ", then try again")
     cfg = config()
     plan = home_move_plan(cfg)
     moves = ([plan["roms"]] if plan["roms"] else []) + plan["emus"]
@@ -14031,11 +14094,29 @@ def download_update(release):
     return ready
 
 
+def busy_with():
+    """What is going on that an update or a move of the folders would cut into, or "" when nothing is: a game (or its
+    in-game menu), a recording, an Album export, an emulator or launcher install, or a library scan."""
+    if RUN_NOW or RUNNING or LAUNCHING or overlay_open():
+        return "game"
+    if RECORD["proc"]:
+        return "recording"
+    if EXPORTING:
+        return "export"
+    if any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
+        return "install"
+    return "scan" if SCAN_PROG["active"] else ""
+
+
+# What to say for each: what has to end first, and what a waiting update is waiting for
+BUSY_FIRST = {"game": "Close the game first", "recording": "Stop the recording first", "export": "Wait for the Album export to finish",
+              "install": "Wait for the install that's running to finish", "scan": "Wait for the library to finish updating"}
+BUSY_UNTIL = {"game": "the game is closed", "recording": "the recording has stopped", "export": "the Album export has finished",
+              "install": "the install that's running has finished", "scan": "the library has finished updating"}
+
+
 def update_busy():
-    """A game, its in-game menu, a recording, an emulator install or download, an Album export or a library scan is going:
-    an update would cut into it."""
-    return bool(RUN_NOW or RUNNING or LAUNCHING or overlay_open() or RECORD["proc"] or EXPORTING or SCAN_PROG["active"]
-                or any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]))
+    return bool(busy_with())
 
 
 def note_start():
@@ -14163,9 +14244,10 @@ def update_step(action=None):
             download_update(rel)
             store("update.json", {**load("update.json", {}), "ready": digest})
         UPDATE["state"], UPDATE["error"] = "ready", ""
-        if update_busy():
+        busy = busy_with()
+        if busy:
             if action == "install":
-                UPDATE["error"] = "It installs once the game, in-game menu or recording has finished"
+                UPDATE["error"] = "It installs once " + BUSY_UNTIL[busy]
             return
         window = True if POSIX else frontend_window()  # (on a Mac and Linux the helper lives in the window: an update goes in when asked, or when idle)
         if window and action != "install":
@@ -14801,6 +14883,16 @@ def main():
             pass
         if STATE["scanned"]:  # (only with the library known: a game's copy is never taken for one that left it)
             threading.Thread(target=lambda: (time.sleep(120), clean_unpacked()), daemon=True).start()
+
+        def tidy_art():  # saved artwork nothing asks for any more: a while after starting, then once a day
+            time.sleep(600)
+            while True:
+                try:
+                    prune_remote_art()
+                except Exception:
+                    log_error()
+                time.sleep(86400)
+        threading.Thread(target=tidy_art, daemon=True).start()
         if PORT == 8137 and (MAC or LINUX):
             sync_autostart()
         if PORT == 8137 and WIN:

@@ -1277,7 +1277,7 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 /* What's new: a newer release than this copy offers to install it */
 .r-update { display: inline-flex; align-items: center; gap: 1.2vh; margin: .4vh 0 2.4vh; padding: 1.3vh 2.6vh; border: 0; border-radius: 99px; cursor: pointer;
   font: inherit; font-size: 2vh; font-weight: 600; background: var(--accent); color: #04121f; box-shadow: 0 0 2.4vh var(--accent-glow); }
-.r-update span { display: inline-grid; place-items: center; width: 2.6vh; height: 2.6vh; border-radius: 50%; font-size: 1.4vh; background: rgba(4, 18, 31, .85); color: #fff; }
+.r-update span { display: inline-grid; place-items: center; min-width: 2.6vh; height: 2.6vh; padding: 0 .7vh; box-sizing: border-box; border-radius: 99px; font-size: 1.4vh; background: rgba(4, 18, 31, .85); color: #fff; }
 /* a release's own picture is a wide banner with the logo near its left edge: the card's picture takes its shape (1280 x 400),
    so it's shown whole and fills it, with no black bars above and below (cropping it to the usual height would cut the logo) */
 .np-rel.own .ni { aspect-ratio: 3.2 / 1; height: auto; background-size: 100% 100%, cover; background-color: #0a0b0f; }
@@ -1356,6 +1356,7 @@ body.trim-open.quick-open #quick { z-index: 10; }
 /* Settings rows, tidier: a long description shows two lines until the row is picked, and values sit in a small pill */
 .prow .ps { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
 .prow.sel .ps { -webkit-line-clamp: unset; }
+body.ptr .prow:hover .ps { -webkit-line-clamp: unset; }  /* and the row the mouse is on: it has no other way to read the rest */
 .prow .pv { padding: .5vh 1.4vh; border-radius: 99px; background: rgba(255, 255, 255, .07); font-size: 1.7vh; white-space: nowrap; max-width: 34%; overflow: hidden; text-overflow: ellipsis; }
 .prow.sel .pv { background: rgba(56, 189, 248, .18); }
 .prow .pic svg { width: 3vh; height: 3vh; opacity: .85; }

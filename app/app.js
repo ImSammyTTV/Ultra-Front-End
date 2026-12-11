@@ -1581,11 +1581,12 @@ function openReader(n, image) {
   $('#reader .r-article').innerHTML = `${image ? `<img class="r-hero" src="${esc(image)}" alt="">` : ''}
     <div class="r-meta">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div>
     <h1 class="r-title">${esc(n.title)}</h1>
-    ${n.state === 'update' ? `<button class="r-update" type="button">Update to ${esc(n.version)} <span>A</span></button>` : ''}
+    ${n.state === 'update' ? `<button class="r-update" type="button">Update to ${esc(n.version)} <span>${esc(btn('a'))}</span></button>` : ''}
     <div class="r-body">${body.map(b => b.t === 'img' ? `<img src="${esc(b.src)}" alt="" loading="lazy">`
       : b.t === 'h' ? `<h2>${esc(b.text)}</h2>` : b.t === 'li' ? `<li>${esc(b.text)}</li>` : `<p>${esc(b.text)}</p>`).join('') || `<p>${esc(n.summary)}</p>`}</div>`;
   $('#reader .r-scroll').scrollTop = 0;
   readerZoom(0);
+  document.querySelectorAll('#reader .r-zoom span').forEach((s, i) => { s.textContent = btn(i ? 'rb' : 'lb'); });  // the zoom buttons, as this controller (or keyboard) names them
   R.open = true; R.update = n.state === 'update';  // a newer release: A installs it
   document.body.classList.add('reader-open');
   tick(600, .07);
@@ -2724,7 +2725,7 @@ function renderAlbum() {
       <div class="al-meta">${esc(fmtWhen(c.created))}${c.kind === 'video' && c.duration ? ` · ${fmtClock(c.duration)}` : ''}</div>
       <button class="al-more" aria-label="More: open or delete">${icon('more')}</button></div>`;
   });
-  const how = 'In a game, use the overlay, or hold View and press RB for a screenshot and View + LB to start or stop recording.';
+  const how = `In a game, use the in-game menu, or hold ${btn('view', 0, 1)} and press ${btn('rb', 0, 1)} for a screenshot and ${btn('view', 0, 1)} + ${btn('lb', 0, 1)} to start or stop recording.`;
   $('#albumpage .al-grid').innerHTML = html || `<div class="d-empty">${AL.still ? (AL.view === 'video' ? 'No gameplay recordings yet.' : 'No screenshots yet.') : 'Take a screenshot or record a video from the in-game menu while you play, and it shows up here.'}</div>`;
   $('#albumpage .np-sub').textContent = how + (items.length ? ` Press ${btn('y')} (or ⋯) to trim, export for sharing or delete one.` : '');
   albumFocus();
@@ -4448,8 +4449,9 @@ const PT_BITS = [['A', 2, 0, 665, 163], ['B', 2, 1, 711, 122], ['X', 2, 2, 618, 
   ['L4', 4, 1, 40, 320], ['L5', 4, 2, 40, 390], ['R4', 2, 7, 790, 320], ['R5', 3, 0, 790, 390], ['L stick', 5, 0, 292, 215], ['R stick', 4, 4, 535, 215]];
 const INTRO = { open: false, timer: 0 };
 const PT = { open: false, timer: 0, last: null, change: 'Press something', bHeld: 0, live: '', drawn: '', pick: null, padId: '', prev: [] };
-const PT_FOOT = { '': 'Press B or Esc, or click, to leave', steam: 'Hold B for 2 seconds, or press Esc, to leave',
-  pad: 'Hold B for 2 seconds, press Esc, or click, to leave · LB / RB switch drawings' };
+const ptFoot = live => live === 'steam' ? `Hold ${btn('b', 0, 1)} for 2 seconds, or press Esc, to leave`  // (named as the controller in use names them)
+  : live === 'pad' ? `Hold ${btn('b', 0, 1)} for 2 seconds, press Esc, or click, to leave · ${btn('lb', 0, 1)} / ${btn('rb', 0, 1)} switch drawings`
+  : `Press ${btn('b', 0, 1)} or Esc, or click, to leave`;
 const PT_ART = { steam: ['controller-steam.png', 'Steam Controller'], xbox: ['pad-xbox.png', 'Xbox controller'], ps5: ['pad-ps5.png', 'DualSense'],
   ps4: ['pad-ps4.png', 'DualShock 4'], ps3: ['pad-ps3.png', 'DualShock 3'], sw2: ['pad-sw2.png', 'Pro Controller 2'], sw1: ['pad-sw1.png', 'Pro Controller'] };
 // Gaming handhelds (the app knows which one it runs on): their own drawing for their built-in controls
@@ -4505,7 +4507,7 @@ async function openPadTester() {
   box.addEventListener('click', () => PT.last || closePadTester());  // a Steam Controller's pads click like a mouse: while one is in use, Esc or holding B
   box.innerHTML = `<h2>Controller tester</h2><div class="pt-pic"></div>
     <div class="pt-info"><span id="pt-state">Waiting for a controller…</span><span id="pt-change"></span></div>
-    <div class="pt-foot">${PT_FOOT['']}</div>`;
+    <div class="pt-foot">${ptFoot('')}</div>`;
   document.body.appendChild(box);
   addEventListener('keydown', padTesterKey, true);
   if (!PADS_AT) PADS_AT = await fetch('assets/pads.json').then(r => r.json()).catch(() => null);
@@ -4603,7 +4605,7 @@ async function padTesterTick() {
       }
     }
     if (PT.bHeld && performance.now() - PT.bHeld > 2000) return closePadTester();
-    if (box) { box.querySelector('#pt-change').textContent = PT.live ? PT.change : ''; box.querySelector('.pt-foot').textContent = PT_FOOT[PT.live]; }
+    if (box) { box.querySelector('#pt-change').textContent = PT.live ? PT.change : ''; box.querySelector('.pt-foot').textContent = ptFoot(PT.live); }
   } catch {}
   PT.timer = setTimeout(padTesterTick, 40);
 }
@@ -4701,9 +4703,9 @@ const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', r
 // A button's name for the pad in use ('a' gives A, or Cross on a PlayStation pad), or its key when the last press was on the
 // keyboard. Buttons are named by place: a face button is 'a' at the bottom, 'b' to the right, 'x' left, 'y' at the top.
 // both: a text that also names the key for people on a keyboard ("A / Enter") says so; the keyboard's own name stands alone.
-function btn(k, both) {
+function btn(k, both, padOnly) {  // padOnly: a text about something only a controller does (never the keyboard's key)
   const key = k === 'y' && S.optKey ? S.optKey.toUpperCase() : KEY_OF[k];
-  if (lastSrc === 'key') return key;
+  if (lastSrc === 'key' && !padOnly) return key;
   const name = padKind.startsWith('ps') ? (k === 'view' ? { ps4: 'Share', ps3: 'Select' }[padKind] || 'Create' : PS_OF[k])
     : padKind.startsWith('sw') ? { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', view: '−' }[k]  // Nintendo's letters sit swapped
     : { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', view: 'View' }[k];
@@ -4730,6 +4732,7 @@ let hintsBody = '';
 new MutationObserver(() => { if (document.body.className !== hintsBody) { hintsBody = document.body.className; safely(hintsDraw); } })
   .observe(document.body, { attributes: true, attributeFilter: ['class'] });
 new MutationObserver(() => safely(hintsDraw)).observe($('#launch'), { attributes: true, attributeFilter: ['class'] });
+setInterval(() => safely(hintsDraw), 500);  // and what loads without a press (a page's list arriving): the bar follows within half a second
 const KEYS = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right', enter: 'ok', escape: 'back', f2: 'system' };
 const LETTER_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'ok', backspace: 'back', o: 'options', x: 'alt', contextmenu: 'options',
   q: 'prevTab', e: 'nextTab', pageup: 'prevTab', pagedown: 'nextTab' };
