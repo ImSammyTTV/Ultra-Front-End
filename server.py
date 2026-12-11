@@ -261,6 +261,29 @@ def offline(e):
     return isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError)
 
 
+NET_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
+
+
+def fail_text(name, e):
+    """(kind, one plain sentence) for a request to `name` that failed, never the exception's own text: that can carry a
+    URL with a key in it. kind: "expired" (the sign-in isn't accepted any more), "offline" or "error". Epic and GOG
+    answer 400 when a saved sign-in has run out, so for them that means expired too."""
+    code = e.code if isinstance(e, urllib.error.HTTPError) else 0
+    if code in (401, 403) or (code == 400 and name in ("Epic", "GOG")):
+        return "expired", "Sign-in expired. Reconnect it in Settings \u203a Accounts."
+    if code == 429:
+        return "error", f"{name} asked for a short break. Try again in a few minutes."
+    if code >= 500:
+        return "error", f"{name} is having problems right now. Try again later."
+    if code:
+        return "error", f"{name} turned the request down. Try again later."
+    if isinstance(getattr(e, "reason", e), TimeoutError):
+        return "offline", f"{name} took too long to answer. Check your connection."
+    if isinstance(e, NET_ERRORS):
+        return "offline", f"Couldn't reach {name}. Check your connection."
+    return "error", f"{name} sent something unexpected. Try again later."
+
+
 def read(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
@@ -603,15 +626,32 @@ def resolve_steam_id(text, key):
     return r["steamid"]
 
 
+class StaleScan(Exception):
+    """A scan that couldn't ask its service but still has the last good answer: carries those games and why it failed."""
+    def __init__(self, games, cause):
+        super().__init__(games, cause)
+        self.games, self.cause = games, cause
+
+
 def scan_steam_account(acc):
+    """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
+    no internet doesn't drop the owned-but-not-installed games from the library."""
     q = urllib.parse.urlencode({"key": acc["key"], "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
-    games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
-    return [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
-            for g in games if not STEAM_SKIP.search(g.get("name", ""))]
+    try:
+        games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
+    except (urllib.error.URLError, ValueError, KeyError) as e:
+        kept = load("steam-owned-cache.json", {})
+        if kept.get("steamid") == acc["steamid"] and kept.get("games"):
+            raise StaleScan(kept["games"], e) from e
+        raise
+    found = [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
+             for g in games if not STEAM_SKIP.search(g.get("name", ""))]
+    store("steam-owned-cache.json", {"steamid": acc["steamid"], "games": found})
+    return found
 
 
 # ---------- Steam wishlist: upcoming dates and discounts, for News › Wishlist ----------
-WISHLIST = {"at": 0.0, "who": "", "view": None}
+WISHLIST = {"at": 0.0, "who": "", "view": None, "gog": None}  # "gog": why the last GOG wishlist fetch failed, for its Accounts row
 
 
 def store_country():
@@ -954,9 +994,17 @@ def wishlist():
         if on:
             try:
                 items += get()
-            except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError):
-                failed.append(name)
-    error = f"Couldn't get your wishlist from {' or '.join(failed)}. Try again in a moment." if failed else ""
+                if name == "GOG":
+                    WISHLIST["gog"] = None
+            except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError) as e:
+                failed.append((name, *fail_text(name, e)))
+                if name == "GOG":
+                    WISHLIST["gog"] = {"kind": failed[-1][1], "text": failed[-1][2]}
+    # say what to do: a sign-in that has run out needs redoing, no connection needs the connection, anything else a retry
+    of = lambda kind: " and ".join(n for n, k, _ in failed if k == kind)
+    tips = [f"Reconnect {of('expired')} in Settings \u203a Accounts." if of("expired") else "", "Check your connection." if of("offline") else "",
+            "Try again in a moment." if of("error") else ""]
+    error = f"Couldn't get your wishlist from {' or '.join(n for n, _, _ in failed)}. {' '.join(t for t in tips if t)}" if failed else ""
     if not items and not error:
         error = "Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details)."
     view = {"items": wishlist_order(items), "connected": True, "error": error}
@@ -1001,6 +1049,8 @@ def itad_problem(e):
         return "IsThereAnyDeal didn't accept your key. Disconnect it in Settings, Accounts, and paste it again."
     if code == 429:
         return "IsThereAnyDeal asked for a short break. Try again in a few minutes."
+    if offline(e) or isinstance(e, TimeoutError):
+        return "Couldn't reach IsThereAnyDeal. Check your connection."
     return "Couldn't get prices from IsThereAnyDeal. Try again in a moment."
 
 
@@ -4743,10 +4793,11 @@ def all_news():
     """News from your Steam games (most recently played first), merged newest first, for the News page."""
     games = [g for g in STATE["games"] if g.get("appid") and not g.get("hidden")]
     games.sort(key=lambda g: (-(g.get("lastPlayed") or 0), not g["installed"], g["title"]))
-    results = list(POOL.map(lambda g: (g, game_news(g)), games[:30]))
+    failed = []
+    results = list(POOL.map(lambda g: (g, game_news(g, failed)), games[:30]))
     items = [{**n, "game": g["title"], "gameId": g["id"], "cover": g["cover"]} for g, news in results for n in news[:4]]
     items.sort(key=lambda n: -n["date"])
-    return items[:80]
+    return items[:80], bool(failed) and not items  # (nothing at all and asks that failed: offline, not "no news")
 
 
 # ---------- What's new: this app's own releases, for the News page ----------
@@ -4870,7 +4921,8 @@ def whats_new_unseen():
     return version_key(saved["seen"]) < version_key(VERSION)
 
 
-def game_news(g):
+def game_news(g, failed=None):
+    """A game's news, kept half an hour. A failed ask isn't kept; `failed` (a list) is told, so "couldn't reach Steam" can be told from "no news"."""
     hit = NEWS.get(g["id"])
     if hit and time.time() - hit[0] < 1800:
         return hit[1]
@@ -4878,6 +4930,8 @@ def game_news(g):
     try:
         news = steam_news(appid) if appid else []
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
+        if failed is not None:
+            failed.append(g["id"])
         return []
     NEWS[g["id"]] = (time.time(), news)
     return news
@@ -4907,7 +4961,7 @@ def scan_cloud(cfg):
 
 
 # ---------------------------------------------------------------- library scan
-STATE = {"games": [], "byId": {}, "errors": [], "counts": {}, "scanned": 0}
+STATE = {"games": [], "byId": {}, "errors": [], "problems": {}, "counts": {}, "scanned": 0}
 SCAN_LOCK = threading.Lock()
 # How far a scan has got, for the app's progress window (a big batch of ROMs can take a while to read and find covers for):
 # phase "games" counts files read, phase "covers" counts covers looked up online
@@ -4938,14 +4992,22 @@ def scan(only_if_never=False):
 def scan_all():
     cfg, accounts = config(), load("accounts.json", {})
     ART_SEEN.clear()
-    games, errors, counts = {}, [], {}
+    games, errors, counts, problems = {}, [], {}, {}
+
+    def problem(label, key, e):
+        """Notes why a source failed: a plain sentence for the lists, and its kind for the account's row in Settings."""
+        kind, text = fail_text(label.split()[0], e) if isinstance(e, NET_ERRORS) or label in ("Steam account", "Epic account") else ("error", str(e))
+        errors.append(f"{label}: {text}")
+        problems[key or label] = {"kind": kind, "text": text}
 
     def add(label, fn, key=None):
         try:
             found = fn()
+        except StaleScan as s:  # couldn't ask, but the last good list stands in so the library doesn't shrink
+            found = s.games
+            problem(label, key, s.cause)
         except Exception as e:  # one broken source shouldn't hide the rest
-            rejected = isinstance(e, urllib.error.HTTPError) and e.code in (401, 403)
-            errors.append(f"{label}: the saved key was rejected. Reconnect it in Settings › Accounts." if rejected else f"{label}: {e}")
+            problem(label, key, e)
             return
         counts[key or label] = len(found)
         for g in found:
@@ -5083,7 +5145,7 @@ def scan_all():
             g["title"], g["renamed"] = g.pop("renameTo"), True
     for k in [k for k in ART if k not in ART_SEEN]:
         ART.pop(k, None)
-    STATE.update(games=list(games.values()), byId=games, errors=errors, counts=counts, scanned=time.time())
+    STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     sync_systems(counts)
 
 
@@ -10323,11 +10385,11 @@ def settings_view():
              "provider": l.get("provider"), "count": STATE["counts"].get("lib:" + l["id"], 0)} for l in cfg["libraries"]]
     acc = {}
     if "steam" in accounts:
-        acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0)}
+        acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0), "problem": STATE["problems"].get("Steam account")}
     if "epic" in accounts:
-        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0)}
+        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0), "problem": STATE["problems"].get("Epic account")}
     if "gog" in accounts:
-        acc["gog"] = {"label": "connected"}
+        acc["gog"] = {"label": "connected", "problem": WISHLIST["gog"]}
     if "sgdb" in accounts:
         acc["sgdb"] = {"label": "API key saved"}
     if "itad" in accounts:
@@ -12881,7 +12943,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(price_deals(q["game"][0]))
             return self.reply(price_search(q["q"][0]) if q.get("q") else prices())
         if path == "/api/news":
-            return self.reply({"news": all_news()})
+            items, offline_now = all_news()
+            return self.reply({"news": items, "offline": offline_now})
         if path == "/api/broker/next":  # the elevated install helper asking for work (it waits here up to 25 s)
             token = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("token") or [""])[0]
             if not BROKER["token"] or not secrets_equal(token, BROKER["token"]):
