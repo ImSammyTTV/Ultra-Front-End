@@ -3696,7 +3696,7 @@ function panelItems() {
     ];
   }
   if (P.view === 'epic') return [
-    { kind: 'note', label: 'Epic has no official way to share your library, so this uses the same sign-in method as the Heroic and Legendary launchers. You sign in on Epic’s own website; this app never sees your password.' },
+    { kind: 'note', label: 'Epic has no official way to share your library, so this signs in the way Epic’s own launcher does. You sign in on Epic’s own website; this app never sees your password.' },
     { kind: 'row', label: '1. Open Epic sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/epic/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'note', label: 'After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.' },
     { kind: 'input', id: 'code', label: '2. Paste the code', secret: true, value: '', placeholder: 'authorizationCode…' },
@@ -3705,7 +3705,7 @@ function panelItems() {
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'gog') return [
-    { kind: 'note', label: 'GOG has no official way to share your wishlist, so this uses GOG Galaxy’s own sign-in, as the Heroic launcher does. You sign in on GOG’s website; this app never sees your password.' },
+    { kind: 'note', label: 'GOG has no official way to share your wishlist, so this uses GOG Galaxy’s own sign-in. You sign in on GOG’s website; this app never sees your password.' },
     { kind: 'row', label: '1. Open GOG sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/gog/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'note', label: 'After signing in you land on a mostly blank page. Copy its whole address (it contains "code=") and paste it below.' },
     { kind: 'input', id: 'gogcode', label: '2. Paste the address', value: '', placeholder: 'https://embed.gog.com/on_login_success?…' },
