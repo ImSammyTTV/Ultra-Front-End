@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://ultrafrontend.app"><b>Website</b></a> ·
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest"><b>Download</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#controls"><b>Controls</b></a> ·
