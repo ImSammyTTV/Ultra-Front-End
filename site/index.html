@@ -16,7 +16,7 @@
   <meta property="og:title" content="Ultra Front End: your games, one console-style home">
   <meta property="og:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller. Your PC games, emulators and ROMs on one home screen.">
   <meta property="og:url" content="https://ultrafrontend.app/">
-  <meta property="og:image" content="https://ultrafrontend.app/img/discover.jpg">
+  <meta property="og:image" content="https://ultrafrontend.app/img/fe-home.jpg">
   <meta property="og:image:width" content="1920">
   <meta property="og:image:height" content="1080">
   <meta property="og:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ultra Front End: your games, one console-style home">
   <meta name="twitter:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller.">
-  <meta name="twitter:image" content="https://ultrafrontend.app/img/discover.jpg">
+  <meta name="twitter:image" content="https://ultrafrontend.app/img/fe-home.jpg">
   <meta name="twitter:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
 
   <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     "url": "https://ultrafrontend.app/",
     "downloadUrl": "https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest",
     "license": "https://opensource.org/license/mit",
-    "image": "https://ultrafrontend.app/img/discover.jpg",
+    "image": "https://ultrafrontend.app/img/fe-home.jpg",
     "author": { "@type": "Person", "name": "ImSammyTTV", "url": "https://github.com/ImSammyTTV" },
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
@@ -87,6 +87,7 @@
         <span>Ultra Front End</span>
       </a>
       <nav class="nav" aria-label="Page sections">
+        <a href="#frontend">Front end</a>
         <a href="#libraries">Libraries</a>
         <a href="#store">Store</a>
         <a href="#controls">Controls</a>
@@ -125,8 +126,98 @@
         <p class="cta-note">Free. MIT licence. No account needed.</p>
 
         <figure class="hero-shot">
-          <img src="img/discover.jpg" alt="The Store's Discover page in Ultra Front End: a featured game fills the screen, with View game and Compare prices buttons and a row of games picked for you." width="1920" height="1080" fetchpriority="high" decoding="async">
+          <video autoplay muted loop playsinline preload="auto" poster="img/fe-home.jpg" width="1920" height="1080" aria-label="A tour of Ultra Front End: the home screen and its platform tabs, a game's page, the game menu, Quick Access, the Library and Settings.">
+            <source src="img/tour.webm" type="video/webm">
+            <source src="img/tour.mp4" type="video/mp4">
+            <img src="img/fe-home.jpg" alt="The Ultra Front End home screen: a row of game covers over the selected game's artwork, with round buttons for Library, Store, Settings and more." width="1920" height="1080">
+          </video>
         </figure>
+      </div>
+    </section>
+
+    <!-- ============ The front end ============ -->
+    <section class="section" id="frontend" aria-labelledby="frontend-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">The front end</p>
+          <h2 id="frontend-title">Feels like a console</h2>
+          <p>Every screen is made for the controller and the TV, from the home screen to the settings.</p>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>A home screen for all your games</h3>
+            <p>Your games sit in one row of covers, with the selected game's artwork filling the screen behind them. Tabs along the bottom sort them by platform.</p>
+            <ul class="ticks">
+              <li>PC, PS5, Switch, Wii and the rest each get a tab</li>
+              <li>Recently played games come first</li>
+              <li>Round buttons for the Library, Album, Search, Store and Settings</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/fe-home.jpg" alt="The home screen: a row of game covers over Fortnite's artwork, with round buttons below for Library, Emulators, Album, Search, Store, News and Settings." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature feature-flip reveal">
+          <div class="feature-copy">
+            <h3>A page for every game</h3>
+            <p>Press A on a game for its page: what it's about, how long you've played, achievements, screenshots, its trailer and the latest news.</p>
+            <ul class="ticks">
+              <li>Playtime, last played and achievements</li>
+              <li>Screenshots and the trailer, right there</li>
+              <li>News from the game's developers</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/fe-details.jpg" alt="Fortnite's game page: its logo, description, playtime and release date, Install and Watch trailer buttons, and screenshots." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>Make each game your own</h3>
+            <p>Press Y on any game to add it to your favourites or a collection, change its artwork or name, or hide it.</p>
+            <ul class="ticks">
+              <li>Favourites and your own collections</li>
+              <li>Pick its artwork, or rename it</li>
+              <li>Hide what you don't play</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/fe-gamemenu.jpg" alt="The game menu for Fortnite, beside the home screen: Game details, Add to Favourites, Collections, Artwork, Rename, App location and Hide game." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature feature-flip reveal">
+          <div class="feature-copy">
+            <h3>Quick Access, from anywhere</h3>
+            <p>Press View for the things you'd reach for mid-game: sound, controller batteries, network and display, friends, and your music.</p>
+            <ul class="ticks">
+              <li>Volume and audio output</li>
+              <li>Controller batteries at a glance</li>
+              <li>Sleep, restart or shut down the PC</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/fe-quickaccess.jpg" alt="Quick Access open over the home screen: Sound, Batteries, Network and display, Friends, Controller mouse, Settings, power buttons and the music that's playing." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>Your whole library</h3>
+            <p>Every game as a grid, sorted the way you like, with categories along the top. Start typing to search it.</p>
+            <ul class="ticks">
+              <li>Categories such as Action, Racing and Indie</li>
+              <li>Sort by name, recently played or most played</li>
+              <li>Search as you type</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/fe-library.jpg" alt="The Library page: six game covers in a grid, with category filters and Search and Sort buttons above them." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
       </div>
     </section>
 
@@ -184,45 +275,16 @@
 
         <div class="feature reveal">
           <div class="feature-copy">
-            <h3>Discover</h3>
-            <p>Picks shaped by what you play, new and popular games, and Epic's free games. Each game has its own page with screenshots, trailers and review scores.</p>
+            <h3>Discover, compare and plan</h3>
+            <p>Picks shaped by what you play, each with its own page of screenshots, trailers and review scores. Compare prices across shops, and see what's coming out.</p>
             <ul class="ticks">
-              <li>Suggestions based on your recently played games</li>
-              <li>Epic's free games, as they change</li>
-              <li>Choose which review scores are shown</li>
+              <li>Suggestions based on your recently played games, and Epic's free games</li>
+              <li>Prices at each shop and a year of price history, with your own free IsThereAnyDeal key</li>
+              <li>A release calendar, and your Steam wishlist with its sales</li>
             </ul>
           </div>
           <figure class="shot">
-            <img src="img/gamepage.jpg" alt="A game's page in the Store: large artwork, a Metacritic score, the price, Buy and Compare prices buttons, and a row of trailers." width="1920" height="1080" loading="lazy" decoding="async">
-          </figure>
-        </div>
-
-        <div class="feature feature-flip reveal">
-          <div class="feature-copy">
-            <h3>Prices</h3>
-            <p>Compare shops side by side and see a year of price history, so you know whether today's price is a good one.</p>
-            <ul class="ticks">
-              <li>Current price at each shop, cheapest first</li>
-              <li>The cheapest price month by month for the last year</li>
-              <li>Needs your own free IsThereAnyDeal key</li>
-            </ul>
-          </div>
-          <figure class="shot">
-            <img src="img/pricegame.jpg" alt="The Prices page comparing one game across six shops, beside a bar chart of its cheapest price over twelve months and its review scores." width="1920" height="1080" loading="lazy" decoding="async">
-          </figure>
-        </div>
-
-        <div class="feature reveal">
-          <div class="feature-copy">
-            <h3>Calendar and Wishlist</h3>
-            <p>See upcoming releases by date, with covers on the days they come out. Connect Steam and your wishlist shows up too, along with its sales.</p>
-            <ul class="ticks">
-              <li>A month of releases at a glance</li>
-              <li>Your Steam wishlist and what's on sale</li>
-            </ul>
-          </div>
-          <figure class="shot">
-            <img src="img/calendar.jpg" alt="The release calendar for a month, with game covers on release days and a list of the selected day's games." width="1920" height="1080" loading="lazy" decoding="async">
+            <img src="img/discover.jpg" alt="The Store's Discover page: a featured game fills the screen, with View game and Compare prices buttons and a row of games picked for you." width="1920" height="1080" loading="lazy" decoding="async">
           </figure>
         </div>
       </div>

@@ -30,6 +30,13 @@
     items.forEach(function (el) { io.observe(el); });
   }
 
+  /* The Discover recording: shown still for anyone who asks for less motion. */
+  if (reduce) {
+    Array.prototype.forEach.call(document.querySelectorAll('.hero-shot video'), function (v) {
+      v.removeAttribute('autoplay'); v.pause();
+    });
+  }
+
   /* Copy-to-clipboard buttons. */
   var status = document.getElementById('copy-status');
 

@@ -325,12 +325,15 @@ p code {
   filter: blur(60px);
 }
 .hero-shot img,
+.hero-shot video,
 .shot img {
   width: 100%;
   border-radius: clamp(10px, 1.4vw, 18px);
   background: #0b1224;
 }
-.hero-shot img {
+.hero-shot video { display: block; height: auto; }
+.hero-shot img,
+.hero-shot video {
   box-shadow:
     0 0 0 1px rgba(190, 212, 255, 0.22),
     0 0 0 6px rgba(190, 212, 255, 0.05),
