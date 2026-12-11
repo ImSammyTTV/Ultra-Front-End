@@ -21,6 +21,7 @@
 
 <p align="center">
   <a href="https://ultrafrontend.app"><b>Website</b></a> ·
+  <a href="#feels-like-a-console"><b>Features</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="#the-store"><b>Store</b></a> ·
   <a href="#controls"><b>Controls</b></a> ·
@@ -31,8 +32,82 @@
 </p>
 
 <p align="center">
-  <img src="site/img/discover.jpg" alt="The Discover page in Ultra Front End" width="100%">
+  <img src="assets/readme/tour.webp" alt="A tour of Ultra Front End: the home screen, a game's page, the game menu, Quick Access, the Library and Settings" width="100%">
 </p>
+
+---
+
+## Feels like a console
+
+Every screen is made for the controller and the TV, from the home screen to the settings.
+
+<table>
+<tr>
+<td width="45%" valign="top">
+
+### A home screen for all your games
+Your games sit in one row of covers, with the selected game's artwork filling the screen behind them. Tabs along the bottom sort them by platform.
+
+- PC, PS5, Switch, Wii and the rest each get a tab
+- Recently played games come first
+- Round buttons for the Library, Album, Search, Store and Settings
+
+</td>
+<td width="55%" valign="top"><img src="site/img/fe-home.jpg" alt="The home screen"></td>
+</tr>
+<tr>
+<td width="45%" valign="top">
+
+### A page for every game
+Press **A** on a game for its page: what it's about, how long you've played, achievements, screenshots, its trailer and the latest news.
+
+- Playtime, last played and achievements
+- Screenshots and the trailer, right there
+- News from the game's developers
+
+</td>
+<td width="55%" valign="top"><img src="site/img/fe-details.jpg" alt="A game's page"></td>
+</tr>
+<tr>
+<td width="45%" valign="top">
+
+### Make each game your own
+Press **Y** on any game to add it to your favourites or a collection, change its artwork or name, or hide it.
+
+- Favourites and your own collections
+- Pick its artwork, or rename it
+- Hide what you don't play
+
+</td>
+<td width="55%" valign="top"><img src="site/img/fe-gamemenu.jpg" alt="The game menu"></td>
+</tr>
+<tr>
+<td width="45%" valign="top">
+
+### Quick Access, from anywhere
+Press **View** for the things you'd reach for mid-game: sound, controller batteries, network and display, friends, and your music.
+
+- Volume and audio output
+- Controller batteries at a glance
+- Sleep, restart or shut down the PC
+
+</td>
+<td width="55%" valign="top"><img src="site/img/fe-quickaccess.jpg" alt="Quick Access"></td>
+</tr>
+<tr>
+<td width="45%" valign="top">
+
+### Your whole library
+Every game as a grid, sorted the way you like, with categories along the top. Start typing to search it.
+
+- Categories such as Action, Racing and Indie
+- Sort by name, recently played or most played
+- Search as you type
+
+</td>
+<td width="55%" valign="top"><img src="site/img/fe-library.jpg" alt="The Library page"></td>
+</tr>
+</table>
 
 ---
 
@@ -79,42 +154,16 @@ and logo, **animated ones too**.
 <tr>
 <td width="45%" valign="top">
 
-### Discover
-Picks shaped by what you play, new and popular games, and Epic's free games. Each game has its own page with
-screenshots, trailers and review scores.
+### Discover, compare and plan
+Picks shaped by what you play, each with its own page of screenshots, trailers and review scores. Compare prices
+across shops, and see what's coming out.
 
-- Suggestions based on your recently played games
-- Epic's free games, as they change
-- Choose which review scores are shown
-
-</td>
-<td width="55%" valign="top"><img src="site/img/gamepage.jpg" alt="A game's page in the Store"></td>
-</tr>
-<tr>
-<td valign="top">
-
-### Prices
-Compare shops side by side and see a year of price history, so you know whether today's price is a good one.
-
-- Current price at each shop, cheapest first
-- The cheapest price month by month for the last year
-- Needs your own free [IsThereAnyDeal](https://isthereanydeal.com/) key
+- Suggestions based on your recently played games, and Epic's free games
+- Prices at each shop and a year of price history, with your own free [IsThereAnyDeal](https://isthereanydeal.com/) key
+- A release calendar, and your Steam wishlist with its sales
 
 </td>
-<td valign="top"><img src="site/img/pricegame.jpg" alt="Prices for a game, shop by shop"></td>
-</tr>
-<tr>
-<td valign="top">
-
-### Calendar and Wishlist
-See upcoming releases by date, with covers on the days they come out. Connect Steam and your wishlist shows up too,
-along with its sales.
-
-- A month of releases at a glance
-- Your Steam wishlist and what's on sale
-
-</td>
-<td valign="top"><img src="site/img/calendar.jpg" alt="The release calendar"></td>
+<td width="55%" valign="top"><img src="site/img/discover.jpg" alt="The Store's Discover page"></td>
 </tr>
 </table>
 
