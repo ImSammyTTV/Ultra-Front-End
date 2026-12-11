@@ -26,6 +26,7 @@ def steam_state(report):
 
 
 BUSY = {"stick": False, "face": False}  # what the controller is doing now, for mouse_guard
+GUARD = {"thread": 0}  # mouse_guard's Windows thread while its hook is in, so it can be told to take it out
 
 
 def mouse_guard():
@@ -52,10 +53,26 @@ def mouse_guard():
                     return 1
         return user32.CallNextHookEx(None, code, wparam, lparam)
     callback = proto(on_mouse)
-    if user32.SetWindowsHookExW(14, callback, k32.GetModuleHandleW(None), 0):
+    hook = user32.SetWindowsHookExW(14, callback, k32.GetModuleHandleW(None), 0)
+    if hook:
         msg = W.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # gives this thread its message queue, so the quit below can arrive
+        GUARD["thread"] = k32.GetCurrentThreadId()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:  # (ends on the quit message from stop_mouse_guard)
             pass
+        GUARD["thread"] = 0
+        user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+        user32.UnhookWindowsHookEx(hook)
+
+
+def stop_mouse_guard(thread):
+    """Takes the hook out again: every mouse event on the PC, in games too, waits on it while it's in."""
+    for _ in range(30):
+        if not thread.is_alive():
+            return
+        if GUARD["thread"]:
+            ctypes.WinDLL("user32").PostThreadMessageW(GUARD["thread"], 0x0012, 0, 0)  # WM_QUIT
+        time.sleep(.1)
 
 
 class Gamepad(ctypes.Structure):
@@ -283,7 +300,7 @@ def launcher_mouse():
     while True:
         wanted = lambda: server.config().get("padMouse") or server.BROWSE["on"]
         if wanted():
-            if not guard:  # a hook on the whole PC's mouse: only once the setting has been on
+            if not guard:  # a hook on the whole PC's mouse: only while the setting is on or a web page or file picker is open
                 guard = threading.Thread(target=mouse_guard, daemon=True)
                 guard.start()
             off = threading.Event()
@@ -295,4 +312,7 @@ def launcher_mouse():
             threading.Thread(target=watch, daemon=True).start()
             controller(off, active, engage, lambda b: browser_press(b) if seen["web"] else launcher_press(b))
             engage(False)
+            if not wanted():
+                stop_mouse_guard(guard)
+                guard = None
         time.sleep(1)
