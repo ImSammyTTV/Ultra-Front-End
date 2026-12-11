@@ -19,7 +19,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ID = "ImSammyTTV.UltraFrontEnd"
-SCHEMA = "1.9.0"
+SCHEMA = "1.28.0"
 
 
 def main():
