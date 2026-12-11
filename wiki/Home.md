@@ -9,7 +9,7 @@ New here? Start with **[Installing](Installing.md)**, then **[Getting around](Ge
 
 | Page | What's in it |
 |---|---|
-| [Installing](Installing.md) | Windows, Linux and Steam Deck, where everything goes, removing it |
+| [Installing](Installing.md) | Setup, where everything goes, removing it |
 | [Getting around](Getting-around.md) | The home screen, controls, Quick Access, the game menu and the in-game menu |
 | [Your games](Your-games.md) | Stores and accounts, your own folders, renaming, hiding, favourites and collections |
 | [Emulators and ROMs](Emulators-and-ROMs.md) | Systems, ROM folders, BIOS files and emulator updates |

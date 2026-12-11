@@ -21,7 +21,7 @@ was and where it should have been.
 
 ## Your ROMs folder
 
-Setup makes a folder for each console in your ROMs folder (`C:\Ultra-Front-End\ROMs` on Windows, `~/ROMs` on Linux).
+Setup makes a folder for each console in your ROMs folder (`C:\Ultra-Front-End\ROMs`).
 Drop your games into the right one:
 
 ```
