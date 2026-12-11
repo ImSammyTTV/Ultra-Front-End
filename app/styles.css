@@ -1643,10 +1643,11 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 .sr-key.wide { min-width: 0; padding: 0; width: calc(1.5 * var(--u) - 1.7 * var(--ku)); }
 .sr-krow:first-child .sr-key:last-child, .sr-krow:last-child .sr-key.wide:not(:nth-last-child(-n+2)):not(:only-child) { flex: 1; }
 #search.entry .sr-krow:nth-child(4) { padding-left: 0; }
-#search.entry .sr-krow:nth-child(4) .sr-key:first-child { width: calc(2.25 * var(--u) - 1.7 * var(--ku)); }
+#search.entry .sr-kb:not(.sym) .sr-krow:nth-child(4) .sr-key:first-child { width: calc(2.25 * var(--u) - 1.7 * var(--ku)); }
 #search.entry .sr-krow:nth-child(-n+4) .sr-key:last-child { flex: 1; }
-#search.entry .sr-krow:last-child .sr-key:nth-child(3), #search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: 1; min-width: 0; }
-#search.entry .sr-krow:last-child .sr-key:not(:nth-child(3)) { flex: none; }
+#search.entry .sr-krow:last-child .sr-key.space, #search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: 1; min-width: 0; }
+#search.entry .sr-krow:last-child .sr-key:not(.space) { flex: none; }  /* (Space is marked, not counted: the symbols page has more keys before it) */
+#search.entry .sr-krow:last-child .sr-key.wide:first-child { min-width: 0; }  /* the #+= / ABC key: the Search keyboard's long first key is its space bar */
 .pl-text { font-size: 1.7vh; line-height: 1.55; color: rgba(255, 255, 255, .78); }
 .pl-text p { font-size: inherit; opacity: 1; margin: 0 0 1.1vh; }
 .pl-text h4 { font-size: 1.85vh; color: #fff; margin: 1.8vh 0 .8vh; }
