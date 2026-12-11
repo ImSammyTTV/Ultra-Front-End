@@ -7288,6 +7288,7 @@ def overlay_state(tip=False):
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", "Game"), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
+            "pause": bool(WIN and OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None,
             **({"tip": overlay_tip(g.get("title", "This game"))} if tip and WIN else {})}
 
@@ -7349,6 +7350,16 @@ def overlay_action(action):
                 take_foreground(menu)
         return None
     if proc is None:
+        return
+    if action in ("pause", "frontend"):  # the game stays behind, not brought back: the frontend comes forward instead
+        overlay_show(False)
+        if action == "frontend":
+            return open_frontend()  # the game keeps running; its Resume (or the menu again) brings it back
+        try:
+            quick_pause(game)  # freezes it, ends its session and raises the frontend, where Resume wakes it
+        except Exception:  # it couldn't be frozen: back to the game, as Back to game does
+            if pids:
+                focus_process(pids[0], timeout=6)
         return
     if action != "close" and pids:  # the game in front first, so closing the overlay doesn't hand the focus to some other window
         bring_back_game(pids)
