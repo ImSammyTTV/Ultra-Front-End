@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ultra Front End: your games, one console-style home</title>
+  <meta name="description" content="Ultra Front End is a free, open-source, fullscreen game launcher for Windows 10 and 11, built for the controller. Your PC games, emulators and ROMs on one home screen.">
+  <meta name="theme-color" content="#070c1a">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://ultrafrontend.app/">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="favicon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ultra Front End">
+  <meta property="og:title" content="Ultra Front End: your games, one console-style home">
+  <meta property="og:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller. Your PC games, emulators and ROMs on one home screen.">
+  <meta property="og:url" content="https://ultrafrontend.app/">
+  <meta property="og:image" content="https://ultrafrontend.app/img/discover.jpg">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta property="og:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
+  <meta property="og:locale" content="en_GB">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ultra Front End: your games, one console-style home">
+  <meta name="twitter:description" content="A free, open-source, fullscreen game launcher for Windows, built for the controller.">
+  <meta name="twitter:image" content="https://ultrafrontend.app/img/discover.jpg">
+  <meta name="twitter:image:alt" content="The Store's Discover page in Ultra Front End, with a featured game and a row of picks.">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Ultra Front End",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "description": "A free, open-source, fullscreen, controller-first game launcher for Windows.",
+    "url": "https://ultrafrontend.app/",
+    "downloadUrl": "https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest",
+    "license": "https://opensource.org/license/mit",
+    "image": "https://ultrafrontend.app/img/discover.jpg",
+    "author": { "@type": "Person", "name": "ImSammyTTV", "url": "https://github.com/ImSammyTTV" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Inline icon set (no external requests) -->
+  <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85V21c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M9.5 4v16M14 5.2l4.6 14.3"/><path d="M3 20h18"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 3v3m5-3v3m-5 12v3m5-3v3M3 9.5h3m-3 5h3m12-5h3m-3 5h3"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 9 5-9 5-9-5 9-5Z"/><path d="m3.5 13 8.5 4.7 8.5-4.7"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m4 17.5 5-5 3.5 3.5 2.5-2.5 5 4.5"/></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.2 17.5a9 9 0 1 1 15.6 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13.5" r="1.2"/></symbol>
+      <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.5 7h9a5 5 0 0 1 4.9 4l.9 4.6a2.4 2.4 0 0 1-4.2 2L16.4 16H7.6l-1.7 1.6a2.4 2.4 0 0 1-4.2-2L2.6 11a5 5 0 0 1 4.9-4Z"/><path d="M7 11.5h3M8.5 10v3"/><circle cx="15.4" cy="11.6" r=".6"/><circle cx="17.4" cy="10.2" r=".6"/></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5.5a4 4 0 0 1-8 0V4Z"/><path d="M8 5.5H4.5V7A3.5 3.5 0 0 0 8 10.5M16 5.5h3.500V7a3.5 3.5 0 0 1-3.5 3.5M12 13.500V17m-3.500 3h7M9.500 20a2.500 2.500 0 0 1 5 0"/></symbol>
+      <symbol id="i-news" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.500"/><path d="M7.500 9h5m-5 3.500h9m-9 3.500h9"/></symbol>
+      <symbol id="i-album" viewBox="0 0 24 24"><rect x="3" y="6.500" width="15" height="12.500" rx="2.500"/><path d="M7 3.500h11.500a2.500 2.500 0 0 1 2.500 2.500V15"/><path d="m9 10.500 4.500 2.300L9 15v-4.500Z"/></symbol>
+      <symbol id="i-resume" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900"/><path d="M4 4.500V8h3.500"/><path d="m10.500 9 4.500 3-4.500 3V9Z"/></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="12" rx="2.500"/><path d="M8.500 20h7M12 16.500V20"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.500h6L10.500 21 19 10h-6l0-7Z"/></symbol>
+      <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.300 4.900M4 12a8 8 0 0 1 14.300-4.900"/><path d="M18.500 3.500v3.800h-3.800M5.500 20.500v-3.800h3.800"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.500v8"/><path d="M7 6.300a7.500 7.500 0 1 0 10 0"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.300a4.300 4.300 0 0 1 7.500 2.500C19.500 15.400 12 20 12 20Z"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.500 7-5 5 5 5m7-10 5 5-5 5M13.500 5l-3 14"/></symbol>
+      <symbol id="i-user-off" viewBox="0 0 24 24"><circle cx="12" cy="8.500" r="3.500"/><path d="M5 20a7 7 0 0 1 14 0M4 4l16 16"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.500 5 6v5.500c0 4.300 2.900 7.300 7 9 4.100-1.700 7-4.700 7-9V6l-7-2.500Z"/><path d="m9.200 12 2 2 3.600-4"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.800v.2"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header" id="top">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Ultra Front End, back to top">
+        <img src="favicon.png" alt="" width="36" height="36">
+        <span>Ultra Front End</span>
+      </a>
+      <nav class="nav" aria-label="Page sections">
+        <a href="#libraries">Libraries</a>
+        <a href="#store">Store</a>
+        <a href="#controls">Controls</a>
+        <a href="#extras">Extras</a>
+        <a href="#install">Install</a>
+      </nav>
+      <div class="header-actions">
+        <a class="icon-link" href="https://github.com/ImSammyTTV/Ultra-Front-End" aria-label="Ultra Front End on GitHub">
+          <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
+        </a>
+        <a class="btn btn-primary btn-small" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============ Hero ============ -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <img class="hero-logo" src="img/logo.png" alt="Ultra Front End logo" width="512" height="512">
+        <p class="eyebrow">Free and open source · Windows 10 and 11</p>
+        <h1 id="hero-title">Your games, one <span class="accent">console-style</span> home</h1>
+        <p class="lead">Ultra Front End is a fullscreen game launcher for Windows, built for the controller. Your PC games, emulators and ROMs sit on one home screen, with a menu you can open over any game.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+            Download for Windows
+          </a>
+          <a class="btn btn-glass btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End">
+            <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>
+            View on GitHub
+          </a>
+        </div>
+        <p class="cta-note">Free. MIT licence. No account needed.</p>
+
+        <figure class="hero-shot">
+          <img src="img/discover.jpg" alt="The Store's Discover page in Ultra Front End: a featured game fills the screen, with View game and Compare prices buttons and a row of games picked for you." width="1920" height="1080" fetchpriority="high" decoding="async">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ Libraries ============ -->
+    <section class="section" id="libraries" aria-labelledby="libraries-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Libraries</p>
+          <h2 id="libraries-title">Every game in one place</h2>
+          <p>Installed games are found by themselves. Store games start through their own launcher, so sign-in, updates and cloud saves still work.</p>
+        </div>
+
+        <ul class="chips reveal" aria-label="Supported libraries">
+          <li>Steam</li>
+          <li>Epic Games</li>
+          <li>EA app</li>
+          <li>Ubisoft Connect</li>
+          <li>GOG</li>
+          <li>Rockstar Games</li>
+          <li>Battle.net</li>
+          <li>Amazon Games</li>
+          <li>Xbox</li>
+          <li class="chip-own">Your own folders</li>
+          <li class="chip-own">Your ROMs</li>
+        </ul>
+
+        <div class="cards cards-3">
+          <article class="card reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-chip"/></svg></span>
+            <h3>Emulators set up for you</h3>
+            <p>Pick the consoles you play and their emulators are set up for you. Add more any time in Settings › Systems.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></span>
+            <h3>A menu over any game</h3>
+            <p>Open the in-game menu for volume, music, screenshots, recording and Close game. While it's open, your controller works the menu, not the game.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></span>
+            <h3>Artwork that fills itself in</h3>
+            <p>Covers come from Steam and libretro. Connect SteamGridDB (free, optional) to pick any game's cover, background and logo, animated ones too.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Store ============ -->
+    <section class="section" id="store" aria-labelledby="store-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">The Store</p>
+          <h2 id="store-title">Find what to play next</h2>
+          <p>Browse games, sales and release dates from the sofa. When you buy, it's from the shop itself.</p>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>Discover</h3>
+            <p>Picks shaped by what you play, new and popular games, and Epic's free games. Each game has its own page with screenshots, trailers and review scores.</p>
+            <ul class="ticks">
+              <li>Suggestions based on your recently played games</li>
+              <li>Epic's free games, as they change</li>
+              <li>Choose which review scores are shown</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/gamepage.jpg" alt="A game's page in the Store: large artwork, a Metacritic score, the price, Buy and Compare prices buttons, and a row of trailers." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature feature-flip reveal">
+          <div class="feature-copy">
+            <h3>Prices</h3>
+            <p>Compare shops side by side and see a year of price history, so you know whether today's price is a good one.</p>
+            <ul class="ticks">
+              <li>Current price at each shop, cheapest first</li>
+              <li>The cheapest price month by month for the last year</li>
+              <li>Needs your own free IsThereAnyDeal key</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/pricegame.jpg" alt="The Prices page comparing one game across six shops, beside a bar chart of its cheapest price over twelve months and its review scores." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="feature-copy">
+            <h3>Calendar and Wishlist</h3>
+            <p>See upcoming releases by date, with covers on the days they come out. Connect Steam and your wishlist shows up too, along with its sales.</p>
+            <ul class="ticks">
+              <li>A month of releases at a glance</li>
+              <li>Your Steam wishlist and what's on sale</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/calendar.jpg" alt="The release calendar for a month, with game covers on release days and a list of the selected day's games." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ At home on your PC ============ -->
+    <section class="section" id="home" aria-labelledby="home-title">
+      <div class="wrap">
+        <div class="feature feature-flip reveal">
+          <div class="feature-copy">
+            <p class="eyebrow">On your PC</p>
+            <h2 id="home-title">Ready when you pick up the controller</h2>
+            <p>It can start with Windows and wait in the background. Press the Xbox button and you're on your home screen.</p>
+            <ul class="ticks">
+              <li>Starts with Windows, if you want it to</li>
+              <li>Opens with the Xbox button</li>
+              <li>Keeps itself up to date, and installs updates when you're not playing</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img src="img/settings.jpg" alt="Settings › General, with options such as Start with Windows, Do not disturb while playing and Open with the Xbox button." width="1920" height="1080" loading="lazy" decoding="async">
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Controls ============ -->
+    <section class="section" id="controls" aria-labelledby="controls-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Controls</p>
+          <h2 id="controls-title">Built for the controller</h2>
+          <p>Everything works from the sofa. A keyboard, a mouse and touch screens work too.</p>
+        </div>
+
+        <div class="controls reveal">
+          <div class="panel">
+            <h3>On the home screen</h3>
+            <dl class="keys">
+              <div><dt><kbd class="k-a">A</kbd> <kbd class="k-b">B</kbd></dt><dd>Select and Back</dd></div>
+              <div><dt><kbd class="k-y">Y</kbd> <span class="or">or</span> <kbd>Start</kbd></dt><dd>Game menu</dd></div>
+              <div><dt><kbd>View</kbd></dt><dd>Quick Access</dd></div>
+              <div><dt><kbd>LB</kbd> <kbd>RB</kbd></dt><dd>Change tab</dd></div>
+              <div><dt><kbd>Xbox</kbd> <span class="or">or</span> <kbd>Steam</kbd></dt><dd>Open the frontend</dd></div>
+            </dl>
+          </div>
+          <div class="panel">
+            <h3>In a game</h3>
+            <dl class="keys">
+              <div><dt><kbd>Xbox</kbd> <span class="or">or</span> <kbd>Steam</kbd></dt><dd>In-game menu</dd></div>
+              <div><dt><kbd>View</kbd> <span class="or">+</span> <kbd>Start</kbd></dt><dd>In-game menu</dd></div>
+              <div><dt><kbd>View</kbd> <span class="or">+</span> <kbd>RB</kbd></dt><dd>Screenshot</dd></div>
+              <div><dt><kbd>View</kbd> <span class="or">+</span> <kbd>LB</kbd></dt><dd>Start or stop recording</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Extras ============ -->
+    <section class="section" id="extras" aria-labelledby="extras-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Extras</p>
+          <h2 id="extras-title">The small things, included</h2>
+        </div>
+
+        <ul class="tiles reveal">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg><div><h3>Performance overlay</h3><p>See how a game is running while you play.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><div><h3>Controller tester</h3><p>Check every button and stick.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><div><h3>Achievements</h3><p>Your progress, next to your games.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-news"/></svg><div><h3>Game news</h3><p>News for the games you play.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-album"/></svg><div><h3>Album</h3><p>Your screenshots and videos in one place.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-resume"/></svg><div><h3>Quick Resume</h3><p>Get back to what you were playing.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><div><h3>Resolution and refresh rate</h3><p>Change them from Quick Access, or set them per game.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div><h3>Windows power mode</h3><p>Switch power mode without leaving the app.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg><div><h3>Updates itself</h3><p>Updates install when you're not playing.</p></div></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ Install ============ -->
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="install reveal">
+          <div class="install-main">
+            <p class="eyebrow">Install</p>
+            <h2 id="install-title">Three steps to your home screen</h2>
+            <p class="install-lead">For Windows 10 and 11. Setup installs for your Windows account only, so there's no administrator prompt.</p>
+
+            <a class="btn btn-primary btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+              Download for Windows
+            </a>
+            <p class="file-note">On the releases page, choose <code>UltraFrontEnd-Setup.exe</code>.</p>
+
+            <div class="note" role="note">
+              <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+              <p><strong>Windows may say it “protected your PC”.</strong> That's because the app isn't code-signed yet. Choose <strong>More info › Run anyway</strong>.</p>
+            </div>
+
+            <!--
+              WINGET LISTING: awaiting Microsoft's approval.
+              When it is live, remove the class "is-coming-soon" from the div below.
+              That hides the "Coming soon" badge, swaps the note and nothing else needs to change.
+            -->
+            <div class="winget is-coming-soon">
+              <div class="winget-head">
+                <h3>Or install with winget</h3>
+                <span class="badge soon-only">Coming soon</span>
+              </div>
+              <div class="cmd">
+                <code id="winget-cmd">winget install ImSammyTTV.UltraFrontEnd</code>
+                <button class="copy" type="button" data-copy="winget install ImSammyTTV.UltraFrontEnd" aria-label="Copy the winget command">
+                  <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+                  <svg class="icon icon-done" aria-hidden="true"><use href="#i-check"/></svg>
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <p class="winget-note soon-only">The listing is waiting for Microsoft's approval, so this command won't work just yet. Use the download button for now.</p>
+              <p class="winget-note live-only">Open Terminal and run this command. winget skips the “protected your PC” message.</p>
+              <span class="visually-hidden" role="status" aria-live="polite" id="copy-status"></span>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li>
+              <span class="step-num" aria-hidden="true">1</span>
+              <div>
+                <h3>Install it</h3>
+                <p>Download Setup and run it. Everything goes in <code>C:\Ultra-Front-End</code>, with your ROMs and emulators beside the app.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" aria-hidden="true">2</span>
+              <div>
+                <h3>Follow the setup guide</h3>
+                <p>Pick your consoles and whether it starts with Windows.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" aria-hidden="true">3</span>
+              <div>
+                <h3>Play</h3>
+                <p>Installed games are found by themselves. Connect store accounts in Settings › Accounts for the rest.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Open ============ -->
+    <section class="section" id="open" aria-labelledby="open-title">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Free and open</p>
+          <h2 id="open-title">Yours to use, read and change</h2>
+          <p>Ultra Front End is made by one developer, ImSammyTTV, and the source is public.</p>
+        </div>
+
+        <div class="cards cards-4">
+          <article class="card card-compact reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <h3>Open source</h3>
+            <p>MIT licensed. The code is on GitHub.</p>
+          </article>
+          <article class="card card-compact reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-user-off"/></svg></span>
+            <h3>No account</h3>
+            <p>Nothing to sign up for. Your library stays on your PC.</p>
+          </article>
+          <article class="card card-compact reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <h3>No ads or tracking</h3>
+            <p>No ads, analytics or tracking. The <a href="https://github.com/ImSammyTTV/Ultra-Front-End#code-signing-policy">README</a> lists what it connects to.</p>
+          </article>
+          <article class="card card-compact reveal">
+            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg></span>
+            <h3>Free</h3>
+            <p>If you'd like to say thanks, you can <a href="https://ko-fi.com/imsammy">buy me a drink on Ko-fi</a>.</p>
+          </article>
+        </div>
+
+        <p class="disclaimer reveal"><strong>Bring your own games.</strong> Ultra Front End doesn't come with any games, ROMs or BIOS files, and never downloads them. Use only games and system files you've copied from your own consoles and discs. The emulators it installs are separate projects, each with its own licence.</p>
+      </div>
+    </section>
+
+    <!-- ============ Closing CTA ============ -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-inner reveal">
+        <h2 id="closing-title">Give your games a home</h2>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+            Download for Windows
+          </a>
+          <a class="btn btn-glass btn-large" href="https://github.com/ImSammyTTV/Ultra-Front-End/wiki">
+            Read the wiki
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="Ultra Front End, back to top">
+          <img src="favicon.png" alt="" width="36" height="36" loading="lazy">
+          <span>Ultra Front End</span>
+        </a>
+        <p>Your games, one console-style home.</p>
+      </div>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://github.com/ImSammyTTV/Ultra-Front-End">GitHub</a>
+        <a href="https://github.com/ImSammyTTV/Ultra-Front-End/wiki">Wiki</a>
+        <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases">Releases</a>
+        <a href="https://github.com/ImSammyTTV/Ultra-Front-End/issues/new">Report a bug</a>
+        <a href="https://ko-fi.com/imsammy">Support on Ko-fi</a>
+      </nav>
+      <p class="footer-legal">MIT licence. Made by <a href="https://github.com/ImSammyTTV">ImSammyTTV</a>. Game artwork and names in the screenshots belong to their owners. Ultra Front End isn't affiliated with the stores or services it works with.</p>
+    </div>
+  </footer>
+</body>
+</html>
