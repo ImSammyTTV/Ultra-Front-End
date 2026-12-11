@@ -3514,7 +3514,7 @@ function panelItems() {
     { kind: 'info', label: 'Trademarks', sub: 'All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.' },
     { kind: 'info', label: 'Open-source licences', sub: (ON_ANDROID ? 'MIT. Built with AndroidX (Apache-2.0): see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page' : 'MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page') + '. Store prices come from IsThereAnyDeal.com' },
     { kind: 'info', label: 'Helper', sub: API ? `Running on ${HERE} (${location.host})` : 'Not running: start the frontend with Start Frontend.bat' },
-    ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', act: openSetup }] : []),
+    ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', go: true, act: openSetup }] : []),
     ...(API && ON_MAC ? [  // on Windows this is in Settings › Apps (the installer registers it)
       { kind: 'head', label: 'Uninstall' },
       uninstallRow('uninstall-keep', false, 'Uninstall Ultra Front End', 'Moves the app to the Trash. Your settings, artwork and captures are kept, for if you install it again'),
@@ -3530,14 +3530,14 @@ function panelItems() {
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
   // An account's row says what its last scan found instead of "Connected": an expired sign-in connects again when selected
   const accountRow = (a, key, label, view, sub, body) => a.problem?.kind === 'expired'
-    ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, act: () => setView(view) }
+    ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, go: true, act: () => setView(view) }
     : removable(key, label, a.problem ? a.problem.text : sub, '/api/accounts/remove', body);
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
     { kind: 'input', id: 'pname', label: 'Your name', value: prof.name || '', placeholder: 'Shown in the top corner', max: NAME_MAX },
     { kind: 'row', label: 'Save name', act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast('Name saved'); renderPanel(); }) },
-    { kind: 'row', label: 'Profile icon', sub: 'Pick an icon or your own picture', value: 'Change', act: () => setView('avatar') },
-    { kind: 'row', label: 'Time zone', sub: 'Used for the clock', value: zoneName(prof.timezone), act: () => setView('timezone') },
+    { kind: 'row', label: 'Profile icon', sub: 'Pick an icon or your own picture', value: 'Change', go: true, act: () => setView('avatar') },
+    { kind: 'row', label: 'Time zone', sub: 'Used for the clock', value: zoneName(prof.timezone), go: true, act: () => setView('timezone') },
   ];
   if (P.view === 'avatar') return [
     { kind: 'note', label: 'Choose an icon, or use a picture from your PC.' },
@@ -3558,11 +3558,11 @@ function panelItems() {
       { kind: 'head', label: 'Your systems' },
       ...(mine.length ? mine.map(p => ({ kind: 'row', key: 'sys-' + p.name, ...sysLogo(p.name), label: p.name,
         sub: [p.emulator ? p.emulator + (p.emulatorVersion ? ` ${p.emulatorVersion}` : '') : p.recommended ? `${p.recommended} not installed` : 'No emulator yet', `${p.count} game${p.count === 1 ? '' : 's'}`, p.bios?.label, jobText(p)].filter(Boolean).join(' · '),
-        value: p.job?.state === 'installing' ? jobValue(p.job) : p.emulator ? 'Ready' : p.job?.state === 'waiting' ? 'Waiting' : 'Set up', ...jobBar(p), act: () => { P.system = p.name; setView('system'); } }))
+        value: p.job?.state === 'installing' ? jobValue(p.job) : p.emulator ? 'Ready' : p.job?.state === 'waiting' ? 'Waiting' : 'Set up', ...jobBar(p), go: true, act: () => { P.system = p.name; setView('system'); } }))
         : [{ kind: 'note', label: 'No systems yet. Add the ones you play.' }]),
       // a ROMs subfolder named after no system: its games can't start until it's renamed
       ...odd.map(p => ({ kind: 'info', label: `ROMs › ${p.name}`, sub: 'Folder not recognised: rename it to a system’s name, for example SNES or Genesis', value: `${p.count} game${p.count === 1 ? '' : 's'}` })),
-      { kind: 'row', key: 'sys-add', label: '+ Add a system', sub: ON_ANDROID ? 'Makes its folders in your ROMs folder' : 'Installs its emulator and makes its folders', act: () => setView('add-system') },
+      { kind: 'row', key: 'sys-add', label: '+ Add a system', sub: ON_ANDROID ? 'Makes its folders in your ROMs folder' : 'Installs its emulator and makes its folders', go: true, act: () => setView('add-system') },
       { kind: 'row', ic: '⌕', label: 'Find installed emulators', sub: `Looks for emulators already on ${HERE}`, act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? `Found ${r.found} emulator${r.found === 1 ? '' : 's'}` : 'No new emulators found', 3000)) },
     ];
   }
@@ -3712,24 +3712,24 @@ function panelItems() {
   if (P.view === 'accounts') return [
     ...(ON_MAC && !d.steamDetected ? [{ kind: 'note', label: 'Steam games play through the Steam app, which isn’t included. Install Steam for Mac from steampowered.com to play them.' }] : []),
     { logo: 'steam', ...(acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
-      : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
+      : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', go: true, act: () => setView('steam') }) },
     { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
-      : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
+      : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', go: true, act: () => setView('epic') }) },
     { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG', 'gog', 'Connected · your wishlist shows in the Store', { name: 'gog' })
-      : { kind: 'row', label: 'Connect GOG', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
+      : { kind: 'row', label: 'Connect GOG', sub: 'Show your GOG wishlist in the Store', go: true, act: () => setView('gog') }) },
     { img: SGDB_LOGO, ...(acc.sgdb ? removable('acc-sgdb', 'SteamGridDB', 'Connected · used for covers, backgrounds and logos', '/api/accounts/remove', { name: 'sgdb' })
-      : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
+      : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', go: true, act: () => setView('sgdb') }) },
     { ic: icon('bag'), ...(acc.itad ? removable('acc-itad', 'IsThereAnyDeal', 'Connected · used for Store › Prices', '/api/accounts/remove', { name: 'itad' })
-      : { kind: 'row', label: 'Connect IsThereAnyDeal (optional)', sub: 'Compare game prices across shops', act: () => setView('itad') }) },
+      : { kind: 'row', label: 'Connect IsThereAnyDeal (optional)', sub: 'Compare game prices across shops', go: true, act: () => setView('itad') }) },
     { ic: icon('crown'), ...(acc.ra ? removable('acc-ra', 'RetroAchievements', `Connected · ${acc.ra.label} · ${acc.ra.points} points`, '/api/accounts/remove', { name: 'ra' })
-      : { kind: 'row', label: 'Connect RetroAchievements', sub: 'Achievements for your ROMs and emulated games', act: () => setView('ra') }) },
+      : { kind: 'row', label: 'Connect RetroAchievements', sub: 'Achievements for your ROMs and emulated games', go: true, act: () => setView('ra') }) },
     ...GAME_SERVICES.map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
       const found = d.options[service.id + 'Local'] && d.services?.[service.id]?.count;
       return { kind: 'row', logo: service.logo, ic: service.ic, label: service.name,
         sub: [found && `${found} installed game${found === 1 ? '' : 's'} found`, libraries.length && `${libraries.length} game source${libraries.length === 1 ? '' : 's'} added`].filter(Boolean).join(' · ')
           || (d.services?.[service.id] ? `Finds games installed on ${HERE}` : `Add games installed on ${HERE}`),
-        value: libraries.length ? 'Manage' : 'Set up', act: () => { P.service = service.id; setView('service'); } };
+        value: libraries.length ? 'Manage' : 'Set up', go: true, act: () => { P.service = service.id; setView('service'); } };
     }),
     ...launcherRows(d, false),
     { kind: 'note', label: 'Select a connected account twice to disconnect it.' },
@@ -4298,10 +4298,10 @@ function renderPanel() {
   document.body.classList.toggle('settings-page', page);
   if (page) {
     if (SETTINGS.some(c => c.id === catOf(P.view))) P.cat = catOf(P.view);  // Settings opens on it again next time
-    $('#panel .pside').innerHTML = `<div class="pside-title">${icon('settings')}<span>Settings</span></div>` +
-      SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
-    $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
+    drawTabs(inSide);
   }
+  // views made of pictures (the icon picker) use the whole width: no detail panel
+  document.body.classList.toggle('pfull', page && P.items.some(it => it.kind === 'thumb'));
   const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG', avatar: 'Profile icon', timezone: 'Time zone', system: P.system, 'add-system': 'Add a system',
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title,
     art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
@@ -4329,10 +4329,12 @@ function renderPanel() {
     if (it.kind === 'html') return it.html;
     if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
     if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}A opens the keyboard</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
-    const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
-    const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
-      : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
-    return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
+    const lead = rowLead(it);
+    // Settings page: On / Off is a switch, and a row that opens another page has a chevron
+    const sw = page && it.kind === 'row' && !it.adjust && (it.value === 'On' || it.value === 'Off');
+    const val = sw ? `<div class="pswitch${it.value === 'On' ? ' on' : ''}" role="switch" aria-checked="${it.value === 'On'}" aria-label="${esc(it.label)}"><i></i></div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : '';
+    const go = page && it.go ? '<span class="pchev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>' : '';
+    return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${val}${go}</div>`;
   };
   const plain = draw(-1);
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
@@ -4352,23 +4354,67 @@ function renderPanel() {
   const input = cur?.querySelector('input');
   if (input && !SR.open) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }  // typing goes on the end
   else document.activeElement?.blur?.();  // under the on-screen keyboard, real keys type there
+  drawDetail();
+}
+// The leading logo or icon of a Settings row (also the big one in the detail panel)
+function rowLead(it) {
+  const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
+  return logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
+    : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
+}
+// Settings page: the category tabs across the top. Built once; after that only the classes change, so the strip keeps its scroll
+function drawTabs(inSide) {
+  const side = $('#panel .pside'), cur = catOf(P.view);
+  if (!side.firstChild) side.innerHTML = `<span class="ptab-key" data-step="-1" aria-label="Previous category">LB</span><div class="ptabs">${SETTINGS.map(c => `<div class="al-tab ptab" data-cat="${c.id}">${c.label}</div>`).join('')}</div><span class="ptab-key" data-step="1" aria-label="Next category">RB</span>`;
+  side.querySelectorAll('.ptab').forEach(t => { const on = t.dataset.cat === cur; t.classList.toggle('cur', on); t.classList.toggle('sel', on && inSide); });
+  const bar = side.querySelector('.ptabs'), t = bar.querySelector('.cur'), at = cur + '|' + uiScale() + '|' + bar.clientWidth;
+  if (t && at !== P.tabAt) {  // the current tab stays in view (centred), also at a large UI scale or a narrow window
+    bar.scrollTo({ left: Math.max(0, t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2), behavior: P.tabAt ? 'smooth' : 'auto' });
+    P.tabAt = at;
+  }
+}
+// Settings page: the detail panel beside the rows. A general container with its own vertical scroll (later work may draw a
+// sub-page's rows into it); for now it is read-only: the highlighted row (or the one under the mouse) in full
+function drawDetail() {
+  const el = $('#panel .pdetail');
+  if (!el || !pageMode()) return;
+  const hov = P.hover != null && ['row', 'info', 'input'].includes(P.items?.[P.hover]?.kind) ? P.items[P.hover] : null;
+  const it = hov || (P.side ? null : P.items?.[P.focusIdx?.[P.focus]]);
+  let html;
+  if (it && it.kind !== 'thumb') {
+    const lead = rowLead(it), shown = it.kind !== 'input' && it.value;
+    html = `<div class="pd-head">${lead ? `<span class="pd-ic">${lead}</span>` : ''}<h2 class="pd-title">${esc(it.label)}</h2></div>`
+      + (it.sub ? `<p class="pd-body${it.warn ? ' warn' : ''}">${esc(it.sub)}</p>` : '')
+      + (it.bar === 'busy' ? '<div class="pd-bar busy"><i></i></div>' : it.bar != null ? `<div class="pd-bar"><i style="width:${it.bar}%"></i></div>` : '')
+      + (shown ? `<div class="pd-value${it.value === 'On' ? ' on' : ''}">${esc(it.value)}</div>` : '')
+      + (it.adjust ? '<div class="pd-hint">Left and right change it</div>' : '');
+  } else {
+    const c = SETTINGS.find(c => c.id === catOf(P.view));
+    html = c ? `<div class="pd-head"><span class="pd-ic"><span class="pic">${icon(c.icon)}</span></span><h2 class="pd-title">${esc(c.label)}</h2></div>` : '';
+  }
+  if (html !== P.detailHtml) { el.innerHTML = html; P.detailHtml = html; el.scrollTop = 0; }
+}
+// Left or right across the category tabs (LB / RB from anywhere on the page, or the arrows while the tabs are highlighted)
+function tabStep(d) {
+  if (!pageMode() || P.working) return;
+  const i = SETTINGS.findIndex(c => c.id === catOf(P.view)), n = clamp(i + d, 0, SETTINGS.length - 1);
+  if (n === i) return;
+  P.mapping = false; P.view = SETTINGS[n].id; P.returnTo = null; P.focus = 0; P.confirm = null; P.hover = null; tick(640, .04); renderPanel(); followQueue();
 }
 function enterContent() {
   if (!P.focusIdx?.length) return;
   P.side = false; P.focus = 0; P.confirm = null; tick(700, .05); renderPanel();
 }
+function tabsFocus() { P.side = true; P.confirm = null; P.hover = null; tick(640, .04); renderPanel(); }
 const thumbCols = () => { const els = [...document.querySelectorAll('#panel .pthumb')]; return els.filter(e => e.offsetTop === els[0]?.offsetTop).length || 1; };
 function focusOn(n) { if (n === P.focus) return; P.focus = n; P.confirm = null; tick(640, .04); renderPanel(); }
 function panelMove(dy) {
   P.mapping = false;
-  if (pageMode() && P.side) {  // moving through the categories shows each one straight away
-    const i = SETTINGS.findIndex(c => c.id === catOf(P.view)), n = clamp(i + dy, 0, SETTINGS.length - 1);
-    if (n !== i) { P.view = SETTINGS[n].id; P.focus = 0; P.confirm = null; tick(640, .04); renderPanel(); followQueue(); }
-    return;
-  }
-  if (!P.focusIdx?.length) return;
+  if (pageMode() && P.side) return dy > 0 ? enterContent() : undefined;  // down goes back to the rows
+  if (!P.focusIdx?.length) return pageMode() && dy < 0 ? tabsFocus() : undefined;
   const thumbs = P.focusIdx.map((i, f) => P.items[i].kind === 'thumb' ? f : -1).filter(f => f >= 0);
   const t = thumbs.indexOf(P.focus);
+  if (pageMode() && dy < 0 && (t >= 0 ? thumbs[0] === 0 && t < thumbCols() : P.focus === 0)) return tabsFocus();  // up from the first row: the tabs
   if (t >= 0) {  // in the artwork grid, up/down moves a whole row
     const cols = thumbCols(), nt = t + dy * cols;
     if (nt >= 0 && nt < thumbs.length) return focusOn(thumbs[nt]);
@@ -4398,10 +4444,7 @@ function setUiScale(change) {
 function panelMoveX(dx) {
   if (!P.side && P.items[P.focusIdx?.[P.focus]]?.adjust) return P.items[P.focusIdx[P.focus]].adjust(dx);
   const onThumb = P.items[P.focusIdx?.[P.focus]]?.kind === 'thumb';
-  if (pageMode()) {
-    if (P.side && dx > 0) return enterContent();
-    if (!P.side && dx < 0 && !SUB_VIEW[P.view]) { P.side = true; P.confirm = null; tick(640, .04); return renderPanel(); }
-  }
+  if (pageMode() && P.side) return tabStep(dx);  // on the tabs, left and right change the category
   if (!onThumb) return;
   const n = P.focus + dx;
   if (P.items[P.focusIdx[n]]?.kind === 'thumb') focusOn(n);
@@ -4619,7 +4662,7 @@ function input(action) {
     options: () => searchType('Delete') };
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
     : P.open
-    ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack }
+    ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack, prevTab: () => tabStep(-1), nextTab: () => tabStep(1) }
     : Q.open
       ? { up: () => quickMove(-1), down: () => quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
     : TR.open
@@ -4827,7 +4870,7 @@ function inputFrom(src, act) {
   const now = performance.now(), last = LAST_INPUT[act];
   if (last && last.src !== src && now - last.t < 220) return;
   LAST_INPUT[act] = { src, t: now }; lastSrc = src;
-  if (src !== 'mouse') { pointerUsed(false); document.body.classList.add('idle'); }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
+  if (src !== 'mouse') { pointerUsed(false); document.body.classList.add('idle'); if (P.hover != null) { P.hover = null; drawDetail(); } }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
   safely(() => input(act));
 }
 function poll() {
@@ -4890,9 +4933,17 @@ strip.addEventListener('contextmenu', e => {
   e.preventDefault(); S.zone = 0; select(+t.dataset.i); update(); openQuick(game());
 });
 $('#panel .pside').addEventListener('click', e => {
-  const c = e.target.closest('.pcat'); if (!c) return;
-  P.view = c.dataset.cat; P.focus = 0; P.confirm = null; P.side = false; tick(640, .04); renderPanel(); followQueue();
+  const k = e.target.closest('.ptab-key'); if (k) return tabStep(+k.dataset.step);
+  const c = e.target.closest('.ptab'); if (!c || P.working) return;
+  P.view = c.dataset.cat; P.returnTo = null; P.focus = 0; P.confirm = null; P.side = false; P.hover = null; tick(640, .04); renderPanel(); followQueue();
 });
+// a mouse reads a row's explanation by pointing at it (only a real move counts: a list scrolling under a still pointer doesn't)
+$('#panel .plist').addEventListener('mousemove', e => {
+  if (!e.movementX && !e.movementY) return;
+  const r = e.target.closest('.prow'), i = r ? +r.dataset.i : null;
+  if (i !== P.hover) { P.hover = i; drawDetail(); }
+});
+$('#panel .plist').addEventListener('mouseleave', () => { if (P.hover != null) { P.hover = null; drawDetail(); } });
 $('#panel .plist').addEventListener('click', e => {
   const r = e.target.closest('.prow, .pthumb'); if (!r || SR.open || r.classList.contains('info')) return;
   if (r.classList.contains('pinput')) e.preventDefault();  // the label would pass the click on to its field and focus it under the keyboard
