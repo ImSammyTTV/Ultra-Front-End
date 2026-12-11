@@ -96,14 +96,12 @@ def replace_old_helper():
     ping = helper_get("/api/ping")
     if not ping or ping.get("build") in (server.BUILD, "source"):
         return False
-    leaving_dev = server.is_dev(ping.get("version") or "") and not server.is_dev(server.VERSION)  # a release downloaded over a dev build: back to Main
-    if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION) and not leaving_dev
+    if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION)
             and server.load("update.json", {}).get("installing") != server.VERSION):
-        return False  # a newer version than this one: an old download opened by mistake uses it (unless the update put this
-        # one in: going back from a nightly build to the main release)
+        return False  # a newer version than this one: an old download opened by mistake uses it
     pid = ping.get("pid") or port_owner(server.PORT)
     image = server.process_image(pid) if pid else ""
-    older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION) or leaving_dev
+    older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION)
     if not image or (os.path.normcase(os.path.dirname(image)) != os.path.normcase(server.ROOT) and not older):
         # a copy somewhere else of the same version (dist\, another download) keeps its own helper: this one uses it. An
         # older version's helper is replaced wherever it is: the installed app (Setup) next to an old download started
@@ -445,9 +443,6 @@ def stop_children():
         server.quick_wake_all()  # nothing is left frozen with no way to wake it
     except Exception:
         pass
-    browser = server.BROWSER.get("proc")
-    if browser and browser.poll() is None:
-        subprocess.run([os.path.join(server.SYSTEM32, "taskkill.exe"), "/T", "/F", "/PID", str(browser.pid)], capture_output=True, creationflags=0x08000000)
     proc = server.OVERLAY.get("proc")
     if proc and proc.poll() is None:
         subprocess.run([os.path.join(server.SYSTEM32, "taskkill.exe"), "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=0x08000000)
@@ -979,9 +974,6 @@ def main():
         return overlay()
     if "--hud" in sys.argv:
         return hud()
-    if "--browser" in sys.argv and server.WIN:
-        import browser
-        return browser.main()
     if "--install-broker" in sys.argv:  # the elevated install helper for setup (one administrator prompt): no window, no tray
         i = sys.argv.index("--install-broker")
         return server.install_broker(sys.argv[i + 1], sys.argv[i + 2])

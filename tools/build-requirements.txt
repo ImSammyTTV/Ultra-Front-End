@@ -1,4 +1,4 @@
-# What the nightly build job installs to build the exe (Python 3.12): the versions the releases are built with
+# What to install to build the exe (Python 3.12): the versions the releases are built with
 # (tools/release.py BUILD_PACKAGES, from the release venv). Raise them together with the release venv.
 pywebview==6.2.1
 pystray==0.19.5
