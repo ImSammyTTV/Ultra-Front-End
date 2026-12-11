@@ -187,10 +187,16 @@ function tabIcon(name) {
   if (logo in WORDMARK) return `<span class="ticon wm ${logo}" style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo]}"></span>`;
   return logo ? `<span class="ticon ${logo}" style="--logo:url(assets/platforms/${logo}.svg)"></span>` : `<span class="tsvg">${icon('pad')}</span>`;
 }
+let LIB_ERRORS = new Set();
 async function loadLibrary() {
   if (API) {
     // (the tile for a game that's nearly out goes once it's been out two days, even with the app left open)
-    try { const r = await api('/api/library'); LIB = r.games; libStamp = r.scanned; window.addonEmit?.('library', LIB.length); } catch (e) { toast(e.message); }
+    try {
+      const r = await api('/api/library'); LIB = r.games; libStamp = r.scanned; window.addonEmit?.('library', LIB.length);
+      // one toast for what's newly wrong, not one for every scan that still has the same problem
+      const fresh = (r.errors || []).filter(e => !LIB_ERRORS.has(e)); LIB_ERRORS = new Set(r.errors || []);
+      if (fresh.length) toast(fresh[0] + (fresh.length > 1 ? ` (and ${fresh.length - 1} more in Settings)` : ''));
+    } catch (e) { toast(e.message); }
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
   }
@@ -465,13 +471,17 @@ function animPlan(root) {
     if (want) im.src = want; else im.removeAttribute('src');
   });
 }
+// A game that has to be downloaded before it plays gets a small download badge, on the home row, in Library
+// and in Search. Cloud entries (a streaming service's app or site) play with nothing installed, so they are never marked.
+const needsInstall = g => g.installed === false && g.source !== 'Cloud';
+const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="Not installed">${icon('download')}</i>` : '';
 function tileHTML(g, i, animate) {
   // The title card underneath shows whenever a cover is missing or fails to load.
-  return `<div class="tile${animate ? ' in' : ''}${g.installed === false ? ' cloud' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
+  return `<div class="tile${animate ? ' in' : ''}${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
     <div class="art"><div class="ph"><span>${esc(g.title)}</span></div>
     ${g.cover ? `<img src="${esc(g.cover)}" alt="" draggable="false" loading="lazy" onerror="coverRetry(this)">` : ''}</div>
     ${g.coverAnim ? `<img class="anim-cover" data-anim="${esc(g.coverAnim)}" alt="" draggable="false" onerror="this.remove()">` : ''}
-    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
+    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
 }
 let rowKey = '';
 function buildRow(animate) {
@@ -925,6 +935,7 @@ async function launchGame(g) {
   logo.removeAttribute('src');
   title.textContent = g.title;
   L.querySelector('.ls').textContent = g.installed === false ? 'Opening install' : 'Launching';
+  L.querySelector('.lh').textContent = (g.installed === false ? '' : 'The game is still starting. ') + `Press ${btn('b')} or tap to hide this screen.`;
   L.querySelector('.ln').textContent = API ? '' : "Preview: games don't launch yet";
   heroOf(g).then(h => { if (h && L.classList.contains('on')) { bg.style.cssText = `background-image:url("${h}")`; L.classList.add('wide'); } });
   detailsFor(g)?.info.then(d => {
@@ -1222,7 +1233,7 @@ function detailsFor(g) {
     news: (g.source === 'Emulators' ? Promise.resolve([]) : api('/api/game/news?id=' + q).then(r => r.news).catch(() => [])).then(n => (entry.newsD = n)) });  // emulated games show achievements instead
 }
 let prefetchTimer;
-function schedulePrefetch(g) { clearTimeout(prefetchTimer); prefetchTimer = setTimeout(() => detailsFor(g), 450); }  // while browsing the row
+function schedulePrefetch(g) { clearTimeout(prefetchTimer); prefetchTimer = setTimeout(() => afterSetup(() => detailsFor(g)), 450); }  // while browsing the row (and not before setup is done)
 async function openDetails(g, from = null) {  // from: the Library or Search page it was opened on, which B goes back to
   if (!g) return;
   Object.assign(D, { open: true, game: g, data: null, col: 0, row: 0, a: 0, m: 0, n: 0, menu: false, mi: 0, from });
@@ -1697,7 +1708,9 @@ async function loadNewsTab() {
   } else {
     try {
       newsReq ??= api('/api/news').finally(() => setTimeout(() => newsReq = null, 600000));
-      NP.games = (await newsReq).news;
+      const r = await newsReq;
+      NP.games = r.news; NP.gamesDown = !!r.offline;
+      if (r.offline) newsReq = null;  // not kept: asked again next time
     } catch (e) { NP.games ??= []; newsReq = null; toast(e.message); }  // (asked again next time, not in ten minutes)
   }
   if (NP.open && NP.tab === tab) renderNewsPage();
@@ -2100,7 +2113,7 @@ function renderPrices() {
   if (!p) grid.innerHTML = '<div class="d-empty">Comparing prices…</div>';
   else if (off) grid.innerHTML = `<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press ${btn('a')} to add it.</div>`;
   else if (d) grid.innerHTML = `<div class="pl-list"><div class="pr-head">${d.image ? `<div class="pr-art" style="background-image:url(&quot;${esc(d.image)}&quot;)"></div>` : ''}
-      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
+      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.failed ? 'Couldn’t load the shops. Press B and try again' : d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
     + NP.items.map((n, i) => priceRow(i, i ? '' : 'pr-best', `${shopLogo(n.shop)}
       <div class="pr-name"><b>${esc(n.shop)}</b><small>${esc([usedShop(n.shop) && 'In your launchers', n.drm && `Activates on ${n.drm}`, n.voucher && `Use code ${n.voucher}`].filter(Boolean).join(' · '))}</small></div>
       ${i ? '' : '<span class="pr-flag">Best price</span>'}<span class="pr-open">Open shop</span>${cutBadge(n)}<div class="pr-price">${priceTag(n)}</div>`)).join('') + '</div><aside class="pl-side"></aside>';
@@ -2126,12 +2139,21 @@ function priceLine(n, i) {
 // The list carries on with IsThereAnyDeal's hot deals, a page at a time as the end comes near. Not for a search.
 async function moreDeals() {
   const p = NP.price;
-  if (!p || p.loading || p.next === 0 || p.items[0]?.row === 'Search results' || p.connected === false) return;
+  if (!p || p.loading || p.next === 0 || p.items[0]?.row === 'Search results' || p.connected === false || Date.now() < (p.retryAt || 0)) return;
   p.loading = true;
   let r;
   try { r = await api('/api/prices?more=' + (p.next || 0)); } catch { r = { items: [], error: true }; }
   p.loading = false;
-  if (r.error) return;  // asked again on the next scroll
+  const list0 = $('#newspage .pl-list');
+  list0?.querySelector('.pl-moreerr')?.remove();
+  if (r.error) {  // not asked again for 20 seconds (scrolling at the end would ask on every tick); it says so, then tries again by itself
+    p.retryAt = Date.now() + 20000;
+    if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) {
+      list0?.insertAdjacentHTML('beforeend', `<div class="d-empty pl-moreerr">${esc(typeof r.error === 'string' ? r.error : 'Couldn’t load more deals.')}</div>`);
+      setTimeout(() => { if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) moreDeals(); }, 20000);
+    }
+    return;
+  }
   const have = new Set(p.items.map(n => n.id)), fresh = r.items.filter(n => !have.has(n.id));
   const first = !p.items.some(n => n.row === 'Hot deals right now');
   p.items = [...p.items, ...fresh];  // (a new list: the saved reply may still be in use)
@@ -2157,7 +2179,12 @@ function priceOk() {
     if (NP.deal !== deal) return;
     deal.deals = r.deals;
     if (NP.open && NP.tab === 'price') renderPrices();
-  }, e => toast(e.message));
+  }, e => {
+    toast(e.message);
+    if (NP.deal !== deal) return;
+    deal.deals = []; deal.failed = true;  // (so the panel says so, instead of "Loading shops…" for good)
+    if (NP.open && NP.tab === 'price') renderPrices();
+  });
 }
 function priceBack() { NP.i = NP.deal.from; NP.deal = null; tick(520, .05); renderPrices(); }
 async function priceSearch(text) {
@@ -2307,6 +2334,7 @@ function renderNewsPage() {
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
       <div class="nb"><div class="ng">${esc(n.game)}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div></div></div>`).join('')
+    : NP.gamesDown ? '<div class="d-empty">Couldn’t reach Steam’s news. Check your connection, then open News again.</div>'
     : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : `<br>Press ${btn('a')} to connect Steam.`}</div>`;
   else grid.innerHTML = list.length ? list.map(relPicture).map((n, i) => `<div class="np-card np-rel${n.image ? ' own' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni"${n.image ? ` style="background-image:linear-gradient(180deg, rgba(4, 8, 20, 0) 40%, rgba(4, 8, 20, .7)), url(&quot;${esc(n.image)}&quot;)"` : ''}>${n.image ? '' : `<span class="np-ver">${esc(n.version)}</span>`}${n.state ? `<span class="np-state ${n.state}">${RELEASE_STATE[n.state]}</span>` : ''}</div>
@@ -2393,23 +2421,29 @@ const SR = { open: false, zone: 'kb', row: 1, col: 0, r: 0, results: [], scope: 
 // laid out like a real keyboard (the rows are staggered in styles.css)
 const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ['Space', 'Clear']];
 // Typing into a Settings field (SR.entry) adds Shift, the symbols names and keys use, and Paste
-const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['@', '_', 'Space', 'Clear', 'Paste', 'Done']];
-const kbRows = () => SR.entry ? KB_TEXT : KB_ROWS;
-const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry ? [...row, 'Done'] : row; };
+const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', 'Paste', 'Done']];
+// The #+= key swaps the letters for every other symbol (Wi-Fi passwords and keys use them); ABC swaps back. Same five rows, so the highlight stays put.
+const KB_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', 'Space', 'Clear', 'Paste', 'Done']];
+// A secret (password, key) gets a Show / Hide key before Done; on the symbols page Done is last in the same way
+const kbRows = () => !SR.entry ? KB_ROWS : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? 'Hide' : 'Show', 'Done'] : row);
+// (Done joins only the last row of the naming keyboard: the number row is an array too)
+const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry && r === kbRows().length - 1 ? [...row, 'Done'] : row; };
 const kbCase = k => SR.shift ? k : k.toLowerCase();
 const normT = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '');
 // With a prompt the same keys name something instead of searching: Done hands the text to the prompt.
 // With an entry (a Settings or setup text field) they type it exactly as shown, starting from what the field holds.
 function openSearch(scope = null, prompt = null, entry = null) {
-  SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.typed = false;
+  SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.sym = false; SR.reveal = false; SR.typed = false;
+  $('#srq').type = entry?.secret ? 'password' : 'text';  // dots until Show is chosen
   $('#srq').placeholder = entry ? entry.label : prompt ? 'Name your collection' : scope === 'pc' ? 'Search your PC games' : scope === 'emu' ? 'Search your ROMs' : 'Search your games';
   document.body.classList.add('search-open'); $('#search').classList.toggle('entry', !!entry);
   kbDraw();
   $('#srq').value = entry ? val(entry.id) : ''; searchRun(); tick(600, .07);
 }
 function kbDraw() {
+  $('#search .sr-kb').classList.toggle('sym', !!(SR.entry && SR.sym));  // (the symbols page has no wide Shift key)
   $('#search .sr-kb').innerHTML = kbRows().map((_, r) => `<div class="sr-krow">${kbRow(r).map((k, c) =>
-    `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ Delete' : k === 'Shift' ? '⇧ Shift'
+    `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Space' ? ' space' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ Delete' : k === 'Shift' ? '⇧ Shift'
       : k.length > 1 ? k : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it
 }
 function closeSearch() {
@@ -2460,8 +2494,8 @@ function searchRun() {
     .sort((a, b) => (normT(b.title).startsWith(words[0]) - normT(a.title).startsWith(words[0])) || byRecent(a, b)).slice(0, 40);
   SR.r = Math.min(SR.r, Math.max(0, SR.results.length - 1));
   if (!SR.results.length && SR.zone === 'res') SR.zone = 'kb';
-  $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit" data-i="${i}">
-      <div class="sr-cover">${coverHTML(g)}</div>
+  $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}">
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(platformOf(g))}</div></div>`).join('')
     : `<div class="d-empty">${words.length ? 'No games match that.' : 'Start typing to find a game.'}</div>`;
   searchFocus();
@@ -2477,6 +2511,8 @@ function searchType(k) {
   if (k === 'Done' && SR.entry) { SR.prompt(q.value); return closeSearch(); }  // exactly as typed; nothing at all clears the field
   if (k === 'Shift') { SR.shift = !SR.shift; tick(640, .04); kbDraw(); return searchFocus(); }
   if (k === 'Paste') return kbPaste();
+  if (k === '#+=' || k === 'ABC') { SR.sym = !SR.sym; SR.col = Math.min(SR.col, kbRow(SR.row).length - 1); tick(640, .04); kbDraw(); return searchFocus(); }
+  if (k === 'Show' || k === 'Hide') { SR.reveal = !SR.reveal; q.type = SR.reveal ? 'text' : 'password'; tick(640, .04); kbDraw(); return searchFocus(); }
   if (k === 'Done') {
     const name = q.value.trim().split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' '), done = SR.prompt;
     if (!name) return toast('Type a name first');
@@ -2570,8 +2606,8 @@ function renderLibraryPage() {
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
       c.genre ? '' : LP.mode === 'emu' && i ? tabIcon(c.name) : ''}${LP.mode === 'emu' && i && !c.genre && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
-      <div class="sr-cover">${coverHTML(g)}</div>
+  $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(LP.mode === 'emu' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
     : `<div class="d-empty">${LP.mode === 'pc' && !lpBase().length && LIB.some(g => g.source === 'Emulators') ? 'No PC games yet. Your emulated games are on the Emulators page.' : 'No games here.'}</div>`;
   lpFocus();
@@ -3069,7 +3105,7 @@ function sysRows() {
       // the app's own sounds: their level, and A turns them off and on
       { id: 'mix-ui', mix: 'ui', label: 'UI Volume', run: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderSys(); } }]),
     // where the sound plays: A opens the list of speakers, headsets and TVs (left and right still step through them)
-    ...(SP.qa?.outputs?.length ? [{ id: 'output', ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speaker', label: 'Sound output',
+    ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speaker', label: 'Sound output',
       id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || 'Choose one'), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
     // paired Bluetooth headphones and speakers: A opens them, and A on one connects or disconnects it
     ...(SP.qa?.bt ? [{ ic: 'headset', label: 'Bluetooth audio', sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? `${SP.qa.bt.length} paired` : 'Nothing paired yet'), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
@@ -3203,7 +3239,7 @@ function sysSide(dir) {
   if (row === 'volume') {  // 1 at a time; held, it speeds up (2, then 4 a step)
     return setSound({ delta: dir * volStep(dir, row) });
   }
-  if (row === 'output') return sysOutput(dir);
+  if (row === 'fold-output') return sysOutput(dir);  // (the row's id is also how sysView finds it, so it can't be plain 'output')
   if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
   if (row === 'res' || row === 'hz') return displayStep(row, dir);
   if (row === 'powermode') { const keys = Object.keys(POWER_NAMES); return qaDo({ action: 'powermode', name: keys[clamp(keys.indexOf(SP.qa.powermode) + dir, 0, 2)] }); }
@@ -3241,7 +3277,7 @@ async function wifiJoin(n) {
 function askWifiPassword(n, join) {
   closeSys();  // the keyboard takes the controller: Quick Access would hold on to it
   openSearch(null, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(`Connected to ${n.ssid}`, 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }),
-    { id: 'wifipw', label: `Password for ${n.ssid}`, max: 63 });
+    { id: 'wifipw', label: `Password for ${n.ssid}`, max: 63, secret: true });
 }
 async function btScan() {
   SP.btFound = null; renderSys();
@@ -3402,14 +3438,16 @@ if (API && !WALLPAPER) api('/api/update').then(u => {  // (the frontend shows it
   toast(`Updated to version ${u.updated.version}. See what’s new in News`, 6000);
   api('/api/update', { action: 'seen' }).catch(() => {});
 }).catch(() => {});
-if (API) setTimeout(checkWishlist, 8000);
+// (not before the setup guide's privacy step is answered: finishSetup starts them then)
+const afterSetup = fn => firstSettings.then(() => PROFILE.setupDone && fn());
+if (API) setTimeout(() => afterSetup(checkWishlist), 8000);
 const warmStore = () => api('/api/discover').then(d => {
   if (!d.items?.length) return;
   NP.disc = d;
   const n = spotItems(d.items)[0];
   spotPreload([n?.hero, ...d.items.map(i => i.image), ...spotItems(d.items).slice(1, 8).map(i => i.hero)]);
 }).catch(() => {});
-if (API) setTimeout(warmStore, 2500);
+if (API) setTimeout(() => afterSetup(warmStore), 2500);
 if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = true; drawButtons(); } }).catch(() => {});
 // An update that arrives while the frontend is open waits for it to close (never mid-game): say so once, with the way to install it now
 // and left alone for three minutes with no game running, it updates by itself and opens again (a handheld is rarely closed)
@@ -3419,6 +3457,8 @@ if (API) setInterval(async () => {
   // never over a game, never from the wallpaper (it's always idle), and only while the frontend is in front: left alone
   // behind another app, the user is busy with that app
   if (RUN.size || WALLPAPER || document.hidden || !document.hasFocus()) return;
+  // watching a trailer, a screenshot viewer video or an Album clip is use, though nothing is pressed (the looping preview thumbnails aren't)
+  if (V.youtube?.getPlayerState?.() === 1 || [...document.querySelectorAll('video:not([loop])')].some(v => !v.paused && !v.ended)) lastActive = Date.now();
   try {
     const u = await api('/api/update');
     if (u.state !== 'ready' || !u.latest) return;
@@ -3488,6 +3528,10 @@ function panelItems() {
   const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
   const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = `Press ${btn('a', 1)} again to remove`) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
+  // An account's row says what its last scan found instead of "Connected": an expired sign-in connects again when selected
+  const accountRow = (a, key, label, view, sub, body) => a.problem?.kind === 'expired'
+    ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, act: () => setView(view) }
+    : removable(key, label, a.problem ? a.problem.text : sub, '/api/accounts/remove', body);
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
     { kind: 'input', id: 'pname', label: 'Your name', value: prof.name || '', placeholder: 'Shown in the top corner', max: NAME_MAX },
@@ -3585,7 +3629,7 @@ function panelItems() {
     { kind: 'note', label: STEAM_KEY_STEPS },
     { kind: 'row', label: 'Open Steam’s API key page', sub: 'Opens steamcommunity.com/dev/apikey in your web browser', act: () => api('/api/accounts/steam/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'input', id: 'profile', label: 'Steam profile link or ID', value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
-    { kind: 'input', id: 'key', label: 'Steam Web API key', value: '', placeholder: '32 letters and numbers' },
+    { kind: 'input', id: 'key', label: 'Steam Web API key', secret: true, value: '', placeholder: '32 letters and numbers' },
     { kind: 'note', label: 'Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), 'Steam connected', subReturn()) },
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
@@ -3594,7 +3638,7 @@ function panelItems() {
     { kind: 'note', label: 'RetroAchievements adds achievements to classic games. Sign in on retroachievements.org (free), then copy the Web API key from your settings page. Sign in to RetroAchievements inside your emulators too (RetroArch, DuckStation, PCSX2, Dolphin…) so they can unlock achievements while you play.' },
     { kind: 'row', label: 'Open RetroAchievements settings', sub: 'Opens in your web browser; the key is under "Keys"', act: () => api('/api/accounts/ra/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'input', id: 'rauser', label: 'Username', value: '', placeholder: 'Your RetroAchievements username' },
-    { kind: 'input', id: 'rakey', label: 'Web API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'rakey', label: 'Web API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/ra', { user: val('rauser'), key: val('rakey') }), 'RetroAchievements connected', subReturn()) },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3602,7 +3646,7 @@ function panelItems() {
     { kind: 'note', label: 'Optional. Store › Prices compares shop prices using IsThereAnyDeal.com, with your own free key. Ultra Front End isn’t affiliated with IsThereAnyDeal, and its shop links are opened as they come, affiliate tags included.' },
     { kind: 'note', label: '1. Choose “Open IsThereAnyDeal” below and sign in.\n2. Register an app, then copy its API key (not the client ID or secret).\n3. Come back here, select the box below and choose Paste (or press Ctrl+V), then Connect.' },
     { kind: 'row', label: 'Open IsThereAnyDeal', sub: 'Your apps page, in your web browser', act: () => api('/api/accounts/itad/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'itadkey', label: 'IsThereAnyDeal API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'itadkey', label: 'IsThereAnyDeal API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/itad', { key: val('itadkey') }), 'IsThereAnyDeal connected', subReturn()) },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3611,7 +3655,7 @@ function panelItems() {
     { kind: 'note', label: 'Optional. Covers already come from Steam for Steam games and from libretro for emulated ones, with no account. SteamGridDB, a free community site, adds a choice of covers, backgrounds and logos for every game, animated covers and backgrounds, and covers for Switch games.' },
     { kind: 'note', label: '1. Choose “Open SteamGridDB” below. Its API page opens in your web browser.\n2. Sign in there, or make a free account if you don’t have one.\n3. On that page, choose “Generate API Key”, then copy the key.\n4. Come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.' },
     { kind: 'row', label: 'Open SteamGridDB', sub: 'Its API page, in your web browser', act: () => api('/api/accounts/sgdb/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'sgdbkey', label: 'SteamGridDB API key', value: '', placeholder: 'Paste the key here' },
+    { kind: 'input', id: 'sgdbkey', label: 'SteamGridDB API key', secret: true, value: '', placeholder: 'Paste the key here' },
     { kind: 'row', label: 'Connect', primary: true, act: async () => { const r = await work(api('/api/accounts/sgdb', { key: val('sgdbkey') }), 'SteamGridDB connected', P.game ? 'game' : subReturn()); if (r && P.game) openArt(P.artKind); } },
     { kind: 'row', label: 'Back', act: panelBack },
   ];
@@ -3653,7 +3697,7 @@ function panelItems() {
     { kind: 'note', label: 'Epic has no official way to share your library, so this uses the same sign-in method as the Heroic and Legendary launchers. You sign in on Epic’s own website; this app never sees your password.' },
     { kind: 'row', label: '1. Open Epic sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/epic/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'note', label: 'After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.' },
-    { kind: 'input', id: 'code', label: '2. Paste the code', value: '', placeholder: 'authorizationCode…' },
+    { kind: 'input', id: 'code', label: '2. Paste the code', secret: true, value: '', placeholder: 'authorizationCode…' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), 'Epic connected', subReturn()) },
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
@@ -3667,11 +3711,11 @@ function panelItems() {
   ];
   if (P.view === 'accounts') return [
     ...(ON_MAC && !d.steamDetected ? [{ kind: 'note', label: 'Steam games play through the Steam app, which isn’t included. Install Steam for Mac from steampowered.com to play them.' }] : []),
-    { logo: 'steam', ...(acc.steam ? removable('acc-steam', 'Steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, '/api/accounts/remove', { name: 'steam' })
+    { logo: 'steam', ...(acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
       : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
-    { logo: 'epicgames', ...(acc.epic ? removable('acc-epic', 'Epic Games', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, '/api/accounts/remove', { name: 'epic' })
+    { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
       : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
-    { logo: 'gogdotcom', ...(acc.gog ? removable('acc-gog', 'GOG', 'Connected · your wishlist shows in the Store', '/api/accounts/remove', { name: 'gog' })
+    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG', 'gog', 'Connected · your wishlist shows in the Store', { name: 'gog' })
       : { kind: 'row', label: 'Connect GOG', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
     { img: SGDB_LOGO, ...(acc.sgdb ? removable('acc-sgdb', 'SteamGridDB', 'Connected · used for covers, backgrounds and logos', '/api/accounts/remove', { name: 'sgdb' })
       : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
@@ -4051,6 +4095,7 @@ async function finishSetup(skipped) {
   // skipped or not, the choices (or the defaults) apply; Keep games on screen changes nothing on the PC before this
   if (API) await api('/api/options', { startup: mode, keepOnScreen: P.data?.options?.keepOnScreen !== false }).catch(() => {});
   await saveProfile({ setupDone: true });
+  if (API) { warmStore(); checkWishlist(); const g = game(); if (g) schedulePrefetch(g); }  // the lookups held until now
   P.setup = false;
   document.body.classList.remove('setup-mode');
   closePanel();
@@ -4075,7 +4120,8 @@ function setupItems(d, prof) {
           sub: 'Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata' },
         ...(WINDOWS ? [{ kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
           sub: 'Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it' }] : []),
-        { kind: 'note', label: 'Also: trailers play from YouTube when you open a game, updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork.' },
+        { kind: 'note', label: 'Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.' },
+        { kind: 'note', label: 'Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.' },
         next,
       ];
     }
@@ -4171,7 +4217,10 @@ async function unhideFromList(g) {
   if (!LIB.some(x => x.hidden)) P.side = true;  // the last one: nothing left to highlight here, so back to the categories
   renderPanel();
 }
-async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options[k] })); }
+// Only these options change which games there are (the helper rescans for them, and the home row is rebuilt); the rest just save,
+// and what they change on screen (the art background, the score badge) is done by the row that toggled them.
+const optChangesLibrary = k => /Local$|^cloud|^(onlineCovers|showUninstalled)$/.test(k);
+async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options[k] }), null, null, !optChangesLibrary(k)); }
 // Settings › Systems: newer versions of the emulators the app installed. Downloaded ones update by themselves when nothing
 // is running; ones with an installer wait here, since their installers may ask Windows for permission.
 function emuUpdateRows(d) {
@@ -4219,7 +4268,7 @@ function uninstallRow(key, wipe, label, sub) {
       } catch (e) { toast(e.message); renderPanel(); }
     } };
 }
-async function work(promise, okMsg, nextView) {
+async function work(promise, okMsg, nextView, keepRow) {  // keepRow: the games didn't change, so leave the library and home row alone
   P.working = true; P.workingAt = Date.now(); renderPanel();
   try {
     const r = await promise;
@@ -4227,7 +4276,7 @@ async function work(promise, okMsg, nextView) {
     if (okMsg) toast(okMsg);
     if (nextView) P.view = nextView;
     P.confirm = null;
-    await loadLibrary(); buildRow(true);
+    if (!keepRow) { await loadLibrary(); buildRow(true); }
     return r;
   } catch (e) { toast(e.message, Math.max(4000, e.message.length * 60)); }  // long enough to read
   finally { P.working = false; renderPanel(); }
@@ -4280,7 +4329,7 @@ function renderPanel() {
     if (it.kind === 'head') return `<div class="phead">${esc(it.label)}</div>`;
     if (it.kind === 'html') return it.html;
     if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
-    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${btn('a')} opens the keyboard</i></span><input data-id="${it.id}" value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
+    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${btn('a')} opens the keyboard</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
@@ -4705,7 +4754,7 @@ addEventListener('keydown', e => {
   }
   // Quick Access over the Library page or Search takes the keys itself
   if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key) && k !== S.optKey
-      && !LETTER_KEYS[k]) { e.preventDefault(); openSearch(LP.mode); return searchKey(e.key); }  // typing on the Library page searches it
+      && (e.isTrusted || !LETTER_KEYS[k])) { e.preventDefault(); openSearch(LP.mode); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included; only a key the wallpaper forwards (not trusted) stays a button
   if (SR.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.key === 'Backspace') { e.preventDefault(); searchType('Delete'); return afterKey(); }
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
@@ -4770,6 +4819,8 @@ addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); saf
 // Touch and mouse: one round back button over every page and menu, doing what B does on the top one. It shows once a
 // pointer is used and goes again with the controller or the keys, so a controller-only screen never has it.
 const pointerUsed = on => document.body.classList.toggle('ptr', on);
+$('#backbtn').addEventListener('click', () => inputFrom('mouse', 'back'));  // exactly B: the page on top decides what that closes
+$('#launch').addEventListener('click', () => { if (S.busy) cancelLaunch(); });  // a tap hides the launch screen as B does
 document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
 addEventListener('pointerdown', () => pointerUsed(true), { capture: true, passive: true });
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch
