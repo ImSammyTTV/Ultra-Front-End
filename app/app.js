@@ -93,7 +93,7 @@ if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.us
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, trailerMuted: S.trailerMuted })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
@@ -1288,6 +1288,7 @@ function renderDetails() {
   metaLine.firstChild.textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
   if (d?.metacritic && S.score !== false) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="Metacritic score">${d.metacritic}<small>Metacritic</small></span>`);  // at the end of the line, which never wraps
   root.querySelector('.d-desc').textContent = d?.description || '';
+  if (D.row === -2 && !descCut()) D.row = 0;  // the text came out shorter: nothing left to open
   const shots = mediaItems().map((m, i) => `<div class="d-media${m.kind === 'video' ? ' video' : ''}" data-i="${i}"><img src="${esc(m.thumb)}" alt="" loading="lazy">${m.kind === 'video' ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
   if (root.querySelector('.d-shots').dataset.html !== shots) { root.querySelector('.d-shots').dataset.html = shots; root.querySelector('.d-shots').innerHTML = shots; }  // unchanged: left alone
   renderNews();
@@ -1336,8 +1337,17 @@ function renderStats() {
   $('#details .d-stats').innerHTML = stats.map(([k, v]) => `<div class="d-stat${k === 'Achievements' && hasAchList() ? ' ach' : ''}"><b>${esc(v)}</b><span>${k}</span></div>`).join('');
   detailsFocus();
 }
+// The description is cut after six lines. When it is, it can be focused (up from the buttons) and A reads it whole
+const descCut = () => { const e = $('#details .d-desc'); return !!e && e.scrollHeight > e.clientHeight + 1; };
+function openDescription() {
+  const text = D.data?.description || '';
+  openReader({ title: D.game.title, source: 'About this game', summary: text, body: text.split(/\n+/).filter(Boolean).map(t => ({ t: 'p', text: t })) });
+}
 function detailsFocus() {
   const left = D.col === 0 && !D.menu;
+  const desc = $('#details .d-desc');
+  desc.classList.toggle('cut', descCut());
+  desc.classList.toggle('sel', left && D.row === -2);
   document.querySelectorAll('#details .d-btn').forEach((e, i) => e.classList.toggle('sel', left && D.row === 0 && i === D.a));
   $('#details .d-stat.ach')?.classList.toggle('sel', left && D.row === -1);
   document.querySelectorAll('#details .d-btn.more').forEach(e => e.classList.toggle('open', D.menu));
@@ -1348,7 +1358,7 @@ function detailsFocus() {
   document.querySelectorAll('#details .d-item').forEach((e, i) => e.classList.toggle('sel', D.col === 1 && i === D.n));
   $('#details .d-media.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   if (left && D.row < 1) {  // a column taller than the screen goes back to the top, unless that would leave Play below it
-    const col = $('#details .d-left'), el = $(D.row === 0 ? '#details .d-btn.sel' : '#details .d-stat.ach');
+    const col = $('#details .d-left'), el = D.row === -2 ? null : $(D.row === 0 ? '#details .d-btn.sel' : '#details .d-stat.ach');
     const c = col.getBoundingClientRect(), k = c.height / col.offsetHeight || 1;  // screen pixels per pixel of the (zoomed) column
     if (el && el.getBoundingClientRect().bottom - c.top + col.scrollTop * k > col.clientHeight * k) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     else col.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1365,13 +1375,17 @@ function detailsMove(dx, dy) {
   } else if (D.col === 1) {
     if (dx < 0) D.col = 0;
     else if (dy) D.n = clamp(D.n + dy, 0, nN - 1);
+  } else if (D.row === -2) {  // the cut-off description, the top of the column
+    if (dy > 0) D.row = hasAchList() ? -1 : 0;
+    else if (dx > 0 && nN) D.col = 1;
   } else if (D.row === -1) {  // the Achievements card above the buttons
     if (dy > 0) D.row = 0;
+    else if (dy < 0 && descCut()) D.row = -2;
     else if (dx > 0 && nN) D.col = 1;
   } else if (D.row === 0) {
     if (dx) { const n = D.a + dx; if (n >= nA) { if (nN) D.col = 1; } else D.a = clamp(n, 0, nA - 1); }
     else if (dy > 0 && nM) D.row = 1;
-    else if (dy < 0 && hasAchList()) D.row = -1;
+    else if (dy < 0 && (hasAchList() || descCut())) D.row = hasAchList() ? -1 : -2;
   } else {
     if (dx) { const n = D.m + dx; if (n >= nM) { if (nN) D.col = 1; } else D.m = clamp(n, 0, nM - 1); }
     else if (dy < 0) D.row = 0;
@@ -1415,6 +1429,7 @@ function detailsActivate() {
   }
   if (D.row === 1) return openViewer(D.m);
   if (D.row === -1) return openAchievements();
+  if (D.row === -2) return openDescription();
   detailActions()[D.a]?.run();
 }
 
@@ -1476,6 +1491,9 @@ $('#details .d-stats').addEventListener('click', e => { if (e.target.closest('.d
 // ---------- trailer & screenshot viewer ----------
 // Left/right flips through trailers and screenshots; A plays/pauses a trailer.
 const V = { open: false, i: 0, items: [] };
+// A trailer starts quiet (20%) and your own recordings at full volume (100%); each is remembered from one video to the next
+const volKey = m => m?.capture ? 'recordingVolume' : 'trailerVolume';
+const viewerVol = m => { const v = S[volKey(m)]; return typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 1) : m?.capture ? 1 : 0.2; };
 function openViewer(i, items = mediaItems()) {  // the details screen's media, or any list (the album)
   V.items = items;
   if (!V.items.length) return;
@@ -1508,16 +1526,16 @@ function showMedia(i) {
       V.youtube = new YT.Player('youtube-trailer', { host: 'https://www.youtube-nocookie.com', videoId: m.youtube,
         playerVars: { playsinline: 1, rel: 0, origin: location.origin },
         events: {
-          onReady: event => { event.target.setVolume(Math.round((S.trailerVolume ?? 0.2) * 100)); if (S.trailerMuted) event.target.mute(); event.target.playVideo(); },
+          onReady: event => { event.target.setVolume(Math.round(viewerVol(m) * 100)); if (S.trailerMuted) event.target.mute(); event.target.playVideo(); },
           onError: () => toast('This trailer is unavailable or its publisher has disabled embedded playback.', 6000),
         } });
     }).catch(() => toast('Could not load the trailer player. Check your connection.'));
   } else if (m.kind === 'video') {
     stage.innerHTML = '<video controls autoplay playsinline></video>';
     const v = stage.querySelector('video');
-    v.volume = typeof S.trailerVolume === 'number' && Number.isFinite(S.trailerVolume) ? Math.max(0, Math.min(1, S.trailerVolume)) : 0.2;
+    v.volume = viewerVol(m);
     v.muted = S.trailerMuted === true;
-    v.addEventListener('volumechange', () => { S.trailerVolume = v.volume; S.trailerMuted = v.muted; save(); });
+    v.addEventListener('volumechange', () => { S[volKey(m)] = v.volume; S.trailerMuted = v.muted; save(); });
     // Steam streams trailers (HLS); if this browser can't, fall back to the MP4 copy older trailers have.
     v.onerror = () => { if (m.alt && !v.src.includes(m.alt)) v.src = m.alt; else toast('This trailer can’t be played here'); };
     v.src = m.src;
@@ -1542,6 +1560,35 @@ function themesQuiet(video) {
   const was = document.body.classList.contains('video-playing');
   document.body.classList.toggle('video-playing', video);
   if (was !== video) window.addonEmit?.(video ? 'video:start' : 'video:stop');
+}
+// While a video plays, up and down set its volume and left and right skip 10 seconds; otherwise left and right browse
+function viewerPlaying() {
+  if (V.youtube?.getPlayerState) return [1, 3].includes(V.youtube.getPlayerState());  // playing, or buffering
+  const v = $('#viewer video');
+  return !!v && !v.paused && !v.ended;
+}
+function viewerChip(html) {
+  const c = $('#viewer .v-chip');
+  c.innerHTML = html; c.classList.add('on');
+  clearTimeout(viewerChip.t); viewerChip.t = setTimeout(() => c.classList.remove('on'), 1200);
+}
+function viewerSide(dir) {
+  if (!viewerPlaying()) return showMedia(V.i + dir);
+  const yt = V.youtube?.getPlayerState && V.youtube, v = $('#viewer video');
+  if (yt) yt.seekTo(Math.max(0, yt.getCurrentTime() + dir * 10), true);
+  else v.currentTime = clamp(v.currentTime + dir * 10, 0, v.duration || v.currentTime + 10);
+  viewerChip(`${dir < 0 ? '−' : '+'}10 s`);
+}
+function viewerVolume(dir) {
+  if (!viewerPlaying()) return;
+  const m = V.items[V.i], yt = V.youtube?.getPlayerState && V.youtube, v = $('#viewer video');
+  const to = clamp(Math.round(((yt ? yt.getVolume() / 100 : v.volume) + dir * .05) * 100) / 100, 0, 1);
+  if (yt) {  // (a YouTube player reports no change of its own, so it's kept here)
+    yt.setVolume(Math.round(to * 100));
+    if (dir > 0 && yt.isMuted()) yt.unMute();
+    S[volKey(m)] = to; S.trailerMuted = yt.isMuted(); save();
+  } else { v.volume = to; if (dir > 0) v.muted = false; }  // (the video's own volumechange keeps it)
+  viewerChip(`${icon('volume')}<div class="hub-bar"><i style="width:${Math.round(to * 100)}%"></i></div><b>${Math.round(to * 100)}</b>`);
 }
 function viewerToggle() { if (V.youtube?.getPlayerState) { V.youtube.getPlayerState() === 1 ? V.youtube.pauseVideo() : V.youtube.playVideo(); return; } const v = $('#viewer video'); if (v) v.paused ? v.play() : v.pause(); }
 // A screenshot's box fills the stage, so the dark beside the picture is still the <img>: a click there closes too
@@ -1579,7 +1626,7 @@ const R = { open: false };
 function openReader(n, image) {
   const body = (n.body || []).filter((b, i) => !(i < 4 && b.t === 'img' && b.src === n.image));
   $('#reader .r-article').innerHTML = `${image ? `<img class="r-hero" src="${esc(image)}" alt="">` : ''}
-    <div class="r-meta">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div>
+    <div class="r-meta">${[n.date && fmtDate(n.date), n.source].filter(Boolean).map(esc).join(' · ')}</div>
     <h1 class="r-title">${esc(n.title)}</h1>
     ${n.state === 'update' ? `<button class="r-update" type="button">Update to ${esc(n.version)} <span>${esc(btn('a'))}</span></button>` : ''}
     <div class="r-body">${body.map(b => b.t === 'img' ? `<img src="${esc(b.src)}" alt="" loading="lazy">`
@@ -1631,8 +1678,9 @@ function readerScroll(steps) {
   R.glide = requestAnimationFrame(step);
 }
 $('#details').addEventListener('click', e => {
-  const mi = e.target.closest('.d-mi'), b = e.target.closest('.d-btn'), md = e.target.closest('.d-media'), n = e.target.closest('.d-item');
+  const mi = e.target.closest('.d-mi'), ds = e.target.closest('.d-desc'), b = e.target.closest('.d-btn'), md = e.target.closest('.d-media'), n = e.target.closest('.d-item');
   if (mi) { D.mi = +mi.dataset.j; return detailsActivate(); }
+  if (ds && descCut()) { D.menu = false; D.col = 0; D.row = -2; detailsFocus(); return detailsActivate(); }
   if (b) { D.menu = false; D.col = 0; D.row = 0; D.a = +b.dataset.i; detailsFocus(); return detailsActivate(); }
   if (md) { D.menu = false; D.col = 0; D.row = 1; D.m = +md.dataset.i; detailsFocus(); return detailsActivate(); }
   if (n) { D.menu = false; D.col = 1; D.n = +n.dataset.i; detailsFocus(); return detailsActivate(); }
@@ -2492,7 +2540,7 @@ function searchRun() {
   const hay = g => normT(`${g.title} ${platformOf(g)}`) + ' ' + initials(g.title);
   const inScope = g => !SR.scope || (SR.scope === 'emu') === (g.source === 'Emulators');
   SR.results = !words.length ? [] : LIB.filter(g => !g.hidden && inScope(g) && words.every(w => hay(g).includes(w)))
-    .sort((a, b) => (normT(b.title).startsWith(words[0]) - normT(a.title).startsWith(words[0])) || byRecent(a, b)).slice(0, 40);
+    .sort((a, b) => (normT(b.title).startsWith(words[0]) - normT(a.title).startsWith(words[0])) || byRecent(a, b));
   SR.r = Math.min(SR.r, Math.max(0, SR.results.length - 1));
   if (!SR.results.length && SR.zone === 'res') SR.zone = 'kb';
   $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}">
@@ -2674,6 +2722,18 @@ function lpMove(dx, dy) {
   const n = clamp(LP.i + dx + dy * cols, 0, hits.length - 1);
   if (n !== LP.i) { LP.i = n; tick(700, .03); lpFocus(); }
 }
+// LT and RT: the highlight moves a screenful (the rows the grid shows) up or down, keeping its column
+function lpPage(dir) {
+  const hits = [...document.querySelectorAll('#libpage .lp-hit')];
+  if (!hits.length) return;
+  const cols = hits.filter(e => e.offsetTop === hits[0].offsetTop).length || 1;
+  const rowH = hits[cols] ? hits[cols].offsetTop - hits[0].offsetTop : hits[0].offsetHeight;
+  const rows = Math.max(1, Math.floor($('#libpage .lp-grid').clientHeight / rowH));
+  const n = clamp(LP.i + dir * rows * cols, 0, hits.length - 1);
+  if (LP.zone === 'grid' && n === LP.i) return;
+  LP.zone = 'grid'; LP.i = n; tick(700, .03); lpFocus();
+}
+const LP_PAGING = { pageUp: () => lpPage(-1), pageDown: () => lpPage(1) };
 function lpOpen() {
   if (LP.zone === 'head') return LP.h === 0 ? openSearch(LP.mode) : lpSort();
   if (LP.zone === 'cats') { LP.zone = 'grid'; tick(700, .03); return lpFocus(); }
@@ -2721,7 +2781,7 @@ function renderAlbum() {
   items.forEach((c, i) => {
     if (c.game !== game) { game = c.game; html += `<div class="al-game">${esc(c.title)}<span>${items.filter(x => x.game === game).length}</span></div>`; }
     html += `<div class="al-card${c.kind === 'video' ? ' video' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 30}ms">
-      <div class="al-img" style="background-image:url(&quot;/api/album/thumb?id=${encodeURIComponent(c.id)}&quot;)"></div>
+      <div class="al-img"><img src="/api/album/thumb?id=${encodeURIComponent(c.id)}" alt="" loading="lazy" onload="this.classList.add('in')" onerror="this.remove()"></div>
       <div class="al-meta">${esc(fmtWhen(c.created))}${c.kind === 'video' && c.duration ? ` · ${fmtClock(c.duration)}` : ''}</div>
       <button class="al-more" aria-label="More: open or delete">${icon('more')}</button></div>`;
   });
@@ -2777,6 +2837,7 @@ async function exportCapture(c, preset, range) {
 // seconds, A plays the part kept, Y exports it, B goes back.
 const TR = { open: false, c: null, dur: 0, start: 0, end: 0, which: 'start', held: 0 };
 function openTrim(c) {
+  $('#viewer video')?.pause();  // opened from the viewer: the video playing behind it stops
   TR.open = true; TR.c = c; TR.which = 'start'; TR.start = 0; TR.dur = c.duration || 0; TR.end = TR.dur;
   const box = $('#trimmer');
   box.innerHTML = `<div class="tr-head"><h2>Trim</h2><span>${esc(c.title)}</span></div>
@@ -4633,7 +4694,7 @@ function input(action) {
       ? { left: () => trimMove(-.5), right: () => trimMove(.5), up: () => trimWhich('start'), down: () => trimWhich('end'), prevTab: () => trimMove(-5), nextTab: () => trimMove(5),
           ok: trimPlay, options: trimExport, back: closeTrim }
     : V.open
-      ? { left: () => showMedia(V.i - 1), right: () => showMedia(V.i + 1), ok: viewerToggle, back: closeViewer, prevTab: () => showMedia(V.i - 1), nextTab: () => showMedia(V.i + 1), options: viewerMore }
+      ? { up: () => viewerVolume(1), down: () => viewerVolume(-1), left: () => viewerSide(-1), right: () => viewerSide(1), ok: viewerToggle, back: closeViewer, prevTab: () => showMedia(V.i - 1), nextTab: () => showMedia(V.i + 1), options: viewerMore }
     : R.open
       ? { up: () => readerScroll(-1), down: () => readerScroll(1), ok: () => R.update ? readerUpdate() : readerScroll(3), back: closeReader, zoomIn: () => readerZoom(.03), zoomOut: () => readerZoom(-.03), zoomReset: () => readerZoom(0), prevTab: () => readerZoom(-.15), nextTab: () => readerZoom(.15) }
     : AP.open
@@ -4658,6 +4719,7 @@ function input(action) {
       ? { up: () => detailsMove(0, -1), down: () => detailsMove(0, 1), left: () => detailsMove(-1, 0), right: () => detailsMove(1, 0), ok: detailsActivate, back: detailsBack, options: () => openQuick(D.game) }
       : { up: () => move(0, -1), down: () => move(0, 1), left: () => move(-1, 0), right: () => move(1, 0), ok: activate, back,
           options: () => openQuick(game()), prevTab: () => setTab(S.tab - 1), nextTab: () => setTab(S.tab + 1) };
+  if (layers.back === closeLibraryPage && LP_PAGING[action]) return LP_PAGING[action]();  // LT and RT page the Library's grid
   layers[action]?.();
 }
 // ---------- button hints: the bar at the bottom right ----------
@@ -4689,7 +4751,7 @@ function hintsFor() {
   if (D.open) {
     if (D.menu) return [ok('Select'), back('Close')];
     const act = detailActions()[D.a], text = act?.more ? 'More' : /^Press/.test(act?.label) ? 'Confirm' : act?.label || 'Select';
-    return [ok(D.col ? (achList() ? 'Open' : 'Read') : D.row === 1 ? 'View' : D.row === -1 ? 'Open' : text), y('Menu'), back()];
+    return [ok(D.col ? (achList() ? 'Open' : 'Read') : D.row === 1 ? 'View' : D.row === -1 ? 'Open' : D.row === -2 ? 'Read' : text), y('Menu'), back()];
   }
   const tab = TABS.length > 1 ? [tabs('Tabs')] : [];
   if (S.zone === 2) return [ok('Done'), ...tab, back()];
@@ -4932,6 +4994,8 @@ function poll() {
     edge('Y', b(3), () => inputFrom('pad', 'options'));
     edge('LB', b(4), () => inputFrom('pad', 'prevTab'));
     edge('RB', b(5), () => inputFrom('pad', 'nextTab'));
+    edge('LT', b(6), () => inputFrom('pad', 'pageUp'));  // the triggers page a long list
+    edge('RT', b(7), () => inputFrom('pad', 'pageDown'));
     edge('VW', b(8), () => inputFrom('pad', 'system'));
     edge('ST', b(9), () => inputFrom('pad', 'options'));  // Start, like Y: the game's menu
     edge('L3R3', b(10) && b(11), () => inputFrom('pad', 'zoomReset'));
