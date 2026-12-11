@@ -234,6 +234,18 @@ def config():
     return {**DEFAULT_CONFIG, **load("config.json", {})}
 
 
+def setup_pending():
+    """True until the first-run setup guide is finished (its privacy step comes before any of this): the optional online
+    lookups wait for it, so nothing is sent before the person has seen what is."""
+    return not (config().get("profile") or {}).get("setupDone")
+
+
+def wait_for_setup():
+    """For the background threads that start with the helper: sleep until setup is done, then carry on (no restart needed)."""
+    while setup_pending():
+        time.sleep(3)
+
+
 # ---------------------------------------------------------------- helpers
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GameFrontend/0.1"
 
@@ -869,6 +881,7 @@ def fetch_discover():
 def warm_discover():
     """At start: the Store's pages ready before they're opened."""
     time.sleep(6)  # (the library is read first: it says what you own and played)
+    wait_for_setup()  # (it sends tags from your recent games to Steam)
     try:
         if time.time() - (load("discover-cache.json", {}).get("at") or 0) >= 3600:
             fetch_discover()
@@ -4733,6 +4746,7 @@ def warm_details():
     """After startup, quietly fetch details for games not cached yet (most recently played first), so details open instantly."""
     WIKI_BG.on = True  # (its Wikipedia requests step aside for anything someone's waiting on)
     time.sleep(5)
+    wait_for_setup()
     try:
         all_news()  # so the News page opens instantly
     except Exception:
@@ -4991,6 +5005,8 @@ def scan(only_if_never=False):
 
 def scan_all():
     cfg, accounts = config(), load("accounts.json", {})
+    if setup_pending():  # no online cover lookups before setup is done: finishing it scans again (see /api/profile)
+        cfg = {**cfg, "onlineCovers": False}
     ART_SEEN.clear()
     games, errors, counts, problems = {}, [], {}, {}
 
@@ -12139,6 +12155,7 @@ def watch_emulator_updates():
     """Once a day: look for newer emulators. Downloaded ones update by themselves while nothing is running; ones with an
     installer wait for a press in Settings › Systems (their installers may ask Windows for permission)."""
     time.sleep(300)  # after start-up, an update of the app itself, and the first scans
+    wait_for_setup()
     while True:
         try:
             if time.time() - (load("emu-versions.json", {}).get("_checked") or 0) > 86400 or not EMU_UPDATES["checked"]:
@@ -13392,6 +13409,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/profile":
                 cfg = config()
                 p = cfg.setdefault("profile", {})
+                was_pending = not p.get("setupDone")
                 if isinstance(body.get("name"), str):
                     p["name"] = body["name"].strip()[:32]
                 if "avatar" in body:
@@ -13403,6 +13421,8 @@ class Handler(SimpleHTTPRequestHandler):
                     p["setupDone"] = bool(body["setupDone"])
                 store("config.json", cfg)
                 note_data_folder(DATA)  # a finished setup is the one a new copy should find
+                if was_pending and p.get("setupDone"):  # the covers held back until now
+                    threading.Thread(target=scan, daemon=True).start()
                 return self.reply(profile())
             if path == "/api/profile/picture":
                 src = pick("file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
@@ -14021,6 +14041,7 @@ def watch_updates():
     clean_after_update()
     if PORT != 8137:
         return  # a test copy updates only when asked (Settings, or POST /api/update)
+    wait_for_setup()  # (no look at GitHub before the privacy step has been answered)
     time.sleep(90)  # after the first scan, and after a takeover has settled
     while True:
         update_step()
