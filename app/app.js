@@ -3419,6 +3419,8 @@ if (API) setInterval(async () => {
   // never over a game, never from the wallpaper (it's always idle), and only while the frontend is in front: left alone
   // behind another app, the user is busy with that app
   if (RUN.size || WALLPAPER || document.hidden || !document.hasFocus()) return;
+  // watching a trailer, a screenshot viewer video or an Album clip is use, though nothing is pressed (the looping preview thumbnails aren't)
+  if (V.youtube?.getPlayerState?.() === 1 || [...document.querySelectorAll('video:not([loop])')].some(v => !v.paused && !v.ended)) lastActive = Date.now();
   try {
     const u = await api('/api/update');
     if (u.state !== 'ready' || !u.latest) return;
@@ -4170,7 +4172,10 @@ async function unhideFromList(g) {
   if (!LIB.some(x => x.hidden)) P.side = true;  // the last one: nothing left to highlight here, so back to the categories
   renderPanel();
 }
-async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options[k] })); }
+// Only these options change which games there are (the helper rescans for them, and the home row is rebuilt); the rest just save,
+// and what they change on screen (the art background, the score badge) is done by the row that toggled them.
+const optChangesLibrary = k => /Local$|^cloud|^(onlineCovers|showUninstalled)$/.test(k);
+async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options[k] }), null, null, !optChangesLibrary(k)); }
 // Settings › Systems: newer versions of the emulators the app installed. Downloaded ones update by themselves when nothing
 // is running; ones with an installer wait here, since their installers may ask Windows for permission.
 function emuUpdateRows(d) {
@@ -4218,7 +4223,7 @@ function uninstallRow(key, wipe, label, sub) {
       } catch (e) { toast(e.message); renderPanel(); }
     } };
 }
-async function work(promise, okMsg, nextView) {
+async function work(promise, okMsg, nextView, keepRow) {  // keepRow: the games didn't change, so leave the library and home row alone
   P.working = true; P.workingAt = Date.now(); renderPanel();
   try {
     const r = await promise;
@@ -4226,7 +4231,7 @@ async function work(promise, okMsg, nextView) {
     if (okMsg) toast(okMsg);
     if (nextView) P.view = nextView;
     P.confirm = null;
-    await loadLibrary(); buildRow(true);
+    if (!keepRow) { await loadLibrary(); buildRow(true); }
     return r;
   } catch (e) { toast(e.message, Math.max(4000, e.message.length * 60)); }  // long enough to read
   finally { P.working = false; renderPanel(); }
