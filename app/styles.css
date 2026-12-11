@@ -269,29 +269,24 @@ body.panel-open .pbox { transform: none; }
 /* full-page Settings */
 body.settings-page #panel { background: rgba(4, 9, 22, .5); backdrop-filter: blur(34px) saturate(1.45); }
 body.settings-page .pbox { width: calc(100vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; border-radius: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
-body.settings-page .pbox { flex-direction: column; }
-/* the category tabs across the top: the News tab look (.al-tab), a plain underline on the current one, LB and RB at the ends */
-body.settings-page .pside { display: flex; align-items: center; justify-content: center; gap: 1.6vh; flex: none; position: relative; z-index: 1; min-width: 0;
-  padding: 2.2vh calc(9vh / var(--scale, 1)) 1.4vh; background: var(--glass), rgba(8, 16, 34, .35); box-shadow: 0 1px 0 rgba(255, 255, 255, .12); backdrop-filter: var(--glass-blur); }
-.ptabs { position: relative; display: flex; align-items: center; gap: 1.2vh; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: .6vh 1.2vh;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.4vh, #000 calc(100% - 2.4vh), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 2.4vh, #000 calc(100% - 2.4vh), transparent 100%); }
-.pside .ptab { flex: none; white-space: nowrap; padding: .8vh 1.6vh; font-size: 2.3vh; border-radius: 1vh; background: none; box-shadow: none; opacity: .6;
-  position: relative; transition: opacity .2s, background .2s, box-shadow .2s; }
-.pside .ptab::after { content: ""; position: absolute; left: 1.6vh; right: 1.6vh; bottom: 0; height: .4vh; border-radius: .2vh; background: var(--accent); opacity: 0; transition: opacity .2s; }
-.pside .ptab:hover { opacity: .9; }
-.pside .ptab.cur { opacity: 1; font-weight: 600; box-shadow: none; }
-.pside .ptab.cur::after { opacity: 1; }
-.pside .pside .ptab.sel, .pside .ptab.cur.sel { background: rgba(56, 189, 248, .2); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 2.4vh var(--accent-glow); }
-.ptab-key { flex: none; display: inline-grid; place-items: center; min-width: 3.6vh; height: 2.8vh; padding: 0 .8vh; border-radius: 99px; font-size: 1.4vh; font-weight: 700; background: #fff; color: #16171a; cursor: pointer; opacity: .85; }
-.ptab-key:hover { opacity: 1; }
-body.settings-page .pmain { width: 100%; max-width: 140vh; margin-inline: auto; padding: 3.4vh 4vw calc(7vh / var(--scale, 1)); }  /* the bottom 6vh stays free (button hints) */
-.pdetail { display: none; }
+body.settings-page .pside { display: flex; flex-direction: column; gap: 1vh; width: max-content; min-width: min(28vw, 64vh); max-width: calc(46vw / var(--scale, 1)); flex: none; padding: 7vh 2.4vw; overflow-y: auto; scrollbar-width: none;
+  background: var(--glass), rgba(8, 16, 34, .35); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .12); backdrop-filter: var(--glass-blur); }
+body.settings-page .pmain { padding: 7vh 4vw 4vh; }
 body.settings-page .ptop, body.settings-page .plist { width: 100%; max-width: 130vh; }
 body.settings-page .ptitle { font-size: 4.2vh; font-weight: 700; }
 body.settings-page .ptop { margin-bottom: 3vh; }
 body.settings-page .plist { min-height: 0; }
 body.settings-page .plist { animation: pageIn .4s var(--ease); }
 @keyframes pageIn { from { opacity: 0; transform: translateX(2vh); } }
+.pside-title { display: flex; align-items: center; gap: 1.6vh; font-size: 3.6vh; font-weight: 700; margin: 0 0 3.6vh 1.2vh; }
+.pside-title svg { width: 3.6vh; height: 3.6vh; flex: none; color: var(--accent); }
+.pcat { display: flex; align-items: center; gap: 1.8vh; padding: 1.8vh 2vh; border-radius: 1.4vh; font-size: 2.15vh; color: rgba(238, 244, 255, .7); cursor: pointer; white-space: nowrap;
+  transition: background .2s, box-shadow .2s, color .2s, transform .25s var(--ease); }
+.pcat svg { width: 2.8vh; height: 2.8vh; flex: none; }
+.pcat:hover { color: #fff; }
+.pcat.cur { color: #fff; background: var(--glass); box-shadow: var(--glass-edge); }
+.pcat.sel { background: var(--glass-strong), rgba(56, 189, 248, .16); box-shadow: inset 0 0 0 .25vh var(--accent), 0 0 3vh rgba(56, 189, 248, .25); transform: translateX(.6vh); }
+.pcat.sel svg, .pcat.cur svg { color: var(--accent); }
 .ptop { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1.6vh; }
 .ptitle { font-size: 3vh; font-weight: 600; letter-spacing: .02em; }
 .pbusy { font-size: 1.6vh; color: var(--accent); opacity: 0; transition: opacity .2s; }
@@ -1170,6 +1165,11 @@ body > :not(#intro, #world, main, #viewer, #padtester, script) { zoom: var(--sca
 #row, #title { transition: translate .16s ease-out; }
 body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
   translate: calc(clamp(15vh * var(--scale, 1) - 50vw, 50vw - 78vh * var(--scale, 1), 0px) / var(--scale, 1)) 0; }
+/* 32:9: the Settings column sits in the middle of the free space instead of leaving the right half empty */
+@media (min-aspect-ratio: 3/1) {
+  body.settings-page .ptop { margin-inline: auto; }
+  body.settings-page .plist { margin-inline: auto; max-width: 133.2vh; }  /* its 1.6vh padding each side, so the rows line up with the title */
+}
 /* Portrait: the news column goes under the details instead of a narrow strip beside them, and the viewer's filmstrip,
    which scrolls there, fades at its ends (the padding keeps the fade off the first and last thumbnails until it scrolls) */
 @media (max-aspect-ratio: 1/1) {
@@ -1180,6 +1180,11 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 8vh), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 8vh), transparent); }
   .v-strip { padding: .8vh 3vh; -webkit-mask-image: linear-gradient(to right, transparent, #000 3vh, #000 calc(100% - 3vh), transparent);
     mask-image: linear-gradient(to right, transparent, #000 3vh, #000 calc(100% - 3vh), transparent); }
+}
+/* Tall portrait: the Settings categories are an icon rail (the page title names the current one), so the rows keep their width */
+@media (max-aspect-ratio: 3/4) {
+  body.settings-page .pside { min-width: 0; }
+  .pside-title > span, .pcat > span { display: none; }
 }
 /* The smallest captions get a floor in pixels, so they stay readable on small and low-resolution screens (1080p and up
    are unchanged). Below about 580px tall the floor stops at 1.9vh, so a caption is never bigger than the text it goes with.
@@ -1355,42 +1360,6 @@ body.trim-open.quick-open #quick { z-index: 10; }
 .prow.sel .pv { background: rgba(56, 189, 248, .18); }
 .prow .pic svg { width: 3vh; height: 3vh; opacity: .85; }
 .prow .pl { font-weight: 500; }
-/* Settings page: the detail panel and lighter rows */
-.pdetail { flex-direction: column; gap: 2.2vh; min-height: 0; padding: 4.4vh 4vh; border-radius: 2.2vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent;
-  background: var(--glass-strong), rgba(12, 22, 44, .5); box-shadow: var(--glass-edge); }
-.pdetail > * { flex: none; }
-.pd-head { display: flex; align-items: center; gap: 2.2vh; }
-.pd-ic { display: grid; place-items: center; flex: none; }
-.pd-ic .pic { width: 5.4vh; height: 5.4vh; }
-.pd-ic .pic svg { width: 5vh; height: 5vh; color: var(--accent); opacity: 1; }
-.pd-ic .plogo { width: 5vh; height: 5vh; }
-.pd-ic .plogo:is(.nintendo, .sega, .playstation2, .playstation3, .playstation4, .playstation5, .playstationportable, .playstationvita, .wii, .wiiu, .nintendo3ds, .nintendogamecube, .nec) { width: 10vh; }
-.pd-title { font-size: 4.2vh; font-weight: 700; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
-.pd-body { font-size: 2.1vh; line-height: 1.55; opacity: .8; overflow-wrap: anywhere; }
-.pd-body.warn { color: #ffb4a8; opacity: 1; }
-.pd-bar { position: relative; height: 1.3vh; border-radius: .7vh; background: rgba(255, 255, 255, .2); overflow: hidden; }
-.pd-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-.pd-bar.busy i { width: 30%; animation: pdBusy 1.4s ease-in-out infinite; }
-@keyframes pdBusy { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
-.pd-value { align-self: flex-start; max-width: 100%; padding: .8vh 2vh; border-radius: 99px; background: rgba(255, 255, 255, .1); font-size: 2.2vh; color: #bfe6ff; overflow-wrap: anywhere; }
-.pd-value.on { background: rgba(56, 189, 248, .22); color: #fff; }
-.pd-hint { font-size: 1.6vh; opacity: .5; }
-/* On / Off as a switch, and the chevron of a row that opens a page */
-.pswitch { position: relative; flex: none; width: 6.4vh; height: 3.4vh; border-radius: 99px; background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 .25vh rgba(255, 255, 255, .55); transition: background .2s, box-shadow .2s; }
-.pswitch i { position: absolute; left: .5vh; top: .5vh; width: 2.4vh; height: 2.4vh; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
-.pswitch.on { background: var(--accent); box-shadow: none; }
-.pswitch.on i { transform: translateX(3vh); background: #06142a; }
-.pchev { display: grid; place-items: center; flex: none; width: 3.4vh; height: 3.4vh; border-radius: 50%; box-shadow: inset 0 0 0 .2vh rgba(255, 255, 255, .45); }
-.pchev svg { width: 2vh; height: 2vh; }
-/* a wide enough window: rows left (about 42%), the detail panel right. Pictures use the whole width; a narrow or tall window keeps one column */
-@media (min-aspect-ratio: 13/10) {
-  body.settings-page:not(.pfull) .pmain { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 3vw; max-width: 210vh; }
-  body.settings-page:not(.pfull) :is(.ptop, .plist) { grid-column: 1; width: auto; max-width: none; }
-  body.settings-page:not(.pfull) .pdetail { display: flex; grid-column: 2; grid-row: 1 / 3; margin-bottom: 1.6vh; }
-  body.settings-page:not(.pfull) .prow .ps, body.settings-page:not(.pfull) .prow.sel .ps { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; -webkit-line-clamp: unset; }
-  body.settings-page:not(.pfull) .prow-main > div { min-width: 0; }  /* so a long description is cut with an ellipsis instead of running under the value */
-  body.settings-page:not(.pfull) .prow .pv { max-width: 40%; }
-}
 /* Store › Calendar: a month's heading across the grid */
 .np-month { grid-column: 1 / -1; font-size: 2.4vh; font-weight: 600; margin-top: 1vh; }
 
