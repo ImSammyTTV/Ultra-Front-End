@@ -3532,6 +3532,7 @@ function panelItems() {
   const accountRow = (a, key, label, view, sub, body) => a.problem?.kind === 'expired'
     ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, act: () => setView(view) }
     : removable(key, label, a.problem ? a.problem.text : sub, '/api/accounts/remove', body);
+  const disconnect = (name, label) => acc[name] ? [removable('drop-' + name, `Disconnect ${label}`, `Removes this ${label} account from Ultra Front End`, '/api/accounts/remove', { name }, `Removed ${label}`)] : [];
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
     { kind: 'input', id: 'pname', label: 'Your name', value: prof.name || '', placeholder: 'Shown in the top corner', max: NAME_MAX },
@@ -3632,6 +3633,7 @@ function panelItems() {
     { kind: 'input', id: 'key', label: 'Steam Web API key', secret: true, value: '', placeholder: '32 letters and numbers' },
     { kind: 'note', label: 'Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), 'Steam connected', subReturn()) },
+    ...disconnect('steam', 'Steam'),
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'ra') return [
@@ -3699,6 +3701,7 @@ function panelItems() {
     { kind: 'note', label: 'After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.' },
     { kind: 'input', id: 'code', label: '2. Paste the code', secret: true, value: '', placeholder: 'authorizationCode…' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), 'Epic connected', subReturn()) },
+    ...disconnect('epic', 'Epic Games'),
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'gog') return [
@@ -3707,6 +3710,7 @@ function panelItems() {
     { kind: 'note', label: 'After signing in you land on a mostly blank page. Copy its whole address (it contains "code=") and paste it below.' },
     { kind: 'input', id: 'gogcode', label: '2. Paste the address', value: '', placeholder: 'https://embed.gog.com/on_login_success?…' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/gog', { code: val('gogcode') }), 'GOG connected', subReturn()) },
+    ...disconnect('gog', 'GOG'),
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'accounts') return [
@@ -4820,7 +4824,7 @@ addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); saf
 // pointer is used and goes again with the controller or the keys, so a controller-only screen never has it.
 const pointerUsed = on => document.body.classList.toggle('ptr', on);
 $('#backbtn').addEventListener('click', () => inputFrom('mouse', 'back'));  // exactly B: the page on top decides what that closes
-$('#launch').addEventListener('click', () => { if (S.busy) cancelLaunch(); });  // a tap hides the launch screen as B does
+$('#launch').addEventListener('click', e => { if (S.busy && e.detail < 2) cancelLaunch(); });  // a tap hides the launch screen as B does (not the second click of the double-click that started the game)
 document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
 addEventListener('pointerdown', () => pointerUsed(true), { capture: true, passive: true });
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch

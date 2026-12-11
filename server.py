@@ -654,6 +654,8 @@ def scan_steam_account(acc):
     except (urllib.error.URLError, ValueError, KeyError) as e:
         kept = load("steam-owned-cache.json", {})
         if kept.get("steamid") == acc["steamid"] and kept.get("games"):
+            for g in kept["games"]:  # a cover kept from Steam's own folder has to be found again, or its address leads nowhere
+                g["cover"] = steam_cover(g["appid"])
             raise StaleScan(kept["games"], e) from e
         raise
     found = [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
@@ -3557,7 +3559,8 @@ def web_art(url, cfg, kind="cover"):
     hit = (have.get(key + "-t") if kind == "cover" else None) or have.get(key)
     if hit:
         return f"/api/art/{os.path.splitext(os.path.basename(hit[0]))[0]}?v={hit[1]}"
-    if cfg.get("onlineCovers") and remote_art_host_ok(url):
+    # (no copies are fetched before the setup guide is finished: its privacy step says so)
+    if cfg.get("onlineCovers") and (cfg.get("profile") or {}).get("setupDone") and remote_art_host_ok(url):
         queue_remote_art(url, kind)
     return url
 
@@ -5253,7 +5256,7 @@ def scan_all():
         errors.append(f"ROMs folder {root} isn't available")
 
     remote = [g for g in games.values() if g.get("appid") and g["cover"].startswith(STEAM_CDN.split("{")[0])]
-    if remote:
+    if remote and not setup_pending():  # asks Steam's store about each of them: held until the setup guide is finished
         art = steam_store_art([g["appid"] for g in remote])
         for g in remote:
             g["cover"] = art.get(g["appid"]) or g["cover"]
@@ -13745,7 +13748,10 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("A Steam Web API key is 32 letters and numbers")
                 try:
                     sid = resolve_steam_id(body.get("profile") or "", key)
-                    scan_steam_account({"steamid": sid, "key": key})  # fails here if the key or profile is wrong/private
+                    try:
+                        scan_steam_account({"steamid": sid, "key": key})  # fails here if the key or profile is wrong/private
+                    except StaleScan as s:  # the list kept from last time is no proof that this key works
+                        raise s.cause from None
                 except urllib.error.HTTPError as e:
                     raise ValueError("Steam didn't accept that API key" if e.code in (401, 403) else "Steam couldn't be reached. Try again.") from e
                 accounts = load("accounts.json", {})
