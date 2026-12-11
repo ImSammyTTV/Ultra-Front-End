@@ -5,6 +5,8 @@ copy of itself into C:\\Ultra-Front-End\\App, beside the ROMs and Emulators fold
 administrator prompt, so the copy keeps updating itself; %LOCALAPPDATA%\\Programs\\Ultra Front End on a PC that won't allow
 it, which is also where Setup installed before 1.2.5: an install there is moved over, settings and all), adds Start menu and desktop shortcuts and an entry in
 Settings > Apps, then offers to open it. That entry runs the installed copy with --uninstall, which shows the same window.
+With --silent (how winget runs it: --setup --silent, and --uninstall --silent) there's no window: it does the same work,
+keeps the settings on uninstall, and exits 0 when it worked, 1 when it didn't.
 
 Runs before the helper (server.py) is imported, so Setup never makes a data folder beside the download. Settings aren't
 copied: the installed app finds the ones the copy used before where they are (server.data_folder).
@@ -105,10 +107,11 @@ def old_install():
 
 
 def stop_copies(folder):
-    """Ends Ultra Front End running from this folder (the window and the helper in the tray), and no other copy."""
+    """Ends Ultra Front End running from this folder (the window and the helper in the tray), and no other copy. Not this
+    program, nor the one-file exe's own launcher that started it (its parent): killing that would end it with -1."""
     enc = base64.b64encode(folder.rstrip("\\").encode("utf-16-le")).decode()
     script = (f"$d = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{enc}')) + '\\'; "
-              f"Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {os.getpid()} -and $_.Path -and "
+              f"Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {os.getpid()} -and $_.Id -ne {os.getppid()} -and $_.Path -and "
               f"$_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }} | Stop-Process -Force")
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()],
                    capture_output=True, timeout=60, creationflags=NO_WINDOW)
@@ -222,14 +225,14 @@ class Api:
         if want_desktop:
             self._say("Putting a shortcut on the desktop…", 0.84)
             shortcut(place, exe)
-        elif os.path.isfile(place):
+        elif want_desktop is not None and os.path.isfile(place):  # (None, a silent install: one already there stays)
             os.remove(place)
         self._say("Adding it to Settings › Apps…", 0.94)
         size = sum(os.path.getsize(os.path.join(TARGET, f)) for f in os.listdir(TARGET) if os.path.isfile(os.path.join(TARGET, f))) // 1024
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
             for name, value in (("DisplayName", NAME), ("DisplayVersion", version()), ("Publisher", "ImSammyTTV"),
                                 ("DisplayIcon", f"{exe},0"), ("InstallLocation", TARGET), ("UninstallString", f'"{exe}" --uninstall'),
-                                ("QuietUninstallString", f'"{exe}" --uninstall'), ("URLInfoAbout", "https://github.com/ImSammyTTV/Ultra-Front-End")):
+                                ("QuietUninstallString", f'"{exe}" --uninstall --silent'), ("URLInfoAbout", "https://github.com/ImSammyTTV/Ultra-Front-End")):
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
             for name, value in (("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", size)):
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
@@ -355,6 +358,16 @@ def main(mode="install"):
     elif getattr(sys, "frozen", False):
         TARGET = os.path.dirname(sys.executable)  # Uninstall removes the copy it was started from
     api = Api(mode)
+    if "--silent" in sys.argv:  # winget: no window, no questions (no desktop shortcut; settings kept on uninstall)
+        if mode == "install":
+            api._run(api._install, None)
+        else:
+            api._run(api._uninstall, False)
+        if api.work.error:
+            sys.stderr.write(api.work.error + "\n")
+            raise SystemExit(1)
+        api.close()  # (an uninstall's folder goes once this has exited)
+        raise SystemExit(0)
     with open(os.path.join(APP, "setup.html"), encoding="utf-8") as f:
         page = f.read().replace('src="icon.png"', 'src="data:image/png;base64,'
                                 + base64.b64encode(open(os.path.join(APP, "icon.png"), "rb").read()).decode() + '"')
