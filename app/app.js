@@ -2049,7 +2049,10 @@ function sideMove(dx, dy) {
   if (was !== `${NP.sideRow} ${NP.sideCol}`) { tick(700, .04); sideShow(); }
 }
 // the top of the list fades out under the tabs once it has been scrolled
-$('#newspage').addEventListener('scroll', e => { if (e.target.matches?.('.pl-list, .pl-side')) e.target.classList.toggle('scrolled', e.target.scrollTop > 4); }, true);
+$('#newspage').addEventListener('scroll', e => { const t = e.target;
+  if (t.matches?.('.pl-list, .pl-side')) t.classList.toggle('scrolled', t.scrollTop > 4);
+  // the card grid's fade grows with the first stretch of scrolling (styles.css), so nothing pops
+  else if (t.matches?.('.np-grid')) { const s = Math.min(Math.round(t.scrollTop), 200); if (t._s !== s) t.style.setProperty('--s', (t._s = s) + 'px'); } }, true);
 $('#newspage').addEventListener('click', e => {
   const shot = e.target.closest('.pl-shot'), shop = e.target.closest('.pl-shops > div');
   if (shot) openViewer(+shot.dataset.i, infoMedia(INFO.get(priceGame()?.id)));
