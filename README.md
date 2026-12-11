@@ -5,7 +5,7 @@
 <p align="center">
   Ultra Front End is a free game launcher for Windows that works like a console's home screen.<br>
   It fills the screen and puts your PC games, emulators and ROMs in one place.<br>
-  It's made for playing with a controller, on a TV or at your desk.
+  It's made for playing with a controller, on a TV, at your desk or on a Windows handheld.
 </p>
 
 <p align="center">
