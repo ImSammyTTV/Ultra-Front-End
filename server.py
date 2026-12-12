@@ -1885,19 +1885,36 @@ def job_progress(stage, done=None, total=None, percent=None, force=False):
                    done=done, total=total or None, at=now)
 
 
+class JobCancelled(ValueError):
+    """The person cancelled the download a queue job was making (a ValueError, so the job fails quietly and is dropped)."""
+
+
 def copy_progress(response, output, size=0, limit=0):
     """response -> output in 256 KB pieces as they arrive, telling the queue job how far it's got (from Content-Length, or
-    the size the caller knows). limit: stop after that many bytes."""
+    the size the caller knows). limit: stop after that many bytes. A job can be cancelled only while it is in here (see
+    cancel_job): the next piece is not read, and the caller's own cleanup removes what was written."""
     total = int(response.headers.get("Content-Length") or 0) or size
-    done = 0
+    done, job = 0, getattr(JOB_LOCAL, "job", None)
+    if job:
+        job["cancellable"] = True
     job_progress(N("Downloading"), 0, total, force=True)
-    while not limit or done < limit:
-        chunk = response.read(min(256 << 10, limit - done) if limit else 256 << 10)
-        if not chunk:
-            break
-        output.write(chunk)
-        done += len(chunk)
-        job_progress(N("Downloading"), done, total)
+    try:
+        while not limit or done < limit:
+            if job and job.get("cancel"):
+                break
+            chunk = response.read(min(256 << 10, limit - done) if limit else 256 << 10)
+            if not chunk:
+                break
+            output.write(chunk)
+            done += len(chunk)
+            job_progress(N("Downloading"), done, total)
+    finally:
+        if job:
+            with QUEUE_COND:  # (cancel_job asks under the same lock: a cancel is either seen here or refused, never lost)
+                job["cancellable"] = False
+    if job and job.get("cancel"):
+        job["stopped"] = True
+        raise JobCancelled("Cancelled")
     job_progress(N("Downloading"), done, total or done, force=True)
     return done
 
@@ -3071,7 +3088,7 @@ def command_args(text):
 def url_of(path):
     """The address in an internet shortcut (.url)."""
     try:
-        m = re.search(r"^\s*URL\s*=\s*(\S.*?)\s*$", read(path), re.M | re.I)
+        m = re.search(r"^\s*URL\s*=\s*(\S.*?)\s*$", read(path, 16384), re.M | re.I)
     except OSError:
         return ""
     return m.group(1) if m else ""
@@ -3131,6 +3148,15 @@ def scan_library(lib, cfg):
         if lib.get("system"):  # an emulator set up for one game (PlayStation Home in its own RPCS3): listed with that console
             g.update({"id": gid("rom", " ".join([path, *(lib.get("args") or [])])), "source": "Emulators", "system": lib["system"], "group": lib["system"]})
         return [g]
+    if kind == "link":  # a launcher link from a shortcut (Steam, Epic...): one game, started the way the launcher's own shortcut starts it
+        if not launcher_uri_ok(path):  # (checked again here: a restored backup can't plant anything else to open)
+            return []
+        steam = re.fullmatch(r"steam://(?:rungameid|run)/(\d+)", path, re.I)
+        if steam:
+            return [steam_game(steam.group(1), lib.get("title") or path, True)]
+        gid_ = gid("link", path)
+        return [{"id": gid_, "title": lib.get("title") or path, "group": lib["name"], "source": lib["name"], "installed": True, "minutes": 0, "lastPlayed": 0,
+                 "cover": "", "launch": {"type": "uri", "uri": path}}]
     if kind == "folder":  # a folder of anything, added as one tile: Play opens it
         if not os.path.isdir(path):
             return []
@@ -5693,7 +5719,7 @@ def folder_snapshot():
                 out += sorted(os.path.join(lib["path"], f) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url")))
             except OSError:
                 pass
-        elif lib["type"] not in ("game", "folder"):  # (a folder tile doesn't change with what's in it: a big movies folder isn't walked)
+        elif lib["type"] not in ("game", "folder", "link"):  # (a folder tile doesn't change with what's in it: a big movies folder isn't walked)
             fingerprint(lib["path"], 4, out)
     return sorted(out)
 
@@ -11059,10 +11085,115 @@ def add_library(kind, provider=None, body=None):
     return lib
 
 
+# ---------- many games at once, from a folder of shortcuts (Settings › Libraries) ----------
+SHORTCUTS_MAX = 300  # shortcuts looked at in one folder
+SHORTCUT_TITLE_MAX = 120  # as long as a title can be renamed to
+LAUNCHER_SCHEMES = ("steam", "com.epicgames.launcher", "origin2", "uplay", "amazon-games")  # the links the app already starts games with
+
+
+def launcher_uri_ok(uri):
+    """A link to a game in one of the launchers the app already starts games through: Steam (rungameid or run, with a game's
+    number), Epic Games, the EA app, Ubisoft Connect or Amazon Games. Nothing else is ever opened from a shortcut."""
+    if not isinstance(uri, str) or len(uri) > 1000 or re.search(r"[\x00-\x20\x7f-\x9f\"<>^|]", uri):
+        return False
+    m = re.match(r"([a-z][a-z0-9+.-]*)://", uri, re.I)
+    if not m or m.group(1).lower() not in LAUNCHER_SCHEMES:
+        return False
+    if m.group(1).lower() == "steam":
+        s = re.fullmatch(r"steam://(?:rungameid|run)/(\d{1,10})", uri, re.I)
+        return bool(s) and int(s.group(1)) < 2 ** 32
+    return len(uri) > len(m.group(0))
+
+
+def shortcut_candidates(folder):
+    """The shortcuts (.lnk and .url) directly in a folder, at most SHORTCUTS_MAX, each as {"file", "name", "target", "ok",
+    "reason", "lib"}: lib is the library entry that adds it (as the single add does: a program as a game, a launcher link as
+    a link), and ok says whether it may be added. Plain web links (http, https) are left out and counted. Nothing is run:
+    a .lnk is read with Windows' own shortcut object, a .url as text. Returns (items, left_out_by_the_limit, web_links)."""
+    try:
+        files = sorted((f for f in os.listdir(folder) if f.lower().endswith((".lnk", ".url")) and os.path.isfile(os.path.join(folder, f))), key=str.lower)
+    except OSError:
+        raise ValueError(T("That folder isn't there any more"))
+    more, files = max(0, len(files) - SHORTCUTS_MAX), files[:SHORTCUTS_MAX]
+    links = shortcut_targets([os.path.join(folder, f) for f in files if f.lower().endswith(".lnk")])
+    cfg, windows = config(), os.path.normcase(os.environ.get("SystemRoot") or r"C:\Windows") + os.sep
+    have_libs, have_ids = {l["id"] for l in cfg["libraries"]}, set(STATE["byId"])
+    have_runs = {(os.path.normcase(g["launch"]["exe"]), tuple(g["launch"].get("args") or [])) for g in STATE["games"] if (g.get("launch") or {}).get("type") == "exe"}
+    have_uris = {g["launch"]["uri"].lower() for g in STATE["games"] if (g.get("launch") or {}).get("type") == "uri"}
+    items, seen, web = [], {}, 0
+    for f in files:
+        path = os.path.join(folder, f)
+        link = links.get(path) or {}
+        target = (url_of(path) if f.lower().endswith(".url") else link.get("target") or "").strip()
+        if re.match(r"https?://", target, re.I):
+            web += 1
+            continue
+        name = re.sub(r"\s*-\s*Shortcut$", "", clean_title(os.path.splitext(f)[0]), flags=re.I)
+        name = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", name).split())[:SHORTCUT_TITLE_MAX] or "Game"
+        item, lib, dup = {"file": f, "name": name, "target": target[:300], "ok": False, "reason": "", "lib": None}, None, None
+        if target.lower().endswith(".exe") and not re.match(r"[a-z][a-z0-9+.-]+://", target, re.I):  # (a file:// address isn't a path)
+            args = link.get("args") or ""
+            if not os.path.isabs(target) or not os.path.isfile(target):
+                item["reason"] = T("Its target isn't there any more")
+            elif os.path.normcase(target).startswith(windows):
+                item["reason"] = T("It opens a Windows program, not a game")
+            elif not launch_text_ok(args):  # the same check as a game's own extra arguments
+                item["reason"] = T("Its arguments are too long or have line breaks")
+            else:
+                exe = os.path.normpath(target)
+                lib = {"type": "game", "path": exe, "name": "PC Ports", "title": name}
+                if args.strip():
+                    lib["args"] = launch_arg_list(args)
+                dup = gid("pc", exe) in have_ids or (os.path.normcase(exe), tuple(lib.get("args") or [])) in have_runs
+        elif launcher_uri_ok(target):
+            lib = {"type": "link", "path": target, "name": "PC Ports", "title": name}
+            steam = re.fullmatch(r"steam://(?:rungameid|run)/(\d+)", target, re.I)
+            dup = (f"steam-{steam.group(1)}" in have_ids) if steam else (gid("link", target) in have_ids or target.lower() in have_uris)
+        else:
+            item["reason"] = T("It doesn't open a program or a game launcher")
+        if lib:
+            lib["id"] = gid("lib", lib["type"] + lib["path"])
+            if dup or lib["id"] in have_libs:
+                item["reason"] = T("Already in your library")
+            elif lib["id"] in seen:
+                item["reason"] = T("Same game as {name}", name=seen[lib["id"]])
+            else:
+                item.update(ok=True, lib=lib)
+                seen[lib["id"]] = name
+        items.append(item)
+    return items, more, web
+
+
+def add_shortcut_games(folder, files):
+    """Add the chosen shortcuts of a folder as games, as many as pass shortcut_candidates' checks now (the page's list is
+    only a list of names: what is added is read from the folder again). Nothing is started. Returns (added, skipped)."""
+    if not isinstance(files, list) or len(files) > SHORTCUTS_MAX or not all(isinstance(f, str) and f == os.path.basename(f) for f in files):
+        raise ValueError(T("Choose the shortcuts again"))
+    items = {i["file"]: i for i in shortcut_candidates(folder)[0]}
+    chosen = [items[f]["lib"] for f in dict.fromkeys(files) if f in items and items[f]["ok"]]
+    if chosen:
+        with OVERRIDES_LOCK:  # adding a game means seeing it: one hidden earlier is shown again
+            overrides, changed = load("overrides.json", {}), False
+            for lib in chosen:
+                if lib["type"] == "game" and (o := overrides.get(gid("pc", lib["path"]))) and o.pop("hidden", None):
+                    changed = True
+                    if not o:
+                        overrides.pop(gid("pc", lib["path"]))
+            if changed:
+                store("overrides.json", overrides)
+        with CONFIG_LOCK:
+            cfg = config()
+            known = {l["id"] for l in cfg["libraries"]}
+            chosen = [l for l in chosen if l["id"] not in known]
+            cfg["libraries"] += chosen
+            store("config.json", cfg)
+    return len(chosen), len(set(files)) - len(chosen)
+
+
 def settings_view():
     cfg, accounts = config(), load("accounts.json", {})
     libs = [{"id": l["id"], "type": l["type"], "name": l["name"], "path": l["path"], "emulator": l.get("emulator"),
-             "provider": l.get("provider"), "count": STATE["counts"].get("lib:" + l["id"], 0)} for l in cfg["libraries"]]
+             "provider": l.get("provider"), "title": l.get("title") if l["type"] in ("game", "link") else None, "count": STATE["counts"].get("lib:" + l["id"], 0)} for l in cfg["libraries"]]
     acc = {}
     users = steam_users()
     if "steam" in accounts:
@@ -12578,6 +12709,7 @@ def unqueue(systems):
 # --- installing emulators one at a time, in the background
 QUEUE = {"jobs": [], "next": 0, "worker": None, "batch": 0}  # batch: the first job queued since it was last idle ("2 of 5")
 QUEUE_COND = threading.Condition()
+CANCELLED_UPDATES = {}  # {emulator: the version whose update was cancelled}: the daily check doesn't queue that one again by itself
 
 
 def new_batch():
@@ -12617,13 +12749,59 @@ def install_worker():
             install_job(job)
         finally:
             JOB_LOCAL.job = None
+        with QUEUE_COND:
+            job["finished"] = time.time()
+            if job.get("stopped"):  # cancelled while it downloaded: nothing is kept of it, and it leaves the list
+                QUEUE["jobs"].remove(job)
+
+
+def cancel_job(jid):
+    """Take a job out of the queue. One still waiting just goes. One that's running stops at the next piece of its download
+    (copy_progress) and cleans up after itself; an installer or an unpacking already under way can't be cut off safely, so
+    that is refused. Returns "removed" or "stopping"."""
+    with QUEUE_COND:
+        job = next((j for j in QUEUE["jobs"] if j["id"] == jid), None)
+        if not job or job["state"] not in ("waiting", "installing"):
+            raise ValueError(T("That download has already finished"))
+        if job["state"] == "installing" and not job.get("cancellable"):
+            raise ValueError(T("{name} can't be stopped just now: it is installing. Try again in a moment.", name=job["emulator"]))
+        if job.get("update"):
+            CANCELLED_UPDATES[job["update"]] = job.get("to") or ""
+        if job["state"] == "waiting":
+            QUEUE["jobs"].remove(job)
+            return "removed"
+        job["cancel"] = True
+        return "stopping"
+
+
+def retry_job(jid):
+    """Put a failed job back at the end of the queue (the same thing again; the failed one leaves the list)."""
+    with QUEUE_COND:
+        job = next((j for j in QUEUE["jobs"] if j["id"] == jid), None)
+    if not job or job["state"] != "failed":
+        raise ValueError(T("That one isn't waiting to be tried again"))
+    if job.get("update"):
+        queued = queue_emulator_updates([job["update"]])
+    elif job.get("extra"):
+        queued = queue_extra(job["extra"]) or 1
+    elif job.get("launcher"):
+        queued = queue_launcher(job["launcher"]) or 1
+    else:
+        queue_install(job["systems"])
+        queued = 1
+    with QUEUE_COND:
+        if job in QUEUE["jobs"]:
+            QUEUE["jobs"].remove(job)
+    if not queued:
+        raise ValueError(T("{name} is up to date", name=job["emulator"]))
 
 
 def install_job(job):
     if job.get("update"):  # a newer version of an emulator that's already set up
         try:
+            to = (EMU_UPDATES["github"].get(job["update"]) or EMU_UPDATES["winget"].get(job["update"]) or {}).get("to", "")
             update_emulator(job["update"])
-            job.update(state="ready", error="")
+            job.update(state="ready", error="", version=(load("emu-versions.json", {}).get(job["update"]) or {}).get("tag") or to)
         except Exception as e:
             job.update(state="failed", error=(str(e) or type(e).__name__)[:200])
             if not isinstance(e, ValueError):
@@ -12905,7 +13083,8 @@ def queue_emulator_updates(names):
             new_batch()
             QUEUE["next"] += 1
             QUEUE["jobs"].append({"id": QUEUE["next"], "emulator": name, "update": name, "systems": list(info["systems"]),
-                                  "package": (name, "update"), "state": "waiting", "error": ""})
+                                  "package": (name, "update"), "state": "waiting", "error": "", "to": info.get("to", "")})
+            CANCELLED_UPDATES.pop(name, None)  # asked for now: that is not "by itself" any more
             added += 1
         if added and not QUEUE["worker"]:
             QUEUE["worker"] = threading.Thread(target=install_worker, daemon=True)
@@ -13012,7 +13191,7 @@ def watch_emulator_updates():
                 with EMU_UPDATE_LOCK:
                     check_emulator_updates()
             if EMU_UPDATES["github"] and not update_busy() and not any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
-                queue_emulator_updates([n for n, i in EMU_UPDATES["github"].items() if not emulator_running(i["folder"])])
+                queue_emulator_updates([n for n, i in EMU_UPDATES["github"].items() if CANCELLED_UPDATES.get(n) != i.get("to") and not emulator_running(i["folder"])])
         except Exception:
             log_error()
         time.sleep(1800)
@@ -13029,7 +13208,12 @@ def job_info(job):
 
 
 def queue_view():
-    return {"jobs": [{"emulator": j["emulator"], "systems": j["systems"], "update": j.get("update") or "", **job_info(j)} for j in QUEUE["jobs"]],
+    """Every job of this session, in order. kind: update, launcher, extra or emulator; cancellable: it can be cancelled now (a
+    waiting job always; a running one only while it downloads); finished: when it ended (0: not yet)."""
+    return {"jobs": [{"emulator": j["emulator"], "systems": j["systems"], "update": j.get("update") or "", **job_info(j),
+                      "kind": "update" if j.get("update") else "launcher" if j.get("launcher") else "extra" if j.get("extra") else "emulator",
+                      "version": j.get("version") or "", "finished": j.get("finished") or 0,
+                      "cancellable": j["state"] == "waiting" or bool(j.get("cancellable") and not j.get("cancel")), "cancelling": bool(j.get("cancel"))} for j in QUEUE["jobs"]],
             "busy": any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]), "batch": QUEUE["batch"]}
 
 
@@ -13054,8 +13238,15 @@ def install_presentmon():
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, asset["name"])
     part = target + ".part"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
-        copy_progress(response, output, asset.get("size") or 0)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
+            copy_progress(response, output, asset.get("size") or 0)
+    except BaseException:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        raise
     job_progress(N("Setting up"))
     with open(part, "rb") as f:
         head = f.read(2)
@@ -13407,10 +13598,10 @@ def install_recorder():
         raise ValueError(T("FFmpeg's download couldn't be checked. Try again later."))
     os.makedirs(os.path.dirname(RECORDER_DIR), exist_ok=True)
     part = RECORDER_DIR + ".zip.part"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
-        copy_progress(response, output, asset.get("size") or 0)
-    job_progress(N("Setting up"))
     try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
+            copy_progress(response, output, asset.get("size") or 0)
+        job_progress(N("Setting up"))
         if file_sha256(part) != digest[7:]:
             raise ValueError(T("The FFmpeg download was damaged. Try again."))
         fresh = RECORDER_DIR + ".new"
@@ -14426,6 +14617,12 @@ class Handler(SimpleHTTPRequestHandler):
                     names = [body["name"]] if isinstance(body.get("name"), str) else [*EMU_UPDATES["github"], *EMU_UPDATES["winget"]]
                     queue_emulator_updates(names)
                 return self.reply(settings_view())
+            if path in ("/api/downloads/cancel", "/api/downloads/retry"):  # the Downloads page: one job of the install queue, by its id
+                job = body.get("job")  # (a number: not "id", which the helper only takes as text)
+                if not isinstance(job, int) or isinstance(job, bool):
+                    raise ValueError(T("No such download"))
+                result = cancel_job(job) if path.endswith("cancel") else retry_job(job)
+                return self.reply({**settings_view(), "result": result or "queued"})
             if path == "/api/emulators/install":  # waits its turn in the install queue (/api/systems/queue)
                 if body.get("system") not in EMU_INSTALL:
                     raise ValueError(T("No such console"))
@@ -14505,6 +14702,17 @@ class Handler(SimpleHTTPRequestHandler):
                 if lib:
                     scan()
                 return self.reply({"added": lib["name"] if lib else None, "count": STATE["counts"].get("lib:" + lib["id"], 0) if lib else 0})
+            if path in ("/api/shortcuts/list", "/api/shortcuts/add"):  # Settings › Libraries › Add games from a folder of shortcuts
+                folder = chosen_path(body, "path", "dir", T("Choose a folder of shortcuts"))
+                if not folder:
+                    return self.reply({"cancelled": True})
+                if path.endswith("list"):
+                    items, more, web = shortcut_candidates(folder)
+                    return self.reply({"folder": folder, "items": [{k: v for k, v in i.items() if k != "lib"} for i in items], "more": more, "web": web})
+                added, skipped = add_shortcut_games(folder, body.get("files"))
+                if added:
+                    scan()
+                return self.reply({**settings_view(), "added": added, "skipped": skipped})
             if path == "/api/libraries/remove":
                 cfg = config()
                 cfg["libraries"] = [l for l in cfg["libraries"] if l["id"] != body.get("id")]
@@ -16427,7 +16635,7 @@ def backup_missing(cfg):
     """The folders and programs a restored config.json names that aren't on this PC (it may be another PC)."""
     paths = [cfg.get("romRoot")]
     for lib in cfg.get("libraries") or []:
-        if isinstance(lib, dict):
+        if isinstance(lib, dict) and lib.get("type") != "link":  # (a link is an address, not a file)
             paths += [lib.get("path"), lib.get("emulator")]
     for emu in (cfg.get("emulators") or {}).values():
         if isinstance(emu, dict):
