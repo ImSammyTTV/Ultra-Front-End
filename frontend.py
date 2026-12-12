@@ -203,9 +203,9 @@ def take_focus(overlay_hwnd, seconds=0.0, game_hwnd=None):
             user32.SetWindowPos(ctypes.c_void_p(overlay_hwnd), ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0013)  # the overlay above it
         if user32.GetForegroundWindow() != overlay_hwnd and user32.IsWindowVisible(ctypes.c_void_p(overlay_hwnd)):
             server.take_foreground(overlay_hwnd)
-        if time.time() >= until:
-            break
-        time.sleep(0.02)  # often: a game that minimizes is back before it shows
+        # often at first: a game that minimizes is back before it shows. After `seconds` it still watches, slowly, for as long
+        # as the menu is up: a game (or its store's own overlay) that takes the focus back would answer the controller again
+        time.sleep(0.02 if time.time() < until else 0.25)
 
 
 def game_still(x, y, w, h):
