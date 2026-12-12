@@ -278,10 +278,10 @@ function renderSys() {
   sysFocus();
 }
 function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
-// A handheld's own battery by the time: its level, a bolt while charging, and the time Windows estimates is left
+// This PC's own battery by the time (a handheld's, or a laptop's while unplugged): its level, a bolt while charging, and the time Windows estimates is left
 function qaBattery() {
   const b = SP.qa?.power;
-  if (!b || !SP.qa?.handheld) return '';
+  if (!b || !(SP.qa?.handheld || !b.charging)) return '';  // a handheld always; a laptop while it runs on its battery
   const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"/>`;
   const left = b.minutes ? ` · ${b.minutes >= 60 ? T('{h} h {m} min', { h: Math.floor(b.minutes / 60), m: b.minutes % 60 }) : T('{n} min', { n: b.minutes })}` : '';
   return `<span class="sp-batt">${b.charging ? icon('bolt') : ''}${icon('battery').replace('</svg>', bar + '</svg>')}<small>${b.level}%${left}</small></span>`;

@@ -6056,7 +6056,7 @@ function statusIcons() {
     const w = s?.wifi;
     if (w?.connected && !w.off) out.push(icon(w.signal == null || w.signal > 66 ? 'wifi' : w.signal > 33 ? 'wifi2' : 'wifi1'));
     else if (s?.down) out.push(icon('wifiOff'));
-    if (s?.power) out.push(`<span class="sti-batt">${stiBattery(s.power, !!s.handheld)}</span>`);
+    if (s?.power && (s.handheld || !s.power.charging)) out.push(`<span class="sti-batt">${stiBattery(s.power, true)}</span>`);  // a handheld always; a laptop while unplugged
   }
   const html = out.join('');
   if (html !== STI.html) { STI.html = html; el.innerHTML = html; }
