@@ -4298,7 +4298,7 @@ function panelItems() {
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
     { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
     ...saveSettingRows(),
-    ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d), ...((d.queue?.jobs || []).some(j => j.state !== 'ready') ? [downloadsRow(d)] : [])] : []),
+    ...(d.extras?.perf?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d), ...((d.queue?.jobs || []).some(j => j.state !== 'ready') ? [downloadsRow(d)] : [])] : []),
     { kind: 'head', label: T('Experimental') },
     { kind: 'row', key: 'homeapp', ic: icon('wide'), label: T('Windows full-screen mode home app'), value: HA.s?.registered ? T('Added') : '',
       sub: T('Offer Ultra Front End as the home app of Windows’ full-screen gaming mode. Not supported by Microsoft; needs Developer Mode'), act: () => { HA.s = null; HA.error = ''; setView('homeapp'); } },
@@ -4416,35 +4416,26 @@ function recorderRows(d, setup) {
       act: () => rm ? work(api('/api/extras/remove', { name: 'recorder' }), T('Video recording removed')) : (P.confirm = 'rec-rm', renderPanel()) }]),
   ];
 }
-function extraRows(d, setup) {
-  const pm = d.extras?.presentmon;
+function extraRows(d, setup) {  // the performance overlay: the app's own, it only needs Windows' permission to read frame times
+  const pm = d.extras?.perf;
   if (!pm?.available) return [];
-  const job = pm.job && pm.job.state !== 'ready' ? pm.job : null, what = T('FPS, frame times, CPU and GPU in games');
-  const install = () => job && job.state !== 'failed' ? toast(T('It’s on its way'), 2500)
-    : work(api('/api/extras/install', { name: 'presentmon' })).then(r => { if (r) { toast(T('Installing the performance overlay…'), 3000); watchQueue(); } });
-  if (!pm.installed) return [{ kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what }) : T('Performance overlay'),
-    value: job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : setup ? '' : T('Install'),
-    sub: job?.state === 'failed' ? T('Install failed: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job) : job ? T('Downloading Intel’s PresentMon from its GitHub page…')
-      : setup ? T('Press {button} to tick it and install Intel’s PresentMon, which reads frame times from Windows', { button: btn('a') }) : T('{what}. Installs Intel’s PresentMon', { what }), ...jobBar({ job }), act: install }];
-  const rm = P.confirm === 'pm-rm';
+  const modes = { off: T('Off'), compact: T('Compact'), bar: T('Bar'), detailed: T('Detailed') };
   return [
-    { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what }) : T('Performance overlay'), value: setup ? '✓' : PM_RIGHTS[pm.rights],
-      sub: `PresentMon ${pm.version} · ${{ ready: T('Ready to show in games'), signout: T('Windows gives you the permission at your next sign-in'),
-        needed: T('PresentMon needs permission to read frame times') }[pm.rights]}`, act: () => pm.rights === 'needed' ? allowPresentmon() : toast(PM_RIGHTS[pm.rights], 3000) },
-    ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: T('Show in games'), value: { off: T('Off'), compact: T('Compact'), full: T('Full') }[pm.mode] || pm.mode[0].toUpperCase() + pm.mode.slice(1),
-      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }), steps: false,
-      choices: [['off', T('Off')], ['compact', T('Compact')], ['full', T('Full')]].map(([value, label]) => ({ value, label })), cur: pm.mode,
+    { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what: T('FPS, frame times, CPU and GPU in games') }) : T('Performance overlay'),
+      value: setup && pm.rights === 'ready' ? '✓' : PM_RIGHTS[pm.rights], sub: { ready: T('Ready to show in games'), signout: T('Windows gives you the permission at your next sign-in'),
+        needed: T('The performance overlay needs Windows’ permission to read frame times') }[pm.rights], act: () => pm.rights === 'needed' ? allowPerf() : toast(PM_RIGHTS[pm.rights], 3000) },
+    ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: T('Show in games'), value: modes[pm.mode] || pm.mode[0].toUpperCase() + pm.mode.slice(1),
+      sub: T('Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change', { button: btn('a') }), steps: false,
+      choices: Object.entries(modes).map(([value, label]) => ({ value, label })), cur: pm.mode,
       set: v => api('/api/hud', { mode: v }).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
-    ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: T('Give permission'), value: T('Allow'), act: allowPresentmon,
+    ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: T('Give permission'), value: T('Allow'), act: allowPerf,
       sub: T('Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in') }] : []),
-    ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: T('Remove the performance overlay'), sub: rm ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Deletes PresentMon from the data folder'),
-      act: () => rm ? work(api('/api/extras/remove', { name: 'presentmon' }), T('Performance overlay removed')) : (P.confirm = 'pm-rm', renderPanel()) }]),
   ];
 }
-async function allowPresentmon() {
+async function allowPerf() {
   toast(T('Answer Windows’ prompt to give permission…'), 4000);
-  const r = await work(api('/api/extras/permission', { name: 'presentmon' }));
-  const now = r?.extras?.presentmon?.rights;
+  const r = await work(api('/api/extras/permission', { name: 'perf' }));
+  const now = r?.extras?.perf?.rights;
   if (now && now !== 'needed') toast(now === 'ready' ? T('Ready') : T('Done. Sign out of Windows and back in to finish.'), 6000);
 }
 // ---------- systems (Settings › Systems and the setup guide) ----------
@@ -4495,7 +4486,7 @@ function watchQueue() {
       } else {  // only how far it's got: onto the jobs already shown
         const byId = Object.fromEntries(q.jobs.map(j => [j.id, j]));
         P.data.queue = q;
-        [...(P.data.platforms || []).map(p => p.job), P.data.extras?.presentmon?.job].forEach(j => { if (j && byId[j.id]) Object.assign(j, byId[j.id]); });
+        (P.data.platforms || []).map(p => p.job).forEach(j => { if (j && byId[j.id]) Object.assign(j, byId[j.id]); });
       }
       renderPanel();
     }
@@ -5138,8 +5129,8 @@ function setupItems(d, prof) {
       ];
     }
     case 'setup-extras': {
-      const pm = d.extras?.presentmon, rec = d.extras?.recorder;
-      const chosen = pm?.installed || pm?.job && pm.job.state !== 'failed' || rec?.installed || rec?.job && rec.job.state !== 'failed';
+      const rec = d.extras?.recorder;
+      const chosen = rec?.installed || rec?.job && rec.job.state !== 'failed';
       return [
         { kind: 'note', label: T('Optional extras. Press {button} to tick one and it installs. You can add or remove them later in Settings › General.', { button: btn('a') }) },
         ...recorderRows(d, true),

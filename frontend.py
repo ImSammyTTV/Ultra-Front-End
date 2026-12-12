@@ -429,7 +429,7 @@ def tray_icon():
 
 def stop_children():
     """The helper is leaving: nothing it started may outlive it. An in-game menu would stay on top with nothing to close it,
-    a recording would never be saved, and PresentMon would keep running."""
+    a recording would never be saved, and Windows would keep the performance overlay's trace session going."""
     try:
         server.quick_wake_all()  # nothing is left frozen with no way to wake it
     except Exception:

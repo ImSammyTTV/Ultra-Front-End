@@ -195,9 +195,9 @@ function sysRows() {
     // Windows' HDR switch for the screen the app is on, when that screen reports HDR
     ...(SP.qa?.hdr?.supported ? [{ id: 'hdr', ic: 'monitor', label: T('HDR'), value: onOff(SP.qa.hdr.on), sub: SP.qa.hdr.on ? T('{button} turns it off', { button: btn('a') }) : T('{button} turns it on', { button: btn('a') }),
       run: () => qaDo({ action: 'hdr', on: !SP.qa.hdr.on }) }] : []),
-    // the FPS display over games: A steps through off, compact and full
-    ...(SP.qa?.perf ? [{ id: 'hud', ic: 'bolt', label: T('Performance overlay'), value: { off: T('Off'), compact: T('Compact'), full: T('Full') }[SP.qa.perf.mode] || SP.qa.perf.mode,
-      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }),
+    // the FPS display over games: A steps through off, compact, bar and detailed
+    ...(SP.qa?.perf ? [{ id: 'hud', ic: 'bolt', label: T('Performance overlay'), value: { off: T('Off'), compact: T('Compact'), bar: T('Bar'), detailed: T('Detailed') }[SP.qa.perf.mode] || SP.qa.perf.mode,
+      sub: T('Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change', { button: btn('a') }),
       run: () => api('/api/hud', {}).then(r => { SP.qa.perf = { mode: r.mode }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }] : []),
     ]),
     // Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on battery where there is one)

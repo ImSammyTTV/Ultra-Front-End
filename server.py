@@ -7709,26 +7709,37 @@ def hud_visible():
     return bool(RUN_NOW) and not overlay_open() and not frontend_in_front()
 
 
-def hud_installed():
-    import hud
-    return bool(hud.presentmon(DATA))
-
-
 def perf_mode_view():
-    """The performance overlay for Quick Access: its mode, or None while PresentMon isn't installed."""
-    import hud
-    return {"mode": hud_mode()} if hud.presentmon(DATA) else None
+    """The performance overlay for Quick Access: its mode."""
+    return {"mode": hud_mode()}
 
 
 def hud_mode(cycle=False, mode=None):
     import hud
-    if mode in hud.MODES:  # one chosen from the list in Settings
-        hud.MODE[0] = mode
-        store("hud.json", {"mode": hud.MODE[0]})
+    if isinstance(mode, str) and (mode in hud.MODES or mode in hud.ALIASES):  # one chosen from the list in Settings ("full" is the detailed panel's old name)
+        hud.MODE[0] = hud.mode_of(mode)
+        store("hud.json", {**load("hud.json", {}), "mode": hud.MODE[0]})
     elif cycle:
         hud.MODE[0] = hud.MODES[(hud.MODES.index(hud.MODE[0]) + 1) % len(hud.MODES)]
-        store("hud.json", {"mode": hud.MODE[0]})
+        store("hud.json", {**load("hud.json", {}), "mode": hud.MODE[0]})
     return hud.MODE[0]
+
+
+def hud_look():
+    """The performance overlay's size (data/hud-card.json, as the add-ons' card) and place (data/hud.json: one of
+    HUD_PLACES; none: the bar along the top edge, the detailed panel in the top right corner)."""
+    size, where = load("hud-card.json", {}).get("size", 1), load("hud.json", {}).get("place")
+    return {"size": max(.5, min(2.0, float(size))) if isinstance(size, (int, float)) else 1, "place": where if where in HUD_PLACES else ""}
+
+
+def hud_battery():
+    """This PC's battery for the performance overlay (none on a desktop), with the rate it charges (+) or drains (-) at in
+    watts when Windows knows it."""
+    b = system_battery()
+    if not b:
+        return None
+    st = battery_state()
+    return {**b, "watts": st.rate / 1000 if st and st.rate not in (0, -0x80000000) else None}  # 0x80000000: rate unknown
 
 
 # ---------- Quick Resume (Windows): freeze a running game, to carry on later while the PC stays on ----------
@@ -8379,7 +8390,7 @@ def overlay_state(tip=False):
     g = STATE["byId"].get(OVERLAY["game"]) or {}
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
-            "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
+            "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode(), "savestate": bool(state_keys(OVERLAY["game"])),
             "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None, **PAGE_LOOK,
             **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
@@ -9716,17 +9727,26 @@ def watch_low_battery():
         time.sleep(60)
 
 
-def battery_to_full():
-    """Minutes until the battery is full at the rate it is charging now, or None if Windows doesn't say (no rate yet, or not
-    charging): what is still missing divided by the charge rate, both in milliwatt-hours and milliwatts."""
+def battery_state():
+    """Windows' SystemBatteryState (CallNtPowerInformation): capacity and charge in milliwatt-hours, the rate in milliwatts
+    (negative while discharging), or None without a battery."""
     import ctypes
 
     class SBS(ctypes.Structure):
         _fields_ = [("ac", ctypes.c_ubyte), ("present", ctypes.c_ubyte), ("charging", ctypes.c_ubyte), ("discharging", ctypes.c_ubyte), ("spare", ctypes.c_ubyte * 3),
                     ("tag", ctypes.c_ubyte), ("max", ctypes.c_ulong), ("left", ctypes.c_ulong), ("rate", ctypes.c_long), ("time", ctypes.c_ulong), ("a1", ctypes.c_ulong), ("a2", ctypes.c_ulong)]
+    st = SBS()
+    if ctypes.windll.powrprof.CallNtPowerInformation(5, None, 0, ctypes.byref(st), ctypes.sizeof(st)) or not st.present:  # 5: SystemBatteryState
+        return None
+    return st
+
+
+def battery_to_full():
+    """Minutes until the battery is full at the rate it is charging now, or None if Windows doesn't say (no rate yet, or not
+    charging): what is still missing divided by the charge rate, both in milliwatt-hours and milliwatts."""
     try:
-        st = SBS()
-        if ctypes.windll.powrprof.CallNtPowerInformation(5, None, 0, ctypes.byref(st), ctypes.sizeof(st)) or not st.present or not st.charging:  # 5: SystemBatteryState
+        st = battery_state()
+        if not st or not st.charging:
             return None
         if st.rate <= 0 or not 0 < st.max < 10 ** 7 or st.left >= st.max:
             return None
@@ -15157,7 +15177,7 @@ def install_job(job):
         except Exception:
             log_error()
         return
-    if job.get("extra"):  # an extra (PresentMon): no systems to connect or rescan
+    if job.get("extra"):  # an extra (video recording): no systems to connect or rescan
         try:
             EXTRAS[job["extra"]][1]()
             job.update(state="ready", error="")
@@ -15554,59 +15574,8 @@ def queue_view():
 
 
 # --- extras: optional tools, installed through the same queue (Settings › General and the setup guide)
-PRESENTMON_REPO = "GameTechDev/PresentMon"
 PERF_LOG_USERS = "S-1-5-32-559"  # Performance Log Users, by SID: its name depends on Windows' language
 TOKEN_GROUPS = [None]  # this process's groups don't change until the user signs in again
-
-
-def install_presentmon():
-    """Intel's PresentMon console program (one exe) from its own GitHub releases into data/tools, for the performance overlay's FPS."""
-    rel = http_json(f"https://api.github.com/repos/{PRESENTMON_REPO}/releases/latest", timeout=30)
-    asset = next((a for a in rel.get("assets", []) if re.fullmatch(r"PresentMon-[0-9.]+-x64\.exe", a.get("name", ""))), None)
-    if not asset:
-        raise ValueError(T("PresentMon has no Windows download right now. Try again later."))
-    url, digest = asset["browser_download_url"], str(asset.get("digest") or "").lower()
-    if not on_project(url, PRESENTMON_REPO):
-        raise ValueError(T("PresentMon's download isn't on its own project"))
-    if not digest.startswith("sha256:"):  # a lone exe: never kept without GitHub's checksum
-        raise ValueError(T("PresentMon's download has no checksum to check it against. Try again later."))
-    folder = os.path.join(DATA, "tools")
-    os.makedirs(folder, exist_ok=True)
-    target = os.path.join(folder, asset["name"])
-    part = target + ".part"
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
-            copy_progress(response, output, asset.get("size") or 0)
-    except BaseException:
-        try:
-            os.remove(part)
-        except OSError:
-            pass
-        raise
-    job_progress(N("Setting up"))
-    with open(part, "rb") as f:
-        head = f.read(2)
-    if head != b"MZ" or file_sha256(part) != digest[7:] or (asset.get("size") and os.path.getsize(part) != asset["size"]):
-        os.remove(part)
-        raise ValueError(T("The PresentMon download was damaged. Try again."))
-    os.replace(part, target)
-    for old in glob.glob(os.path.join(folder, "PresentMon*.exe")):  # older versions: the overlay uses the newest anyway
-        if os.path.normcase(old) != os.path.normcase(target):
-            try:
-                os.remove(old)
-            except OSError:
-                pass
-    return target
-
-
-def remove_presentmon():
-    import hud
-    hud.MODE[0] = "off"  # its row goes with it, so nothing could turn the overlay off again
-    store("hud.json", {"mode": "off"})
-    hud.stop()
-    time.sleep(0.5)
-    for exe in glob.glob(os.path.join(DATA, "tools", "PresentMon*.exe")):
-        os.remove(exe)
 
 
 def token_groups():
@@ -15661,9 +15630,9 @@ def account_in_group(group):
         net.NetApiBufferFree(buf)
 
 
-def presentmon_rights():
-    """PresentMon reads frame data as an administrator or a member of Performance Log Users: 'ready', 'signout' (added, but
-    this sign-in doesn't have it yet) or 'needed'."""
+def perf_rights():
+    """The performance overlay reads frame times from Windows' graphics events, which takes an administrator or a member of
+    Performance Log Users: 'ready', 'signout' (added, but this sign-in doesn't have it yet) or 'needed'."""
     groups = token_groups()
     if PERF_LOG_USERS in groups or "S-1-16-12288" in groups or "S-1-16-16384" in groups:  # in the group, or running elevated (high or system level)
         return "ready"
@@ -15896,13 +15865,13 @@ def bring_forward(exe, title="", timeout=10):
     threading.Thread(target=run, daemon=True).start()
 
 
-def presentmon_permission():
+def perf_permission():
     """Add this account to Performance Log Users: net localgroup, as administrator, after Windows' own prompt."""
-    if presentmon_rights() != "needed":
+    if perf_rights() != "needed":
         return
     net = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "net.exe")
     code = run_elevated(net, f'localgroup "{perf_group_name()}" "{account_name()}" /add')
-    if code and presentmon_rights() == "needed":  # (2 is also 'already a member')
+    if code and perf_rights() == "needed":  # (2 is also 'already a member')
         raise ValueError(T("Windows couldn't add you to Performance Log Users (code {code})", code=code))
 
 
@@ -15970,8 +15939,7 @@ def remove_recorder():
     ENCODER[0] = None
 
 
-EXTRAS = {"presentmon": (N("Performance overlay"), install_presentmon, remove_presentmon),  # name: (what it's called, install, remove)
-          "recorder": (N("Video recording"), install_recorder, remove_recorder)}
+EXTRAS = {"recorder": (N("Video recording"), install_recorder, remove_recorder)}  # name: (what it's called, install, remove)
 
 
 def queue_extra(name):
@@ -15984,17 +15952,10 @@ def queue_extra(name):
 
 
 def extras_view():
-    import hud
-    exe = hud.presentmon(DATA)
-    job = next((j for j in reversed(QUEUE["jobs"]) if j.get("extra") == "presentmon"), None)
-    pm = {"installed": bool(exe), "version": (re.findall(r"\d+(?:\.\d+)+", os.path.basename(exe)) or [""])[0] if exe else "",
-          "job": job_info(job) if job else None, "available": True}
-    if exe:
-        pm["rights"] = presentmon_rights()
-        pm["mode"] = hud_mode()  # Off, Compact or Full: chosen in Settings
+    perf = {"available": True, "rights": perf_rights(), "mode": hud_mode()}  # the performance overlay is the app's own: Off, Compact, Bar or Detailed
     rjob = next((j for j in reversed(QUEUE["jobs"]) if j.get("extra") == "recorder"), None)
     rec = {"installed": bool(own_ffmpeg()), "elsewhere": bool(not own_ffmpeg() and ffmpeg_path()), "job": job_info(rjob) if rjob else None, "available": True}
-    return {"presentmon": pm, "recorder": rec}
+    return {"perf": perf, "recorder": rec}
 
 
 def system_view(system, cfg, chosen):
@@ -16288,8 +16249,7 @@ class Handler(SimpleHTTPRequestHandler):
             except (OSError, ValueError):
                 return self.reply({"players": None})
         if path == "/api/hud":
-            import hud
-            return self.reply({"mode": hud_mode(), "fps": bool(hud.presentmon(DATA))})  # the overlay is an extra: shown once PresentMon is in data/tools
+            return self.reply({"mode": hud_mode(), "fps": perf_rights() == "ready"})  # fps: Windows lets it read frame times
         if path == "/api/update":
             return self.reply(update_view())
         if path == "/api/running":
@@ -16716,9 +16676,6 @@ class Handler(SimpleHTTPRequestHandler):
                     winsound.PlaySound(None, 0)
                 return self.reply({"ok": True})
             if path == "/api/hud":
-                import hud
-                if not hud.presentmon(DATA):
-                    raise ValueError(T("Install the performance overlay in Settings › General first"))
                 return self.reply({"mode": hud_mode(cycle=True, mode=body.get("mode"))})
             if path == "/api/launchers/install":  # a missing game launcher, through the install queue
                 queue_launcher(body.get("id") or "")
@@ -16727,14 +16684,14 @@ class Handler(SimpleHTTPRequestHandler):
                 state = set_autologon(bool(body.get("on")))
                 return self.reply({**settings_view(), "autologonState": state})
             if path in ("/api/extras/install", "/api/extras/remove", "/api/extras/permission"):
-                if body.get("name") not in EXTRAS:
+                if path.endswith("permission"):  # the performance overlay's: waits for Windows' prompt to be answered
+                    perf_permission()
+                elif body.get("name") not in EXTRAS:
                     raise ValueError(T("No such extra"))
-                if path.endswith("install"):
+                elif path.endswith("install"):
                     queue_extra(body["name"])
-                elif path.endswith("remove"):
+                else:
                     EXTRAS[body["name"]][2]()
-                else:  # waits for Windows' prompt to be answered
-                    presentmon_permission()
                 return self.reply(settings_view())
             if path == "/api/album/delete":
                 delete_capture(body.get("id"))
@@ -19501,7 +19458,12 @@ def main():
             try:
                 import hud
                 hud.T = T  # the panel's words in the language the page last reported
-                hud.start(DATA, hud_visible, load("hud.json", {}).get("mode") if hud.presentmon(DATA) else "off")  # an extra: off until installed
+                for old in glob.glob(os.path.join(DATA, "tools", "PresentMon*.exe")):  # the frame tool older versions downloaded, no longer used
+                    try:
+                        os.remove(old)
+                    except OSError:
+                        pass
+                hud.start(hud_visible, load("hud.json", {}).get("mode"), hud_look, hud_battery)
             except Exception:
                 log_error()
             sync_autostart()
