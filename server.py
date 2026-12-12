@@ -7922,7 +7922,7 @@ def overlay_wake(want, timeout=25):
     with OVERLAY_COND:
         OVERLAY_COND.wait_for(lambda: OVERLAY["shown"] == (want == "open"), timeout=timeout)
         if OVERLAY["shown"] == (want == "open"):
-            return {want: True}
+            return {want: True, "scale": PAGE_LOOK["scale"]}  # (the page's UI scale: the menu's window widens with it)
     if want == "open" and not open_session():
         return {"quit": True}
     return {"wait": True}
@@ -8106,7 +8106,7 @@ def overlay_state(tip=False):
     return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
             "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
-            "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None,
+            "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None, **PAGE_LOOK,
             **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
 
 
@@ -8542,6 +8542,17 @@ def pad_map_ok(m):
 def pad_map_set(m):
     """The page's button assignments (action: button) for the in-game menu; anything not one button per action is dropped (the defaults)."""
     PAD["map"] = {k: m[k] for k in PAD_ACTIONS} if pad_map_ok(m) else None
+
+
+PAGE_LOOK = {"scale": 1.0, "sound": 0}  # the page's UI scale and UI sound level (0: off), for the in-game menu: silent until told
+
+
+def page_look_set(scale, sound):
+    """Kept only when they're what Settings › General can set."""
+    if isinstance(scale, (int, float)) and not isinstance(scale, bool) and 0.75 <= scale <= 1.25:
+        PAGE_LOOK["scale"] = float(scale)
+    if isinstance(sound, int) and not isinstance(sound, bool) and 0 <= sound <= 100:
+        PAGE_LOOK["sound"] = sound
 XSTATE = {}  # XInput slot: (when, buttons, lt, rt, lx, ly, rx, ry), the latest of each pad, for the controller tester
 
 
@@ -15022,7 +15033,7 @@ LAST_PING = [time.time()]
 def page_version():
     """Changes when a page file changes, so an open frontend can refresh itself."""
     try:
-        return max(int(os.path.getmtime(os.path.join(APP, n))) for n in ("app.js", "styles.css", "index.html"))
+        return max(int(os.path.getmtime(os.path.join(APP, n))) for n in ("app.js", "styles.css", "index.html", "quickaccess.js", "quickaccess.css"))
     except OSError:
         return 0
 
@@ -15511,6 +15522,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/padmap":  # the page's button assignments, for the in-game menu
                 pad_map_set(body.get("map"))
+                page_look_set(body.get("scale"), body.get("sound"))  # (and its UI scale and sounds, for the in-game menu's look)
                 import hud
                 hud.accent_set(body.get("accent"))  # (the page's accent colour, for the on-screen display)
                 return self.reply({"ok": True})

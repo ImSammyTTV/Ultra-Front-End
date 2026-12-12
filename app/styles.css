@@ -995,26 +995,6 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 /* ---------- menus: concepts/design-language.md. One flat tinted surface, plain rows, a white pill for focus. Blue stays on covers. ---------- */
 :root { --menu-ink: #0e1014; --quiet: rgba(255, 255, 255, .62); }
 
-#syspanel { position: fixed; inset: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .16s ease-out; }
-body.sys-open #syspanel { opacity: 1; pointer-events: auto; }
-.sp-box { position: absolute; top: 0; right: 0; bottom: 0; width: 56vh; box-sizing: border-box; padding: 6.4vh 3.2vh 4vh; display: flex; flex-direction: column; background: var(--menu-bg);
-  transform: translateX(100%); transition: transform .16s ease-out; }
-body.sys-open .sp-box { transform: none; }
-.sp-box h2 { margin: 0 2.4vh 3.2vh; font-size: 3.6vh; font-weight: 600; }
-.sp-list { display: flex; flex-direction: column; gap: .8vh; }
-.sp-row { display: flex; align-items: center; gap: 2.4vh; min-height: 7.2vh; box-sizing: border-box; padding: .8vh 2.4vh; border-radius: 3.6vh; font-size: 2.6vh; cursor: pointer; }
-.sp-row svg { width: 3.2vh; height: 3.2vh; flex: none; }
-.sp-row.info { cursor: default; }
-.sp-row.sel { background: #fff; color: var(--menu-ink); }
-.sp-text { flex: 1; min-width: 0; }
-.sp-text > div:not(.hub-bar) { display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-text small { display: block; font-size: 1.9vh; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-row.sel small { color: rgba(14, 16, 20, .62); }
-.sp-text b, .sp-value { font-weight: 400; }
-.hub-bar { height: .4vh; margin-top: .8vh; border-radius: .2vh; background: rgba(255, 255, 255, .22); }
-.hub-bar i { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width .16s ease-out; }
-.sel .hub-bar { background: rgba(14, 16, 20, .2); }
-.sel .hub-bar i { background: var(--menu-ink); }
 
 #quick.sys { background: none; backdrop-filter: none; display: block; }
 #quick.sys .q-inner { position: absolute; top: 0; right: 0; bottom: 0; width: 56vh; box-sizing: border-box; padding: 6.4vh 3.2vh 4vh; display: block; background: var(--menu-bg); }
@@ -1058,18 +1038,11 @@ body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 
 /* matched to the proportions of concepts/36-quiet-menu.png */
 :root { --menu-bg: #1c1d1f; }
-.sp-box, #quick.sys .q-inner { width: min(62vh, 100vw / var(--scale, 1)); padding: 7vh 1.6vh 4vh; }  /* full width on a tall portrait screen */
-.sp-box h2, #quick.sys .q-title { margin: 0 3.6vh 3.6vh; font-size: 4.2vh; }
-.sp-list, #quick.sys .q-list { gap: 2.2vh; }
-.sp-row, #quick.sys .q-item { min-height: 7.6vh; gap: 3vh; padding: .6vh 3.6vh; border-radius: 3.8vh; font-size: 3vh; }
-.sp-row svg, #quick.sys .q-item svg { width: 4.6vh; height: 4.6vh; }
-.sp-text > div:not(.hub-bar) { display: block; }
-.sp-vol .sp-text > div:first-child { display: flex; }
-.sp-text small { font-size: 2.2vh; }
-.sp-vol { min-height: 9.6vh; }
-.sp-vol .hub-bar { height: .36vh; margin-top: 1.5vh; }
-.sp-vol .hub-bar i { position: relative; }
-.sp-vol .hub-bar i::after { content: ""; position: absolute; right: -1.1vh; top: 50%; width: 2.2vh; height: 2.2vh; margin-top: -1.1vh; border-radius: 50%; background: inherit; }
+#quick.sys .q-inner { width: min(62vh, 100vw / var(--scale, 1)); padding: 7vh 1.6vh 4vh; }  /* full width on a tall portrait screen */
+#quick.sys .q-title { margin: 0 3.6vh 3.6vh; font-size: 4.2vh; }
+#quick.sys .q-list { gap: 2.2vh; }
+#quick.sys .q-item { min-height: 7.6vh; gap: 3vh; padding: .6vh 3.6vh; border-radius: 3.8vh; font-size: 3vh; }
+#quick.sys .q-item svg { width: 4.6vh; height: 4.6vh; }
 .hub-name { font-size: 3vh; }
 .hub-sub { font-size: 2.2vh; }
 .hub-row { min-height: 11.6vh; }
@@ -1285,31 +1258,12 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 .prow .ps, .q-meta, .d-newshead, .r-meta, .al-game span, .runtag { font-size: max(1.5vh, min(11px, 1.9vh)); }
 .d-item .ns, .ap-card .ns { font-size: max(1.55vh, min(11px, 1.9vh)); }
 
-/* Quick Access is the one system menu: the time on top, the list scrolls if it's long, power as one row of choices */
-.sp-box h2 { margin-bottom: 1vh; }
-.sp-time { margin: 0 3.6vh 3vh; font-size: 2.2vh; color: var(--quiet); }
-.sp-time b { font-weight: 600; color: var(--text); margin-right: 1.2vh; }
-.sp-list { flex: 1; min-height: 0; overflow: hidden; gap: .4vh; }
-#syspanel .sp-box { padding-top: 5vh; }
-#syspanel .sp-box, #quick.sys .q-inner { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
-#syspanel .sp-time { margin-bottom: 2vh; display: flex; align-items: center; }
-.sp-dnd { margin-right: 1.4vh; display: flex; align-items: center; gap: .8vh; cursor: pointer; opacity: .55; }
-.sp-dnd svg { width: 2.6vh; height: 2.6vh; }
-.sp-dnd.on { opacity: 1; color: var(--text); }
-.sp-dnd small { font-size: 1.6vh; }
-.sp-list .sp-row { min-height: 6.6vh; }
+#quick.sys .q-inner { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
 /* the game menu is a Quick Access panel for one game: the same spacing, title and line under it */
 #quick.sys .q-list { gap: .4vh; }
 #quick.sys .q-list .q-item { min-height: 6.6vh; }
 #quick.sys .q-title { margin-bottom: 1vh; }
 #quick.sys .q-meta { margin: 0 3.6vh 2vh; }
-.sp-list .sp-vol { min-height: 8.4vh; }
-.sp-power { justify-content: space-between; gap: 1vh; padding: .6vh 1.2vh; margin-top: 1.4vh; }
-.sp-pw { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .6vh; padding: 1.2vh .4vh; border-radius: 2.4vh; font-size: 1.9vh; white-space: nowrap; }
-.sp-row.sel.sp-power { background: none; color: inherit; }
-.sp-row.sel .sp-pw.on { background: #fff; color: var(--menu-ink); }
-.sp-pw.warn span { color: #ff8a80; }
-.sp-row.sel .sp-pw.on.warn span { color: #c62828; }
 
 /* The launch screen catches the mouse too: a click mustn't reach the details screen or menus hidden under it (app.js hides it) */
 #launch.on { pointer-events: auto; cursor: pointer; }
@@ -1322,8 +1276,6 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 /* information rows (About): not a button */
 .prow.info { cursor: default; }
 .pinput input::placeholder { color: rgba(238, 244, 255, .45); }
-/* Quick Access rows keep their height and the list scrolls, when a running game or a song makes it longer than the screen */
-.sp-list > * { flex-shrink: 0; }
 /* search and library covers lie over the game's name, which shows when there's no art or it fails to load */
 .sr-cover > * { grid-area: 1 / 1; }  /* one cell: the picture is drawn over the name (and stays under the highlight's outline) */
 
@@ -1352,20 +1304,8 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 #toast { top: auto; bottom: 10vh; }
 
 /* Quick Access: frosted glass over whatever is behind it */
-#syspanel .sp-box, #quick .q-inner, #quick.sys .q-inner { background: rgba(24, 25, 28, .66); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5);
+#quick .q-inner, #quick.sys .q-inner { background: rgba(24, 25, 28, .66); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5);
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, .08); }
-#syspanel .sp-list .sp-power { margin-top: auto; }  /* power sits at the bottom of the panel */
-#syspanel .sp-list .sp-music { margin-top: auto; }  /* the song sits just above it */
-#syspanel .sp-list .sp-music + .sp-power { margin-top: 1.4vh; }
-.sp-music .sp-text { flex: 1; min-width: 0; }
-.sp-music .sp-text > div, .sp-music .sp-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp-mbtns { display: flex; gap: .6vh; flex: none; }
-.sp-art { width: 4.6vh; height: 4.6vh; flex: none; border-radius: .8vh; object-fit: cover; background: rgba(255, 255, 255, .08); }
-.sp-mb { width: 5.4vh; height: 4.6vh; border-radius: 2.3vh; display: grid; place-items: center; }
-.sp-mb svg { width: 2.2vh; height: 2.2vh; fill: currentColor; }
-.sp-row.sel.sp-music { background: none; color: inherit; }
-.sp-row.sel.sp-music .sp-text small { color: rgba(255, 255, 255, .62); }  /* as when not selected: the highlight is on a button */
-.sp-row.sel .sp-mb.on { background: #fff; color: var(--menu-ink); }
 
 /* What's new: a newer release than this copy offers to install it */
 .r-update { display: inline-flex; align-items: center; gap: 1.2vh; margin: .4vh 0 2.4vh; padding: 1.3vh 2.6vh; border: 0; border-radius: 99px; cursor: pointer;
@@ -1378,12 +1318,6 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 .r-zoom { position: absolute; right: 3vh; bottom: 3vh; display: inline-flex; align-items: center; gap: 1vh; padding: 1vh 1.8vh; border: 0; border-radius: 99px;
   cursor: pointer; font: inherit; font-size: 1.7vh; color: #fff; background: rgba(24, 25, 28, .66); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--glass-edge); }
 .r-zoom span { display: inline-grid; place-items: center; min-width: 2.4vh; height: 2.4vh; padding: 0 .6vh; border-radius: 99px; font-size: 1.3vh; font-weight: 700; background: #fff; color: #16171a; }
-/* Quick Access: a recent game's cover in place of the icon */
-.sp-row.sp-game .sp-art { width: 3.6vh; height: 4.8vh; object-fit: cover; border-radius: .6vh; flex: none; }
-.sp-head { margin: 1.6vh 0 .4vh 1.2vh; font-size: 1.3vh; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; opacity: .55; }
-.sp-head:first-child { margin-top: 0; }
-.sp-row.sp-friend .sp-art { width: 4.2vh; height: 4.2vh; border-radius: 50%; }
-.sp-row.off { opacity: .55; }
 /* Settings: each section's rows in one box, with thin lines between them */
 .pgroup { background: var(--glass), rgba(255, 255, 255, .025); box-shadow: var(--glass-edge); border-radius: 1.6vh; padding: .3vh; margin-bottom: 1.2vh; }
 .pgroup > .prow { background: transparent; box-shadow: none; margin: 0; border-radius: 1.1vh; }
@@ -1393,19 +1327,6 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 .pgroup > .prow:only-child, .pgroup > .prow:first-child { border-top-left-radius: 1.3vh; border-top-right-radius: 1.3vh; }
 .pgroup > .prow:only-child, .pgroup > .prow:last-child { border-bottom-left-radius: 1.3vh; border-bottom-right-radius: 1.3vh; }
 .pgroup > .prow.sel::before, .pgroup > .prow.sel + .prow::before { opacity: 0; }
-/* Quick Access: the game, music and app volumes fold down under Volume */
-.sp-row.sp-mix, .sp-row.sp-fold { margin-left: 3vh; }
-.sp-row.sp-fold.fresh { animation: spMixIn .35s var(--ease) backwards; }
-.sp-row.sp-music .sp-art { width: 4.6vh; height: 4.6vh; border-radius: .8vh; }  /* a small song row, like the in-game menu */
-.sp-foot { flex: none; display: flex; flex-direction: column; gap: .4vh; padding-top: 1vh; }  /* stays at the bottom while the rest scrolls */
-.sp-row.sp-mix.fresh { animation: spMixIn .35s var(--ease) backwards; }  /* only as it opens, not on every volume step */
-@keyframes spMixIn { from { opacity: 0; transform: translateY(-1.2vh); } }
-.sp-chev { font-style: normal; font-size: 1.3vh; opacity: .6; margin-left: .8vh; }
-/* the UI Volume switch */
-.sp-toggle { display: inline-block; vertical-align: middle; position: relative; width: 3.6vh; height: 2vh; margin-left: 1.2vh; border-radius: 99px; background: rgba(255, 255, 255, .25); transition: background .2s; }
-.sp-toggle i { position: absolute; top: .25vh; left: .25vh; width: 1.5vh; height: 1.5vh; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
-.sp-toggle.on { background: var(--accent); }
-.sp-toggle.on i { transform: translateX(1.6vh); }
 /* Add-ons: the icon on its row, and the weather next to the clock */
 .paddon { width: 4.4vh; height: 4.4vh; border-radius: 1vh; object-fit: cover; display: block; }
 .addon-weather { display: inline-flex; align-items: baseline; gap: .6vh; white-space: nowrap; font-size: 1em; line-height: 1;
@@ -1414,18 +1335,9 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 .addon-weather small { opacity: .65; font-size: 1em; }
 .pic:has(.paddon) { width: 4.4vh; height: 4.4vh; }
 
-.sp-row.fade-in { animation: spFadeIn .32s var(--ease) backwards; }  /* rows of a category as it opens */
-@keyframes spFadeIn { from { opacity: 0; transform: translateY(-.8vh); } }
-.sp-music .song-in { animation: spSongIn .5s var(--ease) backwards; }  /* a new song's art and name */
-@keyframes spSongIn { from { opacity: 0; } }
-.sp-dnd { width: 4.4vh; height: 4.4vh; margin-left: -.9vh; justify-content: center; border-radius: 50%; flex: none; }  /* a round button, centred on the bell */
-.sp-dnd small { display: none; }
-.sp-dnd.sel { opacity: 1; background: #fff; color: var(--menu-ink); }  /* the bell, reached by pressing up */
 .addon-home { position: fixed; inset: 0; z-index: 5; pointer-events: none; }  /* add-ons draw over the home screen here */
 .addon-home > * { pointer-events: auto; }
 body:is(.sys-open, .panel-open, .details-open, .hub-open, .lib-open, .news-open, .reader-open, .search-open, .album-open, .viewer-open, .ach-open) .addon-home, body:is(.sys-open, .panel-open, .details-open, .hub-open, .lib-open, .news-open, .reader-open, .search-open, .album-open, .viewer-open, .ach-open) .addon-home > * { opacity: 0; pointer-events: none; }  /* only on the home screen */
-[data-addon-slot="quickaccess"]:empty { display: none; }
-[data-addon-slot="quickaccess"] { margin: 0 3.6vh 1.4vh; }
 /* trimming a video */
 #trimmer { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; padding: 5vh 8vw;
   background: rgba(2, 4, 10, .96); backdrop-filter: blur(20px); opacity: 0; pointer-events: none; transition: opacity .3s ease; }

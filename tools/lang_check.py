@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 LANG_DIR = os.path.join(APP, "lang")
-JS_FILES = ["app.js", "addons.js", "library.js"]  # in this order, so a dictionary reads roughly as the page does
+JS_FILES = ["app.js", "quickaccess.js", "addons.js", "library.js"]  # in this order, so a dictionary reads roughly as the page does
 PY_FILES = ["server.py", "hud.py"]
 NAMES = {"T": 1, "N": 1, "Tn": 3}  # how many arguments are read; Tn's first is the number, and isn't text
 PLACEHOLDER = re.compile(r"\{\w+\}")
