@@ -1768,3 +1768,13 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 
 /* room round the strip, so the chosen picture grows and glows without being cut off at its edges */
 .gp-media { padding: 3vh; margin: -1.4vh -3vh; scroll-padding-inline: 3vh; }
+
+/* The profile switcher: one pill of choices beside the picture at the top left, in place of the side panel */
+#quick.sys.pill .q-inner { top: var(--py); left: var(--px); right: auto; bottom: auto; width: auto; max-width: calc(100vw / var(--scale, 1) - var(--px) - 3vh); padding: .7vh; border-radius: 99vh; transform: translateY(-50%); }
+#quick.sys.pill .q-side { flex-direction: row; height: auto; }
+#quick.sys.pill .q-title, #quick.sys.pill .q-meta, #quick.sys.pill .sys-time, #quick.sys.pill .sys-info { display: none; }
+#quick.sys.pill .q-list { display: flex; flex-direction: row; gap: .6vh; overflow-x: auto; overflow-y: hidden; }
+#quick.sys.pill .q-list .q-item { min-height: 5.6vh; gap: 1.3vh; padding: .5vh 2.4vh .5vh .7vh; border-radius: 99vh; font-size: 2.3vh; white-space: nowrap; }
+#quick.sys.pill .q-item svg { width: 2.8vh; height: 2.8vh; margin-left: 1vh; }
+#quick.sys.pill .q-item .avatar { width: 4.4vh; height: 4.4vh; }
+#quick.sys.pill .q-item .avatar svg { margin: 0; }
