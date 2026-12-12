@@ -31,7 +31,7 @@ SETUP = "UltraFrontEnd-Setup.exe"  # what people download first; ASSET is what c
 NOTICES = "THIRD_PARTY_NOTICES.md"  # shipped beside the exe on every release, with licenses/ zipped as licenses.zip
 BUILT = os.path.join(ROOT, "dist", "Game Frontend.exe")
 PKG_TOC = os.path.join(ROOT, "build", "Game Frontend", "PKG-00.toc")
-BUILD_PACKAGES = ["pywebview", "pystray", "pillow", "pyinstaller", "windows-capture", "winrt-runtime", "winrt-Windows.Devices.Bluetooth.Advertisement",
+BUILD_PACKAGES = ["pywebview", "pystray", "pillow", "pyinstaller", "tzdata", "windows-capture", "winrt-runtime", "winrt-Windows.Devices.Bluetooth.Advertisement",
                   "winrt-Windows.Devices.Bluetooth", "winrt-Windows.Foundation", "winrt-Windows.Foundation.Collections", "winrt-Windows.Storage.Streams"]
 MIN_SIZE = 5 * 1024 * 1024
 

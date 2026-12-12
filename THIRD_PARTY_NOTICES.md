@@ -30,6 +30,7 @@ Ultra Front End is MIT (see [LICENSE](LICENSE)), but the Windows exe also contai
 | six | 1.17.0 | [MIT](licenses/six-LICENSE.txt) | https://github.com/benjaminp/six |
 | windows-capture (windows_capture.pyd only: the in-game menu's live backdrop) | 2.0.1 | [MIT](licenses/windows-capture-LICENSE.txt) | https://github.com/NiiightmareXD/windows-capture |
 | pywinrt (winrt-runtime and the Windows.Devices.Bluetooth / Foundation / Storage.Streams projections: AirPods battery in Quick Access) | 4.1.0 / 10.0.28000.2957 | [MIT](licenses/pywinrt-LICENSE.txt) | https://github.com/pywinrt/pywinrt |
+| tzdata (the IANA time zone database, for a profile's time zone) | 2026.6 | [Apache-2.0](licenses/tzdata-LICENSE.txt) | https://github.com/python/tzdata |
 | Pillow | 12.3.0 | [MIT-CMU](licenses/Pillow-LICENSE.txt) | https://github.com/python-pillow/Pillow |
 | Libraries inside Pillow: brotli 1.2.0, FreeType 2.14.3, HarfBuzz 14.2.1, lcms2 2.19.1, libavif 1.4.2, libjpeg-turbo 3.1.4.1, libpng 1.6.58, libwebp 1.6.0, OpenJPEG 2.5.4, libtiff 4.7.1, xz 5.8.3, zlib-ng 2.3.3 | as listed | [their own licences, all in Pillow's LICENSE](licenses/Pillow-LICENSE.txt) | https://github.com/python-pillow/Pillow |
 
