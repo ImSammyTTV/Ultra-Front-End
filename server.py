@@ -17723,9 +17723,51 @@ def switch_profile(pid, pin=None):
     threading.Thread(target=scan, args=[True], daemon=True).start()  # (unless a page asking for the library started it first)
 
 
+PROFILE_START_KEYS = ("sgdb", "itad")  # the keys of the artwork and price services: what every profile's games look like, not whose they are
+PROFILE_START_GAME = ("title", "wiki", "appPath")  # a game's name, its page for the description, and which program starts it
+
+
+def profile_start(pid):
+    """What a new profile begins with, copied from the one in use, so its games look the same from the first moment: the
+    artwork and price services' keys, and each game's name, description page and the pictures picked for it (its own
+    copies of the files, so a change in one profile never shows in the other). Not the store accounts, favourites,
+    collections, hidden games or play time: those start empty. Anything that can't be copied is simply left out."""
+    src, dest = PROFILE["id"], profile_folder(pid)
+    try:
+        accounts = load("accounts.json", {}, profile_folder(src))
+        keys = {k: {"key": accounts[k]["key"]} for k in PROFILE_START_KEYS
+                if isinstance(accounts.get(k), dict) and isinstance(accounts[k].get("key"), str)}
+        if keys:
+            store("accounts.json", keys, dest)
+        mine = {}
+        overrides = load("overrides.json", {}, profile_folder(src))
+        for game_id, o in (overrides.items() if isinstance(overrides, dict) else ()):
+            if not isinstance(o, dict):
+                continue
+            keep = {k: o[k] for k in PROFILE_START_GAME if k in o}
+            for kind in ("cover", "coverStill", "hero", "logo"):
+                name = o.get(kind)
+                if not isinstance(name, str) or name != os.path.basename(name) or not os.path.isfile(os.path.join(ART_DIR, name)):
+                    continue
+                copy = pid + "-" + (name[len(src) + 1:] if src and name.startswith(src + "-") else name)  # (set_art's naming)
+                try:
+                    shutil.copyfile(os.path.join(ART_DIR, name), os.path.join(ART_DIR, copy))
+                except OSError:
+                    continue
+                keep[kind] = copy
+            if "coverStill" in keep and "cover" not in keep:
+                del keep["coverStill"]
+            if keep:
+                mine[game_id] = keep
+        if mine:
+            store("overrides.json", mine, dest)
+    except Exception:  # the profile is still made, only emptier
+        log_error()
+
+
 def create_profile(name, switch=False):
-    """A new, empty profile: no accounts, favourites or play time (the games found on the PC still show). Its id is made
-    here, never taken from a request."""
+    """A new profile: no store accounts, favourites or play time (the games found on the PC still show, looking as they
+    do in the profile in use: profile_start). Its id is made here, never taken from a request."""
     name = name.strip()[:32]
     if not name:
         raise ValueError(T("Type a name for the new profile"))
@@ -17738,6 +17780,7 @@ def create_profile(name, switch=False):
             pid = os.urandom(4).hex()
         os.makedirs(profile_folder(pid))
         store("profile.json", {"name": name, "avatar": "", "timezone": "auto"}, profile_folder(pid))
+        profile_start(pid)
         listed = load("profiles.json", {})
         store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": profile_ids() + [pid]})
         if switch:

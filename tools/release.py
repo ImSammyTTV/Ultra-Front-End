@@ -119,9 +119,9 @@ def verify(py, version):
     with open(BUILT, "rb") as f:
         if f.read(2) != b"MZ":
             sys.exit(f"{BUILT} isn't a Windows exe.")
-    if not os.path.isfile(PKG_TOC) or NOTICES not in open(PKG_TOC, encoding="utf-8", errors="replace").read():
-        sys.exit(f"{NOTICES} isn't in {PKG_TOC}: the exe would ship without it.")
     tocs = glob.glob(os.path.join(os.path.dirname(PKG_TOC), "PKG-*.toc"))  # (the home app's package is built first, then the exe's)
+    if not any(NOTICES in open(t, encoding="utf-8", errors="replace").read() for t in tocs):
+        sys.exit(f"{NOTICES} isn't in the exe's package ({os.path.dirname(PKG_TOC)}): the exe would ship without it.")
     if not any("UltraFrontEndInGame.dll" in open(t, encoding="utf-8", errors="replace").read() for t in tocs):
         sys.exit("The in-game helper (ingame/build.py) isn't in the exe's package: build it with Visual Studio's C++ tools first.")
     embedded = run(py, "-c", EMBEDDED_VERSION, BUILT).stdout.strip()
