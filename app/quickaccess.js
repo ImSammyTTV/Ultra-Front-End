@@ -274,7 +274,9 @@ function renderSys() {
   sysFocus();
 }
 function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
-function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); }
+function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); sysFade(); }
+// More rows above or below what fits: that edge of the list fades out, so a row is never cut off sharply
+function sysFade() { const l = $('#syspanel .sp-list'); if (!l) return; l.classList.toggle('more-up', l.scrollTop > 2); l.classList.toggle('more-down', l.scrollTop + l.clientHeight < l.scrollHeight - 2); }
 async function openSys() {
   window.addonEmit?.('quickaccess:open');
   SP.open = true; SP.i = 0; SP.p = 0; SP.confirm = null; SP.view = ''; SP.fold = ''; SP.bell = false; SP.mixOpen = false; SP.dm = null;

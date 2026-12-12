@@ -99,3 +99,8 @@ body.sys-open .sp-box { transform: none; }
 [data-addon-slot="quickaccess"] { margin: 0 3.6vh 1.4vh; }
 /* the in-game menu's Close game: a red highlight, the label as the others */
 .sp-row.warn.sel { background: #dc2626; color: #fff; }
+/* the list's edge fades where more rows carry on past it; the highlighted row stops short of the fade */
+#syspanel .sp-list { scroll-padding: 5vh 0; }
+#syspanel .sp-list.more-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 9vh), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 9vh), transparent); }
+#syspanel .sp-list.more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9vh); mask-image: linear-gradient(to bottom, transparent, #000 9vh); }
+#syspanel .sp-list.more-up.more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9vh, #000 calc(100% - 9vh), transparent); mask-image: linear-gradient(to bottom, transparent, #000 9vh, #000 calc(100% - 9vh), transparent); }
