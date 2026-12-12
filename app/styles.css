@@ -472,7 +472,7 @@ body.settings-page .prow:is(.info, .warn) .ps { display: block; font-size: 1.7vh
 body.settings-page .prow .pv { padding: 0; background: none; font-size: 2.1vh; color: var(--accent-soft); opacity: .85; max-width: 46%; }
 body.settings-page .prow.sel, body.settings-page .pgroup > .prow.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .14); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); transform: scale(1.015); }
 /* the highlight hugs its row: narrower than the column, so it doesn't run off towards the edges */
-body.settings-page .plist .prow { margin-inline: 3.4vh; }
+body.settings-page .plist .prow { margin-inline: 5.9vh 3.4vh; padding-left: .5vh; }  /* the highlight starts where the current category's pill does */
 body.settings-page .prow.sel .pv { color: #fff; opacity: 1; background: none; }
 body.settings-page .pgroup > .prow.pinput { border-radius: 3vh; }
 body.settings-page .pinput input { border-radius: 99px; padding: 1.2vh 2.2vh; }
@@ -481,8 +481,8 @@ body.settings-page .phead:first-child { margin-top: .6vh; }
 /* everything that isn't a row (a header, a note, the profile card, a block of its own) starts where the rows' icons start */
 body.settings-page .pnote { margin: .4vh 8.5vh 1.8vh; }
 body.settings-page .pprofile { margin: .6vh 8.5vh 2.4vh; }
-body.settings-page .plist .prow.pinput { padding-inline: 5.1vh; }
-body.settings-page .plist .prow.info { margin-inline: 3.4vh; }
+body.settings-page .plist .prow.pinput { padding-inline: 2.6vh 5.1vh; }
+body.settings-page .plist .prow.info { margin-inline: 5.9vh 3.4vh; }
 body.settings-page .padlive { border-radius: 2.6vh; padding: 2vh 2.6vh; }
 body.settings-page .ptitle { font-size: 2.35vh; font-weight: 600; letter-spacing: .28em; text-indent: .28em; text-transform: uppercase; color: var(--accent-soft); text-align: center; }
 body.settings-page .plist { min-height: 0; }

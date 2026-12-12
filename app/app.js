@@ -5503,8 +5503,18 @@ async function mountPreview(st) {
   pvs.appendChild(cam);
   let extra = '';
   if (scene === 'qa' || scene === 'duck') {
-    if (!$('#syspanel .sp-list').innerHTML) try { SP.rows = sysRows(); renderSys(); } catch { /* shown without its rows */ }
-    pvs.appendChild($('#syspanel').cloneNode(true));
+    // the menu as it is over a game, with everything it lists there: what it reads when it opens (sound, network, controllers) is read first, and the game's own choices are open
+    if (!SP.open) try {
+      if (!SP.qa) SP.qa = await api('/api/qa').catch(() => null) || SP.qa;
+      if (SP.volume === null) { const v = await api('/api/volume').catch(() => null); if (v) { SP.volume = v.volume; SP.muted = v.muted; } }
+      if (!st.isConnected || st.querySelector('.pv-host')) return;  // (the highlight moved on while it was read)
+      const was = { game: SP.game, cats: SP.cats, view: SP.view, fold: SP.fold, mix: SP.mixOpen };
+      SP.game = g ? { title: g.title, cover: g.cover } : null; SP.cats = { Game: true }; SP.view = ''; SP.fold = ''; SP.mixOpen = false;
+      SP.rows = sysRows(); renderSys();
+      pvs.appendChild($('#syspanel').cloneNode(true));
+      Object.assign(SP, { game: was.game, cats: was.cats, view: was.view, fold: was.fold, mixOpen: was.mix }); SP.rows = sysRows(); renderSys();
+    } catch { /* shown as it is */ }
+    if (!pvs.querySelector('#syspanel')) pvs.appendChild($('#syspanel').cloneNode(true));
     let k = 0; PV.timer = setInterval(() => { pvs.classList.toggle('sys-open', ++k % 12 >= 2 && k % 12 < 9); if (!host.isConnected) clearInterval(PV.timer); }, 500);
   }
   if (scene === 'home') {  // the plain home screen moves too: the highlight walks along the covers and back
