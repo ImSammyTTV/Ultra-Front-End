@@ -4037,7 +4037,7 @@ function panelItems() {
       // a ROMs subfolder named after no system: its games can't start until it's renamed
       ...odd.map(p => ({ kind: 'info', label: T('ROMs › {name}', { name: p.name }), sub: T('Folder not recognised: rename it to a system’s name, for example SNES or Genesis'), value: Tn(p.count, '{n} game', '{n} games') })),
       { kind: 'row', key: 'sys-add', label: T('+ Add a system'), sub: T('Installs its emulator and makes its folders'), act: () => setView('add-system') },
-      { kind: 'row', ic: '⌕', label: T('Find installed emulators'), sub: T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
+      { kind: 'row', ic: icon('search'), label: T('Find installed emulators'), sub: T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
     ];
   }
   if (P.view === 'add-system') {
