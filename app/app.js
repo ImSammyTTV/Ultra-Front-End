@@ -390,9 +390,17 @@ function renderTabs() {
 // More tabs than the screen is wide (a big library on a 4:3 or portrait screen): the bar scrolls to keep the selected one in the middle
 function tabsInView(smooth = true) {
   const bar = $('#tabs'), sel = bar.children[S.tab];
+  bar.classList.remove('side');
+  bar.classList.toggle('side', bar.scrollWidth > bar.clientWidth + 1);  // too many to stay centred clear of the button hints: the bar takes the room to their left
   bar.classList.toggle('overflow', bar.scrollWidth > bar.clientWidth + 1);
   if (sel) bar.scrollTo({ left: sel.offsetLeft - (bar.clientWidth - sel.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
 }
+// The button hints sit in the bottom right corner: the tab bar stops short of them on both sides (it stays centred) and scrolls instead
+new ResizeObserver(() => {
+  const bar = $('#hintbar');
+  document.documentElement.style.setProperty('--hintbar', `${bar.classList.contains('on') ? Math.ceil(bar.getBoundingClientRect().width / uiScale()) : 0}px`);
+  requestAnimationFrame(() => tabsInView(false));
+}).observe($('#hintbar'));
 
 // ---------- sound ----------
 let ac;
