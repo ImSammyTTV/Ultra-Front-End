@@ -2658,22 +2658,119 @@ def file_size(p):
         return 0
 
 
-def online_cover(title):
-    """Look a PC game up on the Steam store by name and use its library art (cached)."""
-    cache = load("cover-cache.json", {})
-    key = norm(title)
-    if key not in cache:
+# ---------------------------------------------------------------- Steam artwork for games from other shops
+# A game from Epic, GOG, EA, Ubisoft, Battle.net, Rockstar, Amazon, Xbox or an own app that is still without a cover (the shop's
+# own data gave none, and a SteamGridDB key had none) gets the cover of the Steam game with the same name. The name goes to
+# Steam's store search once; the answer (the app id, or none) is kept in steam-match.json and a none is asked again only after
+# 14 days. Scans never ask: they use what the file holds, and steam_cover_pass fills it in the background.
+STEAM_MATCH_RETRY = 14 * 86400
+STEAM_GAP = 1.5  # seconds between two searches, as warm_details spaces its Steam lookups
+STEAM_MATCH_LOCK = threading.Lock()
+# an edition's name after the game's ("Remastered" and "Remake" are not here: they are another game's art)
+STEAM_EDITION_TAIL = re.compile(r"(?i)[\s:\u2013\u2014-]+\(?(?:the )?(?:game of the year|goty|definitive|deluxe|digital deluxe|complete|standard|ultimate|gold|premium|special) edition\)?\s*$")
+
+
+def steam_match_terms(title):
+    """(search term, keys a Steam name must equal): the title and, when it ends in one of the edition names above, the game's."""
+    t = re.sub(r"\s+", " ", re.sub(r"[\u2122\u00ae\u00a9]", "", title)).strip()
+    base = STEAM_EDITION_TAIL.sub("", t).strip()
+    if not copy_key(base):
+        base = t
+    return base[:120], [k for k in dict.fromkeys((copy_key(t), copy_key(base))) if k]
+
+
+def steam_match_search(title):
+    """The Steam app id of the game named exactly like this title (or like it without its edition name), else "". Steam's
+    search marks DLC and soundtracks "app" too, so the exact name is what tells the game apart. Raises what the request does."""
+    term, keys = steam_match_terms(title)
+    if not keys:
+        return ""
+    found = http_json("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode({"term": term, "l": "english", "cc": "US"}), timeout=6)
+    items = found.get("items") if isinstance(found, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("no items")
+    for key in keys:  # the full title first, then without the edition
+        for i in items:
+            if isinstance(i, dict) and i.get("type", "app") in ("app", "game") and isinstance(i.get("name"), str) \
+                    and isinstance(i.get("id"), int) and copy_key(i["name"]) == key:
+                return str(i["id"])
+    return ""
+
+
+def steam_match_cover(appid):
+    """The tall cover address of a Steam app: from Steam's store service, else its library_600x900 when that exists; "" when it
+    has none. None when Steam couldn't be asked (nothing is kept then, the next pass asks again)."""
+    art = steam_store_art([appid])
+    if appid not in art:
+        return None
+    return art[appid] or (STEAM_CDN.format(appid) if remote_ok(STEAM_CDN.format(appid)) else "")
+
+
+def steam_match_fresh(rec):
+    """A kept answer that still holds: a cover found stays, a none (or a game without a tall cover) is asked again after 14 days."""
+    return isinstance(rec, dict) and (bool(rec.get("cover")) or time.time() - rec.get("t", 0) < STEAM_MATCH_RETRY)
+
+
+def steam_art_wanted(g):
+    """A game that Steam's art may be looked up for: a PC game from a shop or an own app, with no cover of its own."""
+    return not g["cover"] and not g.get("custom") and not g.get("isFolder") and not g.get("appid") and g.get("source") not in ("Emulators", "Cloud") \
+        and bool(copy_key(g["title"]))
+
+
+def apply_steam_covers(games):
+    """Puts the cover kept for each such game's title on it (nothing is asked online). Returns how many it gave one."""
+    cache, overrides, n = load("steam-match.json", {}), load("overrides.json", {}), 0
+    for g in games:
+        rec = cache.get(copy_key(g["title"])) if steam_art_wanted(g) else None
+        if isinstance(rec, dict) and rec.get("cover") and not (overrides.get(g["id"]) or {}).get("cover"):  # (a cover picked by hand stays)
+            g["cover"], n = rec["cover"], n + 1
+    return n
+
+
+def steam_cover_pass():
+    """The background pass after a scan: looks up the games still without a cover that Steam hasn't been asked about (or a
+    none from over 14 days ago), one search every STEAM_GAP seconds, and puts what it finds on them (the page reloads its
+    library when it sees a new scan time, at most every 15 seconds and when this ends). Never while online lookups are off or
+    the setup guide is open; stops at the first answer that isn't Steam's (no connection, a break it asked for), keeping
+    nothing for that game."""
+    if not STEAM_MATCH_LOCK.acquire(blocking=False):  # one at a time: it re-reads the library until nothing is left to ask
+        return
+    gen, asked, shown, new = PROFILE["gen"], set(), time.time(), False
+    try:
+        while True:
+            if not config()["onlineCovers"] or setup_pending() or gen != PROFILE["gen"]:
+                return
+            games = STATE["games"]
+            new = apply_steam_covers(games) > 0 or new
+            if new and time.time() - shown > 15:
+                STATE["scanned"], shown, new = time.time(), time.time(), False
+            cache = load("steam-match.json", {})
+            g = next((g for g in games if steam_art_wanted(g) and copy_key(g["title"]) not in asked
+                      and not steam_match_fresh(cache.get(copy_key(g["title"])))), None)
+            if not g:
+                return
+            key = copy_key(g["title"])
+            asked.add(key)
+            try:
+                appid = steam_match_search(g["title"])
+                if appid:
+                    time.sleep(STEAM_GAP)  # (the cover is asked of another Steam service: spaced too)
+                cover = steam_match_cover(appid) if appid else ""
+            except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError, ValueError, OSError):
+                return
+            if cover is None:
+                return
+            cache = load("steam-match.json", {})
+            cache.pop(key, None)  # (a fresh answer goes last: the oldest are dropped first)
+            cache[key] = {"id": appid, "cover": cover, "t": time.time()}
+            store("steam-match.json", dict(list(cache.items())[-3000:]))
+            time.sleep(STEAM_GAP)
+    finally:
         try:
-            items = http_json("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode({"term": title, "l": "english", "cc": "US"}), timeout=6).get("items", [])
-            # the same name, or the top result when one name holds the other and they're nearly the same length
-            # ("Retail" is no "Retail Hell": only names close in length count)
-            close = lambda x, y: (x in y or y in x) and min(len(x), len(y)) >= .75 * max(len(x), len(y))
-            hit = next((i for i in items if norm(i["name"]) == key), None) or next((i for i in items[:1] if close(key, norm(i["name"]))), None)
-            cache[key] = (steam_store_art([str(hit["id"])]).get(str(hit["id"])) or STEAM_CDN.format(hit["id"])) if hit else ""
-        except (urllib.error.URLError, ValueError, KeyError, TimeoutError):
-            return ""
-        store("cover-cache.json", cache)
-    return cache[key]
+            if config()["onlineCovers"] and not setup_pending() and gen == PROFILE["gen"] and (apply_steam_covers(STATE["games"]) > 0 or new):
+                STATE["scanned"] = time.time()
+        finally:
+            STEAM_MATCH_LOCK.release()
 
 
 def clean_title(stem):
@@ -2853,7 +2950,7 @@ def exe_game(title, exe, group, cfg, folder=None):
     folder = folder or os.path.dirname(exe)
     gid_ = gid("pc", exe)
     img = find_image([folder, os.path.dirname(exe)], {"cover", "boxart", "folder", "poster", "library_600x900", title, os.path.basename(folder)})
-    cover = local_art(gid_, img) if img else (online_cover(title) if cfg["onlineCovers"] else "")
+    cover = local_art(gid_, img) if img else ""
     return {"id": gid_, "title": title, "group": group, "source": group, "installed": True, "minutes": 0, "lastPlayed": 0,
             "cover": cover, "launch": {"type": "exe", "exe": exe, "args": []}}
 
@@ -3007,7 +3104,7 @@ def shortcut_games(folder, group, cfg):
             img = find_image([folder_of], {"cover", "boxart", "poster", title}) if folder_of else None
             g_id = gid("lnk", path)
             g = {"id": g_id, "title": title, "group": group, "source": group, "installed": True, "minutes": 0, "lastPlayed": 0,
-                 "cover": local_art(g_id, img) if img else (online_cover(title) if cfg["onlineCovers"] else ""),
+                 "cover": local_art(g_id, img) if img else "",
                  "launch": {"type": "uri", "uri": path}}
             if folder_of and len(folder_of) > 12:  # never a whole drive or Windows itself
                 g["folder"] = folder_of
@@ -3626,6 +3723,9 @@ def steam_appid_for(game):
     """The game's Steam app id, or for non-Steam games a Steam store match by exact name (cached)."""
     if game.get("appid"):
         return game["appid"]
+    kept = load("steam-match.json", {}).get(copy_key(game["title"]))  # the match the artwork pass found: one game, one app id
+    if isinstance(kept, dict) and kept.get("id"):
+        return kept["id"]
     cache, key = load("appid-cache.json", {}), norm(game["title"])
     if key not in cache:
         try:
@@ -5460,11 +5560,15 @@ def scan_all():
     for g in games.values():
         if g.get("renameTo"):
             g["title"], g["renamed"] = g.pop("renameTo"), True
+    if cfg["onlineCovers"]:  # Steam's cover for a game that is on Steam too, from the answers kept (see steam_cover_pass)
+        apply_steam_covers(games.values())
     for k in [k for k in ART if k not in ART_SEEN]:
         ART.pop(k, None)
     if gen != PROFILE["gen"]:  # the profile changed while this ran: the scan the switch started tells the new one's library
         return
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
+    if cfg["onlineCovers"]:  # (never during setup: cfg says off then) asks Steam about what is still without a cover, in the background
+        threading.Thread(target=steam_cover_pass, daemon=True).start()
     sync_systems(counts)
 
 
@@ -10093,7 +10197,7 @@ def installed_programs():
 def service_game(provider, key, title, folder, launch, cfg):
     gid_, title = gid(provider, key), re.sub(r"\s*[™®©]\s*", " ", title).strip()  # "Battlefield™ 2042": cleaner for artwork searches
     img = find_image([folder], {"cover", "boxart", "poster", title}) if folder and os.path.isdir(folder) else None
-    cover = local_art(gid_, img) if img else (online_cover(title) if cfg["onlineCovers"] else "")
+    cover = local_art(gid_, img) if img else ""
     return {"id": gid_, "title": title, "group": LOCAL_PROVIDERS[provider], "source": LOCAL_PROVIDERS[provider], "installed": True,
             "minutes": 0, "lastPlayed": 0, "cover": cover, "launch": launch, "folder": folder}
 
