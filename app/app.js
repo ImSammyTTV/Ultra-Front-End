@@ -123,6 +123,15 @@ const TIMEZONES = ['America/Los_Angeles', 'America/Denver', 'America/Chicago', '
   'Europe/London', 'Europe/Dublin', 'Europe/Lisbon', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Rome', 'Europe/Athens',
   'Europe/Istanbul', 'Europe/Moscow', 'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Shanghai',
   'Asia/Tokyo', 'Asia/Seoul', 'Australia/Perth', 'Australia/Brisbane', 'Australia/Sydney', 'Pacific/Auckland'];
+// The picker's zones by region (Europe, Asia...): every zone this browser knows, or the fixed list when it can't say.
+// Only names the helper accepts (see /api/profile), so every zone offered can be saved; Etc/GMT+5 style names are left out.
+const ZONE_OK = /^[A-Za-z]+(\/[A-Za-z0-9_+-]+){1,2}$/;
+const ZONES = (() => {
+  let all; try { all = Intl.supportedValuesOf('timeZone'); } catch {}
+  const by = {};
+  (all?.length ? all : TIMEZONES).filter(z => ZONE_OK.test(z) && !z.startsWith('Etc/')).forEach(z => (by[z.split('/')[0]] = by[z.split('/')[0]] || []).push(z));
+  return by;
+})();
 let PROFILE = { name: '', avatar: '', timezone: 'auto', picture: '', setupDone: true };
 const NAME_MAX = 32;  // the helper keeps this much of a name
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -238,7 +247,7 @@ function tabsInView(smooth = true) {
 // ---------- sound ----------
 let ac;
 function tick(f, dur = .05, vol = .03, type = 'sine') {
-  const level = S.uiVolume ?? 60;  // Settings > UI sounds volume: 100 is ten times the old fixed level
+  const level = S.uiVolume ?? 60;  // Settings > UI sounds: 100 is ten times the old fixed level
   if (!S.sound || !level) return;
   vol = Math.min(.7, vol * level / 10);
   try {
@@ -3255,7 +3264,7 @@ function volStep(dir, row) {
 }
 function sysSide(dir) {
   const row = SP.rows[SP.i]?.id;
-  if (row === 'mix-ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + dir * volStep(dir, row), 0, 100); save(); tick(760, .05); return renderSys(); }
+  if (row === 'mix-ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + dir * volStep(dir, row), 0, 100); S.sound = true; save(); tick(760, .05); return renderSys(); }
   if (row?.startsWith('mix-')) return mixDo(row.slice(4), dir * volStep(dir, row));
   if (row === 'volume') {  // 1 at a time; held, it speeds up (2, then 4 a step)
     return setSound({ delta: dir * volStep(dir, row) });
@@ -3352,7 +3361,7 @@ $('#syspanel').addEventListener('wheel', e => {
   const t = performance.now();
   if (Math.abs(e.deltaY) <= 4) return;
   const mix = e.target.closest('.sp-mix')?.dataset.mix;
-  if (mix === 'ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + (e.deltaY < 0 ? 1 : -1), 0, 100); save(); return renderSys(); }
+  if (mix === 'ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + (e.deltaY < 0 ? 1 : -1), 0, 100); S.sound = true; save(); return renderSys(); }
   if (mix) return mixDo(mix, e.deltaY < 0 ? 1 : -1);
   if (e.target.closest('.sp-vol')) return setSound({ delta: e.deltaY < 0 ? 1 : -1 });  // over the volume: the wheel turns it up and down
   if (t - (SP.wheelAt || 0) > 90) { SP.wheelAt = t; sysMove(Math.sign(e.deltaY)); }  // elsewhere it moves like up and down
@@ -3395,7 +3404,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', ic: icon('pad') }] : []),
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', wallpaper: 'general', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -3546,6 +3555,7 @@ function panelItems() {
   if (!d) return [{ kind: 'note', label: 'Loading…' }];
   const acc = d.accounts;
   const prof = d.profile || PROFILE;
+  const scoresOn = ['showScore', 'scoreSteam', 'scoreUsers', 'scoreOpenCritic'].filter(k => d.options[k]).length;
   const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
   const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = `Press ${btn('a', 1)} again to remove`) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
@@ -3570,8 +3580,7 @@ function panelItems() {
   ];
   if (P.view === 'timezone') return [
     { kind: 'note', label: 'Choose where you are. The clock follows this time zone.' },
-    ...['auto', ...TIMEZONES].map(z => ({ kind: 'row', label: zoneName(z), sub: z === 'auto' ? `Follows ${HERE}’s setting` : z.split('/')[0].replace('_', ' '),
-      value: `${prof.timezone === z ? '✓  ' : ''}${timeIn(z)}`, act: () => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setView(subReturn()); }) })),
+    ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setView(subReturn()); })),
   ];
   if (P.view === 'systems') {
     const mine = d.platforms.filter(p => p.chosen && p.group !== 'Other'), odd = d.platforms.filter(p => p.chosen && p.group === 'Other');
@@ -3731,7 +3740,7 @@ function panelItems() {
     { kind: 'note', label: 'After signing in you land on a mostly blank page. Copy its whole address (it contains "code=") and paste it below.' },
     { kind: 'input', id: 'gogcode', label: '2. Paste the address', value: '', placeholder: 'https://embed.gog.com/on_login_success?…' },
     { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/gog', { code: val('gogcode') }), 'GOG connected', subReturn()) },
-    ...disconnect('gog', 'GOG'),
+    ...disconnect('gog', 'GOG wishlist'),
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'accounts') return [
@@ -3740,8 +3749,8 @@ function panelItems() {
       : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
     { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
       : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
-    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG', 'gog', 'Connected · your wishlist shows in the Store', { name: 'gog' })
-      : { kind: 'row', label: 'Connect GOG', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
+    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG wishlist', 'gog', 'Connected · shows in the Store', { name: 'gog' })
+      : { kind: 'row', label: 'Connect GOG wishlist', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
     { img: SGDB_LOGO, ...(acc.sgdb ? removable('acc-sgdb', 'SteamGridDB', 'Connected · used for covers, backgrounds and logos', '/api/accounts/remove', { name: 'sgdb' })
       : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
     { ic: icon('bag'), ...(acc.itad ? removable('acc-itad', 'IsThereAnyDeal', 'Connected · used for Store › Prices', '/api/accounts/remove', { name: 'itad' })
@@ -3811,14 +3820,27 @@ function panelItems() {
     { kind: 'row', label: '+ Add a single game', sub: 'Pick any game’s .exe', act: () => addLib('game') },
     { kind: 'row', label: '+ Add a folder', sub: `A tile that opens a folder in ${ON_MAC ? 'Finder' : 'File Explorer'}, for apps, movies or anything you open often`, act: () => addLib('folder') }]),
   ];
+  if (P.view === 'scores') return [
+    { kind: 'row', label: 'Metacritic score', value: onOff(d.options.showScore), sub: 'On a game’s details page and in the Store', act: () => setOpt('showScore').then(() => { S.score = P.data.options.showScore; }) },
+    ...[['scoreSteam', 'Steam reviews'], ['scoreUsers', 'User score'], ['scoreOpenCritic', 'OpenCritic score']].map(([k, label]) =>
+      ({ kind: 'row', label, value: onOff(d.options[k]), sub: 'Among the scores beside a game on the Store’s Prices page', act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
+    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+  ];
+  if (P.view === 'wallpaper') return [
+    { kind: 'row', ic: icon('wide'), label: 'Use as your wallpaper (Wallpaper Engine)',
+      sub: 'Ultra Front End becomes your desktop: click, use the controller or type while the desktop is in front. Keep Ultra Front End running (Start with Windows) for it to show',
+      act: () => api('/api/wallpaper', {}).then(r => toast(r.opened ? 'Opened in Wallpaper Engine as your wallpaper' : 'Wallpaper Engine wasn’t found: in it, choose Open Wallpaper and this folder’s project.json', 7000), e => toast(e.message)) },
+    { kind: 'row', ic: icon('keyboard'), label: 'Type on the wallpaper', value: onOff(d.options.wallpaperKeys),
+      sub: 'Your keyboard types into the wallpaper while the desktop is in front (click an empty spot first), and nowhere else. Enter on the desktop also opens a selected desktop icon',
+      act: () => setOpt('wallpaperKeys') },
+    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+  ];
   if (P.view === 'artwork') return [
     { kind: 'row', ic: icon('bolt'), label: 'Intro', value: onOff(introOn()), sub: 'The short animation and sound when the frontend opens',
       act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
     { kind: 'row', ic: icon('bolt'), label: 'Outro', value: onOff(outroEnabled()), sub: 'The short animation and sound when the frontend closes', act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
     { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the night scenery', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
-    { kind: 'row', label: 'Metacritic score', value: onOff(d.options.showScore), sub: 'On a game’s details page and in the Store', act: () => setOpt('showScore').then(() => { S.score = P.data.options.showScore; }) },
-    ...[['scoreSteam', 'Steam reviews'], ['scoreUsers', 'User score'], ['scoreOpenCritic', 'OpenCritic score']].map(([k, label]) =>
-      ({ kind: 'row', label, value: onOff(d.options[k]), sub: 'Among the scores beside a game on the Store’s Prices page', act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
+    { kind: 'row', label: 'Review scores', value: scoresOn === 4 ? 'All' : scoresOn ? `${scoresOn} of 4` : 'Off', sub: 'Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic', act: () => setView('scores') },
     { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
     ...(ON_ANDROID ? [] : [{ kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') }]),
     { kind: 'note', label: `To change one game’s art, select it and press ${btn('y')}${lastSrc === 'key' ? '' : ' (or O)'} for its quick menu.` },
@@ -3835,12 +3857,8 @@ function panelItems() {
       act: () => setOpt('keepOnScreen') }] : []),
     ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') }] : []),
     // the desktop's wallpaper, with Wallpaper Engine: this page behind the icons, the controller and keyboard on the desktop
-    ...(/Windows/.test(navigator.userAgent) && !WALLPAPER ? [{ kind: 'row', ic: icon('wide'), label: 'Use as your wallpaper (Wallpaper Engine)',
-      sub: 'Ultra Front End becomes your desktop: click, use the controller or type while the desktop is in front. Keep Ultra Front End running (Start with Windows) for it to show',
-      act: () => api('/api/wallpaper', {}).then(r => toast(r.opened ? 'Opened in Wallpaper Engine as your wallpaper' : 'Wallpaper Engine wasn’t found: in it, choose Open Wallpaper and this folder’s project.json', 7000), e => toast(e.message)) }] : []),
-    ...(/Windows/.test(navigator.userAgent) && !WALLPAPER ? [{ kind: 'row', ic: icon('keyboard'), label: 'Type on the wallpaper', value: onOff(d.options.wallpaperKeys),
-      sub: 'Your keyboard types into the wallpaper while the desktop is in front (click an empty spot first), and nowhere else. Enter on the desktop also opens a selected desktop icon',
-      act: () => setOpt('wallpaperKeys') }] : []),
+    ...(/Windows/.test(navigator.userAgent) && !WALLPAPER ? [{ kind: 'row', ic: icon('wide'), label: 'Desktop wallpaper', value: 'Manage',
+      sub: 'Use Ultra Front End as your desktop with Wallpaper Engine, and type on it', act: () => setView('wallpaper') }] : []),
     ...(ON_ANDROID ? [] : [{ kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
@@ -3851,10 +3869,9 @@ function panelItems() {
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
     { kind: 'row', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right of every screen', act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
-    { kind: 'row', label: 'Sounds', value: onOff(S.sound), act: () => { S.sound = !S.sound; save(); renderPanel(); } },
-    { kind: 'row', label: 'UI sounds volume', value: `${S.uiVolume ?? 60}`, sub: 'Press left or right to change it', bar: S.uiVolume ?? 60, adjust: dx => setUiVolume(dx * 10), act: () => setUiVolume((S.uiVolume ?? 60) >= 100 ? -100 : 10) },
-    // the app's own window is always full screen (and a page can't go full screen from a controller press)
-    ...(window.pywebview || ON_ANDROID ? [] : [{ kind: 'row', label: 'Fullscreen', value: onOff(!!document.fullscreenElement), act: () => { toggleFS(); setTimeout(renderPanel, 300); } }]),
+    // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
+    { kind: 'row', label: 'UI sounds', value: S.sound ? `${S.uiVolume ?? 60}` : 'Off', sub: `Press left or right to change the volume, ${btn('a')} to switch them off or on`, bar: S.sound ? S.uiVolume ?? 60 : 0,
+      adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
     { kind: 'row', label: 'Rescan everything', sub: 'Look for new games in every library and account', act: () => work(api('/api/rescan', {}), 'Library updated') },
     ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: 'Extras' }, ...recorderRows(d), ...extraRows(d)] : []),
     ...d.errors.map(e => ({ kind: 'note', warn: true, label: e })),
@@ -4041,9 +4058,21 @@ function setView(v) {
   P.lastFocus = { ...P.lastFocus, [P.view]: P.focus };  // and which row, to land on it again on the way back
   // every emulator (and every service) shares one view, and none has a page of its own to come back from: always the top
   if (v === 'systems' && P.view === 'system') P.focusKey = 'sys-' + P.system;  // rows may have come or gone above it since
-  P.view = v; P.focus = v === 'system' || v === 'service' ? 0 : P.lastFocus[v] ?? 0; P.confirm = null; renderPanel();
+  P.view = v; P.focus = v === 'system' || v === 'service' ? 0 : P.lastFocus[v] ?? 0; P.confirm = null; P.tzRegion = null; renderPanel();
   followQueue();
 }
+// The time zone picker (Settings, and the setup guide) in two steps: Automatic and the regions, then the places in the
+// chosen one. B goes back from a region to the regions (see panelBack).
+const zonesOf = region => (ZONES[region] || []).slice().sort((a, b) => zoneName(a).localeCompare(zoneName(b)));
+function zoneRows(cur = 'auto', pick) {
+  const row = (z, sub) => ({ kind: 'row', key: 'tz-' + z, label: zoneName(z), sub, value: `${cur === z ? '✓  ' : ''}${timeIn(z)}`, act: () => pick(z) });
+  if (!ZONES[P.tzRegion]) return [row('auto', `Follows ${HERE}’s setting`),
+    ...Object.keys(ZONES).sort().map(g => ({ kind: 'row', key: 'tz-' + g, label: g.replace(/_/g, ' '), sub: `${ZONES[g].length} places`, value: cur.startsWith(g + '/') ? `✓  ${zoneName(cur)}` : '',
+      act: () => { P.tzRegion = g; P.focusKey = 'tz-' + (zonesOf(g).includes(cur) ? cur : zonesOf(g)[0]); renderPanel(); } }))];  // (lands on your zone)
+  return [{ kind: 'row', key: 'tz-regions', label: 'All regions', sub: P.tzRegion.replace(/_/g, ' '), act: tzRegions },
+    ...zonesOf(P.tzRegion).map(z => row(z, z.split('/').slice(1, -1).join(' ').replace(/_/g, ' ')))];
+}
+function tzRegions() { P.focusKey = 'tz-' + P.tzRegion; P.tzRegion = null; renderPanel(); }
 async function pickAvatar(id) {
   await saveProfile({ avatar: id });
   if (P.data) P.data.profile = PROFILE;
@@ -4103,7 +4132,7 @@ async function setStartup(mode) {
 }
 async function openSetup() {
   if (P.open) P.lastFocus = { ...P.lastFocus, [P.view]: P.focus };  // run from About: B on Welcome lands on this row again
-  P.open = true; P.setup = true; P.game = null; P.view = SETUP_STEPS[0]; P.focus = 0; P.confirm = null; P.returnTo = null; P.pick = null;
+  P.open = true; P.setup = true; P.game = null; P.view = SETUP_STEPS[0]; P.focus = 0; P.confirm = null; P.returnTo = null; P.pick = null; P.moreSystems = false;
   document.body.classList.add('panel-open', 'setup-mode');
   try { P.data = await api('/api/settings'); } catch (e) { toast(e.message); }
   renderPanel();
@@ -4159,8 +4188,7 @@ function setupItems(d, prof) {
     case 'setup-time': return [
       { kind: 'note', label: 'Where are you? The clock uses this time zone.' },
       { ...next, sub: `Keep ${zoneName(prof.timezone || 'auto')}` },
-      ...['auto', ...TIMEZONES].map(z => ({ kind: 'row', label: zoneName(z), value: `${prof.timezone === z ? '✓  ' : ''}${timeIn(z)}`,
-        act: () => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setupGo(1); }) })),
+      ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setupGo(1); })),
     ];
     case 'setup-accounts': return [
       { kind: 'note', label: `${d.steamDetected ? 'Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. ' : 'Connect the stores you use to see every game you own. '}`
@@ -4192,6 +4220,10 @@ function setupItems(d, prof) {
       if (!P.pick) { P.pick = new Set(); P.unpicked = new Set(); }
       // the ones chosen or with games come ticked, also when they got games after this step was first shown; unticked stays unticked
       known.forEach(p => { if ((p.chosen || p.count) && !P.unpicked.has(p.name)) P.pick.add(p.name); });
+      const mine = known.filter(p => p.count || p.emulator || p.chosen), rest = known.filter(p => !mine.includes(p));  // the ones with games or an emulator come first
+      const pickRow = p => ({ kind: 'row', key: 'pick-' + p.name, ...sysLogo(p.name), label: p.name, value: P.pick.has(p.name) ? '✓' : '', ...jobBar(p),
+        sub: jobText(p) || [p.emulator ? `${p.emulator} · Ready` : p.recommended, p.count ? `${p.count} game${p.count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+        act: () => { const off = P.pick.has(p.name); off ? P.pick.delete(p.name) : P.pick.add(p.name); off ? P.unpicked.add(p.name) : P.unpicked.delete(p.name); tick(760, .05); renderPanel(); } });
       const todo = known.filter(p => P.pick.has(p.name) && !p.emulator && p.install && !['waiting', 'installing'].includes(p.job?.state));
       const save = install => work(api('/api/systems/choose', { systems: [...P.pick], install }));
       const go = { ...next, key: 'pick-next', primary: !todo.length,
@@ -4204,9 +4236,11 @@ function setupItems(d, prof) {
           sub: 'One at a time, from each emulator’s own project. You can carry on while they install',
           act: async () => { if (await save(true)) { toast('Installing… Windows may ask once for permission. You can carry on', 5000); watchQueue(); } } }] : []),
         go,
-        ...groupRows(known, p => ({ kind: 'row', key: 'pick-' + p.name, ...sysLogo(p.name), label: p.name, value: P.pick.has(p.name) ? '✓' : '', ...jobBar(p),
-          sub: jobText(p) || [p.emulator ? `${p.emulator} · Ready` : p.recommended, p.count ? `${p.count} game${p.count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
-          act: () => { const off = P.pick.has(p.name); off ? P.pick.delete(p.name) : P.pick.add(p.name); off ? P.unpicked.add(p.name) : P.unpicked.delete(p.name); tick(760, .05); renderPanel(); } })),
+        ...groupRows(mine, pickRow),
+        // the rest of the systems wait behind one row, so a controller doesn't walk past all of them
+        ...(rest.length ? [{ kind: 'row', key: 'pick-more', label: 'More systems', value: P.moreSystems ? 'Hide' : `${rest.length} more`,
+          sub: P.moreSystems ? '' : 'Systems with no games or emulator here yet', act: () => { P.moreSystems = !P.moreSystems; renderPanel(); } }] : []),
+        ...(P.moreSystems ? groupRows(rest, pickRow) : []),
         { ...go, key: 'pick-next-end' },
       ];
     }
@@ -4328,7 +4362,7 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG', avatar: 'Profile icon', timezone: 'Time zone', system: P.system, 'add-system': 'Add a system',
+  const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', wallpaper: 'Desktop wallpaper', system: P.system, 'add-system': 'Add a system',
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title,
     art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view)
@@ -4414,7 +4448,7 @@ const ROW_ICONS = [[/disturb|notification/i, 'bellOff'], [/sign in to windows/i,
   [/keyboard|typ/i, 'keyboard'], [/count|usage|stats|about|help|licen/i, 'info'], [/link|connect|web/i, 'link']];
 const rowIcon = label => (ROW_ICONS.find(([re]) => re.test(label || '')) || [, 'settings'])[1];
 function setUiVolume(change) {
-  S.uiVolume = clamp((S.uiVolume ?? 60) + change, 0, 100);
+  S.uiVolume = clamp((S.uiVolume ?? 60) + change, 0, 100); S.sound = true;  // changing the level while they're off switches them on
   save(); tick(760, .08); renderPanel();  // the tick lets you hear the new level
 }
 function setUiScale(change) {
@@ -4445,6 +4479,7 @@ function panelBack() {
   if (P.working && Date.now() - P.workingAt < 30000) return;  // (a helper that hangs mid-request doesn't keep you here)
   if (P.mapping) { P.mapping = false; return renderPanel(); }
   if (P.confirm) { P.confirm = null; return renderPanel(); }
+  if (P.tzRegion && ['timezone', 'setup-time'].includes(P.view)) return tzRegions();
   if (P.setup && P.view === 'setup-welcome' && PROFILE.setupDone) {  // run again from About: Settings as it was
     P.setup = false; document.body.classList.remove('setup-mode'); return setView('about');
   }
