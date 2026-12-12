@@ -9627,9 +9627,9 @@ def handheld_name():
     return handheld_info()[0]
 
 
-def system_battery():
+def system_battery(to_full=True):
     """This PC's own battery (a handheld's or a laptop's): {"level", "charging", "minutes" left as Windows estimates it, or
-    None while charging or not yet known}, or None without one."""
+    None while charging or not yet known}, or None without one. to_full=False: GetSystemPowerStatus alone (no time to full)."""
     import ctypes
 
     class SPS(ctypes.Structure):
@@ -9639,7 +9639,77 @@ def system_battery():
         return None  # 128: no battery
     charging = bool(st.flag & 8) or st.ac == 1
     return {"level": st.pct, "charging": charging, "minutes": None if charging or st.life in (0, 0xFFFFFFFF) else st.life // 60,
-            "toFull": battery_to_full() if charging and st.pct < 100 else None}
+            "toFull": battery_to_full() if to_full and charging and st.pct < 100 else None}
+
+
+# Settings › General › Low battery notice: told once when the battery runs down to the chosen level on battery, and once
+# more at 5% (when the level chosen is above that). In a game, a card over it; otherwise a toast in the app.
+LOW_BATTERY_STEPS = (0, 10, 15, 20, 25, 30)  # 0: off
+LOW_BATTERY = {"low": False, "critical": False, "notice": None}  # told for this crossing; a toast waiting for the page
+
+
+def low_battery_value(v):
+    """A Low battery notice setting from a request or a restored backup: one of the steps, else None."""
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v in LOW_BATTERY_STEPS else None
+
+
+def low_battery_limit():
+    v = low_battery_value(config().get("lowBattery", 20))
+    return 20 if v is None else v
+
+
+def low_battery_check(b, limit, state=LOW_BATTERY):
+    """One look at the battery: the notice to give now ({"level", "minutes", "critical"}) or None. Each is given once per
+    crossing; plugging in, or the level rising 3 points above it, arms it again. Nothing while charging or with it off."""
+    if not b:
+        return None
+    if b["charging"]:
+        state["low"] = state["critical"] = False
+        return None
+    level = b["level"]
+    if level >= limit + 3:
+        state["low"] = False
+    if level >= 8:  # (5%, and the same 3 points)
+        state["critical"] = False
+    if not limit:
+        return None
+    if limit > 5 and level <= 5 and not state["critical"]:
+        state["critical"] = state["low"] = True  # (the first notice too, if it was missed: one is enough)
+        return {"level": level, "minutes": b.get("minutes"), "critical": True}
+    if level <= limit and not state["low"]:
+        state["low"] = True
+        return {"level": level, "minutes": b.get("minutes"), "critical": False}
+    return None
+
+
+def low_battery_tell(n):
+    """A game in front (and not the app): the in-game card for ten seconds. Otherwise the page's next ping shows it as a
+    toast (held up to ten minutes). A locked profile gets it too: it says nothing about the person or their games."""
+    m = n["minutes"]
+    item = {"icon": "battery", "place": "top", "text": T("Battery very low: {n}%", n=n["level"]) if n["critical"] else T("Battery at {n}%", n=n["level"]),
+            "sub": "" if not m else T("{h} h {m} min left", h=m // 60, m=m % 60) if m >= 60 else T("{n} min left", n=m)}
+    if open_session() and not frontend_in_front():
+        hud_set("low-battery", item)
+        threading.Timer(10, lambda: hud_set("low-battery", None)).start()
+    else:
+        LOW_BATTERY["notice"] = {**item, "t": time.time()}
+
+
+def low_battery_take():
+    """The toast waiting for the page, once (one older than ten minutes is dropped)."""
+    n, LOW_BATTERY["notice"] = LOW_BATTERY["notice"], None
+    return {"text": n["text"], "sub": n["sub"]} if n and time.time() - n["t"] < 600 else None
+
+
+def watch_low_battery():
+    """A look once a minute (GetSystemPowerStatus only, which costs next to nothing). A PC without a battery stops after the first."""
+    if system_battery(False) is None:
+        return
+    while True:
+        n = low_battery_check(system_battery(False), low_battery_limit())
+        if n:
+            low_battery_tell(n)
+        time.sleep(60)
 
 
 def battery_to_full():
@@ -11485,6 +11555,7 @@ def qa_view():
         except Exception:
             log_error()
     view["steamBattery"] = PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None
+    view["lowBattery"] = low_battery_limit() if view["power"] else None  # (Power › Low battery notice: only with a battery)
     return view
 
 def status_view():
@@ -13212,7 +13283,7 @@ def settings_view():
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
     services["amazon"]["count"], services["amazon"]["notInstalled"] = AMAZON_FOUND["installed"], AMAZON_FOUND["missing"]
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
-                        "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
+                        "startup": cfg.get("startup"), "lowBattery": low_battery_limit()}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc,
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
             "emuUpdates": {"checked": EMU_UPDATES["checked"], "list": [{"name": n, "to": i.get("to", ""), "systems": i["systems"], "installer": k == "winget"}
@@ -15988,7 +16059,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked()})  # (no game names behind a lock)
+                               "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
+                               "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None})  # a low battery, from the page in view
         if path == "/api/status":  # the small icons by the clock: what the page already reads for Quick Access, without the slow parts
             return self.reply(status_view())
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
@@ -16607,6 +16679,10 @@ class Handler(SimpleHTTPRequestHandler):
                     time.sleep(3)  # its sound output takes a moment to appear
                 elif act == "bt":
                     bt_audio_connect(str(body.get("addr") or ""), bool(body.get("connect", True)))
+                elif act == "lowbattery":  # Power › Low battery notice
+                    if low_battery_value(body.get("value")) is None:
+                        raise ValueError(T("Unknown action"))
+                    store("config.json", {**config(), "lowBattery": low_battery_value(body["value"])})
                 elif act in ("wifi", "nightlight", "bluetooth"):
                     open_target({"wifi": "ms-availablenetworks:", "nightlight": "ms-settings:nightlight", "bluetooth": "ms-settings:bluetooth"}[act])
                 else:
@@ -16622,6 +16698,8 @@ class Handler(SimpleHTTPRequestHandler):
                         cfg[k] = bool(body[k])
                 if body.get("startup") in STARTUP_MODES:
                     cfg["startup"] = body["startup"]
+                if low_battery_value(body.get("lowBattery")) is not None:
+                    cfg["lowBattery"] = low_battery_value(body["lowBattery"])
                 store("config.json", cfg)
                 if "startup" in body:
                     set_autostart(cfg["startup"])
@@ -19265,6 +19343,7 @@ def main():
                 time.sleep(86400)
         threading.Thread(target=tidy_art, daemon=True).start()
         if PORT == 8137:
+            keep_running(watch_low_battery)  # Settings › General › Low battery notice (stops at once without a battery)
             keep_running(watch_emulator_updates)  # the app's own emulators, kept up to date
             threading.Thread(target=sync_keep_on_screen, daemon=True).start()  # Settings › General › Keep games on screen
             try:

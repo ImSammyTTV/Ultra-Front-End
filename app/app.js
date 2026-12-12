@@ -1391,7 +1391,8 @@ function scanHide() {
 }
 async function watchLibrary() {
   let r;
-  try { r = await api('/api/ping'); } catch { return; }
+  try { r = await api(document.visibilityState === 'visible' ? '/api/ping?notice=1' : '/api/ping'); } catch { return; }  // (a low battery toast waits while the page is out of view)
+  if (r.notice) toast(r.notice.sub ? `${r.notice.text} · ${r.notice.sub}` : r.notice.text, 8000);  // also over the lock screen: it says nothing about anyone
   if (r.locked) return lockScreen();
   if (LOCK.on) return location.reload();  // unlocked, or another profile chosen, on another screen
   setWork(r.work);
@@ -4262,6 +4263,9 @@ function panelItems() {
     { kind: 'row', label: T('Game sound in Quick Access'), value: onOff(d.options.menuSound), sub: T('On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent'), act: () => setOpt('menuSound') },
     { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
     { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
+    // only on a PC with a battery (a handheld or a laptop); also in Quick Access › Power
+    ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),
+      choices: LOW_BATTERY_STEPS.map(v => ({ value: v, label: v ? `${v}%` : T('Off') })), cur: d.options.lowBattery, set: setLowBattery }] : []),
     { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep'), act: openWake },
     { kind: 'row', ic: icon('pad'), label: T('Keep games on screen'), value: onOff(d.options.keepOnScreen),
       sub: T('Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings'),
@@ -5009,6 +5013,10 @@ function openWake() {
 }
 async function setStartup(mode) {
   try { P.data = { ...P.data, ...(await api('/api/options', { startup: mode })) }; } catch (e) { toast(e.message); }
+  renderPanel();
+}
+async function setLowBattery(level) {
+  try { P.data = { ...P.data, ...(await api('/api/options', { lowBattery: level })) }; } catch (e) { toast(e.message); }
   renderPanel();
 }
 async function openSetup() {

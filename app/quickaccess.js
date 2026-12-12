@@ -204,6 +204,8 @@ function sysRows() {
     ...group(N('Power'), [
     ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: T('Power mode'), value: powerNames()[SP.qa.powermode], sub: T('Left and right change it'), run: () => {} }] : []),
     ...procRows(),
+    // the low battery notice's level, only where there is a battery (Settings › General has it too)
+    ...(SP.qa?.lowBattery != null ? [{ id: 'lowbatt', ic: 'battery', label: T('Low battery notice'), value: SP.qa.lowBattery ? `${SP.qa.lowBattery}%` : T('Off'), sub: T('Left and right change it'), run: () => {} }] : []),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
@@ -360,6 +362,7 @@ function sysSide(dir) {
     return to == null ? undefined : qaDo({ action: 'proc', which: 'max', dc, value: to });
   }
   if (row?.startsWith('proc-boost-')) return SP.rows[SP.i].run();
+  if (row === 'lowbatt') { const s = LOW_BATTERY_STEPS, to = s[clamp(s.indexOf(SP.qa.lowBattery) + dir, 0, s.length - 1)]; return to === SP.qa.lowBattery ? undefined : qaDo({ action: 'lowbattery', value: to }); }
   if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
   const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
@@ -415,6 +418,7 @@ let POWER_NAMES = null;
 const powerNames = () => POWER_NAMES ||= { saver: T('Efficiency'), balanced: T('Balanced'), performance: T('Performance') };
 // The processor's limit and boost: written to the active Windows power plan, so the rows say they stay after the app closes
 const PROC_LIMITS = [50, 60, 70, 80, 90, 100];
+const LOW_BATTERY_STEPS = [0, 10, 15, 20, 25, 30];  // the low battery notice's levels (0: off), as the helper's; Settings › General uses them too
 function procRows() {
   const p = SP.qa?.proc;
   if (!p) return [];
