@@ -5310,9 +5310,8 @@ function renderPanel() {
   document.body.classList.toggle('settings-page', page);
   if (page) {
     if (SETTINGS.some(c => c.id === catOf(P.view))) P.cat = catOf(P.view);  // Settings opens on it again next time
-    $('#panel .pside').innerHTML = `<div class="pside-title">${icon('settings')}<span>${T('Settings')}</span></div>` +
-      SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
-    $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
+    $('#panel .pside').innerHTML = SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
+    $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // on a narrow screen or at a large UI scale the row scrolls
   }
   let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
     downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
@@ -5375,12 +5374,11 @@ const thumbCols = () => { const els = [...document.querySelectorAll('#panel .pth
 function focusOn(n) { if (n === P.focus) return; P.focus = n; P.confirm = null; tick(640, .04); renderPanel(); }
 function panelMove(dy) {
   P.mapping = false;
-  if (pageMode() && P.side) {  // moving through the categories shows each one straight away
-    const i = SETTINGS.findIndex(c => c.id === catOf(P.view)), n = clamp(i + dy, 0, SETTINGS.length - 1);
-    if (n !== i) { P.view = SETTINGS[n].id; P.focus = 0; P.confirm = null; tick(640, .04); renderPanel(); followQueue(); }
-    return;
-  }
-  if (!P.focusIdx?.length) return;
+  if (pageMode() && P.side) return dy > 0 ? enterContent() : undefined;  // the categories are a row across the top: down goes into the page
+  const toCats = () => { P.side = true; P.confirm = null; tick(640, .04); renderPanel(); };
+  const cats = pageMode() && dy < 0 && !SUB_VIEW[P.view] && !P.br;  // up from the top of the page goes back to them
+  if (!P.focusIdx?.length) return cats ? toCats() : undefined;
+  if (cats && (P.focus === 0 || (P.items[P.focusIdx[P.focus]]?.kind === 'thumb' && P.focus < thumbCols() && P.items[P.focusIdx[0]]?.kind === 'thumb'))) return toCats();
   const thumbs = P.focusIdx.map((i, f) => P.items[i].kind === 'thumb' ? f : -1).filter(f => f >= 0);
   const t = thumbs.indexOf(P.focus);
   if (t >= 0) {  // in the artwork grid, up/down moves a whole row
@@ -5420,9 +5418,10 @@ function setUiScale(value) {
 function panelMoveX(dx) {
   if (!P.side && P.items[P.focusIdx?.[P.focus]]?.adjust) return P.items[P.focusIdx[P.focus]].adjust(dx);
   const onThumb = P.items[P.focusIdx?.[P.focus]]?.kind === 'thumb';
-  if (pageMode()) {
-    if (P.side && dx > 0) return enterContent();
-    if (!P.side && dx < 0 && !SUB_VIEW[P.view] && !P.br) { P.side = true; P.confirm = null; tick(640, .04); return renderPanel(); }
+  if (pageMode() && P.side) {  // moving through the categories shows each one straight away
+    const i = SETTINGS.findIndex(c => c.id === catOf(P.view)), n = clamp(i + dx, 0, SETTINGS.length - 1);
+    if (n !== i) { P.view = SETTINGS[n].id; P.focus = 0; P.confirm = null; tick(640, .04); renderPanel(); followQueue(); }
+    return;
   }
   if (!onThumb) return;
   const n = P.focus + dx;

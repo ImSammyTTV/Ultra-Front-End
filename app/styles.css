@@ -310,23 +310,23 @@ body.panel-open .pbox { transform: none; }
 /* full-page Settings */
 body.settings-page #panel { background: rgba(4, 9, 22, .5); backdrop-filter: blur(34px) saturate(1.45); }
 body.settings-page .pbox { width: calc(100vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; border-radius: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
-body.settings-page .pside { display: flex; flex-direction: column; gap: 1vh; width: max-content; min-width: min(28vw, 64vh); max-width: calc(46vw / var(--scale, 1)); flex: none; padding: 7vh 2.4vw; overflow-y: auto; scrollbar-width: none;
-  background: var(--glass), rgba(8, 16, 34, .35); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .12); backdrop-filter: var(--glass-blur); }
-body.settings-page .pmain { padding: 7vh 4vw 4vh; }
-body.settings-page .ptop, body.settings-page .plist { width: 100%; max-width: 130vh; }
+/* the categories: one row across the top, in the middle; when they don't all fit it scrolls, keeping the current one in view */
+body.settings-page .pbox { flex-direction: column; }
+body.settings-page .pside { display: flex; gap: .6vh; align-self: center; flex: none; max-width: calc(100% - 18vh); margin-top: 2.6vh; padding: .8vh; border-radius: 2.4vh; overflow-x: auto; scrollbar-width: none;
+  scroll-padding-inline: 6vh; background: var(--glass), rgba(8, 16, 34, .35); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
+body.settings-page .pmain { padding: 4.4vh 4vw 4vh; }
+body.settings-page .ptop, body.settings-page .plist { width: 100%; max-width: 130vh; margin-inline: auto; }
 body.settings-page .ptitle { font-size: 4.2vh; font-weight: 700; }
 body.settings-page .ptop { margin-bottom: 3vh; }
 body.settings-page .plist { min-height: 0; }
 body.settings-page .plist { animation: pageIn .4s var(--ease); }
 @keyframes pageIn { from { opacity: 0; transform: translateX(2vh); } }
-.pside-title { display: flex; align-items: center; gap: 1.6vh; font-size: 3.6vh; font-weight: 700; margin: 0 0 3.6vh 1.2vh; }
-.pside-title svg { width: 3.6vh; height: 3.6vh; flex: none; color: var(--accent); }
-.pcat { display: flex; align-items: center; gap: 1.8vh; padding: 1.8vh 2vh; border-radius: 1.4vh; font-size: 2.15vh; color: rgba(238, 244, 255, .7); cursor: pointer; white-space: nowrap;
+.pcat { display: flex; align-items: center; gap: 1vh; padding: 1.3vh 1.45vh; border-radius: 1.7vh; font-size: 2vh; flex: none; color: rgba(238, 244, 255, .7); cursor: pointer; white-space: nowrap;
   transition: background .2s, box-shadow .2s, color .2s, transform .25s var(--ease); }
-.pcat svg { width: 2.8vh; height: 2.8vh; flex: none; }
+.pcat svg { width: 2.5vh; height: 2.5vh; flex: none; }
 .pcat:hover { color: #fff; }
 .pcat.cur { color: #fff; background: var(--glass); box-shadow: var(--glass-edge); }
-.pcat.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .16); box-shadow: inset 0 0 0 .25vh var(--accent), 0 0 3vh rgb(var(--accent-rgb) / .25); transform: translateX(.6vh); }
+.pcat.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .16); box-shadow: inset 0 0 0 .25vh var(--accent), 0 0 3vh rgb(var(--accent-rgb) / .25); }
 .pcat.sel svg, .pcat.cur svg { color: var(--accent); }
 .ptop { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1.6vh; }
 .ptitle { font-size: 3vh; font-weight: 600; letter-spacing: .02em; }
@@ -1241,11 +1241,6 @@ body > :not(#intro, #world, main, #viewer, #padtester, script) { zoom: var(--sca
 #row, #title { transition: translate .16s ease-out; }
 body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
   translate: calc(clamp(15vh * var(--scale, 1) - 50vw, 50vw - 78vh * var(--scale, 1), 0px) / var(--scale, 1)) 0; }
-/* 32:9: the Settings column sits in the middle of the free space instead of leaving the right half empty */
-@media (min-aspect-ratio: 3/1) {
-  body.settings-page .ptop { margin-inline: auto; }
-  body.settings-page .plist { margin-inline: auto; max-width: 133.2vh; }  /* its 1.6vh padding each side, so the rows line up with the title */
-}
 /* Portrait: the news column goes under the details instead of a narrow strip beside them, and the viewer's filmstrip,
    which scrolls there, fades at its ends (the padding keeps the fade off the first and last thumbnails until it scrolls) */
 @media (max-aspect-ratio: 1/1) {
@@ -1257,10 +1252,9 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
   .v-strip { padding: .8vh 3vh; -webkit-mask-image: linear-gradient(to right, transparent, #000 3vh, #000 calc(100% - 3vh), transparent);
     mask-image: linear-gradient(to right, transparent, #000 3vh, #000 calc(100% - 3vh), transparent); }
 }
-/* Tall portrait: the Settings categories are an icon rail (the page title names the current one), so the rows keep their width */
-@media (max-aspect-ratio: 3/4) {
-  body.settings-page .pside { min-width: 0; }
-  .pside-title > span, .pcat > span { display: none; }
+/* Portrait: the Settings categories are icons only (the page title names the current one), so the row fits */
+@media (max-aspect-ratio: 1/1) {
+  .pcat > span { display: none; }
 }
 /* The smallest captions get a floor in pixels, so they stay readable on small and low-resolution screens (1080p and up
    are unchanged). Below about 580px tall the floor stops at 1.9vh, so a caption is never bigger than the text it goes with.
