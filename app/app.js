@@ -3100,7 +3100,8 @@ function gameItems(g) {
     ...(g.renamed ? [{ label: T('Restore original name'), ic: svg('reset'), run: () => setGameName(g, '') }] : []),
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: T('App location'), ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
     ...(API ? [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
-      { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
+      { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) },
+      { label: g.launchSet ? T('Launch options: {n} set', { n: g.launchSet }) : T('Launch options'), ic: svg('sliders'), run: () => openLaunchOpts(g) }] : []),
     ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? T('Unhide game') : T('Hide game'), ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -3730,6 +3731,7 @@ function panelItems() {
     ...backupRows(),
   ];
   if (P.view === 'saves') return saveRows();
+  if (P.view === 'launchopts') return launchOptRows();
   if (!API) return [{ kind: 'note', label: T('Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.') }];
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const acc = d.accounts;
@@ -4496,6 +4498,74 @@ function saveSettingRows() {
   ];
 }
 
+// ---------- a game's launch options (its menu › Launch options) ----------
+// Extra arguments (only for a game started here as a program), a program to run before it and one after it, and the
+// in-game menu's Select and Back swapped. The helper checks every change, and keeps them on this PC for every profile.
+const LO = { game: null, data: null };
+async function openLaunchOpts(g) {
+  if (!API || !g) return;
+  P.open = true; P.game = g; P.view = 'launchopts'; P.focus = 0; P.confirm = null; LO.game = g; LO.data = null;
+  document.body.classList.add('panel-open');
+  tick(640, .06);
+  renderPanel();
+  try { const r = await api('/api/launchopts?id=' + encodeURIComponent(g.id)); if (LO.game === g) LO.data = r; } catch (e) { toast(e.message, 4000); }
+  if (P.open && P.view === 'launchopts') renderPanel();
+}
+async function loSet(body, done) {
+  const g = LO.game;
+  try {
+    const r = await api('/api/launchopts', { id: g.id, ...body });
+    if (LO.game !== g) return;
+    LO.data = r; g.launchSet = r.count;
+    const l = LIB.find(x => x.id === g.id); if (l) l.launchSet = r.count;  // the game menu's row says how many
+    if (done) toast(done, 3000);
+  } catch (e) { toast(e.message, Math.max(4000, e.message.length * 60)); }
+  if (P.open && P.view === 'launchopts') renderPanel();
+}
+// Arguments are typed on the on-screen keyboard (or a real one), starting from what's there; empty clears them
+function loType(field, now, label) {
+  openSearch(null, text => loSet({ field, value: text.trim() }), { id: 'lo-' + field, label, max: 500 });
+  $('#srq').value = now || ''; searchRun();
+}
+async function loProgram(which) {
+  const path = await pickPath('file', which === 'before' ? T('Choose what runs before the game') : T('Choose what runs after the game'), ['.exe', '.bat', '.cmd', '.ps1'], 'pad', T('A program (.exe) or a script (.bat, .cmd or .ps1)'));
+  if (path) loSet({ field: which, path });
+}
+function launchOptRows() {
+  const d = LO.data, g = LO.game, c = P.confirm;
+  if (!d) return [{ kind: 'note', label: T('Loading…') }];
+  const program = which => {
+    const h = d[which], before = which === 'before';
+    return [
+      { kind: 'row', key: 'lo-' + which, ic: icon('pad'), label: before ? T('Run before the game') : T('Run after the game'), value: h ? h.name : T('None'), warn: !!h?.problem,
+        sub: h ? h.problem || (h.ps1 ? T('{path} · Windows’ script policy decides whether it may run', { path: h.path }) : h.path)
+          : before ? T('A program or script started as the game is launched') : T('A program or script started when the game closes'), act: () => loProgram(which) },
+      ...(h ? [
+        { kind: 'row', key: `lo-${which}-args`, ic: icon('keyboard'), label: T('Its arguments'), value: h.args ? '' : T('None'), sub: h.args || T('Added after its path, split the way Windows splits them'),
+          act: () => loType(which + 'Args', h.args, T('Arguments for {name}', { name: h.name })) },
+        ...(before ? [{ kind: 'row', key: 'lo-wait', label: T('Wait for it to finish'), value: onOff(h.wait),
+          sub: h.wait ? T('The game starts when it finishes, or after {n} seconds', { n: 60 }) : T('The game starts at the same time'), act: () => loSet({ field: 'wait', value: !h.wait }) }] : []),
+        { kind: 'row', key: `lo-${which}-off`, ic: icon('reset'), label: T('Remove this program'), act: () => loSet({ field: which, path: '' }) },
+      ] : []),
+    ];
+  };
+  return [
+    { kind: 'note', label: T('Kept on this PC for every profile. Settings backups leave them out, so a backup can never set a program to run.') },
+    d.direct ? { kind: 'row', key: 'lo-args', ic: icon('keyboard'), label: T('Extra arguments'), value: d.args ? '' : T('None'), sub: d.args || T('Added after the game’s own arguments'),
+      act: () => loType('args', d.args, T('Extra arguments for {title}', { title: g.title })) }
+      : { kind: 'info', label: T('Extra arguments'), sub: d.via },  // started through its store: that store's own launch options apply
+    ...program('before'),
+    ...program('after'),
+    { kind: 'row', key: 'lo-buttons', ic: icon('pad'), label: T('In-game menu buttons'), value: d.buttons === 'swap' ? T('Swap Select and Back') : T('Same as the app'),
+      sub: d.buttons === 'swap' ? T('Select and Back trade buttons in the in-game menu while this game runs') : T('As set in Settings › Controllers'),
+      act: () => loSet({ field: 'buttons', value: d.buttons === 'swap' ? 'app' : 'swap' }) },
+    ...(d.count ? [{ kind: 'row', key: 'lo-reset', ic: icon('reset'), label: T('Reset launch options'), warn: c === 'lo-reset',
+      sub: c === 'lo-reset' ? T('Press {button} again to clear them all', { button: btn('a') }) : T('Clears everything on this page'),
+      act: () => c === 'lo-reset' ? (P.confirm = null, loSet({ field: 'reset' }, T('{title}: launch options cleared', { title: g.title }))) : (P.confirm = 'lo-reset', renderPanel()) }] : []),
+    { kind: 'row', key: 'lo-back', ic: icon('back'), label: T('Back'), act: closePanel },
+  ];
+}
+
 // ---------- first-time setup guide ----------
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
 const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
@@ -4756,7 +4826,7 @@ function renderPanel() {
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
   let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), system: P.system, 'add-system': T('Add a system'),
-    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }),
+    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
