@@ -37,10 +37,6 @@ earlier, **Reset cover** (or background) brings back the automatic one.
 It opens over games started from the frontend. Check that **Settings › General › Open with the Xbox button** is on.
 With a Steam Controller, press the Steam button once in the game.
 
-## Wallpaper mode
-
-See [Wallpaper mode › Good to know](Wallpaper-mode.md#good-to-know).
-
 ## Where are my settings and logs?
 
 In the `data` folder beside the app (`C:\Ultra-Front-End\App\data` on Windows). `errors.log` holds any errors and

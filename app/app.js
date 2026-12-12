@@ -3844,6 +3844,9 @@ function panelItems() {
         value: libraries.length ? 'Manage' : 'Set up', act: () => { P.service = service.id; setView('service'); } };
     }),
     ...launcherRows(d, false),
+    // game streaming services: a tile on the home screen for each one switched on
+    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW'], ['cloudXbox', 'Xbox Cloud Gaming'], ['cloudPs', 'PS Remote Play']].map(([k, name]) => (
+      { kind: 'row', label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) }))] : []),
     { kind: 'note', label: 'Select a connected account twice to disconnect it.' },
   ];
   if (P.view === 'service') {
@@ -3930,8 +3933,6 @@ function panelItems() {
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
       sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') }]),
-    ...(/Windows/.test(navigator.userAgent) ? [['cloudGeforce', 'GeForce NOW'], ['cloudXbox', 'Xbox Cloud Gaming'], ['cloudPs', 'PS Remote Play']].map(([k, name]) => (
-      { kind: 'row', label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) })) : []),
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
