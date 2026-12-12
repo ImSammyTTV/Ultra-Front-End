@@ -8319,6 +8319,7 @@ def watch_controller():
         get_state = xinput.XInputGetState
     user32 = ctypes.windll.user32
     held, last_fire, last_fg, last_open, front, repeat, combo, zoom_at = {}, 0.0, 0.0, 0.0, False, {}, {}, 0.0
+    trig = {}  # which triggers are down, per pad
     keys_down, keys_checked, keys_on = set(), 0.0, False
     while True:
         time.sleep(0.016 if front or DESK[0] else 0.04)
@@ -8371,6 +8372,10 @@ def watch_controller():
             for bit, action in PAD_BUTTONS.items():
                 if pressed & bit:
                     pad_emit(action)
+            for name, level in (("pageUp", st.pad.lt), ("pageDown", st.pad.rt)):  # LT and RT, once each press: a page of a long list
+                if level > 128 and not trig.get((i, name)):
+                    pad_emit(name)
+                trig[i, name] = level > 128
             if b & 0x00C0 == 0x00C0 and pressed & 0x00C0:  # L3 and R3 together: zoom back to normal (a post in News)
                 pad_emit("zoomReset")
             if abs(st.pad.ry) > 12000 and now >= zoom_at:  # the right stick zooms a post smoothly while it's held
