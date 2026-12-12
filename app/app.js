@@ -5055,11 +5055,14 @@ function sbsRows() {
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const args = (n, v) => ({ kind: 'row', key: 'sbs-args' + n, ic: icon('keyboard'), label: T('Copy {n} arguments', { n }), value: v ? '' : T('None'), sub: v || T('Added after the program’s own, for example -windowed'),
     act: () => sbsType('args' + n, v, T('Arguments for copy {n} of {title}', { n, title: g.title })) });
-  const emu = d.kind === 'emu';
+  const emu = d.kind === 'emu', ra = d.emu === 'retroarch', mel = d.emu === 'melonds';
   return [
-    { kind: 'note', label: emu ? T('Experimental. The game twice in RetroArch, one on each half of the screen: player 1 on the first controller, player 2 on the second. Each plays a game of their own.')
+    { kind: 'note', label: emu ? (ra ? T('Experimental. The game twice in RetroArch, one on each half of the screen: player 1 on the first controller, player 2 on the second. Each plays a game of their own.')
+      : T('Experimental. The game twice in {emu}, one on each half of the screen. Each player plays a game of their own.', { emu: mel ? 'melonDS' : 'Dolphin' }))
       : T('Experimental. Two copies of the game, one on each half of the screen, to play together through the game’s own LAN or online menu. Nothing is added to the game: the app only starts it twice and places its windows.') },
-    emu ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Copy 2 keeps its saves and save states in a folder of its own, so copy 1’s saves are never written over') }
+    emu ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || (ra ? T('Copy 2 keeps its saves and save states in a folder of its own, so copy 1’s saves are never written over')
+      : mel ? T('melonDS gives its second window save files of its own (ending .2), so copy 1’s saves are never written over. Save states are shared by both windows: use different slots')
+      : T('Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over')) }
     : d.kind === 'direct' ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Started twice, straight from {path}', { path: d.exe }) }
       : { kind: 'row', key: 'sbs-exe', ic: icon('pad'), label: T('Program'), value: d.name || T('Choose'), warn: !!d.problem,
         sub: d.problem || (d.exe ? T('Both copies start straight from {path}, since a second copy can’t open through {store}', { path: d.exe, store: d.store })
@@ -5069,7 +5072,9 @@ function sbsRows() {
       choices: [{ value: 'lr', label: T('Left and right') }, { value: 'tb', label: T('Top and bottom') }], sub: d.layout === 'tb' ? T('Copy 1 at the top, copy 2 at the bottom') : T('Copy 1 on the left, copy 2 on the right') },
     { kind: 'row', key: 'sbs-bg', ic: icon('controllers'), label: T('Keep reading controllers in the background'), value: onOff(d.background),
       sub: T('Both copies get SDL’s setting for it, so a game made with SDL still reads its controller while the other copy has the focus'), act: () => sbsSet({ field: 'background', value: !d.background }) },
-    { kind: 'info', ic: icon('info'), label: T('How it works'), sub: emu ? T('RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.') : T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
+    { kind: 'info', ic: icon('info'), label: T('How it works'), sub: emu ? (ra ? T('RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.')
+      : mel ? T('Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.')
+      : T('Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.')) : T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
     { kind: 'row', key: 'sbs-start', ic: ICON_PLAY, primary: true, label: d.step || (d.running ? T('Playing side by side') : T('Start side by side')), hint: d.step ? undefined : d.running ? T('Resume') : T('Start'),
       sub: d.step ? T('Each copy has up to {n} seconds to open its window', { n: 25 }) : d.running ? T('Brings copy 1 back to the front. Close the game as usual: both copies close') : T('Starts the first copy, then the second, and puts one on each half of this screen'),
       act: () => d.step ? null : d.running ? resumeGame(g) : sbsSet({}, '/api/sidebyside/start') },

@@ -11534,12 +11534,12 @@ def sbs_case_text(case):
 
 def sbs_kind(g):
     """"direct" for a PC game this app starts as its own program (.exe), "store" for one a store's launcher starts (a link,
-    or a launcher program that hands over): the person chooses its program once. "emu" for an emulated game RetroArch
-    plays: two RetroArch windows, each with a controller of its own (sbs_emu_cmds). "" where side by side isn't offered:
-    other emulators, cloud entries, folders, web pages, files Windows opens, games not installed."""
+    or a launcher program that hands over): the person chooses its program once. "emu" for an emulated game RetroArch,
+    melonDS or Dolphin plays: two windows, each player with saves that never meet (sbs_emu_cmds). "" where side by side
+    isn't offered: other emulators, cloud entries, folders, web pages, files Windows opens, games not installed."""
     L = g.get("launch") or {}
     if g.get("source") == "Emulators" and L.get("type") == "emu":
-        return "emu" if "retroarch" in os.path.basename(L.get("emu") or "").lower() and L.get("rom") else ""
+        return "emu" if sbs_emu_name(L) and L.get("rom") else ""
     if g.get("source") in ("Emulators", "Cloud") or g.get("group") == "Cloud" or g.get("isFolder") or not g.get("installed", True):
         return ""
     if L.get("type") == "exe" and not L.get("handoff"):
@@ -11604,6 +11604,40 @@ def sbs_program(g, o):
     return o["exe"], [], os.path.dirname(o["exe"])
 
 
+SBS_EMUS = (("retroarch", "RetroArch"), ("melonds", "melonDS"), ("dolphin", "Dolphin"))
+
+
+def sbs_emu_name(L):
+    """Which of the emulators side by side knows starts this game ("retroarch", "melonds", "dolphin"), or ""."""
+    name = os.path.basename(L.get("emu") or "").lower()
+    return next((k for k, _ in SBS_EMUS if k in name), "")
+
+
+def sbs_dolphin_user(exe):
+    """Copy 2's own Dolphin folder (Dolphin's -u): its memory cards, Wii saves and save states are kept there, never in
+    copy 1's. The settings are copied in once (as for a profile, without the folders that name where saves go), then each
+    start points player 1's controller there at the second pad. Only this copy is written to."""
+    pid = PROFILE["id"] or "main"
+    folder = os.path.join(DATA, "sidebyside", "copy2-" + safe_name(pid), "dolphin")
+    os.makedirs(folder, exist_ok=True)
+    copy_settings("Dolphin", dolphin_user(exe), folder, ("Config", "GameSettings"), dolphin_settings)
+    for ini, section in (("GCPadNew.ini", "GCPad1"), ("WiimoteNew.ini", "Wiimote1")):
+        path = os.path.join(folder, "Config", ini)
+        if not os.path.isfile(path):
+            continue
+        def second(lines, section=section):
+            out, inside = [], False
+            for l in lines:
+                if l.strip().startswith("["):
+                    inside = l.strip() == f"[{section}]"
+                elif inside and l.split("=", 1)[0].strip() == "Device":  # a controller (XInput or SDL), never the keyboard
+                    l = re.sub(r"^(\s*Device\s*=\s*(?:XInput|SDL)/)\d+/", r"\g<1>1/", l)
+                out.append(l)
+            return out
+        edit_text(path, second)
+    return folder
+
+
 def sbs_emu_cfg(n):
     """The config RetroArch adds for copy n (1 or 2) of a side by side start, over everything else it reads: windowed, still
     running while the other window has the focus, and its own settings never saved. Copy 1 plays with the first controller
@@ -11640,6 +11674,23 @@ def sbs_emu_cmds(g):
         log_error()
     base = [a for a in launch_args(g, L, rom) if a not in ("-f", "--fullscreen")]
     base += launch_extra(g, [L["emu"], *base])
+    kind = sbs_emu_name(L)
+    if kind == "melonds":
+        # melonDS 1 runs a second window as its second instance: that one keeps its saves in files of its own (.ml2) and
+        # its own controller choice, so both copies start the same way
+        return [[L["emu"], *base], [L["emu"], *base]]
+    if kind == "dolphin":
+        # windowed, and reading its controller while the other window has the focus: Dolphin's own settings for this
+        # start (-C, not saved). Copy 2 also has a Dolphin folder of its own (sbs_dolphin_user)
+        base = [a for a in base if a != "Dolphin.Display.Fullscreen=True"]
+        base = [x for i, x in enumerate(base) if not (x == "-C" and (i + 1 >= len(base) or base[i + 1].startswith("-")))]
+        over = ["-C", "Dolphin.Display.Fullscreen=False", "-C", "Dolphin.Input.BackgroundInput=True"]
+        rest = list(base)  # copy 1 as usual (a profile's own -u folder kept); copy 2 with its own folder in place of any
+        for flag in ("-u", "--user"):
+            if flag in rest:
+                i = rest.index(flag)
+                del rest[i:i + 2]
+        return [[L["emu"], *over, *base], [L["emu"], "-u", sbs_dolphin_user(L["emu"]), *over, *rest]]
     cmds = []
     for n in (1, 2):
         args, cfg = list(base), sbs_emu_cfg(n)
@@ -11661,7 +11712,7 @@ def sbs_view(game_id):
     exe = g["launch"]["exe"] if kind == "direct" else g["launch"]["emu"] if kind == "emu" else o.get("exe", "")
     problem = "" if not exe else sbs_problem(exe) if kind == "store" else "" if os.path.isfile(exe) else T("The selected program is missing. Change app location from the game menu.")
     last = o.get("last")
-    return {"kind": kind, "store": (g.get("source") or g.get("group") or "") if kind == "store" else "", "exe": exe, "name": os.path.basename(exe), "problem": problem or "",
+    return {"kind": kind, "emu": sbs_emu_name(g["launch"]) if kind == "emu" else "", "store": (g.get("source") or g.get("group") or "") if kind == "store" else "", "exe": exe, "name": os.path.basename(exe), "problem": problem or "",
             "args1": o.get("args1", ""), "args2": o.get("args2", ""), "layout": o.get("layout", "lr"), "background": o.get("background", True),
             "step": entry.get("step", ""), "running": bool(entry) and not entry.get("step"),
             "last": last and {"ok": last["case"] == "ok", "text": sbs_case_text(last["case"]), "at": last["at"],
