@@ -7979,9 +7979,19 @@ def open_frontend():
         threading.Thread(target=bring_forward, daemon=True).start()
 # Menu navigation straight from XInput (Xbox pads, and the Steam Controller or any pad Steam Input presents as one), so the
 # frontend works with a controller even when the browser's own gamepad support doesn't see it.
-PAD_BUTTONS = {0x1000: "ok", 0x2000: "back", 0x4000: "alt", 0x8000: "options", 0x0010: "options", 0x0100: "prevTab", 0x0200: "nextTab"}  # Start, like Y: the game's menu
+# Each press is named by the button it is, not by what it does: the page moves buttons to other jobs (Settings > Controllers) and the
+# in-game menu is told how (PAD["map"]). Start is its own name; with no other job it is the game's menu, like Y.
+PAD_BUTTONS = {0x1000: "ok", 0x2000: "back", 0x4000: "alt", 0x8000: "options", 0x0010: "start", 0x0100: "prevTab", 0x0200: "nextTab"}
 PAD_DIRS = {"up": 0x0001, "down": 0x0002, "left": 0x0004, "right": 0x0008}
-PAD = {"seq": 0, "events": [], "cond": threading.Condition(), "pads": 0, "seen": 0.0, "last": {}}
+PAD = {"seq": 0, "events": [], "cond": threading.Condition(), "pads": 0, "seen": 0.0, "last": {}, "map": None}
+PAD_ACTIONS = ("ok", "back", "options", "alt", "prevTab", "nextTab", "pageUp", "pageDown", "system")
+PAD_BTN_NAMES = ("a", "b", "x", "y", "lb", "rb", "lt", "rt", "view", "start")
+
+
+def pad_map_set(m):
+    """The page's button assignments (action: button) for the in-game menu; anything not one button per action is dropped (the defaults)."""
+    ok = isinstance(m, dict) and set(m) == set(PAD_ACTIONS) and all(isinstance(v, str) and v in PAD_BTN_NAMES for v in m.values()) and len(set(m.values())) == len(m)
+    PAD["map"] = {k: m[k] for k in PAD_ACTIONS} if ok else None
 XSTATE = {}  # XInput slot: (when, buttons, lt, rt, lx, ly, rx, ry), the latest of each pad, for the controller tester
 
 
@@ -8006,9 +8016,9 @@ def pad_wait(after, overlay=False, timeout=20):
     """Long poll for the page: actions after `after`, waiting up to `timeout` seconds for the next one."""
     with PAD["cond"]:
         if after > PAD["seq"]:  # the page just opened, or the helper restarted: catch up without replaying old presses
-            return {"seq": PAD["seq"], "actions": [], "pads": PAD["pads"]}
+            return {"seq": PAD["seq"], "actions": [], "pads": PAD["pads"], "map": PAD["map"]}
         PAD["cond"].wait_for(lambda: PAD["seq"] > after, timeout=timeout)
-        return {"seq": PAD["seq"], "actions": [a for n, a, o in PAD["events"] if n > after and o == overlay], "pads": PAD["pads"]}
+        return {"seq": PAD["seq"], "actions": [a for n, a, o in PAD["events"] if n > after and o == overlay], "pads": PAD["pads"], "map": PAD["map"]}
 
 
 def watch_controller():
@@ -8034,6 +8044,7 @@ def watch_controller():
     user32 = ctypes.windll.user32
     held, last_fire, last_fg, last_open, front, repeat, combo, zoom_at = {}, 0.0, 0.0, 0.0, False, {}, {}, 0.0
     trig = {}  # which triggers are down, per pad
+    chord_at = {}  # when View and Start were both pressed, per pad
     while True:
         time.sleep(0.016 if front else 0.04)
         now = time.time()
@@ -8069,6 +8080,13 @@ def watch_controller():
             if (not front or overlay_open()) and config().get("guideOpens") and (pressed & XINPUT_GUIDE or chord) and now - last_open > 2:
                 last_open = now
                 toggle_overlay()
+            if front and not overlay_open() and chord:  # held for 3 seconds on the frontend: the page puts the buttons back (a stuck mapping can't lock anyone out)
+                since = chord_at.setdefault(i, now)
+                if since and now - since > 3:
+                    chord_at[i] = 0  # sent: not again until both are let go
+                    pad_emit("padReset")
+            else:
+                chord_at.pop(i, None)
             if b & XINPUT_BACK and pressed & ~XINPUT_BACK:
                 combo[i] = True
             if was & XINPUT_BACK and not b & XINPUT_BACK and not combo.pop(i, False) and front and not overlay_open():
@@ -9322,7 +9340,7 @@ def steam_button_gesture():
     button_log(f"front='{title[:50]}' overlay={overlay_open()} session={bool(open_session())}")
     try:
         if frontend_in_front() and not overlay_open():
-            pad_emit("system", "steam")  # on the frontend itself: its system panel
+            pad_emit("guide", "steam")  # on the frontend itself: its system panel (the Guide button is not one the page moves)
         elif config().get("guideOpens"):
             toggle_overlay()
     except Exception as e:
@@ -9344,7 +9362,6 @@ PAD_BATTERY = [None, 0.0]
 PAD_RAW = [b"", 0.0]  # the latest report, for the tester in Settings > Controllers
 # Report 0x42: (byte, bit) of each menu control; the left stick is two signed words at bytes 10 and 12. D-pad directions repeat.
 STEAM_PAD = {"system": (3, 6), "ok": (2, 0), "back": (2, 1), "alt": (2, 2), "options": (2, 3), "start": (2, 6), "up": (3, 5), "down": (3, 2), "left": (3, 4), "right": (3, 3), "prevTab": (4, 3), "nextTab": (3, 1)}
-STEAM_ALIAS = {"start": "options"}  # Start (Menu), like Y: the game's menu
 
 
 # ---------- Steam's desktop keys kept out of games Steam didn't start ----------
@@ -9530,7 +9547,7 @@ def steam_button_reader(path, active):
             state = {k for k, (byte, bit) in STEAM_PAD.items() if r[byte] >> bit & 1}
             state |= {d for d, hit in (("up", ly > 18000), ("down", ly < -18000), ("left", lx < -18000), ("right", lx > 18000)) if hit}
             for k in state - held:
-                pad_emit(STEAM_ALIAS.get(k, k), "steam")
+                pad_emit(k, "steam")
                 repeat[k] = now + 0.38
             for k in state & set(repeat) & {"up", "down", "left", "right"}:  # directions only; in the short overlay menu just left and right (volume)
                 if now >= repeat[k] and (k in ("left", "right") or not overlay_open()):
@@ -13243,6 +13260,9 @@ class Handler(SimpleHTTPRequestHandler):
                     elif path.endswith("done") and isinstance(job, int):
                         BROKER["done"][job] = int(body.get("exit") or 0)
                     BROKER_COND.notify_all()
+                return self.reply({"ok": True})
+            if path == "/api/padmap":  # the page's button assignments, for the in-game menu
+                pad_map_set(body.get("map"))
                 return self.reply({"ok": True})
             if path == "/api/gamedisplay":
                 game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))

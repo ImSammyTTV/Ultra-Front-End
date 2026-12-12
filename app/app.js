@@ -89,7 +89,7 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
@@ -2865,7 +2865,7 @@ function renderAlbum() {
       <div class="al-meta">${esc(fmtWhen(c.created))}${c.kind === 'video' && c.duration ? ` · ${fmtClock(c.duration)}` : ''}</div>
       <button class="al-more" aria-label="More: open or delete">${icon('more')}</button></div>`;
   });
-  const how = `In a game, use the in-game menu, or hold ${btn('view', 0, 1)} and press ${btn('rb', 0, 1)} for a screenshot and ${btn('view', 0, 1)} + ${btn('lb', 0, 1)} to start or stop recording.`;
+  const how = `In a game, use the in-game menu, or hold ${btn('view', 0, 1, 1)} and press ${btn('rb', 0, 1, 1)} for a screenshot and ${btn('view', 0, 1, 1)} + ${btn('lb', 0, 1, 1)} to start or stop recording.`;
   $('#albumpage .al-grid').innerHTML = html || `<div class="d-empty">${AL.still ? (AL.view === 'video' ? 'No gameplay recordings yet.' : 'No screenshots yet.') : 'Take a screenshot or record a video from the in-game menu while you play, and it shows up here.'}</div>`;
   $('#albumpage .np-sub').textContent = how + (items.length ? ` Press ${btn('y')} (or ⋯) to trim, export for sharing or delete one.` : '');
   albumFocus();
@@ -3652,12 +3652,20 @@ function panelItems() {
   if (P.br) return brItems();
   const d = P.data;
   if (P.view === 'pad') return [
-    { kind: 'note', label: 'Press buttons on your controller to check it’s detected. On a standard layout, Y (or △) opens a game’s quick menu and A (or ✕) selects.' },
-    { kind: 'row', label: 'Set the quick-menu button', primary: P.mapping,
-      sub: P.mapping ? 'Press the button you want now (for example Y)…  Esc cancels' : 'If Y does nothing, choose this, then press Y',
-      value: S.optKey ? `Key: ${S.optKey === ' ' ? 'Space' : S.optKey}` : 'Y / O', act: () => { P.mapping = true; renderPanel(); } },
+    { kind: 'note', label: `Press buttons on your controller to check it’s detected. ${btn('y', 0, 1)} opens a game’s quick menu and ${btn('a', 0, 1)} selects, unless you move them below.` },
+    { kind: 'row', label: 'Set the quick-menu button', primary: P.mapping === true,
+      sub: P.mapping === true ? `Press the button you want now (for example ${btn('y', 0, 1)})…  Esc cancels` : `If ${btn('y', 0, 1)} does nothing, choose this, then press ${btn('y', 0, 1)}`,
+      value: S.optKey ? `Key: ${S.optKey === ' ' ? 'Space' : S.optKey}` : `${btn('y', 0, 1)} / O`, act: () => { P.mapping = true; renderPanel(); } },
     { kind: 'html', html: '<div id="padlive" class="pnote padlive">Checking…</div>' },
     ...(API ? [{ kind: 'row', ic: icon('pad'), label: 'Controller tester', sub: 'See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others', act: openPadTester }] : []),
+    { kind: 'head', label: 'Buttons' },
+    { kind: 'note', label: 'Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.' },
+    ...PAD_ACTS.map(([a, label]) => ({ kind: 'row', key: `pm-${a}`, label, primary: P.mapping === a, vhtml: glyph(PM[a], 1),
+      sub: P.mapping === a ? `Press the button you want…  Esc or ${btn('b', 0, 1)} cancels` : PAD_NOTES[a] || '', act: () => { P.mapping = a; renderPanel(); } })),
+    { kind: 'row', key: 'pm-swap', label: 'Swap Select and Back', sub: 'The usual swap of A and B, for pads whose letters sit the other way round', vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
+      act: () => { setPadMap({ ...PM, ok: PM.back, back: PM.ok }); toast(`Select is on ${btn(PM.ok, 0, 0, 1)} and Back on ${btn(PM.back, 0, 0, 1)}`, 3000); renderPanel(); } },
+    { kind: 'row', key: 'pm-reset', label: 'Reset buttons', warn: P.confirm === 'pm-reset', sub: P.confirm === 'pm-reset' ? `Press ${btn('a')} again to put every button back` : 'Puts every button back where it started',
+      act: () => { if (P.confirm !== 'pm-reset') { P.confirm = 'pm-reset'; return renderPanel(); } P.confirm = null; setPadMap(null); toast('Controller buttons are back to how they started', 3000); renderPanel(); } },
   ];
   if (P.view === 'about') return [
     { kind: 'head', label: 'Ultra Front End' },
@@ -4621,7 +4629,7 @@ function renderPanel() {
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
-    return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
+    return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
   };
   const plain = draw(-1);
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
@@ -4743,8 +4751,8 @@ const PT_BITS = [['A', 2, 0, 665, 163], ['B', 2, 1, 711, 122], ['X', 2, 2, 618, 
   ['L4', 4, 1, 40, 320], ['L5', 4, 2, 40, 390], ['R4', 2, 7, 790, 320], ['R5', 3, 0, 790, 390], ['L stick', 5, 0, 292, 215], ['R stick', 4, 4, 535, 215]];
 const INTRO = { open: false, timer: 0 };
 const PT = { open: false, timer: 0, last: null, change: 'Press something', bHeld: 0, live: '', drawn: '', pick: null, padId: '', prev: [] };
-const ptFoot = live => live === 'steam' ? `Hold ${btn('b', 0, 1)} for 2 seconds, or press Esc, to leave`  // (named as the controller in use names them)
-  : live === 'pad' ? `Hold ${btn('b', 0, 1)} for 2 seconds, press Esc, or click, to leave · ${btn('lb', 0, 1)} / ${btn('rb', 0, 1)} switch drawings`
+const ptFoot = live => live === 'steam' ? `Hold ${btn('b', 0, 1, 1)} for 2 seconds, or press Esc, to leave`  // (named as the controller in use names them; the tester reads the buttons as they are, not as they are set)
+  : live === 'pad' ? `Hold ${btn('b', 0, 1, 1)} for 2 seconds, press Esc, or click, to leave · ${btn('lb', 0, 1, 1)} / ${btn('rb', 0, 1, 1)} switch drawings`
   : `Press ${btn('b', 0, 1)} or Esc, or click, to leave`;
 const PT_ART = { steam: ['controller-steam.png', 'Steam Controller'], xbox: ['pad-xbox.png', 'Xbox controller'], ps5: ['pad-ps5.png', 'DualSense'],
   ps4: ['pad-ps4.png', 'DualShock 4'], ps3: ['pad-ps3.png', 'DualShock 3'], sw2: ['pad-sw2.png', 'Pro Controller 2'], sw1: ['pad-sw1.png', 'Pro Controller'] };
@@ -4996,23 +5004,37 @@ function hintsFor() {
 // Which pad is in use, from the browser's id as the tester knows it (Xbox when the helper reads it: it only reads XInput)
 let padKind = 'xbox', padSeen = '';
 const KEY_OF = { a: 'Enter', b: 'Esc', x: 'X', y: 'O', lb: 'Q', rb: 'E', view: 'F2' };  // the key that does what each button does (KEYS and LETTER_KEYS below)
-const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', rb: 'R1', view: 'Create' };
+const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', view: 'Create', start: 'Options' };
+// The buttons the app's own screens use can be moved (Settings › Controllers). Each action lives on one button, and a button
+// is named by its place: a b x y (the face), lb rb, lt rt, view (the small one on the left) and start. PM says where each
+// action is now. The d-pad, the sticks and the Guide button stay put, and so does the keyboard.
+const PAD_BTNS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'start'];  // in the browser's numbering for a standard pad
+const PAD_ACTS = [['ok', 'Select', 'a'], ['back', 'Back', 'b'], ['options', 'Game menu', 'y'], ['alt', 'Second action', 'x'], ['prevTab', 'Previous tab', 'lb'],
+  ['nextTab', 'Next tab', 'rb'], ['pageUp', 'Page up', 'lt'], ['pageDown', 'Page down', 'rt'], ['system', 'Quick Access', 'view']];
+const PAD_NOTES = { options: 'A game’s quick menu', alt: 'Sorts the Library, deletes a letter on the keyboard', system: 'Opens Quick Access', pageUp: 'A page up a long list', pageDown: 'A page down a long list' };
+const PAD_DEFAULT = Object.fromEntries(PAD_ACTS.map(([a, , b]) => [a, b]));
+const ACT_OF = { a: 'ok', b: 'back', x: 'alt', y: 'options', lb: 'prevTab', rb: 'nextTab', lt: 'pageUp', rt: 'pageDown', view: 'system' };  // what btn('a') and the others stand for
+const SRV_BTN = { ok: 'a', back: 'b', alt: 'x', options: 'y', start: 'start', prevTab: 'lb', nextTab: 'rb', pageUp: 'lt', pageDown: 'rt', system: 'view' };  // the helper names a press by the button it was
+// One button for each of the nine actions, none twice: anything else (a stored mapping gone wrong) is not used
+const padMapOk = m => !!m && typeof m === 'object' && Object.keys(m).length === PAD_ACTS.length && PAD_ACTS.every(([a]) => PAD_BTNS.includes(m[a])) && new Set(Object.values(m)).size === PAD_ACTS.length;
+let PM = padMapOk(S.padMap) ? S.padMap : PAD_DEFAULT;
 // A button's name for the pad in use ('a' gives A, or Cross on a PlayStation pad), or its key when the last press was on the
 // keyboard. Buttons are named by place: a face button is 'a' at the bottom, 'b' to the right, 'x' left, 'y' at the top.
 // both: a text that also names the key for people on a keyboard ("A / Enter") says so; the keyboard's own name stands alone.
-function btn(k, both, padOnly) {  // padOnly: a text about something only a controller does (never the keyboard's key)
+function btn(k, both, padOnly, raw) {  // padOnly: a text about something only a controller does (never the keyboard's key); raw: k is the button itself, not the action it usually does (a game's own combos)
   const key = k === 'y' && S.optKey ? S.optKey.toUpperCase() : KEY_OF[k];
-  if (lastSrc === 'key' && !padOnly) return key;
-  const name = padKind.startsWith('ps') ? (k === 'view' ? { ps4: 'Share', ps3: 'Select' }[padKind] || 'Create' : PS_OF[k])
-    : padKind.startsWith('sw') ? { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', view: '−' }[k]  // Nintendo's letters sit swapped
-    : { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', view: 'View' }[k];
+  if (lastSrc === 'key' && !padOnly && !raw) return key;
+  const p = raw ? k : PM[ACT_OF[k]] || k;  // the button that does it now
+  const name = padKind.startsWith('ps') ? (p === 'view' ? { ps4: 'Share', ps3: 'Select' }[padKind] || 'Create' : p === 'start' && padKind === 'ps3' ? 'Start' : PS_OF[p])
+    : padKind.startsWith('sw') ? { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', view: '−', start: '+' }[p]  // Nintendo's letters sit swapped
+    : { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'View', start: 'Menu' }[p];
   return both ? `${name} / ${key}` : name;
 }
 // The face buttons of a PlayStation pad are drawn as their shapes; the others are a round chip with the letter, or a pill
 const PS_SHAPES = { a: '<path d="M7 7l10 10M17 7L7 17"/>', b: '<circle cx="12" cy="12" r="5.6"/>', x: '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1.2"/>', y: '<path d="M12 5.8l6.4 11.2H5.6z"/>' };
-function glyph(k) {
-  const ps = lastSrc !== 'key' && padKind.startsWith('ps'), face = lastSrc !== 'key' && 'abxy'.includes(k);
-  return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${k}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[k]}</svg>` : esc(btn(k))}</i>`;
+function glyph(k, raw) {  // raw, as for btn(): drawn as the pad's button even when the keyboard was used last
+  const pad = raw || lastSrc !== 'key', p = raw ? k : PM[ACT_OF[k]] || k, ps = pad && padKind.startsWith('ps'), face = pad && 'abxy'.includes(p);
+  return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${p}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[p]}</svg>` : esc(btn(k, 0, 0, raw))}</i>`;
 }
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
 let hintsHtml = '';
@@ -5044,6 +5066,7 @@ addEventListener('keydown', e => {
   if (!e.repeat) { recentKeys.unshift(e.key === ' ' ? 'Space' : e.key); recentKeys.length = Math.min(recentKeys.length, 6); }
   if (P.mapping && !e.repeat) {  // Controllers screen is waiting for the quick-menu button
     e.preventDefault();
+    if (P.mapping !== true) { if (k === 'escape') { P.mapping = false; renderPanel(); } return; }  // (or for a pad button: only Esc, which cancels)
     P.mapping = false;
     if (k !== 'escape' && !KEYS[k]) { S.optKey = k; save(); toast(`Quick menu set to that button (${e.key === ' ' ? 'Space' : e.key})`); }
     return renderPanel();
@@ -5196,15 +5219,16 @@ const HP = { live: false, seq: 1e12, pads: 0 };
 async function helperPad() {
   for (;;) {
     try {
+      if (!HP.mapSent) { HP.mapSent = true; sendPadMap(); }  // the helper's overlay learns the buttons from the helper: tell it again after it restarts
       const r = await (await fetch(`/api/pad?after=${HP.seq}`, { cache: 'no-store' })).json();
       HP.live = true; HP.pads = r.pads;
       // Every page open on the helper hears the controller: only Ultra Front End's own window acts on it, or a browser tab
       // you're looking at. A tab in the background (or a test page) pressing along opened program pickers by itself.
       const mine = window.pywebview || (document.visibilityState === 'visible' && document.hasFocus());
-      if (mine) r.actions.forEach(a => { S.pad = true; inputFrom('xinput', a); });
+      if (mine) r.actions.forEach(a => { S.pad = true; padAction(a); });
       HP.seq = r.seq;
     } catch {
-      HP.live = false;
+      HP.live = false; HP.mapSent = false;
       await new Promise(res => setTimeout(res, 3000));
     }
   }
@@ -5215,6 +5239,7 @@ let lastSrc = null;  // 'key', 'xinput', 'pad' or 'mouse': A on a text field ope
 function inputFrom(src, act) {
   if (dimmed) return dimOff(true);  // the first press only wakes the screen
   if (performance.now() - dimWokeAt < 350) return;  // and a pad button that was already down doesn't act
+  if (P.mapping && P.mapping !== true && (src === 'pad' || src === 'xinput')) return;  // waiting for a button to give an action: the d-pad and sticks don't move the list
   wake(); lastActive = Date.now();
   const now = performance.now(), last = LAST_INPUT[act];
   if (last && last.src !== src && now - last.t < 220) return;
@@ -5223,6 +5248,51 @@ function inputFrom(src, act) {
   if (src === 'pad' || src === 'xinput') padKind = src === 'pad' ? padDrawing(padSeen) : 'xbox';  // what the hint bar and the texts call the buttons
   safely(() => input(act));
   safely(hintsDraw);
+}
+// Where a pad button becomes an action, for the browser's pad (poll) and the helper's (padAction): the one place PM is read.
+// While Settings › Controllers waits for a button the press goes there instead, and nothing else happens.
+function padPress(src, p) {
+  if (P.mapping && P.mapping !== true) { lastActive = Date.now(); return padAssign(p); }
+  if (p === 'start' && held['p-view'] || p === 'view' && held['p-start']) return;  // View and Start held together is the reset below, not two presses
+  const act = PAD_ACTS.find(([a]) => PM[a] === p)?.[0] || (p === 'start' ? 'options' : '');  // Start is the game's menu until it is given another job
+  if (act) inputFrom(src, act);
+}
+// A press from the helper, which names each button after what it did before they could be moved
+function padAction(a) {
+  if (a === 'padReset') return padResetHold();
+  if (SRV_BTN[a]) return padPress('xinput', SRV_BTN[a]);
+  inputFrom('xinput', a === 'guide' ? 'system' : a);  // the Guide button, the d-pad and the sticks are not moved
+}
+// Button p was pressed for the action P.mapping names. A button another action had changes places with it, so every action keeps one.
+// The button on Back cancels, like Esc (Swap Select and Back is the way to give Select that button).
+function padAssign(p) {
+  const act = P.mapping; P.mapping = false;
+  if (p !== PM.back) {
+    const m = { ...PM }, other = PAD_ACTS.find(([a]) => PM[a] === p)?.[0], name = a => PAD_ACTS.find(x => x[0] === a)[1];
+    if (other) m[other] = m[act];
+    m[act] = p;
+    if (m[act] !== PM[act]) {
+      toast(`${name(act)} is on ${btn(p, 0, 0, 1)}${other && other !== act ? `, and ${name(other)} moved to ${btn(m[other], 0, 0, 1)}` : ''}`, 3500);
+      setPadMap(m);
+    }
+  }
+  renderPanel();
+}
+function setPadMap(m) { if (m && !padMapOk(m)) return; if (m) S.padMap = PM = m; else { delete S.padMap; PM = PAD_DEFAULT; } save(); sendPadMap(); safely(hintsDraw); }
+// The in-game menu is its own page: the helper keeps the buttons for it (null: as they came)
+const sendPadMap = () => { if (API) api('/api/padmap', { map: PM === PAD_DEFAULT ? null : PM }).catch(() => { HP.mapSent = false; }); };
+// Holding View and Start for 3 seconds puts the buttons back, from Home (or the Quick Access or quick menu those buttons opened)
+let chordAt = 0;
+function padChord(on, t) {
+  if (!on) return void (chordAt = 0);
+  if (!chordAt) chordAt = t;
+  else if (chordAt > 0 && t - chordAt > 3000) { chordAt = -1; padResetHold(); }
+}
+function padResetHold() {
+  if (S.busy || [INTRO, PT, R, P, TR, V, AP, GP, NP, SR, HUB, LP, AL, D].some(x => x.open)) return;
+  if (Q.open) closeQuick();
+  if (SP.open) closeSys();
+  setPadMap(null); toast('Controller buttons are back to how they started', 3500);
 }
 function poll() {
   requestAnimationFrame(poll);
@@ -5239,16 +5309,8 @@ function poll() {
     rep('d', b(13) || ax(1) > .55, t, () => inputFrom('pad', 'down'));
     rep('l', b(14) || ax(0) < -.55, t, () => inputFrom('pad', 'left'));
     rep('r', b(15) || ax(0) > .55, t, () => inputFrom('pad', 'right'));
-    edge('A', b(0), () => inputFrom('pad', 'ok'));
-    edge('B', b(1), () => inputFrom('pad', 'back'));
-    edge('X', b(2), () => inputFrom('pad', 'alt'));
-    edge('Y', b(3), () => inputFrom('pad', 'options'));
-    edge('LB', b(4), () => inputFrom('pad', 'prevTab'));
-    edge('RB', b(5), () => inputFrom('pad', 'nextTab'));
-    edge('LT', b(6), () => inputFrom('pad', 'pageUp'));  // the triggers page a long list
-    edge('RT', b(7), () => inputFrom('pad', 'pageDown'));
-    edge('VW', b(8), () => inputFrom('pad', 'system'));
-    edge('ST', b(9), () => inputFrom('pad', 'options'));  // Start, like Y: the game's menu
+    PAD_BTNS.forEach((p, i) => edge('p-' + p, b(i), () => padPress('pad', p)));  // the buttons: what each one does is PM's say (padPress)
+    padChord(b(8) && b(9), t);
     edge('L3R3', b(10) && b(11), () => inputFrom('pad', 'zoomReset'));
     if (Math.abs(ax(3)) > .35 && t - (poll.zoomT || 0) > 50) { poll.zoomT = t; inputFrom('pad', ax(3) < 0 ? 'zoomIn' : 'zoomOut'); }
   }

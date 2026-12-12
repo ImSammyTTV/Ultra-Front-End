@@ -222,12 +222,23 @@ async function go(it) {
   awayTimer = setTimeout(() => window.pywebview?.api?.quit(), 5000);
   post(it.action).then(r => { if (!r.ok) throw r; }).catch(() => { clearTimeout(awayTimer); busy = false; slide(true); });
 }
+// The helper names a press by the button it was; the frontend's Settings › Controllers can move what a button does, and tells the
+// helper, which sends it along with each reply (null: as they came). Start is the game's menu unless it has another job.
+let padMap = null;
+const PAD_BTN = { ok: 'a', back: 'b', alt: 'x', options: 'y', start: 'start', prevTab: 'lb', nextTab: 'rb', pageUp: 'lt', pageDown: 'rt', system: 'view' };
+function padAct(name) {
+  const p = PAD_BTN[name];
+  if (!p) return name;
+  if (!padMap) return p === 'start' ? 'options' : name;
+  return Object.keys(padMap).find(a => padMap[a] === p) || (p === 'start' ? 'options' : '');
+}
 async function padLoop() {
   let seq = 1e12;
   for (;;) {
     try {
       const r = await (await fetch(`/api/pad?overlay=1&after=${seq}`, { cache: 'no-store' })).json();
-      r.actions.forEach(a => once(a, 'pad') && act(a)); seq = r.seq;
+      padMap = r.map;
+      r.actions.forEach(a => { const n = padAct(a); n && once(n, 'pad') && act(n); }); seq = r.seq;
     } catch { await new Promise(res => setTimeout(res, 1000)); }
   }
 }
