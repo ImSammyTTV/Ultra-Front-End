@@ -169,6 +169,14 @@
    "texts": 2275
   },
   {
+   "code": "th",
+   "name": "ไทย",
+   "english": "Thai",
+   "size": 298198,
+   "sha256": "6d6ba9fc26e7f961eeb1ccc6b6534af121cb1e4c8edae9486c80f28b6e8dd7e5",
+   "texts": 2275
+  },
+  {
    "code": "tr",
    "name": "Türkçe",
    "english": "Turkish",
