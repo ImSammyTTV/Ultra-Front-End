@@ -4888,6 +4888,12 @@ function launchOptRows() {
       choices: [0, 30, 40, 60, 90, 120].map(v => ({ value: v, label: v ? T('{n} fps', { n: v }) : T('Off') })),
       sub: !d.fpsProgram ? T('Experimental · only for a game this app starts as its own program') : d.fps ? T('Experimental · set in NVIDIA’s driver as the game starts, and put back when it ends') : T('Experimental · the game runs as fast as NVIDIA’s settings let it') }
       : { kind: 'info', label: T('Frame-rate cap (NVIDIA)'), sub: T('Experimental · only for a game this app starts as its own program') }] : []),
+    // The in-game helper: a small DLL of the app's own loaded into this game the first time Quick Access opens over it, so
+    // the game keeps its sound and ignores the controller while the menu is up. Never offered where anti-cheat is found
+    d.ingameBlock && !d.ingame ? { kind: 'info', label: T('Sound and no input in Quick Access (Experimental)'), sub: d.ingameBlock }
+      : { kind: 'row', key: 'lo-ingame', ic: icon('volume'), label: T('Sound and no input in Quick Access (Experimental)'), value: onOff(d.ingame), warn: !!(d.ingameBlock || d.ingameProblem),
+        sub: d.ingameBlock || d.ingameProblem || T('Loads a small helper into this game so it keeps playing sound and ignores the controller while Quick Access is open. Never use it with games that have anti-cheat.'),
+        act: () => loSet({ field: 'ingame', value: !d.ingame }) },
     ...(d.count ? [{ kind: 'row', key: 'lo-reset', ic: icon('reset'), label: T('Reset launch options'), warn: c === 'lo-reset',
       sub: c === 'lo-reset' ? T('Press {button} again to clear them all', { button: btn('a') }) : T('Clears everything on this page'),
       act: () => c === 'lo-reset' ? (P.confirm = null, loSet({ field: 'reset' }, T('{title}: launch options cleared', { title: g.title }))) : (P.confirm = 'lo-reset', renderPanel()) }] : []),
