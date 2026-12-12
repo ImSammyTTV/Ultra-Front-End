@@ -4,10 +4,10 @@ name: Language packs
 
 on:
   pull_request:
-    paths: ["lang-packs/**", "tools/lang_packs.py", "app/lang/de.json", ".github/workflows/lang-packs.yml"]
+    paths: ["lang-packs/**", "lang/**", "tools/lang_packs.py", ".github/workflows/lang-packs.yml"]
   push:
     branches: [main]
-    paths: ["lang-packs/**", "tools/lang_packs.py", "app/lang/de.json", ".github/workflows/lang-packs.yml"]
+    paths: ["lang-packs/**", "lang/**", "tools/lang_packs.py", ".github/workflows/lang-packs.yml"]
 
 permissions:
   contents: read

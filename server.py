@@ -66,10 +66,10 @@ APP = shipped("app")
 
 # ---------- language ----------
 # The page says which language it shows (the X-Lang header on its requests, and its first ask for /api/lang.js). What the
-# helper words for it (errors, notes, statuses) comes from the page's own dictionaries, app/lang/<code>.json, written in
+# helper words for it (errors, notes, statuses) comes from the language's dictionary, a downloaded data/lang/<code>.json, written in
 # English as T("...") and staying English where a dictionary has no entry. Text that is kept or compared (a cache on disk,
 # a name the page checks) stays English, marked N("..."), and is translated where it's shown. Log text stays English.
-LANGS = ("en", "es", "pt-BR", "fr", "de")  # the ones inside the app; more are downloaded (the language packs, further down)
+LANGS = ("en",)  # the one inside the app; every other language is downloaded (the language packs, further down)
 LANG_PACK_CODE = re.compile(r"[a-z]{2,3}(-[A-Z]{2})?", re.A)
 LANG_PACK_NAME = re.compile(r"[^<>&\"'\\\x00-\x1f]{1,40}")
 _LANG_MARKS = (re.compile(r"\{\w+\}"), re.compile(r"<[^>]*>|&#?\w+;"))
@@ -80,7 +80,7 @@ _PSEUDO = str.maketrans("acdegilnorstuyzACEINOSU", "åçďéğïľñöŕšţüý
 
 
 def windows_language():
-    """Windows' display language, as one of LANGS (English for any other)."""
+    """Windows' display language, where it's one the app has a language for (English for any other). It may still need downloading."""
     try:
         import ctypes
         primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
@@ -143,8 +143,27 @@ def note_lang(code):
             pass
 
 
+_LANG_TRIED = set()
+
+
+def lang_fetch(code):
+    """A language the app can show, downloaded first if it isn't here: the one the page was showing (Spanish, Portuguese
+    (Brazil), French and German came with the app before 1.3.1) or Windows' own. Tried once a run, quietly: False if it can't be."""
+    if lang_ok(code):
+        return True
+    if not isinstance(code, str) or not LANG_PACK_CODE.fullmatch(code) or code in _LANG_TRIED:
+        return False
+    _LANG_TRIED.add(code)
+    try:
+        lang_pack_install(code)
+    except (*NET_ERRORS, ValueError, OSError) as e:
+        print(f"[lang] couldn't download {code}: {e}")
+        return False
+    return lang_ok(code)
+
+
 def lang_dict(code):
-    """A language's translations (the filled-in entries of app/lang/<code>.json, or of a downloaded data/lang/<code>.json), read once."""
+    """A language's translations (the filled-in entries of a downloaded data/lang/<code>.json), read once."""
     if code not in _DICTS:
         try:
             if code in LANGS:
@@ -16495,9 +16514,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_lang(self):
         """The page's dictionary as a script it loads before its own (index.html): window.L10N = {lang, dict}. The language asked
-        for, else Windows' display language; "ui" (the in-game menu) is the one the page shows."""
+        for, else Windows' display language, downloaded first when it isn't here; "ui" (the in-game menu) is the one the page shows."""
         want = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("l") or [""])[0]
-        lang = UI_LANG[0] if want == "ui" else want if want == "xx" or lang_ok(want) else windows_language()
+        if want == "ui":
+            lang = UI_LANG[0]
+        elif want == "xx" or lang_fetch(want):
+            lang = want
+        else:
+            lang = windows_language()
+            lang = lang if lang_fetch(lang) else "en"
         UI_LANG[0] = lang
         note_lang(lang)
         more = [[code, info["name"]] for code, info in sorted(lang_packs_installed().items(), key=lambda kv: kv[1]["name"].casefold())]  # the downloaded languages, for the list in Settings

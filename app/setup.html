@@ -96,7 +96,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const api = () => window.pywebview.api;
-// The language: setup_ui.py puts {lang, dict} (app/lang/<code>.json, as the app's own page has it) in the braces below.
+// The language: setup_ui.py puts {lang, dict} (the downloaded language, as the app's own page has it) in the braces below.
 // English where a text has no translation, and when this page is opened by itself.
 const L10N = {/*L10N*/};
 const Tv = (en, v) => (L10N.dict?.[en] || en).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m);

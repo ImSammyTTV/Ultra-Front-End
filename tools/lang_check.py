@@ -1,4 +1,4 @@
-"""Keeps the translations in app/lang/<code>.json in step with the English texts in the code. Standard library only.
+"""Keeps the translations in lang/<code>.json in step with the English texts in the code. Standard library only.
 
 The English text is the key. It's collected from T("..."), Tn(n, "...", "...") and N("...") in app/*.js and the in-game menu
 (app/overlay.html), from index.html's own words (text, placeholder, title and aria-label, as tStatic() in app.js translates
@@ -20,7 +20,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
-LANG_DIR = os.path.join(APP, "lang")
+LANG_DIR = os.path.join(ROOT, "lang")  # the dictionaries kept complete here; tools/lang_packs.py copies them into lang-packs/
 JS_FILES = ["app.js", "quickaccess.js", "addons.js", "library.js"]  # in this order, so a dictionary reads roughly as the page does
 PY_FILES = ["server.py", "hud.py"]
 ADDON_DIR = os.path.join(APP, "addons")  # the built-in add-ons: every .js here, and catalog.json's title and description of each
@@ -293,17 +293,17 @@ def main():
         try:
             data = json.loads(raw)
         except ValueError as e:
-            problems.append(f"app/lang/{code}.json: not valid JSON ({e})")
+            problems.append(f"lang/{code}.json: not valid JSON ({e})")
             continue
         if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
-            problems.append(f"app/lang/{code}.json: should be one object of English text to translation (text)")
+            problems.append(f"lang/{code}.json: should be one object of English text to translation (text)")
             continue
         missing = [k for k in keys if k not in data]
         unused = [k for k in data if k not in keys]
         filled = sum(1 for k in keys if data.get(k))
         for k, v in data.items():
             if v and k in keys and markers(k) != markers(v):
-                problems.append(f"app/lang/{code}.json: {json.dumps(k, ensure_ascii=False)} changes its placeholders or tags "
+                problems.append(f"lang/{code}.json: {json.dumps(k, ensure_ascii=False)} changes its placeholders or tags "
                                 f"({' '.join(sum(markers(k), [])) or 'none'} in English)")
         if write and (missing or unused):
             eol = "\r\n" if "\r\n" in raw else "\n"
@@ -313,8 +313,8 @@ def main():
             print(f"{code}: {len(missing)} added, {len(unused)} removed, {filled} of {len(keys)} translated")
             continue
         print(f"{code}: {filled} of {len(keys)} translated")
-        problems += [f"app/lang/{code}.json: missing {json.dumps(k, ensure_ascii=False)} (first used at {keys[k]})" for k in missing]
-        problems += [f"app/lang/{code}.json: unused {json.dumps(k, ensure_ascii=False)}" for k in unused]
+        problems += [f"lang/{code}.json: missing {json.dumps(k, ensure_ascii=False)} (first used at {keys[k]})" for k in missing]
+        problems += [f"lang/{code}.json: unused {json.dumps(k, ensure_ascii=False)}" for k in unused]
     for p in problems:
         print(p)
     if problems:

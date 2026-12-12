@@ -11,7 +11,7 @@ const addonState = () => { try { return JSON.parse(localStorage.getItem('fe-addo
 const addonSave = st => { try { localStorage.setItem('fe-addons', JSON.stringify(st)); } catch {} };
 // An add-on's own words in the page's language: its translations ({ de: { 'English text': 'Deutsch' } }, in UFE.addon() and in its
 // addon.json for the title and description), else the app's own dictionary where the English is the same, else the English.
-// A built-in add-on's texts are in app/lang/*.json like the rest of the app's; nothing is ever translated for an add-on written by someone else.
+// A built-in add-on's texts are in the language packs like the rest of the app's; nothing is ever translated for an add-on written by someone else.
 const addonText = (id, text, v) => {
   const own = ADDONS.defs[id]?.translations?.[LANG]?.[text] ?? ADDONS.catalog.find(a => a.id === id)?.translations?.[LANG]?.[text];
   return typeof own === 'string' && own ? fill(own, v) : Tv(text, v);

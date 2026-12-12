@@ -73,6 +73,22 @@
    "texts": 2279
   },
   {
+   "code": "fr",
+   "name": "Français",
+   "english": "French",
+   "size": 209659,
+   "sha256": "d872bf4813bbe3cb010ab403be4c599ccbd1671dab44000345835ecfe96d88af",
+   "texts": 2279
+  },
+  {
+   "code": "de",
+   "name": "Deutsch",
+   "english": "German",
+   "size": 205879,
+   "sha256": "70bd957aa3c6379a346df4a61a90dde398290885c462e3b7569ec6e88a42d9d1",
+   "texts": 2279
+  },
+  {
    "code": "el",
    "name": "Ελληνικά",
    "english": "Greek",
@@ -153,6 +169,14 @@
    "texts": 2279
   },
   {
+   "code": "pt-BR",
+   "name": "Português (Brasil)",
+   "english": "Portuguese (Brazil)",
+   "size": 201403,
+   "sha256": "7622cc3601439bacdcb026df8874e6399bd329d6d9506dc8bce657c339a6e897",
+   "texts": 2279
+  },
+  {
    "code": "pt-PT",
    "name": "Português (Portugal)",
    "english": "Portuguese (Portugal)",
@@ -182,6 +206,14 @@
    "english": "Slovak",
    "size": 199489,
    "sha256": "88d22633328374a99abd1bbf76b7fec5bff0440d5ffda10b326fb28cbbfcf692",
+   "texts": 2279
+  },
+  {
+   "code": "es",
+   "name": "Español",
+   "english": "Spanish",
+   "size": 203564,
+   "sha256": "eaa4919d7b8dad43292197820ea9ffc25b27645b9dc92450fc121d85d1527db1",
    "texts": 2279
   },
   {

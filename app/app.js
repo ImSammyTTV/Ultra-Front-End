@@ -1,12 +1,12 @@
 // Home screen: one row of covers, round shortcut buttons, source tabs.
 // ---------- language ----------
-// Every visible text is written in English inside T() and looked up in the chosen language's dictionary (app/lang/<code>.json,
-// which index.html loads from the helper as window.L10N before this file). A text with no translation stays English.
+// Every visible text is written in English inside T() and looked up in the chosen language's dictionary (a downloaded language
+// pack, which index.html loads from the helper as window.L10N before this file). A text with no translation stays English.
 // tools/lang_check.py keeps the dictionaries in step with the T(), Tn() and N() calls here, in index.html and in server.py.
 const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {};
 // The choices in Settings › General, each in its own language ('xx', from ?lang=xx only, accents every text to show what isn't translated)
-// Those five are inside the app; the helper adds the ones downloaded in Settings › General › More languages
-const LANGS = [['en', 'English'], ['es', 'Español'], ['pt-BR', 'Português (Brasil)'], ['fr', 'Français'], ['de', 'Deutsch'],
+// English is inside the app; the helper adds the ones downloaded in Settings › General › More languages
+const LANGS = [['en', 'English'],
   ...(Array.isArray(window.L10N?.more) ? window.L10N.more.filter(l => Array.isArray(l) && typeof l[0] === 'string' && typeof l[1] === 'string') : [])];
 const PSEUDO = { a: 'å', c: 'ç', d: 'ď', e: 'é', g: 'ğ', i: 'ï', l: 'ľ', n: 'ñ', o: 'ö', r: 'ŕ', s: 'š', t: 'ţ', u: 'ü', y: 'ý', z: 'ž', A: 'Å', C: 'Ç', E: 'É', I: 'Ï', N: 'Ñ', O: 'Ö', S: 'Š', U: 'Ü' };
 // (placeholders, tags and entities are left as they are)

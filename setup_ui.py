@@ -56,16 +56,15 @@ NO_WINDOW = 0x08000000
 
 
 # ---------- language ----------
-# Setup speaks the app's language, with the app's own dictionaries (app/lang/<code>.json, bundled in the exe with the rest of
-# app/), written in English as T("...") like the app's. The language is the one the installed app shows: the app keeps it in
+# Setup speaks the app's language, with the dictionary the app downloaded for it (data/lang/<code>.json, a language pack),
+# written in English as T("...") like the app's. The language is the one the installed app shows: the app keeps it in
 # data/lang.txt (server.note_lang); with no such file (a first install, or an app from before it), Windows' display language,
 # the same pick the app makes at its first start (server.windows_language). Anything else, or any doubt: English.
-LANGS = ("en", "es", "pt-BR", "fr", "de")
 _LANG = {}  # "code" and "dict", filled in on first use
 
 
 def windows_language():
-    """Windows' display language, as one of LANGS (English for any other); the same as server.windows_language."""
+    """Windows' display language, where the app has a language for it (English for any other); the same as server.windows_language."""
     try:
         primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
     except (AttributeError, OSError):
@@ -73,9 +72,8 @@ def windows_language():
     return {0x0A: "es", 0x16: "pt-BR", 0x0C: "fr", 0x07: "de"}.get(primary, "en")
 
 
-def saved_language():
-    """The language the installed app was last showing (its data/lang.txt), or "" when no file says. The data folder is looked
-    for where the app says its settings are, then in the places an install keeps them."""
+def data_folders():
+    """Where the installed app's data folder may be: where the app says its settings are, then the places an install keeps them."""
     folders = []
     try:
         with open(NOTE, encoding="utf-8") as f:
@@ -85,13 +83,35 @@ def saved_language():
     if getattr(sys, "frozen", False):
         folders.append(os.path.join(os.path.dirname(sys.executable), "data"))
     folders += [os.path.join(t, "data") for t in (TARGET, os.path.join(HOME, "App"), OLD_TARGET)] + [os.path.join(LOCAL, NAME, "data")]
-    for folder in filter(None, folders):
+    return [f for f in folders if f]
+
+
+def pack_words(code):
+    """A downloaded language's dictionary from the installed app's data folder ({} where there's none). Only entries with
+    exactly the {placeholders}, tags and entities of their English are taken, as the app does: Setup shows them as HTML."""
+    if not re.fullmatch(r"[a-z]{2,3}(-[A-Z]{2})?", code or ""):
+        return {}
+    marks = lambda t: tuple(sorted(r.findall(t)) for r in (re.compile(r"\{\w+\}"), re.compile(r"<[^>]*>|&#?\w+;")))
+    for folder in data_folders():
+        try:
+            with open(os.path.join(folder, "lang", code + ".json"), encoding="utf-8-sig") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(raw, dict):
+            return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and v and len(v) <= 4000 and marks(k) == marks(v)}
+    return {}
+
+
+def saved_language():
+    """The language the installed app was last showing (its data/lang.txt), or "" when no file says."""
+    for folder in data_folders():
         try:
             with open(os.path.join(folder, "lang.txt"), encoding="utf-8") as f:
                 code = f.read().strip()
         except (OSError, ValueError):
             continue
-        if code in LANGS:
+        if re.fullmatch(r"[a-z]{2,3}(-[A-Z]{2})?", code):
             return code
     return ""
 
@@ -99,13 +119,9 @@ def saved_language():
 def use_language(code=None):
     """Picks the language (the app's saved one, else Windows') and reads its dictionary; English where either can't be read."""
     code = code or saved_language() or windows_language()
-    words = {}
-    if code != "en":
-        try:
-            with open(os.path.join(APP, "lang", code + ".json"), encoding="utf-8") as f:
-                words = {k: v for k, v in json.load(f).items() if isinstance(k, str) and isinstance(v, str) and v}
-        except (OSError, ValueError, AttributeError):
-            code = "en"
+    words = pack_words(code) if code != "en" else {}
+    if not words:
+        code = "en"
     _LANG.update(code=code, dict=words)
     return code
 

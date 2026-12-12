@@ -185,7 +185,7 @@ words (so `'Cancel'`, `'On'` and `'Off'` are translated for you), and shows your
 The title and description people see in **Settings › Add-ons** are translated the same way, from a `translations` entry in
 `addon.json` (or `catalog.json`): `"translations": { "de": { "Weather": "Wetter", "What it does, in one sentence.": "Was es tut, in einem Satz." } }`.
 An add-on with no translations stays in the language you wrote it in. The app never translates an add-on written by
-someone else. Add-ons that ship with the app keep their texts in `app/lang/<code>.json` like the rest of the app
+someone else. Add-ons that ship with the app keep their texts in the language packs (`lang/<code>.json` and `lang-packs/`) like the rest of the app
 (`python tools/lang_check.py` reads their scripts and `catalog.json`; write their texts as `T('...')`).
 
 ## An example
