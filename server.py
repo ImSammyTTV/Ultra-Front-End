@@ -338,9 +338,51 @@ def fail_text(name, e):
     return "error", f"{name} sent something unexpected. Try again later."
 
 
-def read(path):
+# How each account's last use went, for its row in Settings > Accounts and one toast when it fails. Kept in memory only
+# (the next use says again); kind: "ok", "expired" (the sign-in or key isn't accepted), "offline" or "error".
+ACCOUNT_NAMES = {"steam": "Steam", "epic": "Epic", "gog": "GOG", "sgdb": "SteamGridDB", "itad": "IsThereAnyDeal", "ra": "RetroAchievements"}
+ACCOUNT_STATUS = {}  # account -> {"kind", "text" (plain, no time), "at" (when), "stale" (an older list is shown)}
+
+
+def note_account(acc, e=None, key=None, stale=False):
+    """Records how an account's latest request went: fine (e is None) or why not, never in the exception's own words. `key`:
+    the key it was made with, and a key that isn't the saved one (one being tried before it is saved) says nothing about the account."""
+    if key is not None:
+        try:
+            if (load("accounts.json", {}, profile_folder(PROFILE["id"])).get(acc) or {}).get("key") != key:
+                return
+        except OSError:
+            return
+    kind, text = ("ok", "") if e is None else fail_text(ACCOUNT_NAMES[acc], e)
+    if acc in ("sgdb", "itad", "ra") and kind == "error" and isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429:
+        return  # the service turned down one request (no such game, say), not the account
+    if kind == "expired":
+        text = "Sign-in expired" if acc in ("epic", "gog") else "Key refused"
+    elif kind == "offline":
+        text = f"Couldn't reach {ACCOUNT_NAMES[acc]}"
+    ACCOUNT_STATUS[acc] = {"kind": kind, "text": text, "at": int(time.time()), "stale": stale}
+
+
+def account_failed(acc):
+    s = ACCOUNT_STATUS.get(acc)
+    return s if s and s["kind"] != "ok" else None
+
+
+def account_toasts():
+    """{account: the sentence for its toast} for each account whose last use failed."""
+    out = {}
+    for acc in list(ACCOUNT_STATUS):
+        s = account_failed(acc)
+        if s:
+            out[acc] = (f"{ACCOUNT_NAMES[acc]} {s['text'].lower()}: reconnect in Settings \u203a Accounts" if s["kind"] == "expired"
+                        else s["text"] + (". Check your connection." if s["kind"] == "offline" else ""))
+    return out
+
+
+def read(path, limit=None):
+    """A text file; with `limit`, only its first `limit` characters (for files that aren't ours to trust the size of)."""
     with open(path, encoding="utf-8", errors="replace") as f:
-        return f.read()
+        return f.read(limit)
 
 
 def vdf(text):
@@ -368,7 +410,7 @@ def ci(d, *path):
     for p in path:
         if not isinstance(d, dict):
             return None
-        d = next((v for k, v in d.items() if k.lower() == p.lower()), None)
+        d = next((v for k, v in d.items() if isinstance(k, str) and k.lower() == p.lower()), None)  # (vdf() can make a key None from a broken file)
     return d
 
 
@@ -608,18 +650,31 @@ def steam_store_art(appids):
     return cache
 
 
-def steam_suggested_id():
+STEAM_FILE_LIMIT = 8_000_000  # characters read of a file from Steam's own folders (they are a few hundred KB): another program could have put anything there
+
+
+def whole(v):
+    """A whole number from a value in a file that anyone could have edited; 0 for anything else."""
+    return int(v) if isinstance(v, str) and v.isdigit() and len(v) < 12 else 0
+
+
+def steam_users():
+    """{SteamID: profile name} of the accounts signed in to Steam on this PC, the latest first. Read from
+    config/loginusers.vdf only: the sign-in tokens Steam keeps in its other files are never opened."""
     sp = steam_path()
     if not sp:
-        return None
+        return {}
     try:
-        users = ci(vdf(read(os.path.join(sp, "config", "loginusers.vdf"))), "users") or {}
+        users = ci(vdf(read(os.path.join(sp, "config", "loginusers.vdf"), STEAM_FILE_LIMIT)), "users") or {}
     except OSError:
-        return None
-    for sid, u in users.items():
-        if isinstance(u, dict) and ci(u, "MostRecent") == "1":
-            return sid
-    return next(iter(users), None)
+        return {}
+    users = {sid: u for sid, u in users.items() if isinstance(sid, str) and re.fullmatch(r"7656\d{13}", sid) and isinstance(u, dict)}
+    latest = sorted(users, key=lambda s: (ci(users[s], "MostRecent") != "1", -whole(ci(users[s], "Timestamp"))))
+    return {sid: re.sub(r"[\x00-\x1f]", "", str(ci(users[sid], "PersonaName") or ""))[:40] for sid in latest}
+
+
+def steam_suggested_id():
+    return next(iter(steam_users()), None)
 
 
 def scan_steam_local():
@@ -636,16 +691,18 @@ def scan_steam_local():
     stats = {}
     # A profile other than the first counts only the play time of its own linked Steam account on this PC (the first counts
     # every Steam user's, as before): someone else's isn't theirs. With no Steam account linked, that matches no one.
-    mine = PROFILE["id"] and str(int((load("accounts.json", {}).get("steam") or {}).get("steamid") or 0) - 76561197960265728)
+    # (The first profile linked to this PC's Steam with no key counts its user's alone, too.)
+    linked = load("accounts.json", {}).get("steam") or {}
+    mine = (PROFILE["id"] or (linked and not linked.get("key"))) and str(int(linked.get("steamid") or 0) - 76561197960265728)
     for cfg in glob.glob(os.path.join(sp, "userdata", "*", "config", "localconfig.vdf")):
         if mine and os.path.basename(os.path.dirname(os.path.dirname(cfg))) != mine:
             continue
-        apps = ci(vdf(read(cfg)), "UserLocalConfigStore", "Software", "Valve", "Steam", "apps") or {}
+        apps = ci(vdf(read(cfg, STEAM_FILE_LIMIT)), "UserLocalConfigStore", "Software", "Valve", "Steam", "apps") or {}
         for appid, a in apps.items():
             if isinstance(a, dict):
                 s = stats.setdefault(appid, {"last": 0, "min": 0})
-                s["last"] = max(s["last"], int(ci(a, "LastPlayed") or 0))
-                s["min"] = max(s["min"], int(ci(a, "Playtime") or 0))
+                s["last"] = max(s["last"], whole(ci(a, "LastPlayed")))
+                s["min"] = max(s["min"], whole(ci(a, "Playtime")))
     games, seen = [], set()
     for lib in dict.fromkeys(os.path.normcase(os.path.normpath(p)) for p in libs):
         for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
@@ -712,7 +769,7 @@ def scan_steam_account(acc):
 
 
 # ---------- Steam wishlist: upcoming dates and discounts, for News › Wishlist ----------
-WISHLIST = {"at": 0.0, "who": "", "view": None, "gog": None}  # "gog": why the last GOG wishlist fetch failed, for its Accounts row
+WISHLIST = {"at": 0.0, "who": "", "view": None}
 
 
 def store_country():
@@ -1058,11 +1115,11 @@ def wishlist():
             try:
                 items += get()
                 if name == "GOG":
-                    WISHLIST["gog"] = None
+                    note_account("gog")
             except (urllib.error.URLError, ValueError, KeyError, TimeoutError, TypeError) as e:
                 failed.append((name, *fail_text(name, e)))
                 if name == "GOG":
-                    WISHLIST["gog"] = {"kind": failed[-1][1], "text": failed[-1][2]}
+                    note_account("gog", e)
     # say what to do: a sign-in that has run out needs redoing, no connection needs the connection, anything else a retry
     of = lambda kind: " and ".join(n for n, k, _ in failed if k == kind)
     tips = [f"Reconnect {of('expired')} in Settings \u203a Accounts." if of("expired") else "", "Check your connection." if of("offline") else "",
@@ -1099,7 +1156,13 @@ PRICES = {"at": 0.0, "view": None, "deals": {}}
 def itad(path, key, body=None, **params):
     url = ITAD + path + ("?" + urllib.parse.urlencode(params) if params else "")
     headers = {"ITAD-API-Key": key, **({"Content-Type": "application/json"} if body is not None else {})}
-    return http_json(url, data=None if body is None else json.dumps(body).encode(), headers=headers)
+    try:
+        got = http_json(url, data=None if body is None else json.dumps(body).encode(), headers=headers)
+    except NET_ERRORS as e:
+        note_account("itad", e, key)
+        raise
+    note_account("itad", None, key)
+    return got
 
 
 def itad_key():
@@ -3238,7 +3301,12 @@ ART_DIR = os.path.join(DATA, "art")
 
 def sgdb(path, key, **params):
     url = SGDB + path + ("?" + urllib.parse.urlencode(params) if params else "")
-    r = http_json(url, headers={"Authorization": f"Bearer {key}"})
+    try:
+        r = http_json(url, headers={"Authorization": f"Bearer {key}"})
+    except NET_ERRORS as e:
+        note_account("sgdb", e, key)
+        raise
+    note_account("sgdb", None, key)
     if r.get("success") is False:
         raise ValueError("SteamGridDB: " + "; ".join(r.get("errors") or ["request failed"]))
     return r.get("data")
@@ -4805,7 +4873,7 @@ def achievements(g):
         ACH[g["id"]] = (time.time(), result)
         return result
     acc = load("accounts.json", {}).get("steam")
-    if not acc or not g.get("appid"):
+    if not acc or not acc.get("key") or not g.get("appid"):
         return None
     hit = ACH.get(g["id"])
     if hit and time.time() - hit[0] < 600:
@@ -4884,6 +4952,16 @@ def ra(endpoint, acc=None, **q):
     requests with "too many requests" (several games' details load together)."""
     acc = acc or ra_account()
     url = RA_API + endpoint + "?" + urllib.parse.urlencode({**q, "y": acc["key"], "z": acc["user"]})
+    try:
+        got = ra_get(url)
+    except NET_ERRORS as e:
+        note_account("ra", e, acc["key"])
+        raise
+    note_account("ra", None, acc["key"])
+    return got
+
+
+def ra_get(url):
     for attempt in range(4):
         with RA_CALL:
             time.sleep(max(0.0, RA_LAST[0] + 0.25 - time.time()))
@@ -5299,21 +5377,28 @@ def scan_all():
     ART_SEEN.clear()
     games, errors, counts, problems = {}, [], {}, {}
 
-    def problem(label, key, e):
-        """Notes why a source failed: a plain sentence for the lists, and its kind for the account's row in Settings."""
-        kind, text = fail_text(label.split()[0], e) if isinstance(e, NET_ERRORS) or label in ("Steam account", "Epic account") else ("error", str(e))
+    of_account = {"Steam account": "steam", "Epic account": "epic"}  # the sources that are an account's: each tells its row in Settings
+
+    def problem(label, key, e, stale=False):
+        """Notes why a source failed, as a plain sentence for the lists (and the account's row in Settings)."""
+        kind, text = fail_text(label.split()[0], e) if isinstance(e, NET_ERRORS) or label in of_account else ("error", str(e))
         errors.append(f"{label}: {text}")
         problems[key or label] = {"kind": kind, "text": text}
+        if label in of_account:
+            note_account(of_account[label], e, stale=stale)
 
     def add(label, fn, key=None):
         try:
             found = fn()
         except StaleScan as s:  # couldn't ask, but the last good list stands in so the library doesn't shrink
             found = s.games
-            problem(label, key, s.cause)
+            problem(label, key, s.cause, True)
         except Exception as e:  # one broken source shouldn't hide the rest
             problem(label, key, e)
             return
+        else:
+            if label in of_account:
+                note_account(of_account[label])
         counts[key or label] = len(found)
         for g in found:
             old = games.get(g["id"])
@@ -5328,7 +5413,7 @@ def scan_all():
                     g["cover"] = old["cover"]
             games[g["id"]] = g
 
-    if "steam" in accounts:
+    if (accounts.get("steam") or {}).get("key"):  # (one linked to this PC's Steam has none: the installed games below carry its play time)
         add("Steam account", lambda: scan_steam_account(accounts["steam"]))
     if cfg["steamLocal"]:
         add("Steam (installed)", scan_steam_local)
@@ -5404,7 +5489,7 @@ def scan_all():
             sgdb_fill_missing(accounts["sgdb"]["key"], list(games.values()))
         except Exception as e:  # SteamGridDB only fills in missing covers: unreachable is not worth a warning
             if not offline(e):
-                errors.append(f"SteamGridDB: {e}")
+                errors.append("SteamGridDB: " + (fail_text("SteamGridDB", e)[1] if isinstance(e, NET_ERRORS) else str(e)))
     for g in games.values():
         if not g["cover"] and g.get("fallbackCover"):
             g["cover"] = libretro_cover(g) or g["fallbackCover"]
@@ -9594,8 +9679,8 @@ FRIENDS = [0.0, []]
 def steam_friends():
     """Steam friends with who's online and what they're playing. The Steam key stays here; cached for a minute."""
     acc = load("accounts.json", {}).get("steam")
-    if not acc:
-        raise ValueError("Connect your Steam account in Settings first")
+    if not acc or not acc.get("key"):
+        raise ValueError("Friends need your Steam account connected with a Web API key. Do that in Settings \u203a Accounts")
     if time.time() - FRIENDS[0] < 60:
         return FRIENDS[1]
     base = "https://api.steampowered.com/"
@@ -10766,25 +10851,28 @@ def settings_view():
     libs = [{"id": l["id"], "type": l["type"], "name": l["name"], "path": l["path"], "emulator": l.get("emulator"),
              "provider": l.get("provider"), "count": STATE["counts"].get("lib:" + l["id"], 0)} for l in cfg["libraries"]]
     acc = {}
+    users = steam_users()
     if "steam" in accounts:
-        acc["steam"] = {"label": accounts["steam"]["steamid"], "count": STATE["counts"].get("Steam account", 0), "problem": STATE["problems"].get("Steam account")}
+        key = accounts["steam"].get("key")  # no key: linked to the Steam on this PC
+        acc["steam"] = {"label": users.get(accounts["steam"]["steamid"]) or accounts["steam"]["steamid"], "local": not key,
+                        "count": STATE["counts"].get("Steam account" if key else "Steam (installed)", 0), "status": account_failed("steam")}
     if "epic" in accounts:
-        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0), "problem": STATE["problems"].get("Epic account")}
+        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0), "status": account_failed("epic")}
     if "gog" in accounts:
-        acc["gog"] = {"label": "connected", "problem": WISHLIST["gog"]}
+        acc["gog"] = {"label": "connected", "status": account_failed("gog")}
     if "sgdb" in accounts:
-        acc["sgdb"] = {"label": "API key saved"}
+        acc["sgdb"] = {"label": "API key saved", "status": account_failed("sgdb")}
     if "itad" in accounts:
-        acc["itad"] = {"label": "API key saved"}
+        acc["itad"] = {"label": "API key saved", "status": account_failed("itad")}
     if "ra" in accounts:
-        acc["ra"] = {"label": accounts["ra"]["user"], "points": accounts["ra"].get("points", 0)}
+        acc["ra"] = {"label": accounts["ra"]["user"], "points": accounts["ra"].get("points", 0), "status": account_failed("ra")}
     extra = sorted({k.split("/", 1)[1] for k in STATE["counts"] if k.startswith("ROMs/")} - set(ROM_FOLDERS))  # folders it doesn't know
     chosen = set(cfg.get("systems") or []) | set(extra)
     platforms = [system_view(p, cfg, chosen) for p in ROM_FOLDERS + extra]
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
                         "wallpaperKeys": cfg.get("wallpaperKeys", False), "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
-            "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": steam_suggested_id(),
+            "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
             "emuUpdates": {"checked": EMU_UPDATES["checked"], "list": [{"name": n, "to": i.get("to", ""), "systems": i["systems"], "installer": k == "winget"}
                                                                    for k in ("github", "winget") for n, i in EMU_UPDATES[k].items()]},
@@ -13182,7 +13270,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/library":
             if not STATE["scanned"]:
                 scan(only_if_never=True)
-            return self.reply({"games": public_games(), "errors": STATE["errors"], "scanned": STATE["scanned"]})
+            return self.reply({"games": public_games(), "errors": STATE["errors"], "scanned": STATE["scanned"], "accountToasts": account_toasts(),
+                               "accountErrors": [f"{l}: {p['text']}" for l, p in STATE["problems"].items() if l in ("Steam account", "Epic account")]})
         if path == "/api/settings":
             return self.reply(settings_view())
         if path == "/api/systems/queue":
@@ -13504,6 +13593,7 @@ class Handler(SimpleHTTPRequestHandler):
                 accounts = load("accounts.json", {})
                 accounts["itad"] = {"key": key}
                 store("accounts.json", accounts)
+                ACCOUNT_STATUS.pop("itad", None)
                 PRICES.update(at=0.0, view=None, deals={})
                 return self.reply(settings_view())
             if path == "/api/browser":
@@ -13971,6 +14061,19 @@ class Handler(SimpleHTTPRequestHandler):
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
+            if path == "/api/accounts/steam/local":  # the Steam signed in on this PC, with no key: see steam_users
+                accounts = load("accounts.json", {})
+                if (accounts.get("steam") or {}).get("key"):
+                    raise ValueError("Steam is already connected with a key")
+                if not steam_path():
+                    raise ValueError("Steam isn't installed on this PC")
+                sid = next(iter(steam_users()), None)
+                if not sid:
+                    raise ValueError("Nobody has signed in to Steam on this PC yet. Sign in to Steam, then try again")
+                accounts["steam"] = {"steamid": sid}
+                store("accounts.json", accounts)
+                scan()
+                return self.reply(settings_view())
             if path == "/api/accounts/epic/open":
                 open_link(EPIC_LOGIN_URL)
                 return self.reply({"ok": True})
@@ -13999,6 +14102,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except urllib.error.HTTPError as e:
                     raise ValueError("That GOG code is wrong or has expired. Sign in again and copy the new address.") from e
                 store("accounts.json", accounts)
+                ACCOUNT_STATUS.pop("gog", None)
                 WISHLIST.update(at=0.0, view=None)
                 return self.reply(settings_view())
             if path == "/api/free":
@@ -14015,6 +14119,7 @@ class Handler(SimpleHTTPRequestHandler):
                 accounts = load("accounts.json", {})
                 accounts["sgdb"] = {"key": key}
                 store("accounts.json", accounts)
+                ACCOUNT_STATUS.pop("sgdb", None)
                 scan()
                 return self.reply(settings_view())
             if path == "/api/accounts/sgdb/open":
@@ -14039,6 +14144,7 @@ class Handler(SimpleHTTPRequestHandler):
                 accounts["ra"] = {"user": found["User"], "key": key, "ulid": found.get("ULID", ""), "points": found.get("TotalPoints", 0),
                                   "pic": RA_MEDIA + found["UserPic"] if str(found.get("UserPic", "")).startswith("/") else ""}
                 store("accounts.json", accounts)
+                ACCOUNT_STATUS.pop("ra", None)
                 ACH.clear()
                 return self.reply(settings_view())
             if path == "/api/art/options":
@@ -14081,6 +14187,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/remove":
                 accounts = load("accounts.json", {})
                 accounts.pop(body.get("name"), None)
+                ACCOUNT_STATUS.pop(body.get("name"), None)
                 if body.get("name") == "itad":
                     PRICES.update(at=0.0, view=None, deals={})
                     store("prices-cache.json", {})
@@ -14281,7 +14388,8 @@ def profiles_view():
 def forget_profile():
     """What is kept in memory from the profile in use's files and accounts goes, so none of it shows for the next one."""
     STATE.update(games=[], byId={}, errors=[], problems={}, counts={}, scanned=0)  # (the page waits for the new scan, as at the start)
-    WISHLIST.update(at=0.0, who="", view=None, gog=None)
+    WISHLIST.update(at=0.0, who="", view=None)
+    ACCOUNT_STATUS.clear()
     DISCOVER.update(at=0.0, view=None)
     PRICES.update(at=0.0, view=None, deals={})
     FRIENDS[:], EPIC_FRIENDS[:] = [0.0, []], [0.0, []]
