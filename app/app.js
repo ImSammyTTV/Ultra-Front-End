@@ -4031,6 +4031,7 @@ function panelItems() {
     { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
       sub: STARTUP.find(s => s.mode === startupMode(d)).sub, steps: false, choices: STARTUP.map(s => ({ value: s.mode, label: s.label })), cur: startupMode(d), set: setStartup },
     ...autologonRows(d),
+    { kind: 'row', label: T('Game sound in Quick Access'), value: onOff(d.options.menuSound), sub: T('On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent'), act: () => setOpt('menuSound') },
     { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
     { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
     { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep'), act: openWake },
