@@ -4319,12 +4319,22 @@ function brUp() {
   if (b.parent == null) return brDone(null);  // on the first list
   brOpen(b.parent, b.path);
 }
+// New folder (when picking a folder): asks for a name on the on-screen keyboard, the helper makes it inside this folder, and the list moves into it
+function brNewFolder() {
+  const b = P.br, parent = b.path;
+  openSearch(null, async name => {
+    name = name.trim(); if (!name) return;
+    try { const r = await api('/api/browse/mkdir', { path: parent, name }); if (P.br === b) brOpen(r.path); }
+    catch (e) { toast(e.message, 4000); }
+  }, { id: 'newfolder', label: T('Name of the new folder'), max: 100 });
+}
 function brItems() {
   const b = P.br, folder = f => ({ kind: 'row', key: 'br-' + f.path, ic: icon('folder'), label: f.name, act: () => brOpen(f.path) });
   return [
     { kind: 'note', label: b.path || (b.hint ? T('Choose where it is. {hint}', { hint: b.hint }) : T('Choose where it is')) },
     ...(b.problem ? [{ kind: 'note', warn: true, label: b.problem }] : []),
-    ...(b.kind === 'dir' && b.path ? [{ kind: 'row', key: 'br-here', ic: icon('folder'), label: T('Choose this folder'), primary: true, act: () => brDone(b.path) }] : []),
+    ...(b.kind === 'dir' && b.path ? [{ kind: 'row', key: 'br-here', ic: icon('folder'), label: T('Choose this folder'), primary: true, act: () => brDone(b.path) },
+      { kind: 'row', key: 'br-new', ic: icon('folder'), label: T('New folder'), act: brNewFolder }] : []),
     ...(b.parent != null ? [{ kind: 'row', key: 'br-up', ic: icon('back'), label: T('Up one level'), act: brUp }] : []),
     ...b.dirs.map(folder),
     ...b.files.map(f => ({ kind: 'row', key: 'br-' + f.path, ic: icon(b.ic || 'image'), label: f.name, act: () => brDone(f.path) })),
@@ -4847,7 +4857,7 @@ function setUiVolume(change) {
 }
 function setAccent(step) {
   S.accent = ACCENTS[(ACCENTS.findIndex(a => a[0] === accentId()) + step + ACCENTS.length) % ACCENTS.length][0];
-  applyAccent(); save(); tick(760, .08); renderPanel();
+  applyAccent(); save(); sendPadMap(); tick(760, .08); renderPanel();  // (sendPadMap also tells the helper the colour, for its on-screen display)
 }
 function setDim(step, wrap) {  // left and right stop at the ends, A goes round
   const i = DIM_STEPS.indexOf(dimMinutes()) + step;
@@ -5436,8 +5446,8 @@ function padAssign(p) {
   renderPanel();
 }
 function setPadMap(m) { if (m && !padMapOk(m)) return; if (m) S.padMap = PM = m; else { delete S.padMap; PM = PAD_DEFAULT; } save(); sendPadMap(); safely(hintsDraw); }
-// The in-game menu is its own page: the helper keeps the buttons for it (null: as they came)
-const sendPadMap = () => { if (API) api('/api/padmap', { map: PM === PAD_DEFAULT ? null : PM }).catch(() => { HP.mapSent = false; }); };
+// The in-game menu is its own page: the helper keeps the buttons for it (null: as they came). The accent colour goes along, for the helper's on-screen display.
+const sendPadMap = () => { if (API) api('/api/padmap', { map: PM === PAD_DEFAULT ? null : PM, accent: accentId() }).catch(() => { HP.mapSent = false; }); };
 // Holding View and Start for 3 seconds puts the buttons back, from Home (or the Quick Access or quick menu those buttons opened)
 let chordAt = 0;
 function padChord(on, t) {

@@ -9994,6 +9994,30 @@ def browse(path, exts=None):
     return out
 
 
+def browse_mkdir(path, name):
+    """New folder in the picker: one folder called `name` inside `path`, a folder browse() lists. os.mkdir only, so nothing
+    but that one folder is ever made, and one that is already there is an error, never reused."""
+    if not isinstance(path, str) or not os.path.isabs(path) or not os.path.isdir(path):
+        raise ValueError(T("That folder isn't there any more"))
+    if not isinstance(name, str) or not name or len(name) > 100:
+        raise ValueError(T("Type a name of up to {n} letters", n=100))
+    if re.search(r'[\\/:*?"<>|\x00-\x1f\x7f]', name) or name in (".", "..") or name[-1] in ". ":
+        raise ValueError(T("A folder name can't hold \\ / : * ? \" < > | or end with a dot or a space"))
+    if BACKUP_DEVICES.fullmatch(name):
+        raise ValueError(T("Windows keeps that name for itself. Choose another"))
+    path = os.path.normpath(path)
+    made = os.path.join(path, name)
+    try:
+        if os.path.exists(made):
+            raise FileExistsError
+        os.mkdir(made)
+    except FileExistsError:
+        raise ValueError(T("There is already a folder or file called {name} here", name=name))
+    except OSError:
+        raise ValueError(T("The folder couldn't be made here. Check that you can change this folder"))
+    return {"path": made}
+
+
 def chosen_path(body, key, kind, title, filetypes=None):
     """A path the page's picker chose, sent with the request: it must be an existing folder (kind "dir") or file, the
     same as what the native dialog gives back. With none sent (no page to show the picker in) the native dialog asks."""
@@ -13350,6 +13374,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/padmap":  # the page's button assignments, for the in-game menu
                 pad_map_set(body.get("map"))
+                import hud
+                hud.accent_set(body.get("accent"))  # (the page's accent colour, for the on-screen display)
                 return self.reply({"ok": True})
             if path == "/api/gamedisplay":
                 game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))
@@ -13718,6 +13744,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/browse":  # the page's folder and file picker: one folder's names, nothing written, no file read
                 return self.reply(browse(body.get("path"), body.get("exts")))
+            if path == "/api/browse/mkdir":  # the picker's New folder: one new folder inside the one being shown
+                return self.reply(browse_mkdir(body.get("path"), body.get("name")))
             if path == "/api/profile/picture":
                 pid = PROFILE["id"]
                 src = chosen_path(body, "path", "file", T("Choose a profile picture"), [(T("Images"), "*.png *.jpg *.jpeg *.webp *.gif")])
@@ -15343,16 +15371,17 @@ def save_write_member(zf, info, folder, rel, target):
 # anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept), and writes with temp file + os.replace.
 BACKUP_FORMAT = 1
 BACKUP_SHARED = ("config.json", "profiles.json", "display-games.json", "quickresume.json", "hud.json", "hud-card.json")
+BACKUP_OPTIONAL = ("save-folders.json",)  # shared files an older backup lacks: a restore leaves the one here alone when the backup has none
 BACKUP_OWN = ("overrides.json", "playlog.json", "sessions.json")  # each profile's own (accounts.json: only when asked)
 BACKUP_TYPES = {"config.json": dict, "profiles.json": dict, "display-games.json": dict, "quickresume.json": list, "hud.json": dict,
                 "hud-card.json": dict, "overrides.json": dict, "playlog.json": dict, "sessions.json": list, "accounts.json": dict,
-                "profile.json": dict, "manifest.json": dict}
+                "profile.json": dict, "manifest.json": dict, "save-folders.json": dict}
 BACKUP_IMG = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 BACKUP_MAX_JSON, BACKUP_MAX_IMG, BACKUP_MAX_TOTAL, BACKUP_MAX_MEMBERS = 5 * 1024 ** 2, 20 * 1024 ** 2, 300 * 1024 ** 2, 5000
 _HEX8 = r"[0-9a-f]{8}"
 # Every member a backup may hold, by pattern: anything else is refused, so a crafted zip can't put a file anywhere else
 BACKUP_MEMBER = re.compile(
-    r"manifest\.json|(?:config|profiles|display-games|quickresume|hud|hud-card)\.json"
+    r"manifest\.json|(?:config|profiles|display-games|quickresume|hud|hud-card|save-folders)\.json"
     rf"|profiles/(?:main|{_HEX8})/(?:overrides|playlog|sessions|accounts)\.json"
     rf"|profiles/{_HEX8}/profile\.json"
     rf"|profiles/(?:main|{_HEX8})/avatar\.(?:png|jpg|jpeg|webp|gif)"
@@ -15401,7 +15430,7 @@ def make_backup(folder, accounts=False):
             entries.append((member, path))
             return True
 
-        for name in BACKUP_SHARED:
+        for name in BACKUP_SHARED + BACKUP_OPTIONAL:
             if os.path.isfile(os.path.join(DATA, name)):
                 add(name, os.path.join(DATA, name), BACKUP_MAX_JSON)
         if not os.path.isfile(os.path.join(DATA, "config.json")):  # (nothing saved yet: a restore still wants the file)

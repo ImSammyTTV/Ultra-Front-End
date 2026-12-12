@@ -19,6 +19,18 @@ STATS = {"cpu": 0.0, "cores": [], "gpu": 0.0, "vram": 0.0, "ram": 0.0, "ram_tota
 TIMES = deque(maxlen=20000)  # (when, milliseconds) of each frame from the game in front: ten seconds even at 2000 fps
 PROC = [None]  # the running PresentMon, so the helper can stop it when it quits
 MODE = ["off"]
+# The page's accent colour (Settings > General): the helper is told its name, and the panel's highlights use it. These are the
+# same colours as --accent-rgb in app/styles.css; blue, the default, is also what an unknown or missing name gives.
+ACCENTS = {"blue": (56, 189, 248), "violet": (167, 139, 250), "emerald": (52, 211, 153), "amber": (251, 191, 36), "rose": (251, 113, 133), "ice": (226, 236, 255)}
+ACCENT = ["blue"]
+
+
+def accent_set(name):
+    ACCENT[0] = name if isinstance(name, str) and name in ACCENTS else "blue"
+
+
+def accent_rgba():
+    return ACCENTS.get(ACCENT[0], ACCENTS["blue"]) + (255,)
 # Words on the panel: the helper puts its own T here, so they follow the page's language (English when run alone)
 T = lambda text, **values: re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], text)
 
@@ -198,7 +210,7 @@ def draw(mode, stats, frames, screen_h, clock="", screen_w=None):
     """The panel as a picture with transparency: Windows blends it over the game."""
     from PIL import Image, ImageDraw
     u = unit(screen_h, screen_w)
-    white, quiet, blue, faint = (255, 255, 255, 255), (255, 255, 255, 165), (56, 189, 248, 255), (255, 255, 255, 34)
+    white, quiet, blue, faint = (255, 255, 255, 255), (255, 255, 255, 165), accent_rgba(), (255, 255, 255, 34)
     pad, width = round(1.6 * u), round((24 if mode == "compact" else 31) * u)
     fps = f"{frames['fps']:.0f}" if frames else "--"
     ms = f"{frames['ms']:.1f} ms" if frames else "-- ms"
