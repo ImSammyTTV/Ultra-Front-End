@@ -3631,13 +3631,20 @@ function sysRows() {
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
     ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
     ]),
-    ...group(SP.qa?.brightness != null || SP.qa?.display ? N('Network and display') : N('Network'), [
+    ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported ? N('Network and display') : N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
       sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: T('Brightness'), value: `${SP.qa.brightness}%`, sub: T('Left and right change it'), run: () => {} }] : []),
     ...displayRows(),
+    // Windows' HDR switch for the screen the app is on, when that screen reports HDR
+    ...(SP.qa?.hdr?.supported ? [{ id: 'hdr', ic: 'monitor', label: T('HDR'), value: onOff(SP.qa.hdr.on), sub: SP.qa.hdr.on ? T('{button} turns it off', { button: btn('a') }) : T('{button} turns it on', { button: btn('a') }),
+      run: () => qaDo({ action: 'hdr', on: !SP.qa.hdr.on }) }] : []),
+    ]),
+    // Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on battery where there is one)
+    ...group(N('Power'), [
     ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: T('Power mode'), value: POWER_NAMES[SP.qa.powermode], sub: T('Left and right change it'), run: () => {} }] : []),
+    ...procRows(),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
@@ -3756,6 +3763,12 @@ function sysSide(dir) {
   if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
   if (row === 'res' || row === 'hz') return displayStep(row, dir);
   if (row === 'powermode') { const keys = Object.keys(POWER_NAMES); return qaDo({ action: 'powermode', name: keys[clamp(keys.indexOf(SP.qa.powermode) + dir, 0, 2)] }); }
+  if (row?.startsWith('proc-max-')) {  // the next limit up or down from the one set now (which may be one of Windows' own, like 99%)
+    const dc = row.endsWith('-dc'), now = SP.qa.proc[dc ? 'maxDc' : 'maxAc'];
+    const to = dir > 0 ? PROC_LIMITS.find(v => v > now) : [...PROC_LIMITS].reverse().find(v => v < now);
+    return to == null ? undefined : qaDo({ action: 'proc', which: 'max', dc, value: to });
+  }
+  if (row?.startsWith('proc-boost-')) return SP.rows[SP.i].run();
   if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
   const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
@@ -3808,6 +3821,22 @@ async function qaDo(body) {
 }
 // Resolution and refresh rate: left and right choose, A applies it, and A again keeps it (else it changes back by itself)
 const POWER_NAMES = { saver: T('Efficiency'), balanced: T('Balanced'), performance: T('Performance') };
+// The processor's limit and boost: written to the active Windows power plan, so the rows say they stay after the app closes
+const PROC_LIMITS = [50, 60, 70, 80, 90, 100];
+function procRows() {
+  const p = SP.qa?.proc;
+  if (!p) return [];
+  return [
+    ...(p.battery ? [[false, T('Plugged in · saved to power plan')], [true, T('On battery · saved to power plan')]] : [[false, T('Saved to your Windows power plan')]]).flatMap(([dc, sub]) => {
+      const max = p[dc ? 'maxDc' : 'maxAc'], boost = p[dc ? 'boostDc' : 'boostAc'], k = dc ? 'dc' : 'ac';
+      return [{ id: 'proc-max-' + k, ic: 'bolt', label: T('Processor limit'), value: max == null ? '' : `${max}%`, sub, run: () => {} },
+        { id: 'proc-boost-' + k, ic: 'bolt', label: T('Processor boost'), value: boost == null ? '' : onOff(boost > 0), sub,
+          run: () => boost != null && qaDo({ action: 'proc', which: 'boost', dc, value: !(boost > 0) }) }];
+    }),
+    ...(p.changed || p.maxAc < 100 || (p.battery && p.maxDc < 100) ? [{ id: 'proc-reset', ic: 'reset', label: T('Reset to Windows defaults'),
+      sub: T('Limit 100%, boost as it was before'), run: () => qaDo({ action: 'procreset' }) }] : []),
+  ];
+}
 const displayPick = () => SP.dm || SP.qa.display.current;
 function displayRows() {
   const d = SP.qa?.display;
@@ -3887,7 +3916,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general', wake: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -4378,11 +4407,21 @@ function panelItems() {
     { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? T('Connected') : T('Optional'), sub: T('More artwork to choose from, animated covers and backgrounds'), act: () => acc.sgdb ? toast(T('SteamGridDB is connected')) : setView('sgdb') },
     { kind: 'note', label: lastSrc === 'key' ? T('To change one game’s art, select it and press {button} for its quick menu.', { button: btn('y') }) : T('To change one game’s art, select it and press {button} (or O) for its quick menu.', { button: btn('y') }) },
   ];
+  // the devices Windows lets wake the PC: a list only, since changing them needs administrator rights
+  if (P.view === 'wake') return [
+    { kind: 'note', label: T('Changing which devices can wake this PC needs administrator rights, which Ultra Front End never asks for. In Device Manager, a device’s Properties › Power Management has the switch.') },
+    ...(!P.wake ? [{ kind: 'note', label: T('Loading…') }] : P.wake.error ? [{ kind: 'note', warn: true, label: P.wake.error }]
+      : !P.wake.devices.length ? [{ kind: 'info', label: T('No device can wake this PC') }] : P.wake.devices.map(name => ({ kind: 'info', label: name }))),
+    { kind: 'row', ic: icon('settings'), label: T('Open Device Manager'), sub: T('Windows may ask for permission first'), act: () => api('/api/wake/devices', {}).then(() => toast(T('Device Manager opened')), e => toast(e.message)) },
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
+  ];
   return [  // general
     { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
       sub: STARTUP.find(s => s.mode === startupMode(d)).sub, steps: false, choices: STARTUP.map(s => ({ value: s.mode, label: s.label })), cur: startupMode(d), set: setStartup },
     ...autologonRows(d),
     { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
+    { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
+    { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep'), act: openWake },
     { kind: 'row', ic: icon('pad'), label: T('Keep games on screen'), value: onOff(d.options.keepOnScreen),
       sub: T('Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings'),
       act: () => setOpt('keepOnScreen') },
@@ -4989,6 +5028,11 @@ function launchOptRows() {
     { kind: 'row', key: 'lo-buttons', ic: icon('pad'), label: T('In-game menu buttons'), value: d.buttons === 'swap' ? T('Swap Select and Back') : T('Same as the app'),
       sub: d.buttons === 'swap' ? T('Select and Back trade buttons in the in-game menu while this game runs') : T('As set in Settings › Controllers'),
       act: () => loSet({ field: 'buttons', value: d.buttons === 'swap' ? 'app' : 'swap' }) },
+    // Windows' HDR for this game: switched as it starts (after its display mode) and put back when it ends
+    d.hdrSupported || d.hdr ? { kind: 'row', key: 'lo-hdr', ic: icon('monitor'), label: T('HDR'), cur: d.hdr || '', set: v => loSet({ field: 'hdr', value: v }),
+      choices: [{ value: '', label: T('Leave as it is') }, { value: 'on', label: T('On for this game') }, { value: 'off', label: T('Off for this game') }],
+      sub: !d.hdrSupported ? T('This screen doesn’t report HDR') : d.hdr ? T('Switched as the game starts, and back when it ends') : T('Windows’ HDR setting stays as it is') }
+      : { kind: 'info', label: T('HDR'), sub: T('This screen doesn’t report HDR') },
     ...(d.count ? [{ kind: 'row', key: 'lo-reset', ic: icon('reset'), label: T('Reset launch options'), warn: c === 'lo-reset',
       sub: c === 'lo-reset' ? T('Press {button} again to clear them all', { button: btn('a') }) : T('Clears everything on this page'),
       act: () => c === 'lo-reset' ? (P.confirm = null, loSet({ field: 'reset' }, T('{title}: launch options cleared', { title: g.title }))) : (P.confirm = 'lo-reset', renderPanel()) }] : []),
@@ -5033,6 +5077,11 @@ async function setAutologon(on, al) {
   // a password goes into Windows' own window: it was open (and waited for) by the time this answer came
   if (r.autologonState === 'cancelled') toast(T('Nothing changed: the User Accounts window was closed'), 5000);
   else toast(on ? T('Windows will sign you in by itself') : T('Windows will ask you to sign in again'), 4000);
+}
+// Settings › General › What can wake this PC: the list comes from Windows a moment after the page opens
+function openWake() {
+  P.wake = null; setView('wake');
+  api('/api/wake').then(r => { P.wake = r; }, e => { P.wake = { devices: [], error: e.message }; }).then(() => { if (P.open && P.view === 'wake') renderPanel(); });
 }
 async function setStartup(mode) {
   try { P.data = { ...P.data, ...(await api('/api/options', { startup: mode })) }; } catch (e) { toast(e.message); }
@@ -5255,7 +5304,7 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
