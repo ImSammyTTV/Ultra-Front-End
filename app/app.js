@@ -3481,7 +3481,7 @@ const GAME_SERVICES = [
   { id: 'gog', name: 'GOG', logo: 'gogdotcom' },
   { id: 'rockstar', name: 'Rockstar Games', logo: 'rockstargames' },
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
-  ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', ic: icon('pad') }] : []),
+  ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' }] : []),
 ];
 const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
