@@ -9628,7 +9628,8 @@ def handheld_name():
 
 
 def system_battery():
-    """This PC's own battery (a handheld's or a laptop's): {"level", "charging"}, or None without one."""
+    """This PC's own battery (a handheld's or a laptop's): {"level", "charging", "minutes" left as Windows estimates it, or
+    None while charging or not yet known}, or None without one."""
     import ctypes
 
     class SPS(ctypes.Structure):
@@ -9636,7 +9637,8 @@ def system_battery():
     st = SPS()
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)) or st.flag & 128 or st.pct > 100:
         return None  # 128: no battery
-    return {"level": st.pct, "charging": bool(st.flag & 8) or st.ac == 1}
+    charging = bool(st.flag & 8) or st.ac == 1
+    return {"level": st.pct, "charging": charging, "minutes": None if charging or st.life in (0, 0xFFFFFFFF) else st.life // 60}
 
 
 def _reg_has(k, v):

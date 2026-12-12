@@ -244,7 +244,7 @@ function gameRows() {
 // The time line: Do not disturb is the bell up by the time; Y (or a click) turns it on and off
 function sysClock() {
   const z = PROFILE.timezone;
-  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
+  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>${qaBattery()}`;
   $('#syspanel .sp-dnd').onclick = sysDnd;
   $('#syspanel .sp-dnd').classList.toggle('sel', !!SP.bell);
 }
@@ -278,6 +278,14 @@ function renderSys() {
   sysFocus();
 }
 function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
+// A handheld's own battery by the time: its level, a bolt while charging, and the time Windows estimates is left
+function qaBattery() {
+  const b = SP.qa?.power;
+  if (!b || !SP.qa?.handheld) return '';
+  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"/>`;
+  const left = b.minutes ? ` · ${b.minutes >= 60 ? T('{h} h {m} min', { h: Math.floor(b.minutes / 60), m: b.minutes % 60 }) : T('{n} min', { n: b.minutes })}` : '';
+  return `<span class="sp-batt">${b.charging ? icon('bolt') : ''}${icon('battery').replace('</svg>', bar + '</svg>')}<small>${b.level}%${left}</small></span>`;
+}
 function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); sysFade(); }
 // More rows above or below what fits: that edge of the list fades out, so a row is never cut off sharply
 function sysFade() { const l = $('#syspanel .sp-list'); if (!l) return; l.classList.toggle('more-up', l.scrollTop > 2); l.classList.toggle('more-down', l.scrollTop + l.clientHeight < l.scrollHeight - 2); }
