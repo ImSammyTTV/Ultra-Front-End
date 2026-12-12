@@ -3621,13 +3621,14 @@ async function openPanel(view = P.cat || SETTINGS[0].id) {  // the category used
   renderPanel(); followQueue();
 }
 function closePanel() {
-  P.open = false; P.game = null; P.mapping = false; P.setup = false; P.returnTo = null; P.lastFocus = {}; P.pick = null; P.listPlain = null;
+  P.br?.resolve(null); P.br = null; P.open = false; P.game = null; P.mapping = false; P.setup = false; P.returnTo = null; P.lastFocus = {}; P.pick = null; P.listPlain = null;
   document.body.classList.remove('panel-open', 'settings-page', 'setup-mode'); document.activeElement?.blur?.();
   // what was typed belongs to this visit: kept, the next game's artwork search opened with this one's name in the box
   document.querySelectorAll('#panel input').forEach(i => i.remove());
 }
 const onOff = v => v ? 'On' : 'Off';
 function panelItems() {
+  if (P.br) return brItems();
   const d = P.data;
   if (P.view === 'pad') return [
     { kind: 'note', label: 'Press buttons on your controller to check it’s detected. On a standard layout, Y (or △) opens a game’s quick menu and A (or ✕) selects.' },
@@ -3684,7 +3685,7 @@ function panelItems() {
   if (P.view === 'avatar') return [
     { kind: 'note', label: 'Choose an icon, or use a picture from your PC.' },
     ...AVATARS.map(([id]) => ({ kind: 'thumb', html: `<span class="av-pick${prof.avatar === id ? ' on' : ''}">${avatarHTML({ avatar: id })}</span>`, act: () => pickAvatar(id) })),
-    { kind: 'row', label: 'Use a picture…', sub: 'PNG, JPG, WEBP or GIF', act: () => work(api('/api/profile/picture', {})).then(r => { if (r && !r.cancelled) { PROFILE = r; P.data.profile = r; renderProfile(); setView(subReturn()); } }) },
+    { kind: 'row', label: 'Use a picture…', sub: 'PNG, JPG, WEBP or GIF', act: async () => { const path = await pickPath('file', 'Choose a profile picture', ['.png', '.jpg', '.jpeg', '.webp', '.gif'], 'image'); if (path === null) return; const r = await work(api('/api/profile/picture', { path })); if (r && !r.cancelled) { PROFILE = r; P.data.profile = r; renderProfile(); setView(subReturn()); } } },
     { kind: 'row', label: 'Use my initial', act: () => pickAvatar('') },
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
@@ -3738,7 +3739,7 @@ function panelItems() {
       ...(p.emulator && p.emulatorDir ? [{ kind: 'row', key: 'sys-emudir', ic: icon('folder'), label: 'Open emulator folder', sub: p.emulatorDir, value: 'Open',
         act: () => api('/api/systems/emulator-folder', { system: p.name }).then(() => toast(ON_MAC ? 'Opened in Finder' : 'Opened in File Explorer', 3000), e => toast(e.message)) }] : []),
       { kind: 'row', key: 'sys-choose', ic: icon('folder'), label: 'Choose program', sub: p.emulator || `Select an emulator already on ${HERE}`, value: p.emulator ? 'Change' : 'Choose',
-        act: () => work(api('/api/emulators/set', { system: p.name })).then(r => { const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(`${p.name} games will start in ${e}`, 3000); }) },
+        act: async () => { const path = await pickProgram(`Choose the emulator for ${p.name}`); if (path === null) return; const r = await work(api('/api/emulators/set', { system: p.name, path })); const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(`${p.name} games will start in ${e}`, 3000); } },
       // a second A to stop, like every removal
       ...(p.emulator ? [removable(`stop-${p.name}`, `Stop using ${p.emulator}`, 'Its games won’t start until you choose a program again. The emulator stays installed', '/api/emulators/clear', { system: p.name },
         `${p.name} no longer uses ${p.emulator}`, `Press ${btn('a', 1)} again to stop using it`)] : []),
@@ -3884,7 +3885,8 @@ function panelItems() {
   if (P.view === 'service') {
     const service = GAME_SERVICES.find(s => s.id === P.service);
     const add = async kind => {
-      const r = await work(api('/api/libraries/add', { kind, provider: service.id }));
+      const paths = await libPaths(kind); if (!paths) return;
+      const r = await work(api('/api/libraries/add', { kind, provider: service.id, ...paths }));
       if (r?.added) toast(`${service.name} games added`);
     };
     const auto = d.services?.[service.id];  // EA app, Ubisoft Connect, GOG and Battle.net games are found automatically
@@ -4122,7 +4124,8 @@ async function openGame(g, view) {
   renderPanel();
 }
 async function changeAppLocation(g, reset = false) {
-  const r = await work(api('/api/game/app-location', { id: g.id, reset }));
+  const path = reset ? undefined : await pickProgram('Choose the game or launcher program'); if (path === null) return;
+  const r = await work(api('/api/game/app-location', { id: g.id, reset, path }));
   if (!r || r.cancelled) return;
   if (P.open) P.game = LIB.find(game => game.id === g.id) || g;
   renderPanel();
@@ -4179,12 +4182,69 @@ async function pickAvatar(id) {
   setView(subReturn());
 }
 async function chooseRomRoot(useDefault) {
-  if (useDefault !== true) toast('Choose or create a folder in the window that just opened…', 4000);
-  const r = await work(api(useDefault === true ? '/api/romroot/default' : '/api/romroot/choose', {}));
+  const path = useDefault === true ? undefined : await pickPath('dir', 'Choose your ROMs folder', null, null, 'A folder for each console goes inside it'); if (path === null) return;
+  if (useDefault !== true && path === undefined) toast('Choose or create a folder in the window that just opened…', 4000);
+  const r = await work(api(useDefault === true ? '/api/romroot/default' : '/api/romroot/choose', { path }));
   if (!r || r.cancelled) return;
   const has = (r.platforms || []).filter(p => p.count), n = has.reduce((s, p) => s + p.count, 0), emus = r.found ? `${r.found} emulator${r.found === 1 ? '' : 's'}` : '';
   toast(n ? `Found ${n} game${n === 1 ? '' : 's'} for ${has.map(p => p.name).join(', ')}${emus ? ` and ${emus}` : ''}`
     : `ROMs folder ready${r.made ? `: made ${r.made} console folders` : ''}. Drop games into the console folders${emus ? `. Found ${emus}` : ''}`, 5000);
+}
+
+// ---------- folder and file picker ----------
+// The helper's own file dialogs can't be driven with a controller, so choosing a folder or a file lists them in the panel
+// instead: A opens a folder or picks a file, B goes up a level (and leaves from the first list). Only the path comes back; the
+// helper checks it as it checked the dialog's answer. pickPath gives that path, or null when cancelled, or undefined when this
+// device has no list for it (a Mac's or Linux's program choice): the helper's own dialog asks instead.
+function pickPath(kind, title, exts, ic, hint) {
+  return new Promise(resolve => {
+    P.br?.resolve(null);
+    P.br = { kind, title, exts, ic, hint, resolve, back: P.focus, path: '', dirs: [], files: [], problem: null };
+    brOpen('');
+  });
+}
+// A program: Windows lists .exe files; elsewhere programs have no one ending (an app is a folder), so the helper's dialog does it
+const pickProgram = title => /Windows/.test(navigator.userAgent) ? pickPath('file', title, ['.exe'], 'pad') : (toast('Choose in the window that just opened…', 4000), undefined);
+// The paths a library needs: a folder, a program, or a folder and an emulator; null if cancelled
+async function libPaths(kind) {
+  const dir = { pc: 'Choose a folder of PC games', roms: 'Choose a folder of ROMs for one system', folder: 'Choose a folder to open from the home screen' }[kind];
+  const path = dir ? await pickPath('dir', dir, null, null, kind === 'pc' ? 'Each subfolder becomes a game' : '') : await pickProgram('Choose the game’s program');
+  if (path === null) return null;
+  if (kind !== 'roms') return { path };
+  const emulator = await pickProgram('Choose the emulator that plays these games');
+  return emulator === null ? null : { path, emulator };
+}
+async function brOpen(path, from) {
+  const b = P.br;
+  try {
+    const r = await api('/api/browse', { path, exts: b.exts });
+    if (P.br !== b) return;
+    Object.assign(b, { problem: null }, r);
+  } catch (e) { return toast(e.message, 4000); }
+  P.focus = 0; P.focusKey = from ? 'br-' + from : null; P.side = false; P.confirm = null; renderPanel();
+}
+function brDone(path) {
+  const b = P.br; if (!b) return;
+  P.br = null; P.focus = b.back; P.focusKey = null; tick(path ? 880 : 520, .06); renderPanel();
+  b.resolve(path);
+}
+function brUp() {
+  const b = P.br;
+  if (b.parent == null) return brDone(null);  // on the first list
+  brOpen(b.parent, b.path);
+}
+function brItems() {
+  const b = P.br, folder = f => ({ kind: 'row', key: 'br-' + f.path, ic: icon('folder'), label: f.name, act: () => brOpen(f.path) });
+  return [
+    { kind: 'note', label: b.path || (b.hint ? `Choose where it is. ${b.hint}` : 'Choose where it is') },
+    ...(b.problem ? [{ kind: 'note', warn: true, label: b.problem }] : []),
+    ...(b.kind === 'dir' && b.path ? [{ kind: 'row', key: 'br-here', ic: icon('folder'), label: 'Choose this folder', primary: true, act: () => brDone(b.path) }] : []),
+    ...(b.parent != null ? [{ kind: 'row', key: 'br-up', ic: icon('back'), label: 'Up one level', act: brUp }] : []),
+    ...b.dirs.map(folder),
+    ...b.files.map(f => ({ kind: 'row', key: 'br-' + f.path, ic: icon(b.ic || 'image'), label: f.name, act: () => brDone(f.path) })),
+    ...(!b.dirs.length && !b.files.length && b.path ? [{ kind: 'note', label: b.kind === 'dir' ? 'No folders in here' : 'No folders or matching files in here' }] : []),
+    { kind: 'row', key: 'br-cancel', label: 'Cancel', act: () => brDone(null) },
+  ];
 }
 
 // ---------- first-time setup guide ----------
@@ -4409,8 +4469,8 @@ function emuUpdateRows(d) {
   ];
 }
 async function addLib(kind) {
-  toast('Choose in the window that just opened…', 4000);
-  const r = await work(api('/api/libraries/add', { kind }));
+  const paths = await libPaths(kind); if (!paths) return;
+  const r = await work(api('/api/libraries/add', { kind, ...paths }));
   if (r?.added) toast(kind === 'folder' ? 'Folder added: Play opens it' : `Added ${r.added}: ${r.count} game${r.count === 1 ? '' : 's'}`, 3000);
 }
 // Run a request, then refresh the panel and the game row.
@@ -4462,10 +4522,11 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', system: P.system, 'add-system': 'Add a system',
+  let title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', system: P.system, 'add-system': 'Add a system',
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title,
     art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
-  $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view)
+  if (P.br) title = P.br.title;
+  $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
     ? `<span class="psteps">${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span>${esc(SETUP_TITLES[P.view])}`
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
@@ -4560,7 +4621,7 @@ function panelMoveX(dx) {
   const onThumb = P.items[P.focusIdx?.[P.focus]]?.kind === 'thumb';
   if (pageMode()) {
     if (P.side && dx > 0) return enterContent();
-    if (!P.side && dx < 0 && !SUB_VIEW[P.view]) { P.side = true; P.confirm = null; tick(640, .04); return renderPanel(); }
+    if (!P.side && dx < 0 && !SUB_VIEW[P.view] && !P.br) { P.side = true; P.confirm = null; tick(640, .04); return renderPanel(); }
   }
   if (!onThumb) return;
   const n = P.focus + dx;
@@ -4578,6 +4639,7 @@ function panelActivate() {
 function panelBack() {
   if (P.working && Date.now() - P.workingAt < 30000) return;  // (a helper that hangs mid-request doesn't keep you here)
   if (P.mapping) { P.mapping = false; return renderPanel(); }
+  if (P.br) return brUp();
   if (P.confirm) { P.confirm = null; return renderPanel(); }
   if (P.tzRegion && ['timezone', 'setup-time'].includes(P.view)) return tzRegions();
   if (P.setup && P.view === 'setup-welcome' && PROFILE.setupDone) {  // run again from About: Settings as it was
@@ -5134,6 +5196,7 @@ strip.addEventListener('contextmenu', e => {
 });
 $('#panel .pside').addEventListener('click', e => {
   const c = e.target.closest('.pcat'); if (!c) return;
+  if (P.br) brDone(null);
   P.view = c.dataset.cat; P.focus = 0; P.confirm = null; P.side = false; tick(640, .04); renderPanel(); followQueue();
 });
 $('#panel .plist').addEventListener('click', e => {
