@@ -3393,6 +3393,7 @@ REMOTE_ART = {}            # file name without extension -> (path, mtime) of the
 REMOTE_TODO, REMOTE_QUEUED, REMOTE_TRIES = [], set(), {}
 REMOTE_LOCK, REMOTE_WORKERS, REMOTE_LOADED = threading.Lock(), [0], [False]
 REMOTE_FAILS = [0]         # downloads in a row that couldn't reach their site: one is a slow picture, two is no internet
+REMOTE_STAT = {"done": 0, "total": 0}  # pictures queued and fetched since the queue was last empty (the status line's "120 / 340")
 REMOTE_USED = {"days": None, "saved": 0.0, "dirty": False}  # copy -> the day it was last handed to the page (art-used.json)
 REMOTE_ART_KEEP_DAYS = 90
 
@@ -3581,10 +3582,14 @@ def remote_art_worker():
                     NET_DOWN[0] = time.time()  # no internet: the rest wait for the next time the page asks, not a timeout each
                     with REMOTE_LOCK:
                         REMOTE_QUEUED.difference_update(u for u, _ in REMOTE_TODO)
+                        REMOTE_STAT["total"] -= len(REMOTE_TODO)
                         REMOTE_TODO.clear()
         finally:
             with REMOTE_LOCK:
                 REMOTE_QUEUED.discard(url)
+                REMOTE_STAT["done"] += 1
+                if not REMOTE_QUEUED:
+                    REMOTE_STAT.update(done=0, total=0)
 
 
 def queue_remote_art(url, kind):
@@ -3596,6 +3601,7 @@ def queue_remote_art(url, kind):
             return
         REMOTE_QUEUED.add(url)
         REMOTE_TODO.append((url, kind))
+        REMOTE_STAT["total"] += 1
         if REMOTE_WORKERS[0] < REMOTE_ART_WORKERS:
             REMOTE_WORKERS[0] += 1
             threading.Thread(target=remote_art_worker, daemon=True).start()
@@ -7023,9 +7029,12 @@ def hud_installed():
     return bool(hud.presentmon(DATA))
 
 
-def hud_mode(cycle=False):
+def hud_mode(cycle=False, mode=None):
     import hud
-    if cycle:
+    if mode in hud.MODES:  # one chosen from the list in Settings
+        hud.MODE[0] = mode
+        store("hud.json", {"mode": hud.MODE[0]})
+    elif cycle:
         hud.MODE[0] = hud.MODES[(hud.MODES.index(hud.MODE[0]) + 1) % len(hud.MODES)]
         store("hud.json", {"mode": hud.MODE[0]})
     return hud.MODE[0]
@@ -13094,7 +13103,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(pad_wait(after, bool(q.get("overlay"))))
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"]})
+                               "version": VERSION, "scan": scan_progress(), "work": work_view(), "profile": PROFILE["id"]})
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
             return self.reply({**scan_progress(), "scanned": STATE["scanned"]})
         if path == "/api/profile":
@@ -13545,7 +13554,7 @@ class Handler(SimpleHTTPRequestHandler):
                 import hud
                 if not hud.presentmon(DATA):
                     raise ValueError(T("Install the performance overlay in Settings › General first"))
-                return self.reply({"mode": hud_mode(cycle=True)})
+                return self.reply({"mode": hud_mode(cycle=True, mode=body.get("mode"))})
             if path == "/api/launchers/install":  # a missing game launcher, through the install queue
                 queue_launcher(body.get("id") or "")
                 return self.reply(settings_view())
@@ -14201,6 +14210,18 @@ def update_busy():
     return bool(busy_with())
 
 
+def work_view():
+    """What the app is quietly working on, for the status line at the bottom left of Home and the Library (a scan has its own
+    progress, scan_progress): pictures fetched of those queued, the emulator or launcher being installed or updated and how far
+    it has got (None until it is downloading), and the list of save locations being downloaded."""
+    with REMOTE_LOCK:
+        art = {"done": REMOTE_STAT["done"], "total": REMOTE_STAT["total"]} if REMOTE_QUEUED else None
+    jobs = [j for j in QUEUE["jobs"] if j["state"] in ("installing", "waiting")]
+    job = next((j for j in jobs if j["state"] == "installing"), jobs[0] if jobs else None)
+    install = {"name": job["emulator"], "update": bool(job.get("update")), "progress": job.get("progress") if job["state"] == "installing" else None} if job else None
+    return {"art": art, "install": install, "saveList": SAVE_LIST_BUSY[0]}
+
+
 # ---------------------------------------------------------------- profiles (see PROFILE_FILES)
 PROFILE_LOCK = threading.RLock()  # one new profile, switch or removal at a time
 
@@ -14315,6 +14336,7 @@ SAVE_ZIP = re.compile(r"(\d{8}-\d{6})(?:-(\d{1,2}))?\.zip", re.ASCII)  # this fe
 SAVE_LOCK = threading.Lock()  # around each read-change-write of the save files above
 SAVE_BUSY = set()  # games whose saves are being backed up or restored right now
 SAVE_LIST_LOCK = threading.Lock()  # one download of the list at a time
+SAVE_LIST_BUSY = [False]  # the list is being downloaded right now (the status line says so)
 SAVE_LIST_MEM = {"key": None, "data": None}  # the index as last read, and the file's (time, size) it was read from
 
 
@@ -14504,6 +14526,7 @@ def save_list_refresh(force=False):
         headers = {"User-Agent": UA}
         if have and isinstance(meta.get("etag"), str):
             headers["If-None-Match"] = meta["etag"][:200]
+        SAVE_LIST_BUSY[0] = True
         try:
             with urllib.request.urlopen(urllib.request.Request(SAVE_LIST_URL, headers=headers), timeout=60) as r:
                 if int(r.headers.get("Content-Length") or 0) > SAVE_LIST_MAX:
@@ -14521,6 +14544,8 @@ def save_list_refresh(force=False):
         except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
             store(SAVE_LIST_META, {**meta, "failed": now}, DATA)
             return False
+        finally:
+            SAVE_LIST_BUSY[0] = False
         index = save_list_parse(data.decode("utf-8", "replace"))
         del data
         if not index or not index["games"]:
