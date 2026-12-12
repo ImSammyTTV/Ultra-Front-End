@@ -63,6 +63,14 @@ header { position: fixed; top: 3.6vh; left: clamp(2.4vh, 2vw, 4.8vh); right: cla
 .avatar { width: 6.4vh; height: 6.4vh; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 2.6vh;
   background: linear-gradient(135deg, #2c5c9c, #1b2f5c); box-shadow: 0 0 0 .35vh rgb(var(--accent-rgb) / .7), 0 .6vh 2vh rgba(0, 0, 0, .5); }
 .status { display: flex; align-items: center; gap: clamp(3.8vh, 1.6vw, 3.9vh); font-variant-numeric: tabular-nums; }
+/* the status icons: the clock's own colour, a line as heavy as its letters, no background; they fade in with the page */
+#sticons { display: flex; align-items: center; gap: 1.9vh; animation: stiIn .4s ease-out; }
+#sticons:empty { display: none; }
+#sticons svg { width: 2.7vh; height: 2.7vh; display: block; stroke-width: 1.8; }
+#sticons .sti-batt { display: flex; align-items: center; gap: .3vh; }
+#sticons .sti-bolt svg { width: 1.9vh; height: 1.9vh; margin-right: -.5vh; }
+#sticons small { font-size: 1.8vh; margin-left: .3vh; }
+@keyframes stiIn { from { opacity: 0; } }
 #pad svg { width: 3vh; height: 3vh; display: block; opacity: .9; }
 
 /* ---------- title ---------- */
@@ -432,9 +440,13 @@ footer { border-top: 0; background: var(--glass), rgba(6, 12, 26, .3); box-shado
 
 /* ---------- first-time setup guide ---------- */
 body.setup-mode #panel { background: rgba(4, 9, 22, .45); backdrop-filter: blur(30px) saturate(1.4); }
-body.setup-mode .pbox { width: min(118vh, 92vw / var(--scale, 1)); max-height: calc(88vh / var(--scale, 1)); padding: 4.4vh 4.6vh 3vh; }
-body.setup-mode .ptitle { font-size: 3.8vh; font-weight: 700; display: flex; flex-direction: column; gap: 2vh; }
-.psteps { display: flex; gap: .9vh; }
+body.setup-mode .pbox { width: min(118vh, 92vw / var(--scale, 1)); height: calc(78vh / var(--scale, 1)); max-height: none; padding: 4.4vh 4.6vh 3vh; position: relative; }  /* one size for every step: nothing moves between them */
+body.setup-mode .ptitle { font-size: 4.2vh; font-weight: 700; display: flex; flex-direction: column; gap: 2vh; flex: 1; }
+body.setup-mode .ptop { margin-bottom: 3vh; }
+body.setup-mode .pbusy { position: absolute; right: 4.6vh; top: 11.6vh; }  /* (not beside the title: the step count takes that corner) */
+.psteps { display: flex; align-items: center; justify-content: space-between; gap: 2vh; }
+.psteps > span { display: flex; gap: .9vh; }
+.psteps em { font-style: normal; font-size: 1.7vh; font-weight: 400; opacity: .6; font-variant-numeric: tabular-nums; }  /* "3 of 10", as quiet as a row's hint */
 .psteps i { width: 3.6vh; height: .55vh; border-radius: 1vh; background: rgba(255, 255, 255, .18); transition: background .3s, width .4s var(--ease); }
 .psteps i.done { background: rgb(var(--accent-rgb) / .55); }
 .psteps i.on { width: 6vh; background: var(--accent); box-shadow: 0 0 1.2vh var(--accent-glow); }
@@ -442,6 +454,9 @@ body.setup-mode .ptitle { font-size: 3.8vh; font-weight: 700; display: flex; fle
 .sw-big { font-size: 6.4vh; font-weight: 700; letter-spacing: -.01em; background: linear-gradient(120deg, #fff, #9fdcff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sw-hero p { font-size: 2.1vh; line-height: 1.6; opacity: .8; max-width: 70vh; }
 body.setup-mode .plist { animation: pageIn .4s var(--ease); }
+.pbox.hero .plist { display: flex; flex-direction: column; }
+.pbox.hero .plist > :first-child { margin-top: auto; }
+.pbox.hero .plist > :last-child { margin-bottom: auto; }
 
 /* ---------- game art home background ---------- */
 #gamebg { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; }

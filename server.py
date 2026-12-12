@@ -10867,6 +10867,26 @@ def qa_view():
     view["steamBattery"] = PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None
     return view
 
+def status_view():
+    """What the icons by the clock show, from the same reads as Quick Access (the controllers' and the other devices' batteries are
+    the last ones it read; nothing here starts a slow read). Wired connections can't be told apart, so only the Wi-Fi and a recent failure to reach a site are given."""
+    view = {"power": None, "pads": 0, "padLow": False, "wifi": None, "down": time.time() - NET_DOWN[0] < 120, "dnd": False, "handheld": ""}
+    try:
+        view["power"] = system_battery()
+        pads = xinput_pads()
+        view["pads"] = len(pads)
+        low = [p["battery"] in ("empty", "low") for p in pads] + [b["level"] <= 20 for b in BT_BATTERY["items"] if re.search(r"controller|gamepad|pad", b["name"], re.I)]
+        if time.time() - PAD_RAW[1] < 60 and PAD_BATTERY[0] is not None:
+            low.append(PAD_BATTERY[0] <= 20)
+        view["padLow"] = any(low)
+        view["wifi"] = wifi_status()
+        view["dnd"] = bool(do_not_disturb())
+        view["handheld"] = handheld_name() or ""
+    except Exception:
+        log_error()
+    return view
+
+
 def system_power(action):
     """The power menu. Restart and shut down wait a few seconds, so the frontend can say what's happening."""
     if action == "sleep":
@@ -15226,6 +15246,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked()})  # (no game names behind a lock)
+        if path == "/api/status":  # the small icons by the clock: what the page already reads for Quick Access, without the slow parts
+            return self.reply(status_view())
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
             return self.reply({**scan_progress(), "scanned": STATE["scanned"]})
         if path == "/api/profile":
