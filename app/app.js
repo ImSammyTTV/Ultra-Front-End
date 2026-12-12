@@ -1,5 +1,44 @@
 // Home screen: one row of covers, round shortcut buttons, source tabs.
-const HERE = 'this PC';  // the page's word for the computer
+// ---------- language ----------
+// Every visible text is written in English inside T() and looked up in the chosen language's dictionary (app/lang/<code>.json,
+// which index.html loads from the helper as window.L10N before this file). A text with no translation stays English.
+// tools/lang_check.py keeps the dictionaries in step with the T(), Tn() and N() calls here, in index.html and in server.py.
+const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {};
+// The choices in Settings › General, each in its own language ('xx', from ?lang=xx only, accents every text to show what isn't translated)
+const LANGS = [['en', 'English'], ['es', 'Español'], ['pt-BR', 'Português (Brasil)'], ['fr', 'Français'], ['de', 'Deutsch']];
+const PSEUDO = { a: 'å', c: 'ç', d: 'ď', e: 'é', g: 'ğ', i: 'ï', l: 'ľ', n: 'ñ', o: 'ö', r: 'ŕ', s: 'š', t: 'ţ', u: 'ü', y: 'ý', z: 'ž', A: 'Å', C: 'Ç', E: 'É', I: 'Ï', N: 'Ñ', O: 'Ö', S: 'Š', U: 'Ü' };
+// (placeholders, tags and entities are left as they are)
+const pseudo = s => '[' + s.split(/(\{\w+\}|<[^>]*>|&#?\w+;)/).map((p, i) => i % 2 ? p : p.replace(/[a-zA-Z]/g, c => PSEUDO[c] || c)).join('') + ']';
+const fill = (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m) : s;
+// A translated text's English, for the few places that read a label rather than show it (a Settings row's icon, the hint bar)
+const SRC = new Map();
+// Tv() translates any text, one the helper sent included; T() is the same, for a literal (tools/lang_check.py reads those)
+function Tv(en, v) {
+  if (typeof en !== 'string' || !en) return en;
+  const tr = LANG === 'xx' ? pseudo(en) : DICT[en] || en, out = fill(tr, v);
+  if (tr !== en) { if (SRC.size > 4000) SRC.clear(); SRC.set(out, fill(en, v)); }
+  return out;
+}
+const T = Tv;
+const enOf = s => SRC.get(s) ?? s;
+// One and many: Tn(n, '{n} game', '{n} games'). The language's own rule picks (French counts 0 as one)
+const PLURAL = (() => { try { return new Intl.PluralRules(LANG === 'xx' ? 'en' : LANG); } catch { return new Intl.PluralRules('en'); } })();
+const Tn = (n, one, other, v) => Tv(PLURAL.select(n) === 'one' ? one : other, { n, ...v });
+// N() marks a text that is kept or compared in English (an id, a name the helper sends); Tv() shows such a text translated
+const N = s => s;
+// Dates, times and numbers: in English exactly as they always were; otherwise in the chosen language's style
+const LOC = def => LANG === 'en' || LANG === 'xx' ? def : LANG;
+const H12 = LANG === 'en' || LANG === 'xx' ? { hour12: true } : {};
+const fixed = (v, d) => LANG === 'en' || LANG === 'xx' ? (d == null ? String(v) : v.toFixed(d)) : v.toLocaleString(LANG, d == null ? {} : { minimumFractionDigits: d, maximumFractionDigits: d });
+// index.html's own words (headings, placeholders, labels): translated in place once, as the page starts
+function tStatic() {
+  if (LANG === 'en') return;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) { const s = n.nodeValue.trim(); if (/[a-z]/.test(s) && n.parentNode.nodeName !== 'SCRIPT') n.nodeValue = n.nodeValue.replace(s, Tv(s)); }
+  document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(e => ['placeholder', 'title', 'aria-label'].forEach(a => { const s = e.getAttribute(a); if (s && /[a-z]/.test(s)) e.setAttribute(a, Tv(s)); }));
+}
+document.documentElement.lang = LANG === 'xx' ? 'en' : LANG;
+tStatic();
 // Focus zones (up/down): 0 = game row, 1 = buttons, 2 = source tabs.
 const $ = q => document.querySelector(q);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -68,35 +107,35 @@ const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 // Games come from the local helper (server.py). Opened as a plain file, the placeholder library.js is used instead.
 const API = location.protocol.startsWith('http');
 let LIB = [];
-let TABS = [{ name: 'All Games', has: () => true }];
+let TABS = [{ name: 'All Games', label: T('All Games'), has: () => true }];
 let STORE_DOT = false;  // a wishlist game has a new or bigger discount: a dot on the Store button
 let NEWS_DOT = false;  // a new version's notes not seen yet: a dot on the News button
 // Steam's key page, step by step: the first time, Steam shows a Register form asking for a domain name
-const STEAM_KEY_STEPS = ['1. Choose “Open Steam’s API key page” below and sign in to Steam there.',
-  '2. The first time, Steam shows “Register Steam Web API Key” and asks for a Domain Name: type localhost (any name works, it isn’t used).',
-  '3. Tick “I agree to the Steam Web API Terms of Use” and choose Register.',
-  '4. Copy the Key it shows, come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.',
-  'Steam only gives keys to accounts that have bought something on Steam.'].join(String.fromCharCode(10));
+const STEAM_KEY_STEPS = [T('1. Choose “Open Steam’s API key page” below and sign in to Steam there.'),
+  T('2. The first time, Steam shows “Register Steam Web API Key” and asks for a Domain Name: type localhost (any name works, it isn’t used).'),
+  T('3. Tick “I agree to the Steam Web API Terms of Use” and choose Register.'),
+  T('4. Copy the Key it shows, come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.'),
+  T('Steam only gives keys to accounts that have bought something on Steam.')].join(String.fromCharCode(10));
 const BUTTONS = [
-  { name: 'Library', icon: 'library', run: () => openLibraryPage() },
-  { name: 'Emulators', icon: 'pad', run: () => openLibraryPage('emu') },
-  { name: 'Album', icon: 'album', run: () => openAlbum() },
-  { name: 'Search', icon: 'search', run: () => openSearch() },
-  { name: 'Store', icon: 'shopfront', run: () => openStorePage() },
-  { name: 'News', icon: 'news', run: () => openNewsPage() },
-  { name: 'Settings', icon: 'settings', run: () => openPanel() },
+  { name: N('Library'), icon: 'library', run: () => openLibraryPage() },
+  { name: N('Emulators'), icon: 'pad', run: () => openLibraryPage('emu') },
+  { name: N('Album'), icon: 'album', run: () => openAlbum() },
+  { name: N('Search'), icon: 'search', run: () => openSearch() },
+  { name: N('Store'), icon: 'shopfront', run: () => openStorePage() },
+  { name: N('News'), icon: 'news', run: () => openNewsPage() },
+  { name: N('Settings'), icon: 'settings', run: () => openPanel() },
 ];
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
 const applyScale = () => document.documentElement.style.setProperty('--scale', uiScale());
 applyScale();
 // Settings › General › Accent colour: the highlight and the home backdrop's tints are set by styles.css for each name, under :root[data-accent]
-const ACCENTS = [['blue', 'Blue'], ['violet', 'Violet'], ['emerald', 'Emerald'], ['amber', 'Amber'], ['rose', 'Rose'], ['ice', 'Ice white']];
+const ACCENTS = [['blue', T('Blue')], ['violet', T('Violet')], ['emerald', T('Emerald')], ['amber', T('Amber')], ['rose', T('Rose')], ['ice', T('Ice white')]];
 const accentId = () => ACCENTS.some(a => a[0] === S.accent) ? S.accent : 'blue';
 const applyAccent = () => document.documentElement.dataset.accent = accentId();
 applyAccent();  // here, before the first paint
@@ -110,10 +149,10 @@ const colorOf = g => g.color || `hsl(${hue(g.title)},45%,42%)`;
 
 async function api(path, body) {
   let r;
-  try { r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify(body) }); }
-  catch { throw new Error('The frontend helper isn’t running. Close Ultra Front End and open it again.'); }
+  try { r = await fetch(path, body === undefined ? { headers: { 'X-Lang': LANG } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1', 'X-Lang': LANG }, body: JSON.stringify(body) }); }  // (X-Lang: the helper words its own messages in it)
+  catch { throw new Error(T('The frontend helper isn’t running. Close Ultra Front End and open it again.')); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(j.error || T('Something went wrong ({status})', { status: r.status })), { noEmulator: !!j.noEmulator });  // (the helper flags what the page acts on: its text is translated)
   return j;
 }
 // ---------- profile: name, icon, time zone ----------
@@ -138,20 +177,20 @@ const ZONES = (() => {
 let PROFILE = { name: '', avatar: '', timezone: 'auto', picture: '', setupDone: true };
 const NAME_MAX = 32;  // the helper keeps this much of a name
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const zoneName = z => z === 'auto' ? `Automatic (${localZone().split('/').pop().replace(/_/g, ' ')})` : z.split('/').pop().replace(/_/g, ' ');
-const timeIn = z => { try { return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, ...(z && z !== 'auto' && { timeZone: z }) }); } catch { return timeIn('auto'); } };
+const zoneName = z => z === 'auto' ? T('Automatic ({zone})', { zone: localZone().split('/').pop().replace(/_/g, ' ') }) : z.split('/').pop().replace(/_/g, ' ');
+const timeIn = z => { try { return new Date().toLocaleTimeString(LOC('en-US'), { hour: 'numeric', minute: '2-digit', ...H12, ...(z && z !== 'auto' && { timeZone: z }) }); } catch { return timeIn('auto'); } };
 // The profile's time zone as a date option; one this browser doesn't know (an old or hand-edited config) means this PC's
 const zoneOpt = (z = PROFILE.timezone) => { if (!z || z === 'auto') return {}; try { Intl.DateTimeFormat('en-US', { timeZone: z }); return { timeZone: z }; } catch { return {}; } };
-const dateIn = z => new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', ...zoneOpt(z) });
+const dateIn = z => new Date().toLocaleDateString(LOC('en-US'), { weekday: 'long', day: 'numeric', month: 'long', ...zoneOpt(z) });
 function avatarHTML(p = PROFILE) {
   if (p.avatar === 'picture' && p.picture) return `<img src="${esc(p.picture)}" alt="">`;
   const a = AVATARS.find(x => x[0] === p.avatar);
   if (a) return `<span class="av-ico" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${icon(a[0])}</span>`;
-  return esc((p.name || 'P').trim().charAt(0).toUpperCase());
+  return esc((p.name || T('Player')).trim().charAt(0).toUpperCase());
 }
 function renderProfile() {
   $('.user .avatar').innerHTML = avatarHTML();
-  $('.user .uname').textContent = PROFILE.name || 'Player';
+  $('.user .uname').textContent = PROFILE.name || T('Player');
   clock();
 }
 async function saveProfile(patch) {
@@ -166,10 +205,10 @@ async function openProfiles() {
   let r;
   try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
   const face = p => `<span class="avatar">${avatarHTML(p)}</span>`, others = r.profiles.filter(p => p.id && !p.active);
-  sysMenu('Profiles', [
-    ...r.profiles.map(p => ({ label: (p.name || 'Player') + (p.active ? '  ✓' : ''), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
-    { label: 'New profile', ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: 'Name of the new profile', max: NAME_MAX }) },
-    ...(others.length ? [{ label: 'Remove a profile', ic: icon('close'), warn: true, run: () => sysMenu('Remove which profile?', others.map(p => ({ label: p.name || 'Player', ic: face(p), run: () => removeProfile(p) }))) }] : []),
+  sysMenu(T('Profiles'), [
+    ...r.profiles.map(p => ({ label: (p.name || T('Player')) + (p.active ? '  ✓' : ''), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
+    { label: T('New profile'), ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX }) },
+    ...(others.length ? [{ label: T('Remove a profile'), ic: icon('close'), warn: true, run: () => sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => removeProfile(p) }))) }] : []),
   ]);
 }
 async function profileChange(url, body) {
@@ -178,6 +217,12 @@ async function profileChange(url, body) {
 }
 // Another profile is in use: the page starts again. The last person's selected games and wishlist tab aren't kept for the
 // next one; sound, volume, size and hints stay with this screen.
+// Settings › General › Language: kept with this screen's settings, and the page starts again in it (a ?lang= test language
+// in the address is dropped, or it would win again)
+function setLang(code) {
+  S.lang = code; save();
+  if (/[?&]lang=/.test(location.search)) location.replace(location.pathname); else location.reload();
+}
 function profileReload() {
   S.sel = {}; save();
   try { localStorage.removeItem('fe-wish'); } catch {}
@@ -185,10 +230,10 @@ function profileReload() {
 }
 // Its emulator saves are in its folder and go with it: said before the choice that removes it
 function removeProfile(p) {
-  const who = p.name || 'Player';
-  sysMenu(`Remove ${who}?`, [{ label: 'Cancel', ic: icon('back'), run: () => {} }, { label: 'Remove profile', ic: icon('close'), warn: true,
-    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(`Removed ${who}`), e => toast(e.message)) }],
-    `This also deletes ${who}’s emulator saves and save states. It can’t be undone.`);
+  const who = p.name || T('Player');
+  sysMenu(T('Remove {name}?', { name: who }), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Remove profile'), ic: icon('close'), warn: true,
+    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(T('Removed {name}', { name: who })), e => toast(e.message)) }],
+    T('This also deletes {name}’s emulator saves and save states. It can’t be undone.', { name: who }));
 }
 
 // Everything that runs on Windows (Steam, Epic, folders, ports) is "PC"; emulated games use their console's name.
@@ -242,7 +287,7 @@ async function loadLibrary() {
       for (const k of [...ACC_TOASTED]) if (!notes[k]) ACC_TOASTED.delete(k);
       const told = Object.keys(notes).filter(k => !ACC_TOASTED.has(k)); told.forEach(k => ACC_TOASTED.add(k));
       const lines = [...told.map(k => notes[k]), ...fresh];
-      if (lines.length) toast(lines[0] + (lines.length > 1 ? ` (and ${lines.length - 1} more in Settings)` : ''));
+      if (lines.length) toast(lines.length > 1 ? T('{message} (and {n} more in Settings)', { message: lines[0], n: lines.length - 1 }) : lines[0]);
     } catch (e) { toast(e.message); }
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
@@ -251,8 +296,8 @@ async function loadLibrary() {
   // Hidden games stay out of every tab; they're listed under Settings > Hidden games.
   const rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;
   const platforms = [...new Set(LIB.filter(g => !g.hidden).map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  TABS = [{ name: 'All Games', has: g => !g.hidden },
-    ...(LIB.some(g => !g.hidden && g.favorite) ? [{ name: 'Favourites', has: g => !g.hidden && g.favorite }] : []),
+  TABS = [{ name: 'All Games', label: T('All Games'), has: g => !g.hidden },
+    ...(LIB.some(g => !g.hidden && g.favorite) ? [{ name: 'Favourites', label: T('Favourites'), has: g => !g.hidden && g.favorite }] : []),
     ...platforms.map(n => ({ name: n, has: g => !g.hidden && platformOf(g) === n }))];
   const t = TABS.findIndex(x => x.name === S.tabName);
   S.tab = Math.max(0, t);
@@ -262,7 +307,7 @@ async function loadLibrary() {
 }
 // The round buttons, always in this order: Library, Emulators, Album, Search, Store, News, Browser (Windows), Settings
 function drawButtons() {
-  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${(b.name === 'News' && NEWS_DOT) || (b.name === 'Store' && STORE_DOT) ? '<i class="btn-dot"></i>' : ''}</div><span>${b.name}</span></div>`).join('');
+  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${(b.name === 'News' && NEWS_DOT) || (b.name === 'Store' && STORE_DOT) ? '<i class="btn-dot"></i>' : ''}</div><span>${Tv(b.name)}</span></div>`).join('');
 }
 // Every cover decoded in idle time, a few at a time, so a fast scroll through games not seen yet still shows each
 // one's art (the browser keeps the bitmaps in its own cache; this only makes sure they're fetched once).
@@ -273,8 +318,8 @@ function decodeCoversIdle() {
   setTimeout(step, 1500);
 }
 function renderTabs() {
-  $('#tabs').innerHTML = TABS.map((t, i) => `<div class="tab${i === S.tab ? ' sel' : ''}" data-i="${i}" title="${esc(t.name)}">${tabIcon(t.name)}${
-    isWordmark(t.name) ? '' : `<span>${esc(t.name)}</span>`}</div>`).join('');
+  $('#tabs').innerHTML = TABS.map((t, i) => `<div class="tab${i === S.tab ? ' sel' : ''}" data-i="${i}" title="${esc(t.label || t.name)}">${tabIcon(t.name)}${
+    isWordmark(t.name) ? '' : `<span>${esc(t.label || t.name)}</span>`}</div>`).join('');
   tabsInView(false);
 }
 // More tabs than the screen is wide (a big library on a 4:3 or portrait screen): the bar scrolls to keep the selected one in the middle
@@ -468,21 +513,21 @@ async function watchRunning() {
 }
 function showRunning() {
   const first = LIB.find(g => RUN.has(g.id));
-  $('#running').textContent = first ? `Running: ${first.title}${RUN.size > 1 ? ` +${RUN.size - 1}` : ''}` : '';
+  $('#running').textContent = first ? T('Running: {title}', { title: first.title }) + (RUN.size > 1 ? ` +${RUN.size - 1}` : '') : '';
 }
 async function resumeGame(g) {
   try { await api('/api/running/resume', { id: g.id }); } catch (e) { toast(e.message); }
 }
 // Quick Resume: freeze this game and carry on later (Play or Resume wakes it)
 async function pauseGame(g) {
-  try { await api('/api/running/pause', { id: g.id }); toast(`${g.title} paused. Save games are safest: a restart closes it.`, 5000); watchRunning(); }
+  try { await api('/api/running/pause', { id: g.id }); toast(T('{title} paused. Save games are safest: a restart closes it.', { title: g.title }), 5000); watchRunning(); }
   catch (e) { toast(e.message, 5000); }
 }
 async function setQuick(g, on) {
   try {
     await api('/api/running/quick', { id: g.id, on });
     on ? QUICK.add(g.id) : QUICK.delete(g.id);
-    toast(on ? 'Quick Resume is on. Don’t use it for online games: it can get you disconnected or banned.' : 'Quick Resume is off', 6000);
+    toast(on ? T('Quick Resume is on. Don’t use it for online games: it can get you disconnected or banned.') : T('Quick Resume is off'), 6000);
     if (D.open) renderActions();
     watchRunning();
   } catch (e) { toast(e.message, 5000); }
@@ -496,10 +541,10 @@ function askClose(g) {
   closeAskT = setTimeout(() => { closeAsk = null; if (D.open) renderActions(); if (Q.open) quickRelabel(); }, 4000);
   if (D.open) renderActions();
   if (Q.open) quickRelabel();
-  toast(`Press ${btn('a')} again to close it. Unsaved progress is lost.`, 4000);
+  toast(T('Press {button} again to close it. Unsaved progress is lost.', { button: btn('a') }), 4000);
 }
 async function closeRunning(g) {
-  try { await api('/api/running/close', { id: g.id }); RUN.delete(g.id); showRunning(); toast(`${g.title} closed`); watchRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions(); }
+  try { await api('/api/running/close', { id: g.id }); RUN.delete(g.id); showRunning(); toast(T('{title} closed', { title: g.title })); watchRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions(); }
   catch (e) { toast(e.message); }
 }
 // Animated covers (SteamGridDB) all play, all the time: on the home row, and on the Library or search page while it's open
@@ -524,14 +569,14 @@ function animPlan(root) {
 // A game that has to be downloaded before it plays gets a small download badge, on the home row, in Library
 // and in Search. Cloud entries (a streaming service's app or site) play with nothing installed, so they are never marked.
 const needsInstall = g => g.installed === false && g.source !== 'Cloud';
-const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="Not installed">${icon('download')}</i>` : '';
+const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="${esc(T('Not installed'))}">${icon('download')}</i>` : '';
 function tileHTML(g, i, animate) {
   // The title card underneath shows whenever a cover is missing or fails to load.
   return `<div class="tile${animate ? ' in' : ''}${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
     <div class="art"><div class="ph"><span>${esc(g.title)}</span></div>
     ${g.cover ? `<img src="${esc(g.cover)}" alt="" draggable="false" loading="lazy" onerror="coverRetry(this)">` : ''}</div>
     ${g.coverAnim ? `<img class="anim-cover" data-anim="${esc(g.coverAnim)}" alt="" draggable="false" onerror="this.remove()">` : ''}
-    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? 'Paused' : 'Running'}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
+    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? T('Paused') : T('Running')}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
 }
 let rowKey = '';
 function buildRow(animate) {
@@ -541,7 +586,7 @@ function buildRow(animate) {
   const key = S.tab + '\n' + S.list.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, RUN.has(g.id), PAUSED.has(g.id)].join('\t')).join('\n');
   if (animate || key !== rowKey) {
     strip.innerHTML = S.list.map((g, i) => tileHTML(g, i, animate)).join('')
-      || `<div class="empty"><b>No games ${API ? 'yet' : 'here yet'}</b>${API ? '<span>Open Settings to add your libraries and accounts.</span>' : ''}</div>`;
+      || `<div class="empty"><b>${API ? T('No games yet') : T('No games here yet')}</b>${API ? `<span>${T('Open Settings to add your libraries and accounts.')}</span>` : ''}</div>`;
     STRIP.size = '';
   }
   rowKey = key;
@@ -590,7 +635,7 @@ function update() {
   [...$('#buttons').children].forEach((e, i) => e.classList.toggle('sel', S.zone === 1 && i === S.btn));
   [...$('#tabs').children].forEach((e, i) => e.classList.toggle('sel', i === S.tab));
   const g = game();
-  setTitle(S.zone === 1 ? BUTTONS[S.btn].name : S.zone === -1 ? 'Profiles' : g ? g.title : LIB.length ? TABS[S.tab].name : 'Welcome');
+  setTitle(S.zone === 1 ? Tv(BUTTONS[S.btn].name) : S.zone === -1 ? T('Profiles') : g ? g.title : LIB.length ? TABS[S.tab].label || TABS[S.tab].name : T('Welcome'));
   parallax();
   if (g && g.id !== lastSel) {  // Big Picture-style: the new cover pops and catches the light, the background follows
     lastSel = g.id;
@@ -875,8 +920,8 @@ function setTab(n) {
 function back() { if (S.zone !== 0) { S.zone = 0; tick(420, .06); update(); } else openSys(); }
 // B on the home screen: a small menu to leave the frontend
 // Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
-const POWER = [{ id: 'sleep', ic: 'moon', label: 'Sleep', done: 'Going to sleep' }, { id: 'restart', ic: 'reset', label: 'Restart', confirm: true },
-  { id: 'shutdown', ic: 'power', label: 'Shut down', confirm: true }, { id: 'exit', ic: 'exit', label: 'Exit' }];
+const POWER = [{ id: 'sleep', ic: 'moon', label: T('Sleep'), done: T('Going to sleep') }, { id: 'restart', ic: 'reset', label: T('Restart'), confirm: true },
+  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }];
 const powerChoices = () => API ? POWER : POWER.filter(p => p.id === 'exit');
 function powerPick(p) {
   if (p.id === 'exit') return quitFrontend();
@@ -885,7 +930,7 @@ function powerPick(p) {
     clearTimeout(SP.confirmT); SP.confirmT = setTimeout(() => { SP.confirm = null; if (SP.open) renderSys(); }, 4000);
     return;
   }
-  closeSys(); powerAction(p.id, p.done || `${p.label} in a few seconds`);
+  closeSys(); powerAction(p.id, p.done || T('{action} in a few seconds', { action: p.label }));
 }
 async function powerAction(action, message) {
   try { await api('/api/system', { action }); toast(message, 4000); } catch (e) { toast(e.message); }
@@ -936,7 +981,7 @@ async function activate() {
     const b = BUTTONS[S.btn];
     tick(880, .08);
     if (b.run) b.run();  // the highlight stays on the button, so B comes back to it
-    else toast(`${b.name}: coming soon`);
+    else toast(T('{name}: coming soon', { name: Tv(b.name) }));
     return;
   }
   const g = game();
@@ -949,7 +994,7 @@ async function watchUnpack(g) {
     await new Promise(res => setTimeout(res, 1500));
     let r;
     try { r = await api('/api/unpack?id=' + encodeURIComponent(g.id)); } catch { return; }
-    if (r.error) return toast(`${g.title} couldn't start: ${r.error}`, Math.max(5000, r.error.length * 70));
+    if (r.error) return toast(T("{title} couldn't start: {error}", { title: g.title, error: r.error }), Math.max(5000, r.error.length * 70));
     if (!r.unpacking) return void (g.lastPlayed = Date.now() / 1000);  // played once it's unpacked and started
   }
 }
@@ -964,7 +1009,7 @@ function cancelLaunch() {
 // The program a console's games start in, as the emulator pages name it
 async function emulatorName(g) {
   const d = P.data || await api('/api/settings').catch(() => null), p = d?.platforms?.find(x => x.name === g.system);
-  if (!p?.emulator) return 'The emulator';
+  if (!p?.emulator) return T('The emulator');
   return p.recommended && p.emulator.toLowerCase().includes(p.recommended.toLowerCase().split(' ')[0]) ? p.recommended : p.emulator;
 }
 // A console with no emulator yet: its page in Settings › Systems, where one is installed or chosen
@@ -983,9 +1028,9 @@ async function launchGame(g) {
   L.classList.remove('has-logo', 'wide');
   logo.removeAttribute('src');
   title.textContent = g.title;
-  L.querySelector('.ls').textContent = g.installed === false ? 'Opening install' : 'Launching';
-  L.querySelector('.lh').textContent = (g.installed === false ? '' : 'The game is still starting. ') + `Press ${btn('b')} or tap to hide this screen.`;
-  L.querySelector('.ln').textContent = API ? '' : "Preview: games don't launch yet";
+  L.querySelector('.ls').textContent = g.installed === false ? T('Opening install') : T('Launching');
+  L.querySelector('.lh').textContent = (g.installed === false ? '' : T('The game is still starting.') + ' ') + T('Press {button} or tap to hide this screen.', { button: btn('b') });
+  L.querySelector('.ln').textContent = API ? '' : T("Preview: games don't launch yet");
   heroOf(g).then(h => { if (h && L.classList.contains('on')) { bg.style.cssText = `background-image:url("${h}")`; L.classList.add('wide'); } });
   detailsFor(g)?.info.then(d => {
     if (!d?.logo || !L.classList.contains('on')) return;
@@ -1001,7 +1046,7 @@ async function launchGame(g) {
     try {
       const r = await api('/api/launch', { id: g.id });
       if (r.unpacking) {  // a zipped game the emulator can't open: the helper unpacks it once, then starts it
-        L.querySelector('.ls').textContent = 'Unpacking';
+        L.querySelector('.ls').textContent = T('Unpacking');
         watchUnpack(g);
       } else g.lastPlayed = Date.now() / 1000;
       if (r.note) toast(r.note, 6000);  // e.g. the game's display mode couldn't be used
@@ -1009,7 +1054,7 @@ async function launchGame(g) {
     }
     catch (e) {
       done(); toast(e.message, Math.max(3500, e.message.length * 55));
-      if (g.source === 'Emulators' && /Settings › Systems/.test(e.message)) openEmulatorFor(g);
+      if (g.source === 'Emulators' && e.noEmulator) openEmulatorFor(g);
       return;
     }
     // Stays up until the game fills the screen, covering any emulator or launcher windows on the way
@@ -1021,7 +1066,7 @@ async function launchGame(g) {
       try { r = await api('/api/launching?id=' + encodeURIComponent(g.id)); } catch { break; }
       if (r.exited) {  // gone at once, with no window: usually a missing BIOS or an emulator never set up
         const name = g.source === 'Emulators' ? await emulatorName(g) : g.title;
-        toast(`${name} closed straight away. ${g.source === 'Emulators' ? 'It may need a BIOS or first-time setup: open it once from Settings › Systems.' : 'Try starting it again.'}`, 8000);
+        toast(T('{name} closed straight away.', { name }) + ' ' + (g.source === 'Emulators' ? T('It may need a BIOS or first-time setup: open it once from Settings › Systems.') : T('Try starting it again.')), 8000);
       }
       if (!r.waiting || performance.now() - start > 180000) break;  // a first-time unpack can take a while
     }
@@ -1048,7 +1093,7 @@ let sysStamp = 0;
 // library reloads at the end): a scan running over 2 seconds shows a window with how far it has got. B or A tucks it into a
 // small pill in the corner, to keep browsing; the library reloads once, when the scan is done.
 const SC = { polling: false, shown: false, mini: false };
-const SC_PHASE = { games: 'Reading your games', covers: 'Finding covers' };
+const SC_PHASE = { games: T('Reading your games'), covers: T('Finding covers') };
 function scanTick() {
   if (SC.polling) return;
   SC.polling = true;
@@ -1069,16 +1114,16 @@ function scanShow(p) {
   if (!box) {
     box = document.createElement('div');
     box.id = 'scanbox';
-    box.innerHTML = `<div class="sc-card"><h2>Updating your library</h2><div class="sc-line"></div><div class="sc-bar"><i></i></div>
-      <div class="sc-foot">Press ${btn('a')} or ${btn('b')} to keep browsing while it finishes</div></div><div class="sc-pill"><span></span><div class="sc-bar"><i></i></div></div>`;
+    box.innerHTML = `<div class="sc-card"><h2>${T('Updating your library')}</h2><div class="sc-line"></div><div class="sc-bar"><i></i></div>
+      <div class="sc-foot">${T('Press {a} or {b} to keep browsing while it finishes', { a: btn('a'), b: btn('b') })}</div></div><div class="sc-pill"><span></span><div class="sc-bar"><i></i></div></div>`;
     box.addEventListener('click', e => { e.stopPropagation(); SC.mini = !SC.mini; box.classList.toggle('mini', SC.mini); });
     document.body.appendChild(box);
   }
   SC.shown = true;
   box.classList.toggle('mini', SC.mini);
   const frac = p.total ? p.done / p.total : 0;
-  box.querySelector('.sc-line').textContent = `${SC_PHASE[p.phase] || 'Working'}${p.total ? ` · ${p.done} of ${p.total}` : '…'}`;
-  box.querySelector('.sc-pill span').textContent = `Updating library${p.total ? ` · ${Math.round(frac * 100)}%` : '…'}`;
+  box.querySelector('.sc-line').textContent = `${SC_PHASE[p.phase] || T('Working')}${p.total ? ' · ' + T('{done} of {total}', { done: p.done, total: p.total }) : '…'}`;
+  box.querySelector('.sc-pill span').textContent = T('Updating library') + (p.total ? ` · ${Math.round(frac * 100)}%` : '…');
   box.querySelectorAll('.sc-bar').forEach(b => { b.classList.toggle('wait', !p.total); b.firstChild.style.width = `${frac * 100}%`; });
 }
 function scanHide() {
@@ -1103,23 +1148,23 @@ async function watchLibrary() {
   await loadLibrary(); buildRow(false);
   if (D.open) { D.game = LIB.find(x => x.id === D.game.id) || D.game; renderStats(); }
   const added = LIB.filter(g => !before.has(g.id) && !g.hidden);
-  if (added.length) toast(added.length === 1 ? `Added ${added[0].title}` : `Added ${added.length} games`, 3000);
+  if (added.length) toast(added.length === 1 ? T('Added {title}', { title: added[0].title }) : T('Added {n} games', { n: added.length }), 3000);
 }
 
 // ---------- game details ----------
 // Opens on A / Enter: hero art, playtime, Play, trailers/screenshots and the game's news.
 // Left column has two rows (buttons, media); right column is the news. The ⋯ button opens a small vertical menu.
 const D = { open: false, game: null, data: null, col: 0, row: 0, a: 0, m: 0, n: 0, menu: false, mi: 0 };
-const fmtTime = m => m >= 60 ? `${(m / 60).toFixed(m >= 6000 ? 0 : 1)} h` : m ? `${m} min` : 'Not yet';
+const fmtTime = m => m >= 60 ? T('{h} h', { h: fixed(m / 60, m >= 6000 ? 0 : 1) }) : m ? T('{m} min', { m }) : T('Not yet');
 // Today, Yesterday... count calendar days in the profile's time zone, not 24-hour periods
 function fmtDate(ts) {
-  if (!ts) return 'Never';
+  if (!ts) return T('Never');
   const d = new Date(ts * 1000), z = zoneOpt(), ymd = t => new Date(t).toLocaleDateString('en-CA', z);  // YYYY-MM-DD
   const days = Math.round((Date.parse(ymd(Date.now())) - Date.parse(ymd(d))) / 864e5);
-  if (days < 1) return 'Today';
-  if (days < 2) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...z, ...(ymd(d).slice(0, 4) !== ymd(Date.now()).slice(0, 4) && { year: 'numeric' }) });
+  if (days < 1) return T('Today');
+  if (days < 2) return T('Yesterday');
+  if (days < 7) return T('{n} days ago', { n: days });
+  return d.toLocaleDateString(LOC('en-US'), { month: 'short', day: 'numeric', ...z, ...(ymd(d).slice(0, 4) !== ymd(Date.now()).slice(0, 4) && { year: 'numeric' }) });
 }
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
 const ICON_FILM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg>';
@@ -1127,24 +1172,24 @@ const ICON_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5"
 function detailActions() {
   const g = D.game;
   return [
-    { label: RUN.has(g.id) ? 'Resume' : g.installed === false ? 'Install' : 'Play', html: ICON_PLAY, primary: true, run: () => launchGame(g) },
-    ...(canPause(g) ? [{ label: 'Pause', html: icon('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? `Press ${btn('a')} again` : 'Close game', html: icon('close'), run: () => askClose(g) }] : []),
-    ...(D.data?.trailers?.length ? [{ label: 'Watch trailer', html: ICON_FILM, run: () => openViewer(0) }] : []),
+    { label: RUN.has(g.id) ? T('Resume') : g.installed === false ? T('Install') : T('Play'), html: ICON_PLAY, primary: true, run: () => launchGame(g) },
+    ...(canPause(g) ? [{ label: T('Pause'), html: icon('bolt'), run: () => pauseGame(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? T('Press {button} again', { button: btn('a') }) : T('Close game'), html: icon('close'), run: () => askClose(g) }] : []),
+    ...(D.data?.trailers?.length ? [{ label: T('Watch trailer'), html: ICON_FILM, run: () => openViewer(0) }] : []),
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
   ];  // no Back button: B (or Esc) goes back
 }
 const moreItems = () => gameItems(D.game);  // the ⋯ menu on the details page: the same list as the Y menu
 // A game owned on several stores shows once: which store's copy Play and Install act on (the choice is kept)
 function playFromMenu(g) {
-  sysMenu('Play from', g.copies.map(c => ({ label: `${c.source}${c.installed ? ' · Installed' : ''}${c.id === g.id ? '  ✓' : ''}`, ic: icon('pad'), run: () => setPlayFrom(g, c) })));
+  sysMenu(T('Play from'), g.copies.map(c => ({ label: `${c.source}${c.installed ? ' · ' + T('Installed') : ''}${c.id === g.id ? '  ✓' : ''}`, ic: icon('pad'), run: () => setPlayFrom(g, c) })));
 }
 async function setPlayFrom(g, c) {
   if (c.id === g.id) return;
   try { await api('/api/game/playfrom', { id: g.id, copy: c.id }); } catch (e) { return toast(e.message); }
   if (D.open) D.game = { ...D.game, id: c.id };  // the entry shown is now the other copy's
   await afterLibraryChange();
-  toast(`${g.title} plays from ${c.source}`);
+  toast(T('{title} plays from {store}', { title: g.title, store: c.source }));
 }
 // A resolution and refresh rate of this game's own: set as it starts, put back when it ends
 async function gameDisplay(g) {
@@ -1152,10 +1197,10 @@ async function gameDisplay(g) {
   try { d = await api('/api/gamedisplay?id=' + encodeURIComponent(g.id)); } catch (e) { return toast(e.message); }
   const save = (w, h, hz) => api('/api/gamedisplay', { id: g.id, w, h, hz })
     .then(() => { g.display = w ? { w, h, hz } : null; const l = LIB.find(x => x.id === g.id); if (l) l.display = g.display; })
-    .then(() => toast(w ? `${g.title}: ${w} × ${h} at ${hz} Hz` : `${g.title} keeps your usual display mode`, 3500), e => toast(e.message));
+    .then(() => toast(w ? T('{title}: {w} × {h} at {hz} Hz', { title: g.title, w, h, hz }) : T('{title} keeps your usual display mode', { title: g.title }), 3500), e => toast(e.message));
   const mark = on => icon(on ? 'star' : 'sun');
-  sysMenu(d.set ? `Now ${d.set.w} × ${d.set.h}, ${d.set.hz} Hz` : 'Display mode', [
-    { label: 'Same as the desktop', ic: mark(!d.set), run: () => save(0, 0, 0) },
+  sysMenu(d.set ? T('Now {w} × {h}, {hz} Hz', { w: d.set.w, h: d.set.h, hz: d.set.hz }) : T('Display mode'), [
+    { label: T('Same as the desktop'), ic: mark(!d.set), run: () => save(0, 0, 0) },
     ...[...d.modes].reverse().map(m => ({ label: `${m.w} × ${m.h}`, ic: mark(d.set?.w === m.w && d.set?.h === m.h),
       run: () => sysMenu(`${m.w} × ${m.h}`, [...m.hz].reverse().map(hz => ({ label: `${hz} Hz`, ic: mark(d.set?.w === m.w && d.set?.h === m.h && d.set?.hz === hz), run: () => save(m.w, m.h, hz) }))) })),
   ]);
@@ -1174,22 +1219,22 @@ function refreshPages() {
 // A name of your own for a game, typed on the on-screen keyboard (or a real one), starting from the name it has now
 // then, which game it is: Wikipedia's games by that name to pick from, so its details come from the right article
 function renameGame(g) {
-  openSearch(null, text => pickGameName(g, text.trim()), { id: 'rename', label: `New name for ${g.title}`, max: 120 });
+  openSearch(null, text => pickGameName(g, text.trim()), { id: 'rename', label: T('New name for {title}', { title: g.title }), max: 120 });
   $('#srq').value = g.title; searchRun();
 }
 async function pickGameName(g, typed) {
   if (!typed) return setGameName(g, '');  // empty: back to the game's own name
-  toast('Looking for games by that name…', 2500);
+  toast(T('Looking for games by that name…'), 2500);
   let found = [], why = '';
-  try { found = (await api('/api/game/names', { query: typed })).games || []; } catch { why = 'Couldn’t reach Wikipedia'; }
+  try { found = (await api('/api/game/names', { query: typed })).games || []; } catch { why = T('Couldn’t reach Wikipedia'); }
   if (!found.length) {  // nothing found (or no internet): the name as typed, and it says why there's no list
-    if (typed === g.title) return toast(`${why || 'No games found by that name'}. The name is unchanged.`, 4000);
+    if (typed === g.title) return toast(T('{reason}. The name is unchanged.', { reason: why || T('No games found by that name') }), 4000);
     await setGameName(g, typed);
-    return toast(`${why || 'No games found by that name'}: renamed to ${typed} as typed`, 4000);
+    return toast(T('{reason}: renamed to {name} as typed', { reason: why || T('No games found by that name'), name: typed }), 4000);
   }
-  sysMenu('Which game is it?', [
+  sysMenu(T('Which game is it?'), [
     ...found.map(f => ({ label: f.about ? `${f.title} · ${f.about}` : f.title, ic: icon('pad'), run: () => setGameName(g, f.title, f.page) })),
-    { label: `Just call it “${typed}”`, ic: icon('keyboard'), run: () => setGameName(g, typed) },
+    { label: T('Just call it “{name}”', { name: typed }), ic: icon('keyboard'), run: () => setGameName(g, typed) },
   ]);
 }
 async function setGameName(g, title, wiki = '') {
@@ -1198,29 +1243,29 @@ async function setGameName(g, title, wiki = '') {
   delete DCACHE[g.id];  // a new name can find other details
   await afterLibraryChange();
   if (D.open) renderDetails();  // its title, now
-  toast(title ? `Renamed to ${title}` : 'Original name restored');
+  toast(title ? T('Renamed to {name}', { name: title }) : T('Original name restored'));
 }
 async function setFavorite(g, favorite) {
   try { await api('/api/game/favorite', { id: g.id, favorite }); } catch (e) { return toast(e.message); }
   await afterLibraryChange();
-  toast(favorite ? `${g.title} added to Favourites` : `${g.title} removed from Favourites`);
+  toast(favorite ? T('{title} added to Favourites', { title: g.title }) : T('{title} removed from Favourites', { title: g.title }));
 }
 const allCollections = () => [...new Set(LIB.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b));
 function openCollections(g) {
   const mine = g.collections || [];
-  sysMenu('Collections', [
+  sysMenu(T('Collections'), [
     ...allCollections().map(n => ({ label: n + (mine.includes(n) ? '  ✓' : ''), ic: icon('library'), run: () => setCollection(g, n, !mine.includes(n)) })),
-    { label: 'New collection', ic: icon('star'), run: () => openSearch(null, name => setCollection(g, name, true)) },
-    { label: 'Close', ic: icon('close'), run: () => {} },
+    { label: T('New collection'), ic: icon('star'), run: () => openSearch(null, name => setCollection(g, name, true)) },
+    { label: T('Close'), ic: icon('close'), run: () => {} },
   ]);
 }
 async function setCollection(g, name, member) {
   try { await api('/api/game/collection', { id: g.id, name, member }); } catch (e) { return toast(e.message); }
   await afterLibraryChange();
-  toast(member ? `${g.title} added to ${name}` : `${g.title} removed from ${name}`);
+  toast(member ? T('{title} added to {collection}', { title: g.title, collection: name }) : T('{title} removed from {collection}', { title: g.title, collection: name }));
 }
 async function setHidden(g, hidden) {
-  if (!API) return toast('Start the frontend with Start Frontend.bat to hide games');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat to hide games'));
   const i = idx(), from = D.open ? D.from : null;  // the page the details were opened from
   try { await api('/api/game/hide', { id: g.id, hidden }); } catch (e) { return toast(e.message); }
   if (D.open) closeDetails();
@@ -1228,7 +1273,7 @@ async function setHidden(g, hidden) {
   await loadLibrary();
   buildRow(false);
   if (game()?.id !== g.id || hidden) { select(clamp(i, 0, S.list.length - 1)); update(); }  // stay near where the game was
-  toast(hidden ? `${g.title} hidden. Bring it back from Settings › Hidden games.` : `${g.title} is back in your library`, 3000);
+  toast(hidden ? T('{title} hidden. Bring it back from Settings › Hidden games.', { title: g.title }) : T('{title} is back in your library', { title: g.title }), 3000);
   refreshPages();
   const l = from?.lib || (from?.page === 'lib' && from);
   if (l && hidden) { const shown = LP.shown || [], k = shown.findIndex(x => x.id === g.id); l.id = (shown[k + 1] || shown[k - 1])?.id; }  // the Library comes back on the game beside it
@@ -1238,7 +1283,7 @@ async function setHidden(g, hidden) {
 function mediaItems() {
   const d = D.data || {};
   const shots = d.screenshots || [];
-  return [...(d.trailers || []).map(t => ({ kind: 'video', youtube: t.youtube, thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || 'Trailer' })),
+  return [...(d.trailers || []).map(t => ({ kind: 'video', youtube: t.youtube, thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || T('Trailer') })),
     ...shots.map(s => ({ kind: 'image', thumb: s.thumb, src: s.full, label: '' }))];
 }
 function renderActions() {
@@ -1339,7 +1384,7 @@ function renderDetails() {
   const metaLine = root.querySelector('.d-meta');
   metaLine.innerHTML = '<span class="d-mt"></span>';  // one line: the words shorten with … when long, the score stays at the end
   metaLine.firstChild.textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
-  if (d?.metacritic && S.score !== false) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="Metacritic score">${d.metacritic}<small>Metacritic</small></span>`);  // at the end of the line, which never wraps
+  if (d?.metacritic && S.score !== false) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="${esc(T('Metacritic score'))}">${d.metacritic}<small>Metacritic</small></span>`);  // at the end of the line, which never wraps
   root.querySelector('.d-desc').textContent = d?.description || '';
   if (D.row === -2 && !descCut()) D.row = 0;  // the text came out shorter: nothing left to open
   const shots = mediaItems().map((m, i) => `<div class="d-media${m.kind === 'video' ? ' video' : ''}" data-i="${i}"><img src="${esc(m.thumb)}" alt="" loading="lazy">${m.kind === 'video' ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
@@ -1362,39 +1407,39 @@ function renderNews() {
     detailsFocus();
     return;
   }
-  $('#details .d-newshead').textContent = !isEmu() ? 'News' : ach ? `Achievements · ${d.achievements.done} of ${d.achievements.total}` : 'Achievements';
-  news.innerHTML = !API ? '<div class="d-empty">News appears when the frontend is started with Start Frontend.bat.</div>'
-    : isEmu() && !ach ? `<div class="d-empty">${!d || d.achPending ? 'Loading achievements…'
-        : d.raConnected === false ? 'Connect RetroAchievements in Settings › Accounts to see achievements for this game.'
-        : 'No RetroAchievements set found for this game.'}</div>`
+  $('#details .d-newshead').textContent = !isEmu() ? T('News') : ach ? T('Achievements') + ' · ' + T('{done} of {total}', { done: d.achievements.done, total: d.achievements.total }) : T('Achievements');
+  news.innerHTML = !API ? `<div class="d-empty">${T('News appears when the frontend is started with Start Frontend.bat.')}</div>`
+    : isEmu() && !ach ? `<div class="d-empty">${!d || d.achPending ? T('Loading achievements…')
+        : d.raConnected === false ? T('Connect RetroAchievements in Settings › Accounts to see achievements for this game.')
+        : T('No RetroAchievements set found for this game.')}</div>`
     : ach ? ach.map((a, i) => `<div class="d-item d-ach${a.earned ? ' got' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 12) * 50}ms">
         <img src="${esc(a.badge)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'), { className: 'ap-noicon' }))"><div class="nb"><div class="nt">${esc(a.title)}</div><div class="ns">${esc(a.desc)}</div>
-        <div class="nd">${a.points} points${a.earned ? ` · Unlocked ${esc(fmtDate(Date.parse(a.earned.replace(' ', 'T') + 'Z') / 1000))}${a.hardcore ? ' · Hardcore' : ''}` : ''}</div></div></div>`).join('')
-    : !Array.isArray(d?.news) ? '<div class="d-empty">Loading news…</div>'
+        <div class="nd">${T('{n} points', { n: a.points })}${a.earned ? ' · ' + T('Unlocked {date}', { date: esc(fmtDate(Date.parse(a.earned.replace(' ', 'T') + 'Z') / 1000)) }) + (a.hardcore ? ' · ' + T('Hardcore') : '') : ''}</div></div></div>`).join('')
+    : !Array.isArray(d?.news) ? `<div class="d-empty">${T('Loading news…')}</div>`
     : d.news.length ? d.news.map((n, i) => `<div class="d-item" data-i="${i}" style="animation-delay:${i * 70}ms">
         ${newsImage(n, i) ? `<div class="ni" style="background-image:url(&quot;${esc(newsImage(n, i))}&quot;)"></div>` : ''}
         <div class="nb"><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div></div></div>`).join('')
-    : '<div class="d-empty">No news found for this game.</div>';
+    : `<div class="d-empty">${T('No news found for this game.')}</div>`;
   detailsFocus();
 }
 function renderStats() {
   const g = D.game, d = D.data;
-  const stats = [['Playtime', fmtTime(g.minutes || 0)], ['Last played', fmtDate(g.lastPlayed)]];
-  if (d?.achievements?.total > 0) stats.push(['Achievements', `${d.achievements.done} / ${d.achievements.total}`]);
-  if (d?.released) stats.push(['Released', d.released]);
-  if (D.players?.id === g.id && D.players.n != null) stats.push(['Playing now', D.players.n.toLocaleString('en-US')]);
+  const stats = [[N('Playtime'), fmtTime(g.minutes || 0)], [N('Last played'), fmtDate(g.lastPlayed)]];
+  if (d?.achievements?.total > 0) stats.push([N('Achievements'), `${d.achievements.done} / ${d.achievements.total}`]);
+  if (d?.released) stats.push([N('Released'), d.released]);
+  if (D.players?.id === g.id && D.players.n != null) stats.push([N('Playing now'), D.players.n.toLocaleString(LOC('en-US'))]);
   else if (API && D.players?.id !== g.id) {
     D.players = { id: g.id, n: null };  // Steam's live count, filled in when it arrives
     api('/api/game/players?id=' + encodeURIComponent(g.id)).then(r => { if (D.open && D.game.id === g.id && r.players != null) { D.players.n = r.players; renderStats(); } }).catch(() => {});
   }
-  $('#details .d-stats').innerHTML = stats.map(([k, v]) => `<div class="d-stat${k === 'Achievements' && hasAchList() ? ' ach' : ''}"><b>${esc(v)}</b><span>${k}</span></div>`).join('');
+  $('#details .d-stats').innerHTML = stats.map(([k, v]) => `<div class="d-stat${k === 'Achievements' && hasAchList() ? ' ach' : ''}"><b>${esc(v)}</b><span>${Tv(k)}</span></div>`).join('');
   detailsFocus();
 }
 // The description is cut after six lines. When it is, it can be focused (up from the buttons) and A reads it whole
 const descCut = () => { const e = $('#details .d-desc'); return !!e && e.scrollHeight > e.clientHeight + 1; };
 function openDescription() {
   const text = D.data?.description || '';
-  openReader({ title: D.game.title, source: 'About this game', summary: text, body: text.split(/\n+/).filter(Boolean).map(t => ({ t: 'p', text: t })) });
+  openReader({ title: D.game.title, source: T('About this game'), summary: text, body: text.split(/\n+/).filter(Boolean).map(t => ({ t: 'p', text: t })) });
 }
 function detailsFocus() {
   const left = D.col === 0 && !D.menu;
@@ -1511,17 +1556,17 @@ function achTab(dir) {
 function renderAchievements() {
   const a = D.data.achievements, g = D.game, pct = a.total ? Math.round(a.done / a.total * 100) : 0;
   const points = a.items.reduce((s, x) => s + (x.points || 0), 0), gotPoints = a.items.filter(x => x.earned).reduce((s, x) => s + (x.points || 0), 0);
-  $('#achpage .ap-head').innerHTML = `<div class="ap-title"><h1>${esc(g.title)}</h1><div class="np-sub">${esc(a.source || '')} achievements${points ? ` · ${gotPoints} of ${points} points` : ''}</div></div>
-    <div class="ap-prog"><div class="ap-count"><b>${a.done}</b> of ${a.total} · ${pct}%</div><div class="ap-bar"><i style="width:${pct}%"></i></div></div>`;
+  $('#achpage .ap-head').innerHTML = `<div class="ap-title"><h1>${esc(g.title)}</h1><div class="np-sub">${T('{source} achievements', { source: esc(a.source || '') })}${points ? ' · ' + T('{got} of {total} points', { got: gotPoints, total: points }) : ''}</div></div>
+    <div class="ap-prog"><div class="ap-count">${T('<b>{done}</b> of {total}', { done: a.done, total: a.total })} · ${pct}%</div><div class="ap-bar"><i style="width:${pct}%"></i></div></div>`;
   const n = { all: a.items.length, got: a.done, locked: a.items.length - a.done };
-  $('#achpage .al-tabs').innerHTML = [['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']].map(([k, label]) =>
+  $('#achpage .al-tabs').innerHTML = [['all', T('All')], ['got', T('Unlocked')], ['locked', T('Locked')]].map(([k, label]) =>
     `<div class="al-tab${AP.view === k ? ' sel' : ''}" data-k="${k}">${label}<span>${n[k]}</span></div>`).join('');
   const shown = achShown();
   $('#achpage .ap-grid').innerHTML = shown.length ? shown.map((x, i) => `<div class="ap-card${x.earned ? ' got' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 25}ms">
       <img src="${esc(x.badge)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'), { className: 'ap-noicon' }))"><div class="nb"><div class="nt">${esc(x.title)}</div>${x.desc ? `<div class="ns">${esc(x.desc)}</div>` : ''}
-      <div class="nd">${[x.earned ? `Unlocked${achDate(x) ? ' ' + esc(achDate(x)) : ''}` : 'Locked', x.hardcore ? 'Hardcore' : '', x.points ? `${x.points} points` : '',
-        x.rarity != null ? `${x.rarity < 10 ? x.rarity.toFixed(1) : Math.round(x.rarity)}% of players` : ''].filter(Boolean).join(' · ')}</div></div></div>`).join('')
-    : `<div class="d-empty">${AP.view === 'got' ? 'Nothing unlocked yet.' : 'All unlocked!'}</div>`;
+      <div class="nd">${[x.earned ? (achDate(x) ? T('Unlocked {date}', { date: esc(achDate(x)) }) : T('Unlocked')) : T('Locked'), x.hardcore ? T('Hardcore') : '', x.points ? T('{n} points', { n: x.points }) : '',
+        x.rarity != null ? T('{pct}% of players', { pct: x.rarity < 10 ? fixed(x.rarity, 1) : Math.round(x.rarity) }) : ''].filter(Boolean).join(' · ')}</div></div></div>`).join('')
+    : `<div class="d-empty">${AP.view === 'got' ? T('Nothing unlocked yet.') : T('All unlocked!')}</div>`;
   achFocus();
 }
 function achFocus() {
@@ -1580,9 +1625,9 @@ function showMedia(i) {
         playerVars: { playsinline: 1, rel: 0, origin: location.origin },
         events: {
           onReady: event => { event.target.setVolume(Math.round(viewerVol(m) * 100)); if (S.trailerMuted) event.target.mute(); event.target.playVideo(); },
-          onError: () => toast('This trailer is unavailable or its publisher has disabled embedded playback.', 6000),
+          onError: () => toast(T('This trailer is unavailable or its publisher has disabled embedded playback.'), 6000),
         } });
-    }).catch(() => toast('Could not load the trailer player. Check your connection.'));
+    }).catch(() => toast(T('Could not load the trailer player. Check your connection.')));
   } else if (m.kind === 'video') {
     stage.innerHTML = '<video controls autoplay playsinline></video>';
     const v = stage.querySelector('video');
@@ -1590,14 +1635,14 @@ function showMedia(i) {
     v.muted = S.trailerMuted === true;
     v.addEventListener('volumechange', () => { S[volKey(m)] = v.volume; S.trailerMuted = v.muted; save(); });
     // Steam streams trailers (HLS); if this browser can't, fall back to the MP4 copy older trailers have.
-    v.onerror = () => { if (m.alt && !v.src.includes(m.alt)) v.src = m.alt; else toast('This trailer can’t be played here'); };
+    v.onerror = () => { if (m.alt && !v.src.includes(m.alt)) v.src = m.alt; else toast(T('This trailer can’t be played here')); };
     v.src = m.src;
   } else {  // fill the stage; small pictures (DS/GBA screenshots) scale up with crisp pixels
     stage.innerHTML = `<img src="${esc(m.src)}" alt="">`;
     const im = stage.querySelector('img');
     im.onload = () => im.classList.toggle('px', im.naturalWidth < 800);
   }
-  $('#viewer .v-label').innerHTML = `<span class="v-badge${m.kind === 'video' ? ' video' : ''}">${esc(m.badge || (m.kind === 'video' ? 'Trailer' : 'Screenshot'))}</span>${m.label ? `<span class="v-name">${esc(m.label)}</span>` : ''}${m.capture ? `<button class="v-more" aria-label="Delete this">${icon('more')}</button>` : ''}`;
+  $('#viewer .v-label').innerHTML = `<span class="v-badge${m.kind === 'video' ? ' video' : ''}">${esc(m.badge || (m.kind === 'video' ? T('Trailer') : T('Screenshot')))}</span>${m.label ? `<span class="v-name">${esc(m.label)}</span>` : ''}${m.capture ? `<button class="v-more" aria-label="${esc(T('Delete this'))}">${icon('more')}</button>` : ''}`;
   document.querySelectorAll('#viewer .v-thumb').forEach((e, j) => e.classList.toggle('sel', j === V.i));
   $('#viewer .v-thumb.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   tick(660, .05);
@@ -1681,7 +1726,7 @@ function openReader(n, image) {
   $('#reader .r-article').innerHTML = `${image ? `<img class="r-hero" src="${esc(image)}" alt="">` : ''}
     <div class="r-meta">${[n.date && fmtDate(n.date), n.source].filter(Boolean).map(esc).join(' · ')}</div>
     <h1 class="r-title">${esc(n.title)}</h1>
-    ${n.state === 'update' ? `<button class="r-update" type="button">Update to ${esc(n.version)} <span>${esc(btn('a'))}</span></button>` : ''}
+    ${n.state === 'update' ? `<button class="r-update" type="button">${T('Update to {version}', { version: esc(n.version) })} <span>${esc(btn('a'))}</span></button>` : ''}
     <div class="r-body">${body.map(b => b.t === 'img' ? `<img src="${esc(b.src)}" alt="" loading="lazy">`
       : b.t === 'h' ? `<h2>${esc(b.text)}</h2>` : b.t === 'li' ? `<li>${esc(b.text)}</li>` : `<p>${esc(b.text)}</p>`).join('') || `<p>${esc(n.summary)}</p>`}</div>`;
   $('#reader .r-scroll').scrollTop = 0;
@@ -1704,7 +1749,7 @@ function readerZoom(by = 0) {
     if (sc && sc.scrollHeight > sc.clientHeight) sc.scrollTop = keep * (sc.scrollHeight - sc.clientHeight);
     if (k < 1) R.zoomRaf = requestAnimationFrame(step); };
   R.zoomRaf = requestAnimationFrame(step);
-  $('#reader .r-zoom').lastChild.textContent = R.zoom === 1 ? ' Zoom' : ` ${Math.round(R.zoom * 100)}%`;
+  $('#reader .r-zoom').lastChild.textContent = R.zoom === 1 ? ' ' + T('Zoom') : ` ${Math.round(R.zoom * 100)}%`;
 }
 $('#reader').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); readerZoom(e.deltaY < 0 ? .1 : -.1); } }, { passive: false });
 $('#reader .r-zoom').addEventListener('click', () => readerZoom(0));
@@ -1742,9 +1787,9 @@ $('#details').addEventListener('click', e => {
 
 // ---------- news page: the latest news across your Steam games, and What's new in Ultra Front End (LB / RB) ----------
 const NP = { open: false, items: [], i: 0, tab: 'games', games: null, updates: null, upErr: '', version: '' };
-const NEWS_TABS = [['games', 'Game news'], ['new', 'What’s new']];
+const NEWS_TABS = [['games', T('Game news')], ['new', T('What’s new')]];
 // The Store is the same page with its own tabs
-const STORE_TABS = [['disc', 'Discover'], ['price', 'Prices'], ['wish', 'Wishlist'], ['cal', 'Calendar']];
+const STORE_TABS = [['disc', T('Discover')], ['price', T('Prices')], ['wish', T('Wishlist')], ['cal', T('Calendar')]];
 // An empty wishlist has no tab. Remembered, so the tabs don't jump about when the Store opens
 let HAS_WISH = false;
 try { HAS_WISH = localStorage.getItem('fe-wish') === 'on'; } catch {}
@@ -1757,29 +1802,29 @@ const checkWishlist = () => api('/api/wishlist/deals').then(r => {
   if (!NP.open || !NP.store) return;
   if (!r.has && NP.tab === 'wish') { NP.tab = 'disc'; NP.i = 0; renderNewsPage(); loadNewsTab(); } else drawPageTabs();
 }).catch(() => {});
-const drawPageTabs = () => { $('#newspage h1').textContent = NP.store ? 'Store' : 'News';
+const drawPageTabs = () => { $('#newspage h1').textContent = NP.store ? T('Store') : T('News');
   $('#newspage').classList.toggle('store', !!NP.store);
   $('#newspage').classList.toggle('prices', !!NP.store && NP.tab === 'price');
   $('#newspage').classList.toggle('cal', !!NP.store && NP.tab === 'cal');
   $('#newspage').classList.toggle('spot', !!NP.store && NP.tab === 'disc');  // the Store's tabs are a nav bar with a search button
   const tabs = pageTabs().map(([k, label]) => `<div class="al-tab${NP.tab === k ? ' sel' : ''}" data-k="${k}">${label}</div>`).join('');
-  $('#newspage .al-tabs').innerHTML = NP.store ? `<b class="st-name">Store</b>${tabs}<div class="st-find">${btn('y')}&ensp;Search</div>` : tabs; };
+  $('#newspage .al-tabs').innerHTML = NP.store ? `<b class="st-name">${T('Store')}</b>${tabs}<div class="st-find">${btn('y')}&ensp;${T('Search')}</div>` : tabs; };
 // Search from anywhere in the Store: the answers are on Prices
 function storeSearch() {
   if (NP.tab !== 'price') { NP.tab = 'price'; NP.i = 0; NP.deal = null; renderNewsPage(); loadNewsTab(); }
   if (NP.price?.connected === false) return connectItad();
-  openSearch(null, priceSearch, { label: 'Game to price', max: 80 });
+  openSearch(null, priceSearch, { label: T('Game to price'), max: 80 });
 }
-const RELEASE_STATE = { installed: 'Installed', update: 'Update ready' };
+const RELEASE_STATE = { installed: T('Installed'), update: T('Update ready') };
 let newsReq = null, whatsReq = null;
 // After an update the News button has a dot, and News opens on What's new, until its notes have been seen
 function openStorePage() {
-  if (!API) return toast('Start the frontend with Start Frontend.bat to see the store');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat to see the store'));
   openPage(true, STORE_DOT && HAS_WISH ? 'wish' : 'disc');
   if (API) checkWishlist();
 }
 async function openNewsPage(tab) {
-  if (!API) return toast('Start the frontend with Start Frontend.bat to see news');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat to see news'));
   openPage(false, tab || (NEWS_DOT ? 'new' : 'games'));
 }
 function openPage(store, tab) {
@@ -1825,16 +1870,18 @@ function ownedGame(n) {
   const mine = LIB.filter(g => g.source !== 'Emulators' && g.source !== 'Cloud' && ((n.appid && g.appid === n.appid) || plainName(g.title) === name));
   return mine.find(g => g.installed) || mine[0] || null;
 }
-const ownedNote = g => `In your ${g.source} library`;
+const ownedNote = g => T('In your {store} library', { store: g.source });
+// A Discover row's name: the helper keeps them in English (they're kept on disk and compared), shown in the page's language
+const rowName = r => r.startsWith('Because you played ') ? T('Because you played {title}', { title: r.slice(19) }) : Tv(r);
 function playOwned(g) { closeNewsPage(); launchGame(g); }
 // Shops whose games land in a launcher you already use
 const LAUNCHER_SHOPS = { Steam: /^steam$/i, Epic: /epic/i, GOG: /^gog/i, Xbox: /microsoft/i, EA: /^ea\b/i, Ubisoft: /ubisoft/i, 'Battle.net': /blizzard|battle\.net/i, Rockstar: /rockstar/i };
 const usedShop = name => LIB.some(g => LAUNCHER_SHOPS[g.source]?.test(name));
 // The Store's cards for Steam, GOG and Epic games share one layout: discount on the picture, price below, as on Prices
 const steamCard = (n, i, tag, note, good) => { const have = ownedGame(n); return `<div class="np-card pr-game" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
-  <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)">${have ? '<span class="pr-tag">Owned</span>' : tag ? `<span class="pr-tag">${esc(tag)}</span>` : ''}${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}</div>
+  <div class="ni" style="background-image:url(&quot;${esc(n.image)}&quot;)">${have ? `<span class="pr-tag">${T('Owned')}</span>` : tag ? `<span class="pr-tag">${esc(tag)}</span>` : ''}${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}</div>
   <div class="nb"><div class="nt">${esc(n.name)}</div>
-    <div class="pr-price">${n.price ? `<span class="pr-now">${esc(n.price)}</span>` : ''}${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
+    <div class="pr-price">${n.price ? `<span class="pr-now">${esc(Tv(n.price))}</span>` : ''}${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
     <div class="pr-shop">${shopLogo(n.shop || 'Steam')}<span>${esc(n.shop || 'Steam')}</span></div>
     <div class="nd${good ? ' pr-low' : ''}">${esc(have ? ownedNote(have) : note || '')}</div></div></div>`; };
 // Store › Discover, "Spotlight": the chosen game fills the page, with one of Steam's rows of games along the bottom
@@ -1845,7 +1892,7 @@ function spotItems(all) {
   const items = all.filter(n => n.epic || !ownedGame(n));
   const mine = [...new Set(items.map(n => n.row))].filter(r => r.startsWith('Because you played')).map(r => items.filter(n => n.row === r));
   const picked = Array.from({ length: Math.max(0, ...mine.map(r => r.length)) }, (_, k) => mine.map(r => r[k]).filter(Boolean)).flat();
-  return [...picked.map(n => ({ ...n, shelf: 'Picked for you' })), ...items.filter(n => !n.row.startsWith('Because you played')).map(n => ({ ...n, shelf: n.row }))];
+  return [...picked.map(n => ({ ...n, shelf: N('Picked for you') })), ...items.filter(n => !n.row.startsWith('Because you played')).map(n => ({ ...n, shelf: n.row }))];
 }
 const SPOT_READY = new Map();
 function spotPreload(urls) {
@@ -1859,7 +1906,7 @@ function renderDiscover() {
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
   $('#newspage .np-sub').textContent = '';
   drawPageTabs();
-  if (!NP.items.length) { grid.innerHTML = `<div class="d-empty">${d ? esc(d.error || 'Nothing here yet.') : 'Finding games…'}</div>`; return; }
+  if (!NP.items.length) { grid.innerHTML = `<div class="d-empty">${d ? esc(d.error || T('Nothing here yet.')) : T('Finding games…')}</div>`; return; }
   grid.innerHTML = '<div class="spot-back"></div><div class="spot-info"></div><div class="spot-shelf"><h3></h3><div class="spot-tiles"></div><div class="spot-next"></div></div>';
   drawSpot();
 }
@@ -1868,18 +1915,18 @@ function drawSpot() {
   if (!n || !tiles) return;
   $('#newspage .spot-back').innerHTML = `<div style="background-image:${spotArt(n)}"></div>`;
   const have = ownedGame(n);
-  $('#newspage .spot-info').innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.until ? `${n.row} · until ${new Date(n.until + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}` : n.row)}</div><h2>${esc(n.name)}</h2>
-    <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(n.price || (n.soon ? 'Coming soon' : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
-    <div class="spot-btns"><button class="spot-btn${NP.btn === 1 ? '' : ' main'}" data-a="steam">View game</button><button class="spot-btn${NP.btn === 1 ? ' main' : ''}" data-a="compare">Compare prices</button></div>`;
+  $('#newspage .spot-info').innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.until ? T('{row} · until {date}', { row: rowName(n.row), date: new Date(n.until + 'T12:00:00').toLocaleDateString(LOC(undefined), { day: 'numeric', month: 'long' }) }) : rowName(n.row))}</div><h2>${esc(n.name)}</h2>
+    <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(Tv(n.price) || (n.soon ? T('Coming soon') : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
+    <div class="spot-btns"><button class="spot-btn${NP.btn === 1 ? '' : ' main'}" data-a="steam">${T('View game')}</button><button class="spot-btn${NP.btn === 1 ? ' main' : ''}" data-a="compare">${T('Compare prices')}</button></div>`;
   $('#newspage .spot-btns').classList.toggle('on', NP.btn != null);
   // the neighbours' art, so moving along or between rows shows it at once
   spotPreload([-1, 1, 2, 3, 4].map(k => NP.items[NP.i + k]?.hero).concat(spotRows().map(r => NP.items.find(g => g.shelf === r)?.hero), NP.items.map(g => g.image)));
-  $('#newspage .spot-shelf h3').textContent = n.shelf;
+  $('#newspage .spot-shelf h3').textContent = rowName(n.shelf);
   // the row below peeks in, faded, so there's something to say it's there; a click goes down to it
   const next = $('#newspage .spot-next'), below = spotRows()[spotRows().indexOf(n.shelf) + 1] || '';
   if (next.dataset.row !== below) {
     next.dataset.row = below;
-    next.innerHTML = below ? `<h3>${esc(below)}</h3><div>${NP.items.filter(g => g.shelf === below).slice(0, 10).map(g => `<div class="spot-tile" style="background-image:url(&quot;${esc(g.image)}&quot;)"></div>`).join('')}</div>` : '';
+    next.innerHTML = below ? `<h3>${esc(rowName(below))}</h3><div>${NP.items.filter(g => g.shelf === below).slice(0, 10).map(g => `<div class="spot-tile" style="background-image:url(&quot;${esc(g.image)}&quot;)"></div>`).join('')}</div>` : '';
     next.onclick = () => { NP.btn = null; spotMove(0, 1); };
   }
   if (tiles.dataset.row !== n.shelf) {
@@ -1936,15 +1983,15 @@ $('#newspage').addEventListener('wheel', e => {
 // ---------- the Store's own game page: everything about a game here, and the shop only opens when you buy ----------
 const GP = { open: false, n: null, d: null, zone: 0, b: 0, m: 0 };
 const gpRoot = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'gamepage' }));
-const gpMedia = () => [...(GP.d?.trailers || []).map(t => ({ kind: 'video', thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || 'Trailer' })),
+const gpMedia = () => [...(GP.d?.trailers || []).map(t => ({ kind: 'video', thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || T('Trailer') })),
   ...(GP.d?.screenshots || []).map(s => ({ kind: 'image', thumb: s.thumb, src: s.full, label: '' }))];
 function gpButtons() {
   const n = GP.n, have = ownedGame(n), shop = n.epic ? 'Epic' : n.shop || 'Steam';
   return [
-    have ? { label: have.installed ? 'Play' : 'Install', run: () => { closeGamePage(); playOwned(have); } }
-      : { label: n.epic ? 'Get it free on Epic' : `Buy on ${shop}`, run: () => api(n.epic ? '/api/free' : '/api/wishlist', { id: n.epic || n.appid }).then(() => toast(`Opening ${n.name} in ${shop}`), e => toast(e.message)) },
-    { label: 'Compare prices', run: () => { closeGamePage(); comparePrices(n); } },
-    { label: 'Back', run: closeGamePage },
+    have ? { label: have.installed ? T('Play') : T('Install'), run: () => { closeGamePage(); playOwned(have); } }
+      : { label: n.epic ? T('Get it free on Epic') : T('Buy on {store}', { store: shop }), run: () => api(n.epic ? '/api/free' : '/api/wishlist', { id: n.epic || n.appid }).then(() => toast(T('Opening {name} in {store}', { name: n.name, store: shop })), e => toast(e.message)) },
+    { label: T('Compare prices'), run: () => { closeGamePage(); comparePrices(n); } },
+    { label: T('Back'), run: closeGamePage },
   ];
 }
 function openGamePage(n) {
@@ -1963,11 +2010,11 @@ function openGamePage(n) {
 function drawGamePage() {
   const n = GP.n, d = GP.d, have = ownedGame(n), info = gpRoot.querySelector('.gp-info');
   const meta = [...(d?.genres || []), d?.developer, d?.released].filter(Boolean).join('   ·   ');
-  info.innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.row || '')}</div><h2>${esc(n.name)}</h2>
+  info.innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.row ? rowName(n.row) : '')}</div><h2>${esc(n.name)}</h2>
     <div class="gp-meta">${esc(meta)}${d?.metacritic && S.score !== false ? `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}">${d.metacritic}<small>Metacritic</small></span>` : ''}</div>
-    <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(n.price || (n.soon ? 'Coming soon' : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
+    <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(Tv(n.price) || (n.soon ? T('Coming soon') : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
     <div class="gp-btns">${gpButtons().map((b, i) => `<button class="gp-btn" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>
-    <p>${esc(d ? d.description || d.error || '' : 'Loading details…')}</p>`;
+    <p>${esc(d ? d.description || d.error || '' : T('Loading details…'))}</p>`;
   const strip = gpRoot.querySelector('.gp-media'), shots = gpMedia();
   if (strip.childElementCount !== shots.length) strip.innerHTML = shots.map((m, i) => `<div class="gp-shot${m.kind === 'video' ? ' video' : ''}" data-i="${i}" style="background-image:url(&quot;${esc(m.thumb)}&quot;)">${m.kind === 'video' ? `<span>${ICON_PLAY}</span>` : ''}</div>`).join('');
   gpFocus();
@@ -2006,7 +2053,7 @@ async function comparePrices(n) {
   if (hit >= 0) { NP.i = hit + 1; priceOk(); }  // the search card is first; with no exact match, the results are there to choose from
 }
 // Store › Prices: IsThereAnyDeal's cheapest shop for each game; choosing one lists every shop
-const money = m => m ? m.amount.toLocaleString(undefined, { style: 'currency', currency: m.currency }) : '';
+const money = m => m ? m.amount.toLocaleString(LOC(undefined), { style: 'currency', currency: m.currency }) : '';
 // A shop's logo where the app has one, else its website's own icon, else its initials on its own colour
 const SHOP_LOGOS = [[/^steam$/i, 'steam', '#1b4a72'], [/epic/i, 'epicgames', '#2f2f33'], [/^gog/i, 'gogdotcom', '#6b2f8f'], [/microsoft/i, 'windows11', '#0067b8'],
   [/^ea\b/i, 'ea', '#b8302f'], [/ubisoft/i, 'ubisoft', '#2456c7'], [/blizzard|battle/i, 'battledotnet', '#0a6fb5'], [/rockstar/i, 'rockstargames', '#a87400']];
@@ -2036,7 +2083,7 @@ const HIST = new Map(), INFO = new Map();
 // Every listed game's history and details, got before it's highlighted (the helper keeps them, so this is quick)
 const AHEAD = { queue: [], busy: 0 };
 function fetchSide(id) {
-  return Promise.all([[HIST, 'history', { points: [], error: 'Couldn’t get the price history.' }], [INFO, 'info', { error: 'Couldn’t get this game’s details.' }]].map(([kept, what, fail]) =>
+  return Promise.all([[HIST, 'history', { points: [], error: T('Couldn’t get the price history.') }], [INFO, 'info', { error: T('Couldn’t get this game’s details.') }]].map(([kept, what, fail]) =>
     kept.has(id) ? null : api(`/api/prices?${what}=` + encodeURIComponent(id)).catch(() => fail).then(r => {
       kept.set(id, r);
       if (r.error) setTimeout(() => kept.delete(id), 5000);  // asked again another time
@@ -2082,18 +2129,18 @@ function priceArt() {
 const priceGame = () => NP.deal || (NP.items[NP.i]?.id ? NP.items[NP.i] : NP.items.find(n => n.id)) || null;
 // A bar for each of the past twelve months: the cheapest it was that month. Green marks the year's best.
 function priceChart(points, currency) {
-  const cash = (v, short) => v.toLocaleString(undefined, { style: 'currency', currency, ...(short ? { currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}) });
+  const cash = (v, short) => v.toLocaleString(LOC(undefined), { style: 'currency', currency, ...(short ? { currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}) });
   const pts = points.map(([t, v]) => [Date.parse(t), v]), now = new Date();
   const months = [...Array(12)].map((_, i) => {
     const from = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1), to = +new Date(from.getFullYear(), from.getMonth() + 1, 1);
     const before = pts.filter(p => p[0] < +from).pop();  // the price it came into the month with
     const seen = [...(before ? [before[1]] : []), ...pts.filter(p => p[0] >= +from && p[0] < to).map(p => p[1])];
-    return { name: from.toLocaleDateString(undefined, { month: 'short' }), price: seen.length ? Math.min(...seen) : null };
+    return { name: from.toLocaleDateString(LOC(undefined), { month: 'short' }), price: seen.length ? Math.min(...seen) : null };
   });
   const all = pts.map(p => p[1]), low = Math.min(...all), high = Math.max(...all), top = Math.max(0, ...months.map(m => m.price || 0));
   return `<div class="mbars">${months.map(m => m.price === null ? `<div><span></span><i style="height:0"></i><small>${m.name}</small></div>`
       : `<div class="${m.price <= low ? 'best' : ''}"><span>${esc(cash(m.price, true))}</span><i style="height:${(m.price / (top || 1) * 100).toFixed(1)}%"></i><small>${m.name}</small></div>`).join('')}</div>
-    <div class="gh-stats"><div><small>Now</small><b>${esc(cash(pts[pts.length - 1][1]))}</b></div><div><small>Lowest</small><b class="gh-good">${esc(cash(low))}</b></div><div><small>Highest</small><b>${esc(cash(high))}</b></div></div>`;
+    <div class="gh-stats"><div><small>${T('Now')}</small><b>${esc(cash(pts[pts.length - 1][1]))}</b></div><div><small>${T('Lowest')}</small><b class="gh-good">${esc(cash(low))}</b></div><div><small>${T('Highest')}</small><b>${esc(cash(high))}</b></div></div>`;
 }
 
 // A description's headings, bullet lists and "Label: value" lines, set out as such
@@ -2108,25 +2155,25 @@ function richText(text) {
   return out + (list ? '</ul>' : '');
 }
 function priceFacts(info) {
-  if (!info) return '<p>Loading details…</p>';
-  const NAMES = { Metascore: 'Metacritic', 'Metacritic User Score': 'User score', Steam: 'Steam reviews' };
+  if (!info) return `<p>${T('Loading details…')}</p>`;
+  const NAMES = { Metascore: 'Metacritic', 'Metacritic User Score': T('User score'), Steam: T('Steam reviews') };
   const scores = (info.reviews || []).filter(r => S[{ Metascore: 'score', Steam: 'scoreSteam', 'Metacritic User Score': 'scoreUsers', OpenCritic: 'scoreOpenCritic' }[r.source]] !== false)
     .map(r => `<div class="gs ${r.score >= 75 ? 'good' : r.score >= 50 ? 'mixed' : 'bad'}"><div class="gs-ring" style="--p:${+r.score}"><b>${+r.score}${r.source === 'Steam' ? '<i>%</i>' : ''}</b></div><small>${esc(NAMES[r.source] || r.source)}</small></div>`).join('');
-  const out = info.released ? new Date(info.released + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const rows = [['Developer', info.developer], ['Publisher', info.publisher !== info.developer && info.publisher], ['Released', out && out + (info.earlyAccess ? ' (early access)' : '')],
-    ['Playing now', info.players ? info.players.toLocaleString() : '']].filter(r => r[1]);
-  const shops = !NP.deal && info.shops?.length ? `<h3>Where to buy</h3><div class="pl-shops">${info.shops.map(d => `<div>${shopLogo(d.shop)}<span>${esc(d.shop)}</span>${d.cut ? `<em>-${d.cut}%</em>` : ''}<b>${d.price.amount ? esc(money(d.price)) : 'Free'}</b></div>`).join('')}</div>` : '';
+  const out = info.released ? new Date(info.released + 'T12:00:00').toLocaleDateString(LOC(undefined), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const rows = [[T('Developer'), info.developer], [T('Publisher'), info.publisher !== info.developer && info.publisher], [T('Released'), out && (info.earlyAccess ? T('{date} (early access)', { date: out }) : out)],
+    [T('Playing now'), info.players ? info.players.toLocaleString(LOC(undefined)) : '']].filter(r => r[1]);
+  const shops = !NP.deal && info.shops?.length ? `<h3>${T('Where to buy')}</h3><div class="pl-shops">${info.shops.map(d => `<div>${shopLogo(d.shop)}<span>${esc(d.shop)}</span>${d.cut ? `<em>-${d.cut}%</em>` : ''}<b>${d.price.amount ? esc(money(d.price)) : T('Free')}</b></div>`).join('')}</div>` : '';
   const media = infoMedia(info);
   const shots = media.length ? `<div class="pl-media">${media.map((m, i) => `<div class="pl-shot${m.kind === 'video' ? ' video' : ''}" data-i="${i}" style="background-image:url(&quot;${esc(m.thumb)}&quot;)">${m.kind === 'video' ? `<span>${ICON_PLAY}</span>` : ''}</div>`).join('')}</div>` : '';
-  const more = [['Achievements', info.achievements], ['Add-ons', info.dlc], ['Controller', info.controller && (info.controller === 'full' ? 'Full support' : 'Partial support')]].filter(r => r[1]);
+  const more = [[T('Achievements'), info.achievements], [T('Add-ons'), info.dlc], [T('Controller'), info.controller && (info.controller === 'full' ? T('Full support') : T('Partial support'))]].filter(r => r[1]);
   const block = (title, text) => text ? `<h3>${title}</h3><div class="pl-text">${richText(text)}</div>` : '';
   rows.push(...more);
   return `${shots}${scores ? `<div class="gs-row">${scores}</div>` : ''}${shops}${info.description ? `<p class="pl-desc">${esc(info.description)}</p>` : ''}
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${info.tags?.length ? `<div class="pl-tags">${info.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${info.features?.length ? `<h3>Features</h3><div class="pl-tags">${info.features.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
-    ${block('About this game', info.about)}${block('Minimum PC requirements', (info.requirements || '').replace(/^Minimum:\s*/i, ''))}${block('Languages', info.languages)}${info.error ? `<p>${esc(info.error)}</p>` : ''}`;
+    ${info.tags?.length ? `<div class="pl-tags">${info.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${info.features?.length ? `<h3>${T('Features')}</h3><div class="pl-tags">${info.features.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${block(T('About this game'), info.about)}${block(T('Minimum PC requirements'), (info.requirements || '').replace(/^Minimum:\s*/i, ''))}${block(T('Languages'), info.languages)}${info.error ? `<p>${esc(info.error)}</p>` : ''}`;
 }
-const infoMedia = info => [...(info?.trailers || []).map(t => ({ kind: 'video', thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || 'Trailer' })),
+const infoMedia = info => [...(info?.trailers || []).map(t => ({ kind: 'video', thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || T('Trailer') })),
   ...(info?.screenshots || []).map(s => ({ kind: 'image', thumb: s.thumb, src: s.full, label: '' }))];
 // the panel: right to step into it, up and down to read, left or B to go back to the list
 function sideFocus(on) {
@@ -2173,7 +2220,7 @@ $('#newspage').addEventListener('click', e => {
   if (shot) openViewer(+shot.dataset.i, infoMedia(INFO.get(priceGame()?.id)));
   if (shop) {
     const n = [...shop.parentNode.children].indexOf(shop), name = INFO.get(priceGame()?.id)?.shops?.[n]?.shop;
-    api('/api/prices', { id: priceGame().id, n }).then(() => toast(`Opening ${name} in your browser`), x => toast(x.message));
+    api('/api/prices', { id: priceGame().id, n }).then(() => toast(T('Opening {name} in your browser', { name })), x => toast(x.message));
   }
 });
 function drawPriceSide() {
@@ -2185,8 +2232,8 @@ function drawPriceSide() {
   if (side.dataset.id !== n.id) { side.scrollTop = 0; side.classList.remove('scrolled'); }
   side.dataset.id = n.id;
   side.innerHTML = `<div class="pl-art" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div><h2>${esc(n.name)}</h2>
-    ${hist?.points?.length && hist.points.every(p => !p[1]) ? '' : '<small>Cheapest price at any shop, month by month</small>'}
-    ${!hist ? '<p>Loading the graph…</p>' : hist.points?.length && hist.points.every(p => !p[1]) ? '<p>Free to play.</p>' : hist.points?.length && currency ? priceChart(hist.points, currency) : `<p>${esc(hist.error || 'No price history for this game.')}</p>`}
+    ${hist?.points?.length && hist.points.every(p => !p[1]) ? '' : `<small>${T('Cheapest price at any shop, month by month')}</small>`}
+    ${!hist ? `<p>${T('Loading the graph…')}</p>` : hist.points?.length && hist.points.every(p => !p[1]) ? `<p>${T('Free to play.')}</p>` : hist.points?.length && currency ? priceChart(hist.points, currency) : `<p>${esc(hist.error || T('No price history for this game.'))}</p>`}
     ${priceFacts(info)}`;
   sideShow();
   if (hist && info) return;
@@ -2209,19 +2256,19 @@ function renderPrices() {
   // the list starts with a search bar; a game's shops are cheapest first, so a shop's place is its number
   NP.items = !p || off ? [] : d ? d.deals || [] : [{ search: true }, ...p.items];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
-  $('#newspage .np-sub').textContent = d ? `${btn('a')} opens the shop · ${btn('b')} goes back to all games` : `${btn('a')} compares shops for a game`;
+  $('#newspage .np-sub').textContent = d ? T('{a} opens the shop · {b} goes back to all games', { a: btn('a'), b: btn('b') }) : T('{button} compares shops for a game', { button: btn('a') });
   drawPageTabs();
   let last = '';
-  if (!p) grid.innerHTML = '<div class="d-empty">Comparing prices…</div>';
-  else if (off) grid.innerHTML = `<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press ${btn('a')} to add it.</div>`;
+  if (!p) grid.innerHTML = `<div class="d-empty">${T('Comparing prices…')}</div>`;
+  else if (off) grid.innerHTML = `<div class="d-empty">${T('Compare prices across shops with a free IsThereAnyDeal key. Press {button} to add it.', { button: btn('a') })}</div>`;
   else if (d) grid.innerHTML = `<div class="pl-list"><div class="pr-head">${d.image ? `<div class="pr-art" style="background-image:url(&quot;${esc(d.image)}&quot;)"></div>` : ''}
-      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.failed ? `Couldn’t load the shops. Press ${btn('a')} to try again` : d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
+      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && T('You own this: {store}', { store: ownedGame(d).source }), d.failed ? T('Couldn’t load the shops. Press {button} to try again', { button: btn('a') }) : d.deals ? Tn(d.deals.length, '{n} shop', '{n} shops') : T('Loading shops…'), d.low && T('Lowest ever {price}', { price: money(d.low) })].filter(Boolean).join(' · '))}</p></div></div>`
     + NP.items.map((n, i) => priceRow(i, i ? '' : 'pr-best', `${shopLogo(n.shop)}
-      <div class="pr-name"><b>${esc(n.shop)}</b><small>${esc([usedShop(n.shop) && 'In your launchers', n.drm && `Activates on ${n.drm}`, n.voucher && `Use code ${n.voucher}`].filter(Boolean).join(' · '))}</small></div>
-      ${i ? '' : '<span class="pr-flag">Best price</span>'}<span class="pr-open">Open shop</span>${cutBadge(n)}<div class="pr-price">${priceTag(n)}</div>`)).join('') + '</div><aside class="pl-side"></aside>';
+      <div class="pr-name"><b>${esc(n.shop)}</b><small>${esc([usedShop(n.shop) && T('In your launchers'), n.drm && T('Activates on {drm}', { drm: n.drm }), n.voucher && T('Use code {code}', { code: n.voucher })].filter(Boolean).join(' · '))}</small></div>
+      ${i ? '' : `<span class="pr-flag">${T('Best price')}</span>`}<span class="pr-open">${T('Open shop')}</span>${cutBadge(n)}<div class="pr-price">${priceTag(n)}</div>`)).join('') + '</div><aside class="pl-side"></aside>';
   else grid.innerHTML = '<div class="pl-list">' + NP.items.map((n, i) => {
-      if (n.search) return priceRow(i, 'pr-search', `${icon('search')}<span>Search for any game</span>`) + (p.error ? `<div class="d-empty">${esc(p.error)}</div>` : '');
-      const head = n.row === last ? '' : `<h3 class="np-month">${esc(last = n.row)}</h3>`;
+      if (n.search) return priceRow(i, 'pr-search', `${icon('search')}<span>${T('Search for any game')}</span>`) + (p.error ? `<div class="d-empty">${esc(p.error)}</div>` : '');
+      const head = n.row === last ? '' : `<h3 class="np-month">${esc(rowName(last = n.row))}</h3>`;
       return head + priceLine(n, i);
     }).join('') + '</div><aside class="pl-side"></aside>';
   newsFocus();
@@ -2234,9 +2281,9 @@ function renderPrices() {
 function priceLine(n, i) {
   const lowest = n.low && n.price.amount <= n.low.amount;
   return priceRow(i, 'pr-line', `<div class="pl-thumb" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
-    <div class="pr-name"><b>${esc(n.name)}</b><small class="${lowest ? 'pr-low' : ''}">${esc([ownedGame(n) && 'Owned', lowest ? 'Lowest price ever' : n.low && `Lowest ever ${money(n.low)}`].filter(Boolean).join(' · '))}</small></div>
+    <div class="pr-name"><b>${esc(n.name)}</b><small class="${lowest ? 'pr-low' : ''}">${esc([ownedGame(n) && T('Owned'), lowest ? T('Lowest price ever') : n.low && T('Lowest ever {price}', { price: money(n.low) })].filter(Boolean).join(' · '))}</small></div>
     <div class="pl-shop">${shopLogo(n.shop)}<span>${esc(n.shop)}${n.shops > 1 ? ` +${n.shops - 1}` : ''}</span></div>
-    <div class="pl-cut">${cutBadge(n)}</div><div class="pr-price">${n.price.amount ? priceTag(n) : '<span class="pr-now">Free</span>'}</div>`);
+    <div class="pl-cut">${cutBadge(n)}</div><div class="pr-price">${n.price.amount ? priceTag(n) : `<span class="pr-now">${T('Free')}</span>`}</div>`);
 }
 // The list carries on with IsThereAnyDeal's hot deals, a page at a time as the end comes near. Not for a search.
 async function moreDeals() {
@@ -2251,7 +2298,7 @@ async function moreDeals() {
   if (r.error) {  // not asked again for 30 seconds (scrolling at the end would ask on every tick); it says so, then tries again by itself
     p.retryAt = Date.now() + 30000;
     if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) {
-      list0?.insertAdjacentHTML('beforeend', `<div class="d-empty pl-moreerr">${esc(typeof r.error === 'string' ? r.error : 'Couldn’t load more deals.')}</div>`);
+      list0?.insertAdjacentHTML('beforeend', `<div class="d-empty pl-moreerr">${esc(typeof r.error === 'string' ? r.error : T('Couldn’t load more deals.'))}</div>`);
       setTimeout(() => { if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) moreDeals(); }, 30000);
     }
     return;
@@ -2265,7 +2312,7 @@ async function moreDeals() {
   const from = NP.items.length;
   NP.items.push(...fresh);
   getAhead(NP.items);
-  list.insertAdjacentHTML('beforeend', (first && fresh.length ? '<h3 class="np-month">Hot deals right now</h3>' : '') + fresh.map((n, k) => priceLine(n, from + k)).join(''));
+  list.insertAdjacentHTML('beforeend', (first && fresh.length ? `<h3 class="np-month">${T('Hot deals right now')}</h3>` : '') + fresh.map((n, k) => priceLine(n, from + k)).join(''));
   list.querySelectorAll('.np-card').forEach((c, i) => { if (i >= from) c.style.animationDelay = `${(i - from) % 16 * 30}ms`; });
   priceArt();
 }
@@ -2274,8 +2321,8 @@ function priceOk() {
   if (NP.price?.connected === false) return connectItad();
   if (d?.failed) { d.failed = false; d.deals = null; renderPrices(); return loadShops(d); }
   if (!n) return;
-  if (n.search) return openSearch(null, priceSearch, { label: 'Game to price', max: 80 });
-  if (d) return api('/api/prices', { id: d.id, n: NP.i }).then(() => toast(`Opening ${n.shop} in your browser`), e => toast(e.message));
+  if (n.search) return openSearch(null, priceSearch, { label: T('Game to price'), max: 80 });
+  if (d) return api('/api/prices', { id: d.id, n: NP.i }).then(() => toast(T('Opening {name} in your browser', { name: n.shop })), e => toast(e.message));
   const deal = NP.deal = { id: n.id, name: n.name, image: n.image, low: n.low, from: NP.i, deals: null };
   NP.i = 0; renderPrices();
   loadShops(deal);
@@ -2329,7 +2376,7 @@ function renderCalendar() {
   $('#newspage .np-sub').textContent = '';
   drawPageTabs();
   NP.items = [];
-  if (!c || !(c.items || []).length) { grid.innerHTML = `<div class="d-empty">${esc(!c ? 'Loading the calendar…' : c.error || 'Nothing here yet.')}</div>`; return; }
+  if (!c || !(c.items || []).length) { grid.innerHTML = `<div class="d-empty">${esc(!c ? T('Loading the calendar…') : c.error || T('Nothing here yet.'))}</div>`; return; }
   const [from, to] = calRange(), today = new Date();
   today.setHours(0, 0, 0, 0);
   if (!c.day || c.day < from || c.day > to) {  // today, else the next day with something out
@@ -2347,7 +2394,7 @@ function drawCalendar() {
   const noDay = c.items.filter(n => !calExact(n) && (n.dated === 'date_month' && n.date ? new Date(n.date * 1000).getMonth() === m && new Date(n.date * 1000).getFullYear() === y : n.mine));
   NP.items = [...picked, ...noDay];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
-  const weekdays = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }));  // 1 Jan 2024 was a Monday
+  const weekdays = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(LOC(undefined), { weekday: 'short' }));  // 1 Jan 2024 was a Monday
   const cells = [...Array(blank)].map(() => '<div class="cal-day empty"></div>');
   for (let d = 1; d <= days; d++) {
     const date = new Date(y, m, d), list = by.get(calKey(date)) || [];
@@ -2356,15 +2403,15 @@ function drawCalendar() {
       <b>${d}</b>${list.some(n => n.mine) ? '<i>★</i>' : ''}${list.length > 1 ? `<em>+${list.length - 1}</em>` : ''}</div>`);
   }
   const row = (n, i) => `<div class="np-card cal-game" data-i="${i}"><div class="cal-thumb" style="background-image:url(&quot;${esc(n.image)}&quot;)"></div>
-    <div><b>${esc(n.name)}</b><small>${esc([n.mine && '★ On your wishlist', ownedGame(n) && 'Owned', n.price, !calExact(n) && (n.when || (n.dated === 'date_month' ? 'This month' : 'No date yet'))].filter(Boolean).join(' · '))}</small></div></div>`;
+    <div><b>${esc(n.name)}</b><small>${esc([n.mine && T('★ On your wishlist'), ownedGame(n) && T('Owned'), n.price, !calExact(n) && (n.when || (n.dated === 'date_month' ? T('This month') : T('No date yet')))].filter(Boolean).join(' · '))}</small></div></div>`;
   grid.innerHTML = `<div class="cal-month">
       <div class="cal-head"><button class="cal-nav" data-m="-1"${new Date(y, m, 1) <= from ? ' disabled' : ''}>‹</button>
-        <h2>${esc(day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))}</h2>
+        <h2>${esc(day.toLocaleDateString(LOC(undefined), { month: 'long', year: 'numeric' }))}</h2>
         <button class="cal-nav" data-m="1"${new Date(y, m + 1, 0) >= to ? ' disabled' : ''}>›</button></div>
       <div class="cal-grid">${weekdays.map(w => `<span class="cal-wd">${esc(w)}</span>`).join('')}${cells.join('')}</div></div>
-    <aside class="cal-side"><h3>${esc(day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-      ${picked.map(row).join('') || '<p>No releases listed for this day.</p>'}
-      ${noDay.length ? `<h3>No exact day yet</h3>${noDay.map((n, i) => row(n, picked.length + i)).join('')}` : ''}</aside>`;
+    <aside class="cal-side"><h3>${esc(day.toLocaleDateString(LOC(undefined), { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+      ${picked.map(row).join('') || `<p>${T('No releases listed for this day.')}</p>`}
+      ${noDay.length ? `<h3>${T('No exact day yet')}</h3>${noDay.map((n, i) => row(n, picked.length + i)).join('')}` : ''}</aside>`;
   calFocus();
 }
 function calFocus() {
@@ -2412,18 +2459,18 @@ function renderWishlist() {
   const w = NP.wish, grid = $('#newspage .np-grid');
   NP.items = w?.items || [];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
-  $('#newspage .np-sub').textContent = 'Your wishlists';
+  $('#newspage .np-sub').textContent = T('Your wishlists');
   drawPageTabs();
-  const when = n => n.when || (n.date ? fmtDate(n.date) : 'Date to be announced');
-  const group = n => n.soon ? 'Coming soon' : n.off ? 'On sale' : 'Out now';
+  const when = n => n.when || (n.date ? fmtDate(n.date) : T('Date to be announced'));
+  const group = n => n.soon ? T('Coming soon') : n.off ? T('On sale') : T('Out now');
   let last = '';
-  grid.innerHTML = !w ? '<div class="d-empty">Loading your wishlist…</div>'
+  grid.innerHTML = !w ? `<div class="d-empty">${T('Loading your wishlist…')}</div>`
     : NP.items.length ? NP.items.map((n, i) => {
       const head = group(n) === last ? '' : `<h3 class="np-month">${last = group(n)}</h3>`;
       const fresh = !n.soon && n.off && w.fresh?.includes(n.appid);
-      return head + steamCard(n, i, fresh ? 'New deal' : '', n.soon ? when(n) : '');
+      return head + steamCard(n, i, fresh ? T('New deal') : '', n.soon ? when(n) : '');
     }).join('')
-    : `<div class="d-empty">${esc(w.error || 'Nothing here yet.')}${w.connected ? '' : `Connect Steam to see your wishlist (press ${btn('a')}), or GOG in Settings › Accounts.`}</div>`;
+    : `<div class="d-empty">${esc(w.error || T('Nothing here yet.'))}${w.connected ? '' : T('Connect Steam to see your wishlist (press {button}), or GOG in Settings › Accounts.', { button: btn('a') })}</div>`;
   newsFocus();
 }
 function renderNewsPage() {
@@ -2434,18 +2481,18 @@ function renderNewsPage() {
   const games = NP.tab === 'games', list = games ? NP.games : NP.updates, grid = $('#newspage .np-grid');
   NP.items = list || [];
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
-  $('#newspage .np-sub').textContent = games ? 'The latest from your Steam games' : `Updates to Ultra Front End${NP.version ? ` · you have version ${NP.version}` : ''}`;
+  $('#newspage .np-sub').textContent = games ? T('The latest from your Steam games') : T('Updates to Ultra Front End') + (NP.version ? ' · ' + T('you have version {version}', { version: NP.version }) : '');
   drawPageTabs();
-  if (!list) grid.innerHTML = `<div class="d-empty">${games ? 'Loading news from your games…' : 'Loading what’s new…'}</div>`;
+  if (!list) grid.innerHTML = `<div class="d-empty">${games ? T('Loading news from your games…') : T('Loading what’s new…')}</div>`;
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
       <div class="nb"><div class="ng">${esc(n.game)}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div></div></div>`).join('')
-    : NP.gamesDown ? '<div class="d-empty">Couldn’t reach Steam’s news just now. Check your connection, then open News again.</div>'
-    : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : `<br>Press ${btn('a')} to connect Steam.`}</div>`;
+    : NP.gamesDown ? `<div class="d-empty">${T('Couldn’t reach Steam’s news just now. Check your connection, then open News again.')}</div>`
+    : `<div class="d-empty">${T('No news yet. Connect Steam or add Steam games to see their news here.')}${LIB.some(g => g.appid) ? '' : `<br>${T('Press {button} to connect Steam.', { button: btn('a') })}`}</div>`;
   else grid.innerHTML = list.length ? list.map(relPicture).map((n, i) => `<div class="np-card np-rel${n.image ? ' own' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni"${n.image ? ` style="background-image:linear-gradient(180deg, rgba(4, 8, 20, 0) 40%, rgba(4, 8, 20, .7)), url(&quot;${esc(n.image)}&quot;)"` : ''}>${n.image ? '' : `<span class="np-ver">${esc(n.version)}</span>`}${n.state ? `<span class="np-state ${n.state}">${RELEASE_STATE[n.state]}</span>` : ''}</div>
       <div class="nb"><div class="ng">Ultra Front End</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}</div></div></div>`).join('')
-    : `<div class="d-empty">${esc(NP.upErr || 'Nothing here yet.')}</div>`;
+    : `<div class="d-empty">${esc(NP.upErr || T('Nothing here yet.'))}</div>`;
   newsFocus();
 }
 // A release's own picture: the helper names it (image), or it's the first picture in its notes (an older helper)
@@ -2525,13 +2572,13 @@ $('#newspage').addEventListener('click', e => {
 // covers; choosing one jumps to it in the row and opens its details.
 const SR = { open: false, zone: 'kb', row: 1, col: 0, r: 0, results: [], scope: null, prompt: null, entry: null, shift: false };  // scope: 'pc' / 'emu' from the Library / Emulators page
 // laid out like a real keyboard (the rows are staggered in styles.css)
-const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ['Space', 'Clear']];
+const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', [N('Space'), N('Clear')]];
 // Typing into a Settings field (SR.entry) adds Shift, the symbols names and keys use, and Paste
-const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', 'Paste', 'Done']];
+const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', N('Paste'), N('Done')]];
 // The #+= key swaps the letters for every other symbol (Wi-Fi passwords and keys use them); ABC swaps back. Same five rows, so the highlight stays put.
 const KB_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', 'Space', 'Clear', 'Paste', 'Done']];
 // A secret (password, key) gets a Show / Hide key before Done; on the symbols page Done is last in the same way
-const kbRows = () => !SR.entry ? KB_ROWS : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? 'Hide' : 'Show', 'Done'] : row);
+const kbRows = () => !SR.entry ? KB_ROWS : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? N('Hide') : N('Show'), 'Done'] : row);
 // (Done joins only the last row of the naming keyboard: the number row is an array too)
 const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry && r === kbRows().length - 1 ? [...row, 'Done'] : row; };
 const kbCase = k => SR.shift ? k : k.toLowerCase();
@@ -2543,7 +2590,7 @@ function openSearch(scope = null, prompt = null, entry = null) {
   SR.under = under;
   SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.sym = false; SR.reveal = false; SR.typed = false;
   $('#srq').type = entry?.secret ? 'password' : 'text';  // dots until Show is chosen
-  $('#srq').placeholder = entry ? entry.label : prompt ? 'Name your collection' : scope === 'pc' ? 'Search your PC games' : scope === 'emu' ? 'Search your ROMs' : 'Search your games';
+  $('#srq').placeholder = entry ? entry.label : prompt ? T('Name your collection') : scope === 'pc' ? T('Search your PC games') : scope === 'emu' ? T('Search your ROMs') : T('Search your games');
   document.body.classList.add('search-open'); $('#search').classList.toggle('entry', !!entry); $('#search').classList.toggle('asks', !!(entry || prompt));
   kbDraw();
   $('#srq').value = entry ? val(entry.id) : ''; searchRun(); tick(600, .07);
@@ -2551,8 +2598,8 @@ function openSearch(scope = null, prompt = null, entry = null) {
 function kbDraw() {
   $('#search .sr-kb').classList.toggle('sym', !!(SR.entry && SR.sym));  // (the symbols page has no wide Shift key)
   $('#search .sr-kb').innerHTML = kbRows().map((_, r) => `<div class="sr-krow">${kbRow(r).map((k, c) =>
-    `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Space' ? ' space' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ Delete' : k === 'Shift' ? '⇧ Shift'
-      : k.length > 1 ? k : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it
+    `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Space' ? ' space' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ ' + T('Delete') : k === 'Shift' ? '⇧ ' + T('Shift')
+      : k.length > 1 ? Tv(k) : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it
 }
 function closeSearch() {
   const entry = SR.entry, under = SR.under;
@@ -2570,9 +2617,9 @@ function fieldKeyboard(it) {
 async function kbPaste() {
   let t;
   // through the helper: the window would ask permission first, in a prompt a controller can't answer
-  try { t = API ? (await api('/api/clipboard', {})).text : await navigator.clipboard.readText(); } catch { return toast('Couldn’t read the clipboard'); }
+  try { t = API ? (await api('/api/clipboard', {})).text : await navigator.clipboard.readText(); } catch { return toast(T('Couldn’t read the clipboard')); }
   if (!SR.open) return;
-  if (!t) return toast('Nothing to paste');
+  if (!t) return toast(T('Nothing to paste'));
   $('#srq').value += t; tick(760, .04); searchRun();
 }
 // A real keyboard types straight in (the box only shows the text, so the D-pad never moves a text cursor); typing
@@ -2587,11 +2634,11 @@ const afterKey = () => { SR.typed = true; if (SR.prompt) kbToDone(); else if (SR
 function entryKey(ch) { $('#srq').value += ch; tick(760, .03); kbToDone(); searchRun(); }
 function searchRun() {
   const q = $('#srq'), max = SR.entry ? SR.entry.max : SR.prompt && 40;  // the longest name the helper keeps
-  if (max && q.value.length > max) { q.value = q.value.slice(0, max); toast(`${max} characters at most`, 1600); }
+  if (max && q.value.length > max) { q.value = q.value.slice(0, max); toast(T('{n} characters at most', { n: max }), 1600); }
   if (SR.prompt) {
     SR.results = [];
-    $('#search .sr-results').innerHTML = SR.entry ? `<div class="d-empty"><b>${esc(SR.entry.label)}</b><br>Type it here, then choose Done.</div>`
-      : '<div class="d-empty">Type a name, then choose Done.</div>';
+    $('#search .sr-results').innerHTML = SR.entry ? `<div class="d-empty"><b>${esc(SR.entry.label)}</b><br>${T('Type it here, then choose Done.')}</div>`
+      : `<div class="d-empty">${T('Type a name, then choose Done.')}</div>`;
     if (SR.entry) q.scrollLeft = q.scrollWidth;  // a long key shows its end, where the typing is
     return searchFocus();
   }
@@ -2606,7 +2653,7 @@ function searchRun() {
   $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}">
       <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(platformOf(g))}</div></div>`).join('')
-    : `<div class="d-empty">${words.length ? 'No games match that.' : 'Start typing to find a game.'}</div>`;
+    : `<div class="d-empty">${words.length ? T('No games match that.') : T('Start typing to find a game.')}</div>`;
   searchFocus();
 }
 // Y (or a right-click) on a result: that game's menu, the same as on Home
@@ -2626,7 +2673,7 @@ function searchType(k) {
   if (k === 'Show' || k === 'Hide') { SR.reveal = !SR.reveal; q.type = SR.reveal ? 'text' : 'password'; tick(640, .04); kbDraw(); return searchFocus(); }
   if (k === 'Done') {
     const name = q.value.trim().split(' ').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' '), done = SR.prompt;
-    if (!name) return toast('Type a name first');
+    if (!name) return toast(T('Type a name first'));
     closeSearch();
     return done(name);
   }
@@ -2680,15 +2727,15 @@ $('#search').addEventListener('click', e => {
 // A full grid of your games, PC and emulated. LB/RB pick a category (installed, a store or console, a genre), X changes
 // the order, Y is the game's menu, A opens its details.
 const LP = { open: false, cat: 0, sort: 0, i: 0, cats: [], zone: 'grid', h: 0 };  // zone 'head': the Search / Sort buttons
-const LP_SORTS = [['A–Z', (a, b) => a.title.localeCompare(b.title)], ['Recently played', byRecent],
-  ['Most played', (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)]];
+const LP_SORTS = [[T('A–Z'), (a, b) => a.title.localeCompare(b.title)], [T('Recently played'), byRecent],
+  [T('Most played'), (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)]];
 const lpBase = () => LIB.filter(g => !g.hidden);
 function lpCategories() {
-  const base = lpBase(), cats = [{ name: 'All', has: () => true }];
+  const base = lpBase(), cats = [{ name: 'All', label: T('All'), has: () => true }];
   const count = f => base.filter(f).length;
-  if (count(g => g.favorite)) cats.push({ name: 'Favourites', has: g => g.favorite });
+  if (count(g => g.favorite)) cats.push({ name: 'Favourites', label: T('Favourites'), has: g => g.favorite });
   [...new Set(base.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b)).forEach(n => cats.push({ name: n, has: g => (g.collections || []).includes(n) }));
-  if (count(g => g.installed !== false) && count(g => g.installed === false)) cats.push({ name: 'Installed', has: g => g.installed !== false });
+  if (count(g => g.installed !== false) && count(g => g.installed === false)) cats.push({ name: 'Installed', label: T('Installed'), has: g => g.installed !== false });
   const pc = base.filter(g => g.source !== 'Emulators'), roms = base.filter(g => g.source === 'Emulators');
   const stores = g => g.copies ? g.copies.map(c => c.source) : [g.source];  // a game owned on several stores is listed under each
   [...new Set(pc.flatMap(stores))].sort((a, b) => pc.filter(g => stores(g).includes(b)).length - pc.filter(g => stores(g).includes(a)).length)
@@ -2702,9 +2749,9 @@ function lpCategories() {
 }
 const lpItems = () => lpBase().filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
 function openLibraryPage(mode) {  // 'emu' (Home's Emulators button): the same page, opened on the first console
-  if (!LIB.length) return toast('No games yet. Open Settings to add your libraries and accounts.');
+  if (!LIB.length) return toast(T('No games yet. Open Settings to add your libraries and accounts.'));
   const cats = lpCategories(), first = mode === 'emu' ? cats.findIndex(c => c.platform) : 0;
-  if (first < 0) return toast('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves', 6000);
+  if (first < 0) return toast(T('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves'), 6000);
   Object.assign(LP, { open: true, cat: first, i: 0, zone: 'grid', h: 0, cats });
   document.body.classList.add('lib-open'); tick(600, .07); renderLibraryPage();
 }
@@ -2716,19 +2763,19 @@ function lpCat(dir) {
   const n = clamp(LP.cat + dir, 0, LP.cats.length - 1);
   if (n !== LP.cat) { LP.cat = n; LP.i = 0; tick(760, .04); renderLibraryPage(); $('#libpage .lp-grid').scrollTop = 0; }
 }
-function lpSort() { LP.sort = (LP.sort + 1) % LP_SORTS.length; LP.i = 0; tick(680, .04); renderLibraryPage(); toast(`Sorted: ${LP_SORTS[LP.sort][0]}`, 1400); }
+function lpSort() { LP.sort = (LP.sort + 1) % LP_SORTS.length; LP.i = 0; tick(680, .04); renderLibraryPage(); toast(T('Sorted: {order}', { order: LP_SORTS[LP.sort][0] }), 1400); }
 function renderLibraryPage() {
   const items = LP.shown = lpItems(), cat = LP.cats[LP.cat];  // (LP.shown: what's drawn, which a rescan doesn't change)
-  $('#libpage .lp-head').innerHTML = `<div><h1>Library</h1>
-      <div class="np-sub">${items.length} game${items.length === 1 ? '' : 's'}${cat && cat.name !== 'All' ? ` · ${esc(cat.name)}` : ''} · ${btn('lb')} and ${btn('rb')} change category</div></div>
-    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}Search</div><div class="lp-btn lp-sort"><b>${btn('x')}</b> Sort: ${LP_SORTS[LP.sort][0]}</div></div>`;
+  $('#libpage .lp-head').innerHTML = `<div><h1>${T('Library')}</h1>
+      <div class="np-sub">${Tn(items.length, '{n} game', '{n} games')}${cat && cat.name !== 'All' ? ` · ${esc(cat.label || cat.name)}` : ''} · ${T('{lb} and {rb} change category', { lb: btn('lb'), rb: btn('rb') })}</div></div>
+    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}${T('Search')}</div><div class="lp-btn lp-sort"><b>${btn('x')}</b> ${T('Sort: {order}', { order: LP_SORTS[LP.sort][0] })}</div></div>`;
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
-      c.platform ? tabIcon(c.name) : ''}${c.platform && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
+      c.platform ? tabIcon(c.name) : ''}${c.platform && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.label || c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
       <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(g.source === 'Emulators' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
-    : '<div class="d-empty">No games here.</div>';
+    : `<div class="d-empty">${T('No games here.')}</div>`;
   lpFocus();
 }
 // A cover over the game's name, which shows when there's no art or it fails to load (as on the home row)
@@ -2838,9 +2885,9 @@ $('#libpage').addEventListener('contextmenu', e => {
 const AL = { open: false, all: [], view: 'screenshot', i: 0, still: true };
 const albumItems = () => AL.all.filter(c => c.kind === AL.view);
 const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-const fmtWhen = t => `${fmtDate(t)} · ${new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true, ...zoneOpt() })}`;
+const fmtWhen = t => `${fmtDate(t)} · ${new Date(t * 1000).toLocaleTimeString(LOC([]), { hour: 'numeric', minute: '2-digit', ...H12, ...zoneOpt() })}`;
 async function openAlbum() {
-  if (!API) return toast('Start the frontend with Start Frontend.bat to see your album');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat to see your album'));
   AL.open = true; AL.i = 0;
   document.body.classList.add('album-open');
   tick(600, .07);
@@ -2854,7 +2901,7 @@ function albumTab(dir) {
 }
 function renderAlbum() {
   const count = k => AL.all.filter(c => c.kind === k).length;
-  $('#albumpage .al-tabs').innerHTML = [['screenshot', 'Screenshots'], ['video', 'Gameplay']].map(([k, label]) =>
+  $('#albumpage .al-tabs').innerHTML = [['screenshot', T('Screenshots')], ['video', T('Gameplay')]].map(([k, label]) =>
     `<div class="al-tab${AL.view === k ? ' sel' : ''}" data-k="${k}">${label}<span>${count(k)}</span></div>`).join('');
   const items = albumItems();
   let html = '', game = null;
@@ -2863,11 +2910,11 @@ function renderAlbum() {
     html += `<div class="al-card${c.kind === 'video' ? ' video' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 30}ms">
       <div class="al-img"><img src="/api/album/thumb?id=${encodeURIComponent(c.id)}" alt="" loading="lazy" onload="this.classList.add('in')" onerror="this.remove()"></div>
       <div class="al-meta">${esc(fmtWhen(c.created))}${c.kind === 'video' && c.duration ? ` · ${fmtClock(c.duration)}` : ''}</div>
-      <button class="al-more" aria-label="More: open or delete">${icon('more')}</button></div>`;
+      <button class="al-more" aria-label="${esc(T('More: open or delete'))}">${icon('more')}</button></div>`;
   });
-  const how = `In a game, use the in-game menu, or hold ${btn('view', 0, 1, 1)} and press ${btn('rb', 0, 1, 1)} for a screenshot and ${btn('view', 0, 1, 1)} + ${btn('lb', 0, 1, 1)} to start or stop recording.`;
-  $('#albumpage .al-grid').innerHTML = html || `<div class="d-empty">${AL.still ? (AL.view === 'video' ? 'No gameplay recordings yet.' : 'No screenshots yet.') : 'Take a screenshot or record a video from the in-game menu while you play, and it shows up here.'}</div>`;
-  $('#albumpage .np-sub').textContent = how + (items.length ? ` Press ${btn('y')} (or ⋯) to trim, export for sharing or delete one.` : '');
+  const how = T('In a game, use the in-game menu, or hold {view} and press {rb} for a screenshot and {view} + {lb} to start or stop recording.', { view: btn('view', 0, 1, 1), rb: btn('rb', 0, 1, 1), lb: btn('lb', 0, 1, 1) });
+  $('#albumpage .al-grid').innerHTML = html || `<div class="d-empty">${AL.still ? (AL.view === 'video' ? T('No gameplay recordings yet.') : T('No screenshots yet.')) : T('Take a screenshot or record a video from the in-game menu while you play, and it shows up here.')}</div>`;
+  $('#albumpage .np-sub').textContent = how + (items.length ? ' ' + T('Press {button} (or ⋯) to trim, export for sharing or delete one.', { button: btn('y') }) : '');
   albumFocus();
 }
 function albumFocus() {
@@ -2886,30 +2933,30 @@ function albumMore(i = AL.i) {
 // What can be done with one capture: open it, trim a video, export it for sharing, delete it
 function captureMenu(c, open, afterDelete) {
   const video = c.kind === 'video', what = video ? 'video' : 'screenshot';
-  sysMenu(video ? 'Gameplay video' : 'Screenshot', [
-    ...(open ? [{ label: video ? 'Play' : 'View', ic: video ? ICON_PLAY : icon('image'), run: open }] : []),
-    ...(video ? [{ label: 'Trim and export', ic: icon('sliders'), run: () => setTimeout(() => openTrim(c), 0) }] : []),
-    { label: video ? 'Export for sharing' : 'Export for sharing', ic: icon('download'), run: () => setTimeout(() => exportMenu(c), 0) },
-    { label: `Delete this ${what}`, ic: icon('close'), warn: true, run: () => setTimeout(() => albumDelete(c, afterDelete), 0) },
+  sysMenu(video ? T('Gameplay video') : T('Screenshot'), [
+    ...(open ? [{ label: video ? T('Play') : T('View'), ic: video ? ICON_PLAY : icon('image'), run: open }] : []),
+    ...(video ? [{ label: T('Trim and export'), ic: icon('sliders'), run: () => setTimeout(() => openTrim(c), 0) }] : []),
+    { label: video ? T('Export for sharing') : T('Export for sharing'), ic: icon('download'), run: () => setTimeout(() => exportMenu(c), 0) },
+    { label: (what === 'video' ? T('Delete this video') : T('Delete this screenshot')), ic: icon('close'), warn: true, run: () => setTimeout(() => albumDelete(c, afterDelete), 0) },
   ]);
 }
 // The sizes to export in, from the app (the same list it makes them with)
 let EXPORT_PRESETS = null;
 async function exportMenu(c, range) {
-  try { EXPORT_PRESETS ||= await api('/api/album/presets'); } catch (e) { return toast(/404/.test(e.message) ? 'This needs the latest frontend update.' : e.message); }
+  try { EXPORT_PRESETS ||= await api('/api/album/presets'); } catch (e) { return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
   const list = EXPORT_PRESETS[c.kind === 'video' ? 'video' : 'screenshot'];
-  sysMenu(range ? `Export ${fmtClock(range.end - range.start)} clip` : 'Export as', list.map(p => ({ label: p.label, ic: icon(c.kind === 'video' ? 'album' : 'image'), run: () => setTimeout(() => exportCapture(c, p, range), 0) })));
+  sysMenu(range ? T('Export {length} clip', { length: fmtClock(range.end - range.start) }) : T('Export as'), list.map(p => ({ label: p.label, ic: icon(c.kind === 'video' ? 'album' : 'image'), run: () => setTimeout(() => exportCapture(c, p, range), 0) })));
 }
 async function exportCapture(c, preset, range) {
-  toast(c.kind === 'video' ? 'Exporting the video… this can take a minute' : 'Exporting…', 60000);
+  toast(c.kind === 'video' ? T('Exporting the video… this can take a minute') : T('Exporting…'), 60000);
   let r;
   try { r = await api('/api/album/export', { id: c.id, preset: preset.id, ...(range || {}) }); } catch (e) { return toast(e.message, 5000); }
-  toast(`Saved: ${r.name}`, 3500);
+  toast(T('Saved: {name}', { name: r.name }), 3500);
   const mb = r.size / 1048576;
-  sysMenu(`Saved · ${mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(r.size / 1024))} KB`}`, [
-    { label: 'Done', ic: icon('back'), run: () => {} },
-    { label: 'Show in folder', ic: icon('folder'), run: () => api('/api/album/reveal', { path: r.path }).catch(e => toast(e.message)) },
-    { label: 'Export another size', ic: icon('download'), run: () => setTimeout(() => exportMenu(c, range), 0) },
+  sysMenu(T('Saved · {size}', { size: mb >= 1 ? `${fixed(mb, 1)} MB` : `${Math.max(1, Math.round(r.size / 1024))} KB` }), [
+    { label: T('Done'), ic: icon('back'), run: () => {} },
+    { label: T('Show in folder'), ic: icon('folder'), run: () => api('/api/album/reveal', { path: r.path }).catch(e => toast(e.message)) },
+    { label: T('Export another size'), ic: icon('download'), run: () => setTimeout(() => exportMenu(c, range), 0) },
   ]);
 }
 // ---------- trimming a video, all with the controller ----------
@@ -2920,12 +2967,12 @@ function openTrim(c) {
   $('#viewer video')?.pause();  // opened from the viewer: the video playing behind it stops
   TR.open = true; TR.c = c; TR.which = 'start'; TR.start = 0; TR.dur = c.duration || 0; TR.end = TR.dur;
   const box = $('#trimmer');
-  box.innerHTML = `<div class="tr-head"><h2>Trim</h2><span>${esc(c.title)}</span></div>
+  box.innerHTML = `<div class="tr-head"><h2>${T('Trim')}</h2><span>${esc(c.title)}</span></div>
     <video class="tr-video" src="/api/album/file?id=${encodeURIComponent(c.id)}" preload="auto" playsinline></video>
     <div class="tr-bar"><div class="tr-keep"></div><i class="tr-mark s"></i><i class="tr-mark e"></i><b class="tr-now"></b></div>
     <div class="tr-times"><span class="tr-s"></span><span class="tr-len"></span><span class="tr-e"></span></div>
-    <div class="tr-hint">Left and right move it · Up: start, Down: end · ${btn('lb')} and ${btn('rb')}: 5 seconds · ${btn('a')} plays · ${btn('y')} exports · ${btn('b')} goes back</div>
-    <div class="tr-btns"><button class="tr-b" data-a="play">Play</button><button class="tr-b" data-a="export">Export</button><button class="tr-b" data-a="back">Back</button></div>`;
+    <div class="tr-hint">${T('Left and right move it · Up: start, Down: end · {lb} and {rb}: 5 seconds · {a} plays · {y} exports · {b} goes back', { lb: btn('lb'), rb: btn('rb'), a: btn('a'), y: btn('y'), b: btn('b') })}</div>
+    <div class="tr-btns"><button class="tr-b" data-a="play">${T('Play')}</button><button class="tr-b" data-a="export">${T('Export')}</button><button class="tr-b" data-a="back">${T('Back')}</button></div>`;
   const v = box.querySelector('video');
   v.addEventListener('loadedmetadata', () => { if (isFinite(v.duration) && v.duration > 0) { TR.dur = v.duration; if (!TR.end || TR.end > TR.dur) TR.end = TR.dur; trimDraw(); } });
   v.addEventListener('timeupdate', () => { if (!v.paused && v.currentTime >= TR.end) v.pause(); trimDraw(); });
@@ -2939,8 +2986,8 @@ function trimDraw() {
   box.querySelector('.tr-mark.s').classList.toggle('on', TR.which === 'start'); box.querySelector('.tr-mark.e').classList.toggle('on', TR.which === 'end');
   box.querySelector('.tr-now').style.left = pct(v?.currentTime || 0);
   const f = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-  box.querySelector('.tr-s').textContent = `Start ${f(TR.start)}`; box.querySelector('.tr-e').textContent = `End ${f(TR.end)}`;
-  box.querySelector('.tr-len').textContent = `${f(TR.end - TR.start)} kept`;
+  box.querySelector('.tr-s').textContent = T('Start {time}', { time: f(TR.start) }); box.querySelector('.tr-e').textContent = T('End {time}', { time: f(TR.end) });
+  box.querySelector('.tr-len').textContent = T('{time} kept', { time: f(TR.end - TR.start) });
   box.querySelector('.tr-s').classList.toggle('on', TR.which === 'start'); box.querySelector('.tr-e').classList.toggle('on', TR.which === 'end');
 }
 function trimMove(sec) {
@@ -2964,13 +3011,13 @@ $('#trimmer').addEventListener('click', e => {
 function albumDelete(c = albumItems()[AL.i], after) {
   if (!c) return;
   const what = c.kind === 'video' ? 'video' : 'screenshot';
-  sysMenu(`Delete this ${what}?`, [{ label: 'Cancel', ic: icon('back'), run: () => {} }, { label: 'Move to Recycle Bin', ic: icon('close'), warn: true, run: async () => {
-    try { await api('/api/album/delete', { id: c.id }); } catch (e) { return toast(/404/.test(e.message) ? 'This needs the latest frontend update.' : e.message); }
+  sysMenu(what === 'video' ? T('Delete this video?') : T('Delete this screenshot?'), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Move to Recycle Bin'), ic: icon('close'), warn: true, run: async () => {
+    try { await api('/api/album/delete', { id: c.id }); } catch (e) { return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
     AL.all = AL.all.filter(x => x.id !== c.id);
     AL.i = clamp(AL.i, 0, Math.max(0, albumItems().length - 1));
     if (AL.open) renderAlbum();
     after?.();
-    toast(`Moved to the Recycle Bin`);
+    toast(T('Moved to the Recycle Bin'));
   } }]);
 }
 // The viewer showing your own captures: ⋯ (or Y) deletes the one on screen, and moves on to the next
@@ -3007,7 +3054,7 @@ function albumMove(dx, dy) {
 function albumOpen() {
   const items = albumItems();
   if (!items[AL.i]) return;
-  openViewer(AL.i, items.map(c => ({ kind: c.kind === 'video' ? 'video' : 'image', badge: c.kind === 'video' ? 'Gameplay' : 'Screenshot',
+  openViewer(AL.i, items.map(c => ({ kind: c.kind === 'video' ? 'video' : 'image', badge: c.kind === 'video' ? T('Gameplay') : T('Screenshot'),
     thumb: `/api/album/thumb?id=${encodeURIComponent(c.id)}`, src: `/api/album/file?id=${encodeURIComponent(c.id)}`,
     label: `${c.title} · ${fmtWhen(c.created)}`, capture: c.id })));
 }
@@ -3025,16 +3072,16 @@ const Q = { open: false, game: null, i: 0, items: [] };
 // made: never a copy, or a "fixed" build (those are often password stealers).
 function portUpdates(g) {
   openSearch(null, async text => {
-    try { const r = await api('/api/ports/updates', { id: g.id, repo: text.trim() }); toast(r.repo ? `${g.title} now updates from ${r.repo}` : `${g.title} no longer updates from GitHub`, 4000); }
+    try { const r = await api('/api/ports/updates', { id: g.id, repo: text.trim() }); toast(r.repo ? T('{title} now updates from {repo}', { title: g.title, repo: r.repo }) : T('{title} no longer updates from GitHub', { title: g.title }), 4000); }
     catch (e) { toast(e.message, 6000); }
-  }, { id: 'port-repo', label: `${g.title}: its GitHub project, as owner/name (leave empty to stop)`, max: 100 });
+  }, { id: 'port-repo', label: T('{title}: its GitHub project, as owner/name (leave empty to stop)', { title: g.title }), max: 100 });
 }
 function quickItems(g) {
   const svg = n => n === 'play' ? ICON_PLAY : icon(n);
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
-    ...(canPause(g) ? [{ label: 'Pause game', ic: svg('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? `Press ${btn('a')} again to close` : 'Close game', ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
-    ...(D.open ? [] : [{ label: 'Game details', ic: svg('info'), run: () => openFromPage(g) }]),
+    ...(canPause(g) ? [{ label: T('Pause game'), ic: svg('bolt'), run: () => pauseGame(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? T('Press {button} again to close', { button: btn('a') }) : T('Close game'), ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
+    ...(D.open ? [] : [{ label: T('Game details'), ic: svg('info'), run: () => openFromPage(g) }]),
     ...gameItems(g),
   ];
 }
@@ -3043,45 +3090,45 @@ function quickItems(g) {
 function gameItems(g) {
   const svg = icon;
   return [
-    { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
-    { label: 'Collections', ic: svg('library'), run: () => openCollections(g) },
-    ...(g.copies?.length > 1 ? [{ label: 'Play from', ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
+    { label: g.favorite ? T('Remove from Favourites') : T('Add to Favourites'), ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
+    { label: T('Collections'), ic: svg('library'), run: () => openCollections(g) },
+    ...(g.copies?.length > 1 ? [{ label: T('Play from'), ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
     // a PC port added from its program: it can keep itself up to date from its own GitHub project
-    ...(g.port ? [{ label: 'Updates from GitHub', ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
-    { label: 'Artwork', ic: svg('image'), run: () => openArtMenu(g) },
-    { label: 'Rename', ic: svg('keyboard'), run: () => renameGame(g) },
-    ...(g.renamed ? [{ label: 'Restore original name', ic: svg('reset'), run: () => setGameName(g, '') }] : []),
-    ...(g.source !== 'Emulators' || g.appPath ? [{ label: 'App location', ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
-    ...(API ? [{ label: `Display mode: ${g.display ? `${g.display.w} × ${g.display.h}, ${g.display.hz} Hz` : 'desktop'}`, ic: svg('sliders'), run: () => gameDisplay(g) },
-      { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
+    ...(g.port ? [{ label: T('Updates from GitHub'), ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
+    { label: T('Artwork'), ic: svg('image'), run: () => openArtMenu(g) },
+    { label: T('Rename'), ic: svg('keyboard'), run: () => renameGame(g) },
+    ...(g.renamed ? [{ label: T('Restore original name'), ic: svg('reset'), run: () => setGameName(g, '') }] : []),
+    ...(g.source !== 'Emulators' || g.appPath ? [{ label: T('App location'), ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
+    ...(API ? [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
+      { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
     ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
-    { label: g.hidden ? 'Unhide game' : 'Hide game', ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
+    { label: g.hidden ? T('Unhide game') : T('Hide game'), ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
   ];
 }
 function openArtMenu(g) {
   const svg = icon;
-  sysMenu('Artwork', [
-    { label: 'Change cover', ic: svg('image'), run: () => openGame(g, 'cover') },
-    { label: 'Change logo', ic: svg('image'), run: () => openGame(g, 'logo') },
-    { label: 'Change background', ic: svg('wide'), run: () => openGame(g, 'hero') },
-    ...(g.custom ? [{ label: 'Reset cover', ic: svg('reset'), run: () => resetArt(g, 'cover') }] : []),
-    ...(g.customLogo ? [{ label: 'Reset logo', ic: svg('reset'), run: () => resetArt(g, 'logo') }] : []),
-    ...(g.customHero ? [{ label: 'Reset background', ic: svg('reset'), run: () => resetArt(g, 'hero') }] : []),
-    { label: `Full-screen game art: ${S.artBg ? 'On' : 'Off'}`, ic: svg('wide'), run: toggleArtBg },
+  sysMenu(T('Artwork'), [
+    { label: T('Change cover'), ic: svg('image'), run: () => openGame(g, 'cover') },
+    { label: T('Change logo'), ic: svg('image'), run: () => openGame(g, 'logo') },
+    { label: T('Change background'), ic: svg('wide'), run: () => openGame(g, 'hero') },
+    ...(g.custom ? [{ label: T('Reset cover'), ic: svg('reset'), run: () => resetArt(g, 'cover') }] : []),
+    ...(g.customLogo ? [{ label: T('Reset logo'), ic: svg('reset'), run: () => resetArt(g, 'logo') }] : []),
+    ...(g.customHero ? [{ label: T('Reset background'), ic: svg('reset'), run: () => resetArt(g, 'hero') }] : []),
+    { label: S.artBg ? T('Full-screen game art: On') : T('Full-screen game art: Off'), ic: svg('wide'), run: toggleArtBg },
   ]);
 }
 function openLocationMenu(g) {
-  sysMenu('App location', [  // emulated games start in their console's emulator (Settings › Systems); an old override can still go
-    ...(g.source === 'Emulators' ? [] : [{ label: 'Change app location', ic: icon('folder'), run: () => changeAppLocation(g) }]),
-    ...(g.appPath ? [{ label: 'Restore default location', ic: icon('reset'), run: () => changeAppLocation(g, true) }] : []),
+  sysMenu(T('App location'), [  // emulated games start in their console's emulator (Settings › Systems); an old override can still go
+    ...(g.source === 'Emulators' ? [] : [{ label: T('Change app location'), ic: icon('folder'), run: () => changeAppLocation(g) }]),
+    ...(g.appPath ? [{ label: T('Restore default location'), ic: icon('reset'), run: () => changeAppLocation(g, true) }] : []),
   ]);
 }
 // Home background: the selected game's art full screen, or the soft blue backdrop (also in Settings › Artwork & info).
 async function toggleArtBg() {
   try { const r = await api('/api/options', { artBackground: !S.artBg }); S.artBg = r.options.artBackground; }
   catch (e) { return toast(e.message); }
-  applyBackgroundMode(); toast(S.artBg ? 'Full-screen game art on' : 'Full-screen game art off');
+  applyBackgroundMode(); toast(S.artBg ? T('Full-screen game art on') : T('Full-screen game art off'));
 }
 function openQuick(g) {
   if (!g) return;
@@ -3090,7 +3137,7 @@ function openQuick(g) {
   cover.style.setProperty('--c', colorOf(g));
   cover.style.backgroundImage = g.cover ? `url("${g.coverAnim || g.cover}")` : 'none';
   cover.innerHTML = g.cover ? '' : `<div class="ph">${esc(g.title)}</div>`;
-  $('#quick .q-meta').textContent = [g.system || g.group, g.installed === false ? 'Not installed' : '', g.minutes ? fmtTime(g.minutes) + ' played' : ''].filter(Boolean).join(' · ');
+  $('#quick .q-meta').textContent = [g.system || g.group, g.installed === false ? T('Not installed') : '', g.minutes ? T('{time} played', { time: fmtTime(g.minutes) }) : ''].filter(Boolean).join(' · ');
   $('#quick .q-title').textContent = g.title;
   $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
   $('#quick').classList.add('sys');  // every menu here is the same side panel
@@ -3120,7 +3167,7 @@ $('#quick').addEventListener('click', e => {
 
 // ---------- Downloads and Friends pages ----------
 const HUB = { open: false, kind: '', i: 0, items: [], error: '', timer: 0, loading: false };
-const gb = n => (n / 1073741824).toFixed(n > 10737418240 ? 0 : 1) + ' GB';
+const gb = n => fixed(n / 1073741824, n > 10737418240 ? 0 : 1) + ' GB';
 function statsItems() {
   return LIB.filter(g => !g.hidden && g.minutes).sort((a, b) => b.minutes - a.minutes).slice(0, 40)
     .map(g => ({ id: g.id, title: g.title, cover: g.cover, done: 0, total: 0, status: `${fmtTime(g.minutes)} · ${platformOf(g)}${g.lastPlayed ? ' · ' + fmtDate(g.lastPlayed) : ''}` }));
@@ -3132,7 +3179,7 @@ async function openHub(kind) {
     document.body.classList.add('hub-open'); tick(600, .07);
     return renderHub();
   }
-  if (!API) return toast('Start the frontend with Start Frontend.bat first');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat first'));
   Object.assign(HUB, { open: true, kind, i: 0, items: [], error: '', loading: true });
   document.body.classList.add('hub-open'); tick(600, .07); renderHub(); refreshHub();
 }
@@ -3140,7 +3187,7 @@ function closeHub() { HUB.open = false; clearTimeout(HUB.timer); document.body.c
 async function refreshHub() {
   const kind = HUB.kind;
   let r, error = '';
-  try { r = await api('/api/' + kind); } catch (e) { error = /404/.test(e.message) ? 'This needs the latest frontend update.' : e.message; }
+  try { r = await api('/api/' + kind); } catch (e) { error = /404/.test(e.message) ? T('This needs the latest frontend update.') : e.message; }
   if (!HUB.open || kind !== HUB.kind) return;  // closed, or another hub opened meanwhile: this answer (and its next refresh) is over
   if (r) { HUB.items = r.items; HUB.error = r.error || ''; } else HUB.error = error;
   HUB.loading = false;
@@ -3154,17 +3201,17 @@ function hubRow(it, i) {
     <div class="hub-text"><div class="hub-name">${esc(it.name)}</div><div class="hub-sub${it.game ? ' playing' : ''}"><span class="hub-dot"></span>${esc(it.status)}</div></div></div>`;
   const pct = it.total ? Math.round(it.done / it.total * 100) : 0;
   return `<div class="hub-row" data-i="${i}"><div class="hub-art">${it.cover ? `<img src="${esc(it.cover)}" alt="">` : icon('download')}</div>
-    <div class="hub-text"><div class="hub-name">${esc(it.title)}</div><div class="hub-sub">${esc(it.status)}${it.total ? ` · ${gb(it.done)} of ${gb(it.total)}` : ''}</div>
+    <div class="hub-text"><div class="hub-name">${esc(it.title)}</div><div class="hub-sub">${esc(Tv(it.status))}${it.total ? ' · ' + T('{done} of {total}', { done: gb(it.done), total: gb(it.total) }) : ''}</div>
     ${it.total ? `<div class="hub-bar"><i style="width:${pct}%"></i></div>` : ''}</div></div>`;
 }
 function renderHub() {
   const friends = HUB.kind === 'friends', stats = HUB.kind === 'stats', on = HUB.items.filter(f => f.online).length;
   const played = LIB.filter(g => !g.hidden && g.minutes), total = played.reduce((n, g) => n + g.minutes, 0);
-  $('#hubpage h1').textContent = friends ? 'Friends' : stats ? 'Play Stats' : 'Downloads';
-  $('#hubpage .np-sub').textContent = stats ? `${Math.round(total / 60).toLocaleString('en-US')} hours across ${played.length} games`
-    : friends ? (HUB.items.length ? `${on} online of ${HUB.items.length}` : 'Your Steam friends') : HUB.items.length ? `Press ${btn('a')} to pause, resume or reorder them in Steam` : 'Steam downloads and games being unpacked';
+  $('#hubpage h1').textContent = friends ? T('Friends') : stats ? T('Play Stats') : T('Downloads');
+  $('#hubpage .np-sub').textContent = stats ? T('{hours} hours across {n} games', { hours: Math.round(total / 60).toLocaleString(LOC('en-US')), n: played.length })
+    : friends ? (HUB.items.length ? T('{n} online of {total}', { n: on, total: HUB.items.length }) : T('Your Steam friends')) : HUB.items.length ? T('Press {button} to pause, resume or reorder them in Steam', { button: btn('a') }) : T('Steam downloads and games being unpacked');
   $('#hubpage .hub-grid').innerHTML = HUB.items.map(hubRow).join('')
-    || `<div class="d-empty">${esc(HUB.loading ? 'Loading…' : HUB.error || (friends ? 'No friends to show.' : stats ? 'Play a game and it will show up here.' : 'Nothing is downloading.'))}</div>`;
+    || `<div class="d-empty">${esc(HUB.loading ? T('Loading…') : HUB.error || (friends ? T('No friends to show.') : stats ? T('Play a game and it will show up here.') : T('Nothing is downloading.')))}</div>`;
   hubFocus();
 }
 const hubConnects = () => HUB.kind === 'friends' && !HUB.items.length && !HUB.loading;  // no friends to show: A goes to Steam's account page
@@ -3178,19 +3225,19 @@ function hubMove(dx, dy) {
   if (n !== HUB.i) { HUB.i = n; tick(700, .03); hubFocus(); }
 }
 function openFriendMenu(f) {
-  sysMenu(f.name, [{ label: 'Send message', ic: icon('news'), run: () => messageFriend(f) }]);
-  $('#quick .sys-info').innerHTML = infoRow('Status', f.status);
+  sysMenu(f.name, [{ label: T('Send message'), ic: icon('news'), run: () => messageFriend(f) }]);
+  $('#quick .sys-info').innerHTML = infoRow(T('Status'), f.status);
 }
 async function messageFriend(f) {
-  if (f.platform === 'Epic') return toast(`Message ${f.name} in the Epic Games Launcher`, 3500);  // Epic has no chat other apps can open
-  try { await api('/api/friends/message', { id: f.id, name: f.name }); toast(`Opening Steam chat with ${f.name}`, 3000); }
-  catch (e) { toast(/404/.test(e.message) ? 'This needs the latest frontend update.' : e.message); }
+  if (f.platform === 'Epic') return toast(T('Message {name} in the Epic Games Launcher', { name: f.name }), 3500);  // Epic has no chat other apps can open
+  try { await api('/api/friends/message', { id: f.id, name: f.name }); toast(T('Opening Steam chat with {name}', { name: f.name }), 3000); }
+  catch (e) { toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
 }
 function hubOpen() {
   if (hubConnects()) return connectSteam();
   if (HUB.kind === 'friends') { const f = HUB.items[HUB.i]; return f && openFriendMenu(f); }
   // Steam has no way for another app to pause or reorder one download: its own Downloads page does that
-  if (HUB.kind === 'downloads') return HUB.items.length && api('/api/steam/downloads', {}).then(() => toast('Opened Steam’s Downloads', 3000), e => toast(e.message));
+  if (HUB.kind === 'downloads') return HUB.items.length && api('/api/steam/downloads', {}).then(() => toast(T('Opened Steam’s Downloads'), 3000), e => toast(e.message));
   const g = HUB.kind !== 'friends' && LIB.find(x => x.id === HUB.items[HUB.i]?.id);
   if (!g) return;
   closeHub(); openDetails(g);
@@ -3215,28 +3262,28 @@ async function sysMedia() {
 }
 function sysRows() {
   // Friends opens inside Quick Access, like a console's friends list: A messages one, B goes back
-  const back = { ic: 'back', label: 'Back', run: () => sysView('') };
-  if (SP.view === 'output') return [{ head: 'Sound output' }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
-    label: shortDev(o.name), value: o.on ? '✓' : '', run: () => o.on ? sysView('') : qaDo({ action: 'output', id: o.id }).then(() => toast(`Sound plays on ${shortDev(o.name)}`, 2500)) })), back];
-  if (SP.view === 'bt') return [{ head: 'Bluetooth audio · paired devices' }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? 'Connected' : '',
-    sub: SP.confirm === 'forget' + d.addr ? `Press ${btn('y')} again to forget it` : d.connected ? `Paired and connected · ${btn('a')} disconnects · ${btn('y')} forgets` : `Paired · ${btn('a')} connects · ${btn('y')} forgets`,
-    run: () => btToggle(d), opt: () => SP.confirm === 'forget' + d.addr ? qaDo({ action: 'btforget', addr: d.addr }).then(() => toast(`Forgot ${d.name}: search to pair it again`, 3500)) : (SP.confirm = 'forget' + d.addr, renderSys()) })),
-    ...(SP.btFound === undefined ? [] : SP.btFound === null ? [{ ic: 'search', label: 'Searching for devices…', sub: 'Put it in pairing mode now' }]
-      : SP.btFound.length ? SP.btFound.map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', over: 'New', label: devName(d.name), sub: 'A pairs and connects it', run: () => btPair(d) }))
-      : [{ ic: 'headset', label: 'Nothing new found', sub: 'Check it’s in pairing mode, then search again' }]),
-    ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? 'Search again' : 'Search for new devices', sub: 'Pairs headphones and speakers right here', run: btScan }]), back];  // one row while it searches
+  const back = { ic: 'back', label: T('Back'), run: () => sysView('') };
+  if (SP.view === 'output') return [{ head: T('Sound output') }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
+    label: shortDev(o.name), value: o.on ? '✓' : '', run: () => o.on ? sysView('') : qaDo({ action: 'output', id: o.id }).then(() => toast(T('Sound plays on {device}', { device: shortDev(o.name) }), 2500)) })), back];
+  if (SP.view === 'bt') return [{ head: T('Bluetooth audio · paired devices') }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? T('Connected') : '',
+    sub: SP.confirm === 'forget' + d.addr ? T('Press {button} again to forget it', { button: btn('y') }) : d.connected ? T('Paired and connected · {a} disconnects · {y} forgets', { a: btn('a'), y: btn('y') }) : T('Paired · {a} connects · {y} forgets', { a: btn('a'), y: btn('y') }),
+    run: () => btToggle(d), opt: () => SP.confirm === 'forget' + d.addr ? qaDo({ action: 'btforget', addr: d.addr }).then(() => toast(T('Forgot {name}: search to pair it again', { name: d.name }), 3500)) : (SP.confirm = 'forget' + d.addr, renderSys()) })),
+    ...(SP.btFound === undefined ? [] : SP.btFound === null ? [{ ic: 'search', label: T('Searching for devices…'), sub: T('Put it in pairing mode now') }]
+      : SP.btFound.length ? SP.btFound.map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', over: T('New'), label: devName(d.name), sub: T('A pairs and connects it'), run: () => btPair(d) }))
+      : [{ ic: 'headset', label: T('Nothing new found'), sub: T('Check it’s in pairing mode, then search again') }]),
+    ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? T('Search again') : T('Search for new devices'), sub: T('Pairs headphones and speakers right here'), run: btScan }]), back];  // one row while it searches
   if (SP.view === 'wifi') return [{ head: 'Wi-Fi' },
-    { ic: 'wifi', label: SP.qa?.wifi?.off ? 'Wi-Fi is off' : 'Wi-Fi is on', value: SP.qa?.wifi?.off ? 'Off' : 'On', sub: SP.qa?.wifi?.off ? `${btn('a')} turns it on` : `${btn('a')} turns it off`,
+    { ic: 'wifi', label: SP.qa?.wifi?.off ? T('Wi-Fi is off') : T('Wi-Fi is on'), value: SP.qa?.wifi?.off ? T('Off') : T('On'), sub: SP.qa?.wifi?.off ? T('{button} turns it on', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') }),
       run: () => { SP.networks = SP.qa?.wifi?.off ? null : []; renderSys(); qaDo({ action: 'wifiradio', on: !!SP.qa?.wifi?.off }); } },
-    ...(SP.qa?.wifi?.off ? [] : SP.networks == null ? [{ ic: 'wifi', label: 'Looking for networks…' }]
+    ...(SP.qa?.wifi?.off ? [] : SP.networks == null ? [{ ic: 'wifi', label: T('Looking for networks…') }]
       : SP.networks.length ? SP.networks.map(n => ({ ic: 'wifi', label: n.ssid, value: n.on ? '✓' : `${n.signal}%`,
-          sub: n.on ? 'Connected' : n.saved ? 'Saved · A joins' : n.secure ? 'A joins: you type its password' : 'Open network · A joins', run: () => n.on ? sysView('') : wifiJoin(n) }))
-        .concat([{ ic: 'reset', label: 'Look again', run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }])
-      : [{ ic: 'wifi', label: 'No networks in range', sub: 'A looks again', run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }]), back];
-  if (SP.view === 'friends') return [{ head: `Friends · ${(SP.friendItems || []).filter(f => f.online).length} online` },
-    ...(SP.friendItems == null ? [{ ic: 'friends', label: 'Loading friends…' }] : !SP.friendItems.length ? [{ ic: 'friends', label: SP.friendsError || 'No friends to show yet', sub: 'Connect Steam or Epic in Settings › Accounts' }]
+          sub: n.on ? T('Connected') : n.saved ? T('Saved · A joins') : n.secure ? T('A joins: you type its password') : T('Open network · A joins'), run: () => n.on ? sysView('') : wifiJoin(n) }))
+        .concat([{ ic: 'reset', label: T('Look again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }])
+      : [{ ic: 'wifi', label: T('No networks in range'), sub: T('A looks again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }]), back];
+  if (SP.view === 'friends') return [{ head: T('Friends · {n} online', { n: (SP.friendItems || []).filter(f => f.online).length }) },
+    ...(SP.friendItems == null ? [{ ic: 'friends', label: T('Loading friends…') }] : !SP.friendItems.length ? [{ ic: 'friends', label: SP.friendsError || T('No friends to show yet'), sub: T('Connect Steam or Epic in Settings › Accounts') }]
       : SP.friendItems.map(f => ({ face: f.avatar, ic: 'user', label: f.name, sub: f.status, dim: !f.online, run: () => messageFriend(f) }))),
-    { ic: 'back', label: 'Back', run: () => sysView('') }];
+    { ic: 'back', label: T('Back'), run: () => sysView('') }];
   const fold = v => { if (SP.fold !== v) return []; SP.view = v; const r = sysRows(); SP.view = ''; return r.slice(1, -1).map(x => ({ ...x, fold: true })); };
   const chev = v => SP.fold === v ? '▴' : '▾';
   const now = LIB.find(g => RUN.has(g.id));
@@ -3245,60 +3292,60 @@ function sysRows() {
   SP.cats = SP.cats || {};
   const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'music', Batteries: 'pad', Controller: 'pad', Network: 'globe', 'Network and display': 'globe', More: 'settings', Power: 'power' };
   const group = (head, rows) => !rows.length ? [] : head === 'Games' ? rows : [
-    { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: head, value: SP.cats[head] ? '▴' : '▾',
+    { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: Tv(head), value: SP.cats[head] ? '▴' : '▾',
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
     ...(SP.cats[head] ? rows.map(r => ({ ...r, cat: head })) : [])];  // in line with Volume, which isn't indented
   return [
-    ...group('Games', [
-    ...(now ? [{ ic: 'pad', label: now.title, sub: 'Running · A resumes', run: () => { closeSys(); resumeGame(now); } }] : []),
+    ...group(N('Games'), [
+    ...(now ? [{ ic: 'pad', label: now.title, sub: T('Running · A resumes'), run: () => { closeSys(); resumeGame(now); } }] : []),
     ]),
-    ...group('Sound', [
+    ...group(N('Sound'), [
     ...(SP.volume === null ? [] : [{ id: 'volume', run: () => { SP.mixOpen = !SP.mixOpen; SP.mixFresh = SP.mixOpen; tick(700, .04); renderSys(); SP.mixFresh = false; } }]),  // A opens the game, music and app volumes under it
     // each kind of sound on its own, like a console's mixer: only the ones playing right now
     ...(!SP.mixOpen ? [] : [
-      ...[['media', 'Music Volume'], ['game', 'Game Volume']].filter(([k]) => SP.qa?.mixer?.[k] != null).map(([k, label]) => ({ id: 'mix-' + k, mix: k, label, run: () => {} })),
+      ...[['media', T('Music Volume')], ['game', T('Game Volume')]].filter(([k]) => SP.qa?.mixer?.[k] != null).map(([k, label]) => ({ id: 'mix-' + k, mix: k, label, run: () => {} })),
       // the app's own sounds: their level, and A turns them off and on
-      { id: 'mix-ui', mix: 'ui', label: 'UI Volume', run: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderSys(); } }]),
+      { id: 'mix-ui', mix: 'ui', label: T('UI Volume'), run: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderSys(); } }]),
     // where the sound plays: A opens the list of speakers, headsets and TVs (left and right still step through them)
-    ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speakerbox', label: 'Sound output',
-      id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || 'Choose one'), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
+    ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speakerbox', label: T('Sound output'),
+      id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || T('Choose one')), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
     // paired Bluetooth headphones and speakers: A opens them, and A on one connects or disconnects it
-    ...(SP.qa?.bt ? [{ ic: 'bluetooth', label: 'Bluetooth audio', sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? `${SP.qa.bt.length} paired` : 'Nothing paired yet'), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
+    ...(SP.qa?.bt ? [{ ic: 'bluetooth', label: T('Bluetooth audio'), sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? T('{n} paired', { n: SP.qa.bt.length }) : T('Nothing paired yet')), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
     ]),
-    ...group('Batteries', [
+    ...group(N('Batteries'), [
     // each controller's battery; a wireless Xbox-style one can be turned off from here
-    ...(SP.qa?.pads || []).map((p, n) => ({ ic: 'pad', label: SP.qa.handheld ? (SP.qa.detach ? `${SP.qa.handheld} controllers` : `${SP.qa.handheld} controls`) : (SP.qa.pads.length > 1 ? `Controller ${n + 1}` : 'Controller'), value: p.battery ? p.battery[0].toUpperCase() + p.battery.slice(1) : '',
-      sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? `Press ${btn('a')} again to turn it off` : `${btn('a')} turns it off`) : p.battery === 'wired' ? 'Plugged in' : '',
-      run: p.wireless ? () => SP.confirm === 'pad' + p.slot ? qaDo({ action: 'padoff', slot: p.slot }).then(() => toast('Controller turned off')) : (SP.confirm = 'pad' + p.slot, renderSys()) : null })),
+    ...(SP.qa?.pads || []).map((p, n) => ({ ic: 'pad', label: SP.qa.handheld ? (SP.qa.detach ? T('{device} controllers', { device: SP.qa.handheld }) : T('{device} controls', { device: SP.qa.handheld })) : (SP.qa.pads.length > 1 ? T('Controller {n}', { n: n + 1 }) : T('Controller')), value: p.battery ? { empty: T('Empty'), low: T('Low'), medium: T('Medium'), full: T('Full'), wired: T('Wired') }[p.battery] || p.battery[0].toUpperCase() + p.battery.slice(1) : '',
+      sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? T('Press {button} again to turn it off', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') })) : p.battery === 'wired' ? T('Plugged in') : '',
+      run: p.wireless ? () => SP.confirm === 'pad' + p.slot ? qaDo({ action: 'padoff', slot: p.slot }).then(() => toast(T('Controller turned off'))) : (SP.confirm = 'pad' + p.slot, renderSys()) : null })),
     // the handheld's (or laptop's) own battery
-    ...(SP.qa?.power ? [{ ic: 'bolt', label: SP.qa.handheld || 'This PC', value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? 'Charging' : 'Battery' }] : []),
-    ...(SP.qa?.steamBattery != null ? [{ ic: 'pad', label: 'Steam Controller', value: `${SP.qa.steamBattery}%`, sub: 'Battery' }] : []),
+    ...(SP.qa?.power ? [{ ic: 'bolt', label: SP.qa.handheld || T('This PC'), value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? T('Charging') : T('Battery') }] : []),
+    ...(SP.qa?.steamBattery != null ? [{ ic: 'pad', label: 'Steam Controller', value: `${SP.qa.steamBattery}%`, sub: T('Battery') }] : []),
     // AirPods: from what they broadcast nearby (while the case is open or they're in use)
     ...(SP.qa?.pods ? [{ ic: 'headset', label: SP.qa.pods.model, value: [SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null).length ? `${Math.min(...[SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null))}%` : '',
-      sub: [['L', 'left'], ['R', 'right'], ['Case', 'case']].filter(([, k]) => SP.qa.pods[k] != null).map(([n, k]) => `${n} ${SP.qa.pods[k]}%${SP.qa.pods.charging[k] ? ' ⚡' : ''}`).join(' · ') }] : []),
+      sub: [[T('L'), 'left'], [T('R'), 'right'], [T('Case'), 'case']].filter(([, k]) => SP.qa.pods[k] != null).map(([n, k]) => `${n} ${SP.qa.pods[k]}%${SP.qa.pods.charging[k] ? ' ⚡' : ''}`).join(' · ') }] : []),
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
-    ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: 'Battery' })),
+    ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
     ]),
-    ...group(SP.qa?.brightness != null || SP.qa?.display ? 'Network and display' : 'Network', [
-    ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? 'Off' : chev('wifi'),
-      sub: SP.qa.wifi.off ? `${btn('a')} turns it on` : SP.qa.wifi.connected ? `${SP.qa.wifi.name || 'Connected'}${SP.qa.wifi.signal != null ? ` · ${SP.qa.wifi.signal}% signal` : ''}` : `Not connected · ${btn('a')} shows networks`,
+    ...group(SP.qa?.brightness != null || SP.qa?.display ? N('Network and display') : N('Network'), [
+    ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
+      sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
-    ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: 'Brightness', value: `${SP.qa.brightness}%`, sub: 'Left and right change it', run: () => {} }] : []),
+    ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: T('Brightness'), value: `${SP.qa.brightness}%`, sub: T('Left and right change it'), run: () => {} }] : []),
     ...displayRows(),
-    ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: 'Power mode', value: POWER_NAMES[SP.qa.powermode], sub: 'Left and right change it', run: () => {} }] : []),
+    ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: T('Power mode'), value: POWER_NAMES[SP.qa.powermode], sub: T('Left and right change it'), run: () => {} }] : []),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
     // Friends and Settings on their own, outside the categories
-    { ic: 'friends', id: 'fold-friends', label: 'Friends', sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
+    { ic: 'friends', id: 'fold-friends', label: T('Friends'), sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
     // the controller's own things, folded under one row like the other categories
-    ...group('Controller', [
-      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
-      { ic: 'info', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right', run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
-      ...(API ? [{ ic: 'target', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
-      { ic: 'sliders', label: 'Controller settings', sub: 'The quick-menu button and more', run: () => { closeSys(); closePages(); openPanel('pad'); } },
+    ...group(N('Controller'), [
+      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: T('Controller mouse'), value: onOff(SP.qa.padmouse), sub: T('For launcher windows and sign-ins'), run: () => qaDo({ action: 'padmouse' }) }] : []),
+      { ic: 'info', label: T('Button hints'), value: onOff(S.hints !== false), sub: T('What the buttons do, at the bottom right'), run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
+      ...(API ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); openPadTester(); } }] : []),
+      { ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); closePages(); openPanel('pad'); } },
     ]),
-    { ic: 'settings', label: 'Settings', run: () => { closeSys(); closePages(); openPanel(); } },
+    { ic: 'settings', label: T('Settings'), run: () => { closeSys(); closePages(); openPanel(); } },
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
     { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
     ...(SP.song ? [{ id: 'music', foot: true, run: sysMedia }] : []),  // the song that's playing, always last, pinned to the bottom
@@ -3320,19 +3367,19 @@ function renderSys() {
   while (SP.rows[SP.i]?.head && SP.i < SP.rows.length - 1) SP.i++;
   const z = PROFILE.timezone;
   // Do not disturb is the bell up by the time: Y (or a click) turns it on and off
-  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="Do not disturb (${btn('y')})">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? 'Do not disturb' : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
+  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
   $('#syspanel .sp-dnd').onclick = sysDnd;
   SP.p = clamp(SP.p || 0, 0, powerChoices().length - 1);
   const html = SP.rows.map((r, i) => r.head ? `<div class="sp-head">${esc(r.head)}</div>` : r.mix
     ? (() => { const ui = r.mix === 'ui', v = ui ? (S.uiVolume ?? 60) : SP.qa.mixer[r.mix];
         return `<div class="sp-row sp-vol sp-mix${SP.mixFresh ? ' fresh' : ''}${ui && !S.sound ? ' off' : ''}" data-i="${i}" data-mix="${r.mix}">${icon(r.mix === 'game' ? 'pad' : r.mix === 'media' ? 'music' : 'volume')}<div class="sp-text"><div>${esc(r.label)}<b>${ui ? `${v}<em class="sp-toggle${S.sound ? ' on' : ''}"><i></i></em>` : v}</b></div><div class="hub-bar"><i style="width:${ui && !S.sound ? 0 : v}%"></i></div></div></div>`; })()
     : r.id === 'volume'
-    ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>Volume<b>${SP.muted ? 'Muted' : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
+    ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>${T('Volume')}<b>${SP.muted ? T('Muted') : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
     : r.id === 'music'
-    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? 'Paused' : 'Now playing', SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
+    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2]].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
     : r.id === 'power'
-    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? `Press ${btn('a')} again` : p.label}</span></div>`).join('')}</div>`
+    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
     : `<div class="sp-row${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
   // the power choices and the song stay put at the bottom; the rest scrolls above them
   $('#syspanel .sp-list').innerHTML = html.filter((h, i) => !SP.rows[i].foot).join('');
@@ -3346,7 +3393,7 @@ function renderSys() {
     if (r && (SP.catFresh ? r.cat === SP.catFresh : r.fold)) { e.classList.add('fade-in'); e.style.animationDelay = `${n++ * 35}ms`; } }); }
   sysFocus();
 }
-function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? 'Do not disturb is on' : 'Do not disturb is off', 2000); qaDo({ action: 'dnd', on }); }
+function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
 function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); }
 async function openSys() {
   window.addonEmit?.('quickaccess:open');
@@ -3358,7 +3405,7 @@ async function openSys() {
   setTimeout(() => SP.open && api('/api/qa').then(r => { if (SP.open) { SP.qa = { ...r, networks: SP.qa?.networks }; renderSys(); } }).catch(() => {}), 7000);
   api('/api/friends').then(r => {
     const on = (r.items || []).filter(f => f.online), busy = on.find(f => f.game);
-    SP.friends = !r.items?.length ? '' : busy ? `${busy.name} is playing ${busy.game}` : on.length ? `${on.length} online` : 'Nobody online';
+    SP.friends = !r.items?.length ? '' : busy ? T('{name} is playing {game}', { name: busy.name, game: busy.game }) : on.length ? T('{n} online', { n: on.length }) : T('Nobody online');
     SP.friendItems = (r.items || []).slice().sort((x, y) => (y.online - x.online) || (!!y.game - !!x.game));
     SP.friendsError = r.error || '';
     if (SP.open) renderSys();
@@ -3422,14 +3469,14 @@ const shortDev = n => {  // "Speakers (EDIFIER QR65)" -> "EDIFIER QR65"; "2 - LG
   return devName(!m ? n : /^(speakers?|headphones?|headset( earphone)?|digital audio.*|realtek.*)$/i.test(m[1]) ? m[2].replace(/^\d+\s*-\s*/, '') : m[1]);
 };
 async function btToggle(d) {
-  toast(d.connected ? `Disconnecting ${d.name}…` : `Connecting ${d.name}…`, 3000);
+  toast(d.connected ? T('Disconnecting {name}…', { name: d.name }) : T('Connecting {name}…', { name: d.name }), 3000);
   await qaDo({ action: 'bt', addr: d.addr, connect: !d.connected });
   setTimeout(() => api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {}), 4000);  // its sound output appears once it's connected
 }
 async function wifiJoin(n) {
   const join = async body => {
-    toast(`Joining ${n.ssid}…`, 8000);
-    try { const r = await api('/api/qa', body); SP.qa = r; if (r.joined === 'password') return askWifiPassword(n); toast(`Connected to ${n.ssid}`, 3000); sysView(''); }
+    toast(T('Joining {name}…', { name: n.ssid }), 8000);
+    try { const r = await api('/api/qa', body); SP.qa = r; if (r.joined === 'password') return askWifiPassword(n); toast(T('Connected to {name}', { name: n.ssid }), 3000); sysView(''); }
     catch (e) { toast(e.message, 4000); }
   };
   if (!n.saved && n.secure) return askWifiPassword(n, join);
@@ -3437,8 +3484,8 @@ async function wifiJoin(n) {
 }
 function askWifiPassword(n, join) {
   closeSys();  // the keyboard takes the controller: Quick Access would hold on to it
-  openSearch(null, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(`Connected to ${n.ssid}`, 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }),
-    { id: 'wifipw', label: `Password for ${n.ssid}`, max: 63, secret: true });
+  openSearch(null, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(T('Connected to {name}', { name: n.ssid }), 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }),
+    { id: 'wifipw', label: T('Password for {name}', { name: n.ssid }), max: 63, secret: true });
 }
 async function btScan() {
   SP.btFound = null; renderSys();
@@ -3446,7 +3493,7 @@ async function btScan() {
   if (SP.open) renderSys();
 }
 async function btPair(d) {
-  toast(`Pairing ${d.name}…`, 8000);
+  toast(T('Pairing {name}…', { name: d.name }), 8000);
   await qaDo({ action: 'btpair', addr: d.addr });
   SP.btFound = (SP.btFound || []).filter(x => x.addr !== d.addr);
   setTimeout(() => api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {}), 4000);
@@ -3455,15 +3502,15 @@ async function qaDo(body) {
   try { const r = await api('/api/qa', body); SP.qa = r; if (r.networks) SP.networks = r.networks; SP.confirm = null; tick(700, .03); renderSys(); } catch (e) { toast(e.message); }
 }
 // Resolution and refresh rate: left and right choose, A applies it, and A again keeps it (else it changes back by itself)
-const POWER_NAMES = { saver: 'Efficiency', balanced: 'Balanced', performance: 'Performance' };
+const POWER_NAMES = { saver: T('Efficiency'), balanced: T('Balanced'), performance: T('Performance') };
 const displayPick = () => SP.dm || SP.qa.display.current;
 function displayRows() {
   const d = SP.qa?.display;
   if (!d?.modes?.length) return [];
   const p = displayPick(), keep = d.keep > 0, changed = p.w !== d.current.w || p.h !== d.current.h || p.hz !== d.current.hz;
-  const sub = keep ? `Press ${btn('a')} to keep it, or it changes back` : changed ? `Press ${btn('a')} to apply` : 'Left and right choose';
-  const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast('Display mode kept')) : changed ? displayApply(p) : null;
-  return [{ id: 'res', ic: 'monitor', label: 'Resolution', value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'reset', label: 'Refresh rate', value: `${p.hz} Hz`, sub, run }];
+  const sub = keep ? T('Press {button} to keep it, or it changes back', { button: btn('a') }) : changed ? T('Press {button} to apply', { button: btn('a') }) : T('Left and right choose');
+  const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast(T('Display mode kept'))) : changed ? displayApply(p) : null;
+  return [{ id: 'res', ic: 'monitor', label: T('Resolution'), value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'reset', label: T('Refresh rate'), value: `${p.hz} Hz`, sub, run }];
 }
 function displayStep(row, dir) {
   const d = SP.qa?.display;
@@ -3478,13 +3525,13 @@ function displayStep(row, dir) {
 async function displayApply(p) {
   await qaDo({ action: 'display', w: p.w, h: p.h, hz: p.hz });
   SP.dm = null; renderSys();
-  toast(`Press ${btn('a')} on Resolution to keep it`, 6000);
+  toast(T('Press {button} on Resolution to keep it', { button: btn('a') }), 6000);
   // once the time to keep it has passed, show what the screen is now
   setTimeout(async () => { try { SP.qa = await api('/api/qa'); renderSys(); } catch {} }, 16000);
 }
 function sysOutput(dir) {
   const o = SP.qa?.outputs || [], at = o.findIndex(x => x.on), next = o[(at + dir + o.length) % o.length];
-  if (next) qaDo({ action: 'output', id: next.id }).then(() => toast(`Sound plays on ${next.name.replace(/\s*\([^)]*\)\s*$/, '')}`, 2500));
+  if (next) qaDo({ action: 'output', id: next.id }).then(() => toast(T('Sound plays on {device}', { device: next.name.replace(/\s*\([^)]*\)\s*$/, '') }), 2500));
 }
 function sysOk() { if (SP.bell) return sysDnd(); const r = SP.rows[SP.i]; if (r?.run) { tick(880, .08); r.run(); } }
 $('#syspanel').addEventListener('wheel', e => {
@@ -3516,16 +3563,16 @@ const P = { open: false, view: 'main', focus: 0, items: [], data: null, confirm:
 // Settings is a full page: categories down the left, that category's options on the right.
 // The same panel also shows the artwork picker as a dialog when opened for a game (P.game set).
 const SETTINGS = [
-  { id: 'profile', label: 'Profile', icon: 'user' },
-  { id: 'accounts', label: 'Accounts', icon: 'link' },
-  { id: 'libraries', label: 'Libraries', icon: 'library' },
-  { id: 'systems', label: 'Systems', icon: 'pad' },
-  { id: 'artwork', label: 'Artwork & info', icon: 'image' },
-  { id: 'general', label: 'General', icon: 'sliders' },
-  { id: 'pad', label: 'Controllers', icon: 'controllers' },
-  { id: 'hidden', label: 'Hidden games', icon: 'eyeoff' },
-  { id: 'addons', label: 'Add-ons', icon: 'star' },
-  { id: 'about', label: 'About', icon: 'info' },
+  { id: 'profile', label: T('Profile'), icon: 'user' },
+  { id: 'accounts', label: T('Accounts'), icon: 'link' },
+  { id: 'libraries', label: T('Libraries'), icon: 'library' },
+  { id: 'systems', label: T('Systems'), icon: 'pad' },
+  { id: 'artwork', label: T('Artwork & info'), icon: 'image' },
+  { id: 'general', label: T('General'), icon: 'sliders' },
+  { id: 'pad', label: T('Controllers'), icon: 'controllers' },
+  { id: 'hidden', label: T('Hidden games'), icon: 'eyeoff' },
+  { id: 'addons', label: T('Add-ons'), icon: 'star' },
+  { id: 'about', label: T('About'), icon: 'info' },
 ];
 const GAME_SERVICES = [
   { id: 'ea', name: 'EA app', logo: 'ea' },
@@ -3562,24 +3609,24 @@ function updateRows(u) {
   if (!u) return [];
   if (['checking', 'downloading', 'installing'].includes(u.state)) setTimeout(watchUpdate);
   const ready = u.latest && u.state === 'ready';
-  const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0);
-  const note = u.off || u.error || { checking: 'Checking for a new version…',
-    downloading: u.progress != null ? `Downloading version ${u.latest}… ${u.progress}% (${mb(u.got)} of ${mb(u.size)} MB)` : `Downloading version ${u.latest}…`,
-    ready: `Version ${u.latest} is ready. It installs by itself when the frontend is closed or left alone for a few minutes.`, installing: `Installing version ${u.latest}…`,
-    installed: `Version ${u.latest} is installed and takes over the next time the frontend opens` }[u.state]
-    || (u.latest ? `Version ${u.latest} is available` : u.state === 'current' ? 'This is the newest version' : 'Looks for new versions every few hours');
+  const mb = n => fixed(n / 1048576, n < 10485760 ? 1 : 0);
+  const note = u.off || u.error || { checking: T('Checking for a new version…'),
+    downloading: u.progress != null ? T('Downloading version {version}… {pct}% ({got} of {size} MB)', { version: u.latest, pct: u.progress, got: mb(u.got), size: mb(u.size) }) : T('Downloading version {version}…', { version: u.latest }),
+    ready: T('Version {version} is ready. It installs by itself when the frontend is closed or left alone for a few minutes.', { version: u.latest }), installing: T('Installing version {version}…', { version: u.latest }),
+    installed: T('Version {version} is installed and takes over the next time the frontend opens', { version: u.latest }) }[u.state]
+    || (u.latest ? T('Version {version} is available', { version: u.latest }) : u.state === 'current' ? T('This is the newest version') : T('Looks for new versions every few hours'));
   // a bar while it works: how far the download is, or a sliding one while it checks or installs
   const bar = u.error ? null : u.state === 'downloading' ? u.progress ?? 'busy' : ['checking', 'installing'].includes(u.state) ? 'busy' : null;
-  return [{ kind: 'info', label: `Version ${u.version}`, sub: note, ...(bar != null ? { bar } : {}) },
+  return [{ kind: 'info', label: T('Version {version}', { version: u.version }), sub: note, ...(bar != null ? { bar } : {}) },
     // one press: it checks, downloads, and the frontend opens again on the new version (never over a game)
-    ...(u.off ? [] : [{ kind: 'row', label: u.latest ? `Update now to version ${u.latest}` : 'Check for updates',
-      sub: u.latest ? 'The frontend closes and opens again on the new version' : 'If there’s a new version, it installs and the frontend opens again on it',
+    ...(u.off ? [] : [{ kind: 'row', label: u.latest ? T('Update now to version {version}', { version: u.latest }) : T('Check for updates'),
+      sub: u.latest ? T('The frontend closes and opens again on the new version') : T('If there’s a new version, it installs and the frontend opens again on it'),
       act: () => updateNow('install') }])];
 }
 async function updateNow(action) {
   let u;
   try { u = await api('/api/update', { action }); } catch (e) { return toast(e.message); }
-  if (action === 'install') toast(u.latest ? `Updating to version ${u.latest}…` : 'Checking for a new version…', 4000);
+  if (action === 'install') toast(u.latest ? T('Updating to version {version}…', { version: u.latest }) : T('Checking for a new version…'), 4000);
   for (let i = 0; i < 480 && P.open && P.view === 'about' && ['checking', 'downloading', 'installing'].includes(u.state); i++) {  // show progress while About is open
     if (P.data) P.data.update = u;
     renderPanel();
@@ -3589,14 +3636,14 @@ async function updateNow(action) {
   if (P.data) P.data.update = u;
   renderPanel();
   // say how it went, so pressing it never looks like nothing happened
-  toast(u.error || u.off || { current: 'You have the newest version', ready: `Version ${u.latest} is ready: choose Update now`,
-    installed: `Version ${u.latest} takes over the next time the frontend opens`, checking: 'Still checking…', downloading: `Still downloading version ${u.latest}…` }[u.state]
-    || (u.latest ? `Version ${u.latest} is available` : 'Couldn’t reach GitHub just now. Try again in a minute'), 5000);
+  toast(u.error || u.off || { current: T('You have the newest version'), ready: T('Version {version} is ready: choose Update now', { version: u.latest }),
+    installed: T('Version {version} takes over the next time the frontend opens', { version: u.latest }), checking: T('Still checking…'), downloading: T('Still downloading version {version}…', { version: u.latest }) }[u.state]
+    || (u.latest ? T('Version {version} is available', { version: u.latest }) : T('Couldn’t reach GitHub just now. Try again in a minute')), 5000);
 }
 // After an update, once: which version this is now
 if (API) api('/api/update').then(u => {
   if (!u.updated) return;
-  toast(`Updated to version ${u.updated.version}. See what’s new in News`, 6000);
+  toast(T('Updated to version {version}. See what’s new in News', { version: u.updated.version }), 6000);
   api('/api/update', { action: 'seen' }).catch(() => {});
 }).catch(() => {});
 // (not before the setup guide's privacy step is answered: finishSetup starts them then)
@@ -3624,12 +3671,12 @@ if (API) setInterval(async () => {
     const u = await api('/api/update');
     if (u.state !== 'ready' || !u.latest) return;
     if (Date.now() - lastActive > 180000) {
-      toast(`Updating to version ${u.latest}…`, 4000);
+      toast(T('Updating to version {version}…', { version: u.latest }), 4000);
       return api('/api/update', { action: 'install' }).catch(() => {});
     }
     if (readyShown !== u.latest && !(P.open && P.view === 'about')) {
       readyShown = u.latest;
-      toast(`Version ${u.latest} is ready. Update now from Settings › About, or it installs when the frontend is left alone`, 8000);
+      toast(T('Version {version} is ready. Update now from Settings › About, or it installs when the frontend is left alone', { version: u.latest }), 8000);
     }
   } catch {}
 }, 60000);
@@ -3648,139 +3695,139 @@ function closePanel() {
   // what was typed belongs to this visit: kept, the next game's artwork search opened with this one's name in the box
   document.querySelectorAll('#panel input').forEach(i => i.remove());
 }
-const onOff = v => v ? 'On' : 'Off';
+const onOff = v => v ? T('On') : T('Off');
 function panelItems() {
   if (P.br) return brItems();
   const d = P.data;
   if (P.view === 'pad') return [
-    { kind: 'note', label: `Press buttons on your controller to check it’s detected. ${btn('y', 0, 1)} opens a game’s quick menu and ${btn('a', 0, 1)} selects, unless you move them below.` },
-    { kind: 'row', label: 'Set the quick-menu button', primary: P.mapping === true,
-      sub: P.mapping === true ? `Press the button you want now (for example ${btn('y', 0, 1)})…  Esc cancels` : `If ${btn('y', 0, 1)} does nothing, choose this, then press ${btn('y', 0, 1)}`,
-      value: S.optKey ? `Key: ${S.optKey === ' ' ? 'Space' : S.optKey}` : `${btn('y', 0, 1)} / O`, act: () => { P.mapping = true; renderPanel(); } },
-    { kind: 'html', html: '<div id="padlive" class="pnote padlive">Checking…</div>' },
-    ...(API ? [{ kind: 'row', ic: icon('pad'), label: 'Controller tester', sub: 'See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others', act: openPadTester }] : []),
-    { kind: 'head', label: 'Buttons' },
-    { kind: 'note', label: 'Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.' },
+    { kind: 'note', label: T('Press buttons on your controller to check it’s detected. {y} opens a game’s quick menu and {a} selects, unless you move them below.', { y: btn('y', 0, 1), a: btn('a', 0, 1) }) },
+    { kind: 'row', label: T('Set the quick-menu button'), primary: P.mapping === true,
+      sub: P.mapping === true ? T('Press the button you want now (for example {button})…  Esc cancels', { button: btn('y', 0, 1) }) : T('If {button} does nothing, choose this, then press {button}', { button: btn('y', 0, 1) }),
+      value: S.optKey ? T('Key: {key}', { key: S.optKey === ' ' ? T('Space') : S.optKey }) : `${btn('y', 0, 1)} / O`, act: () => { P.mapping = true; renderPanel(); } },
+    { kind: 'html', html: `<div id="padlive" class="pnote padlive">${T('Checking…')}</div>` },
+    ...(API ? [{ kind: 'row', ic: icon('pad'), label: T('Controller tester'), sub: T('See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others'), act: openPadTester }] : []),
+    { kind: 'head', label: T('Buttons') },
+    { kind: 'note', label: T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.') },
     ...PAD_ACTS.map(([a, label]) => ({ kind: 'row', key: `pm-${a}`, label, primary: P.mapping === a, vhtml: glyph(PM[a], 1),
-      sub: P.mapping === a ? `Press the button you want…  Esc or ${btn('b', 0, 1)} cancels` : PAD_NOTES[a] || '', act: () => { P.mapping = a; renderPanel(); } })),
-    { kind: 'row', key: 'pm-swap', label: 'Swap Select and Back', sub: 'The usual swap of A and B, for pads whose letters sit the other way round', vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
-      act: () => { setPadMap({ ...PM, ok: PM.back, back: PM.ok }); toast(`Select is on ${btn(PM.ok, 0, 0, 1)} and Back on ${btn(PM.back, 0, 0, 1)}`, 3000); renderPanel(); } },
-    { kind: 'row', key: 'pm-reset', label: 'Reset buttons', warn: P.confirm === 'pm-reset', sub: P.confirm === 'pm-reset' ? `Press ${btn('a')} again to put every button back` : 'Puts every button back where it started',
-      act: () => { if (P.confirm !== 'pm-reset') { P.confirm = 'pm-reset'; return renderPanel(); } P.confirm = null; setPadMap(null); toast('Controller buttons are back to how they started', 3000); renderPanel(); } },
+      sub: P.mapping === a ? T('Press the button you want…  Esc or {button} cancels', { button: btn('b', 0, 1) }) : PAD_NOTES[a] || '', act: () => { P.mapping = a; renderPanel(); } })),
+    { kind: 'row', key: 'pm-swap', label: T('Swap Select and Back'), sub: T('The usual swap of A and B, for pads whose letters sit the other way round'), vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
+      act: () => { setPadMap({ ...PM, ok: PM.back, back: PM.ok }); toast(T('Select is on {ok} and Back on {back}', { ok: btn(PM.ok, 0, 0, 1), back: btn(PM.back, 0, 0, 1) }), 3000); renderPanel(); } },
+    { kind: 'row', key: 'pm-reset', label: T('Reset buttons'), warn: P.confirm === 'pm-reset', sub: P.confirm === 'pm-reset' ? T('Press {button} again to put every button back', { button: btn('a') }) : T('Puts every button back where it started'),
+      act: () => { if (P.confirm !== 'pm-reset') { P.confirm = 'pm-reset'; return renderPanel(); } P.confirm = null; setPadMap(null); toast(T('Controller buttons are back to how they started'), 3000); renderPanel(); } },
   ];
   if (P.view === 'about') return [
     { kind: 'head', label: 'Ultra Front End' },
-    { kind: 'note', label: 'A fullscreen, controller-friendly launcher for Steam, Epic, your own game folders, emulators and ports.' },
+    { kind: 'note', label: T('A fullscreen, controller-friendly launcher for Steam, Epic, your own game folders, emulators and ports.') },
     ...updateRows(P.data?.update),
     ...(P.data ? emuUpdateRows(P.data) : []),  // the emulators it installed, beside the app's own updates
     // information only: these can't be highlighted, so A never seems to do nothing
-    { kind: 'info', label: 'Your data', sub: `Libraries, accounts, artwork and play history are kept on ${HERE} only, in the frontend’s data folder.` },
-    { kind: 'info', label: 'Artwork and info', sub: 'Steam, Epic, SteamGridDB, libretro and Wikipedia. Descriptions from Wikipedia are under CC BY-SA 4.0' },
-    { kind: 'info', label: 'Trademarks', sub: 'All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.' },
-    { kind: 'info', label: 'Open-source licences', sub: 'MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com' },
-    { kind: 'info', label: 'Helper', sub: API ? `Running on ${HERE} (${location.host})` : 'Not running: start the frontend with Start Frontend.bat' },
-    ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', act: openSetup }] : []),
+    { kind: 'info', label: T('Your data'), sub: T('Libraries, accounts, artwork and play history are kept on this PC only, in the frontend’s data folder.') },
+    { kind: 'info', label: T('Artwork and info'), sub: T('Steam, Epic, SteamGridDB, libretro and Wikipedia. Descriptions from Wikipedia are under CC BY-SA 4.0') },
+    { kind: 'info', label: T('Trademarks'), sub: T('All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.') },
+    { kind: 'info', label: T('Open-source licences'), sub: T('MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com') },
+    { kind: 'info', label: T('Helper'), sub: API ? T('Running on this PC ({host})', { host: location.host }) : T('Not running: start the frontend with Start Frontend.bat') },
+    ...(API ? [{ kind: 'row', label: T('Run the setup guide again'), sub: T('Privacy choices, name, icon, time zone, accounts and games'), act: openSetup }] : []),
     ...backupRows(),
   ];
   if (P.view === 'saves') return saveRows();
-  if (!API) return [{ kind: 'note', label: 'Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.' }];
-  if (!d) return [{ kind: 'note', label: 'Loading…' }];
+  if (!API) return [{ kind: 'note', label: T('Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.') }];
+  if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const acc = d.accounts;
   const prof = d.profile || PROFILE;
   const scoresOn = ['showScore', 'scoreSteam', 'scoreUsers', 'scoreOpenCritic'].filter(k => d.options[k]).length;
-  const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
-  const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = `Press ${btn('a', 1)} again to remove`) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
+  const typeName = { pc: T('PC games folder'), roms: T('ROM folder'), game: T('Single game'), folder: T('Folder') };
+  const removable = (key, label, sub, url, body, done = T('Removed {name}', { name: label }), again = T('Press {button} again to remove', { button: btn('a', 1) })) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
   // An account's row says how its last use went instead of "Connected": an expired sign-in or refused key connects again when selected
   const accountRow = (a, key, label, view, sub, body) => {
     const s = a.status;
-    if (s?.kind === 'expired') return { kind: 'row', label, sub: `${s.text} · select to reconnect`, warn: true, act: () => setView(view) };
-    const at = new Date(s?.at * 1000), when = Date.now() - at < 120000 ? 'just now' : `at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-    return removable(key, label, s ? `${s.text}${s.kind === 'offline' ? ` ${when}` : ''}${s.stale ? ' · showing the last list' : ''}` : sub, '/api/accounts/remove', body);
+    if (s?.kind === 'expired') return { kind: 'row', label, sub: T('{status} · select to reconnect', { status: s.text }), warn: true, act: () => setView(view) };
+    const at = new Date(s?.at * 1000), when = Date.now() - at < 120000 ? T('just now') : T('at {time}', { time: at.toLocaleTimeString(LOC([]), { hour: 'numeric', minute: '2-digit' }) });
+    return removable(key, label, s ? `${s.text}${s.kind === 'offline' ? ` ${when}` : ''}${s.stale ? ' · ' + T('showing the last list') : ''}` : sub, '/api/accounts/remove', body);
   };
-  const disconnect = (name, label) => acc[name] ? [removable('drop-' + name, `Disconnect ${label}`, `Removes this ${label} account from Ultra Front End`, '/api/accounts/remove', { name }, `Removed ${label}`)] : [];
+  const disconnect = (name, label) => acc[name] ? [removable('drop-' + name, T('Disconnect {name}', { name: label }), T('Removes this {name} account from Ultra Front End', { name: label }), '/api/accounts/remove', { name }, T('Removed {name}', { name: label }))] : [];
   if (P.view === 'profile') return [
-    { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
-    { kind: 'input', id: 'pname', label: 'Your name', value: prof.name || '', placeholder: 'Shown in the top corner', max: NAME_MAX },
-    { kind: 'row', label: 'Save name', act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast('Name saved'); renderPanel(); }) },
-    { kind: 'row', label: 'Profile icon', sub: 'Pick an icon or your own picture', value: 'Change', act: () => setView('avatar') },
-    { kind: 'row', label: 'Time zone', sub: 'Used for the clock', value: zoneName(prof.timezone), act: () => setView('timezone') },
-    { kind: 'info', label: 'Game saves', sub: 'Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.' },
-    ...(prof.saves ? [{ kind: 'row', label: 'Open this profile’s saves folder', sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast('Opened in File Explorer'), e => toast(e.message)) }] : []),
+    { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || T('Player'))}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
+    { kind: 'input', id: 'pname', label: T('Your name'), value: prof.name || '', placeholder: T('Shown in the top corner'), max: NAME_MAX },
+    { kind: 'row', label: T('Save name'), act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast(T('Name saved')); renderPanel(); }) },
+    { kind: 'row', label: T('Profile icon'), sub: T('Pick an icon or your own picture'), value: T('Change'), act: () => setView('avatar') },
+    { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
+    { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.') },
+    ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
   if (P.view === 'avatar') return [
-    { kind: 'note', label: 'Choose an icon, or use a picture from your PC.' },
+    { kind: 'note', label: T('Choose an icon, or use a picture from your PC.') },
     ...AVATARS.map(([id]) => ({ kind: 'thumb', html: `<span class="av-pick${prof.avatar === id ? ' on' : ''}">${avatarHTML({ avatar: id })}</span>`, act: () => pickAvatar(id) })),
-    { kind: 'row', label: 'Use a picture…', sub: 'PNG, JPG, WEBP or GIF', act: async () => { const path = await pickPath('file', 'Choose a profile picture', ['.png', '.jpg', '.jpeg', '.webp', '.gif'], 'image'); if (path === null) return; const r = await work(api('/api/profile/picture', { path })); if (r && !r.cancelled) { PROFILE = r; P.data.profile = r; renderProfile(); setView(subReturn()); } } },
-    { kind: 'row', label: 'Use my initial', act: () => pickAvatar('') },
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+    { kind: 'row', label: T('Use a picture…'), sub: T('PNG, JPG, WEBP or GIF'), act: async () => { const path = await pickPath('file', T('Choose a profile picture'), ['.png', '.jpg', '.jpeg', '.webp', '.gif'], 'image'); if (path === null) return; const r = await work(api('/api/profile/picture', { path })); if (r && !r.cancelled) { PROFILE = r; P.data.profile = r; renderProfile(); setView(subReturn()); } } },
+    { kind: 'row', label: T('Use my initial'), act: () => pickAvatar('') },
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'timezone') return [
-    { kind: 'note', label: 'Choose where you are. The clock follows this time zone.' },
+    { kind: 'note', label: T('Choose where you are. The clock follows this time zone.') },
     ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setView(subReturn()); })),
   ];
   if (P.view === 'systems') {
     const mine = d.platforms.filter(p => p.chosen && p.group !== 'Other'), odd = d.platforms.filter(p => p.chosen && p.group === 'Other');
     return [
       ...emuUpdateRows(d),  // first, where it's seen: below a long list of systems it was missed
-      { kind: 'head', label: 'Your systems' },
+      { kind: 'head', label: T('Your systems') },
       ...(mine.length ? mine.map(p => ({ kind: 'row', key: 'sys-' + p.name, ...sysLogo(p.name), label: p.name,
-        sub: [p.emulator ? p.emulator + (p.emulatorVersion ? ` ${p.emulatorVersion}` : '') : p.recommended ? `${p.recommended} not installed` : 'No emulator yet', `${p.count} game${p.count === 1 ? '' : 's'}`, p.bios?.label, jobText(p)].filter(Boolean).join(' · '),
-        value: p.job?.state === 'installing' ? jobValue(p.job) : p.emulator ? 'Ready' : p.job?.state === 'waiting' ? 'Waiting' : 'Set up', ...jobBar(p), act: () => { P.system = p.name; setView('system'); } }))
-        : [{ kind: 'note', label: 'No systems yet. Add the ones you play.' }]),
+        sub: [p.emulator ? p.emulator + (p.emulatorVersion ? ` ${p.emulatorVersion}` : '') : p.recommended ? T('{name} not installed', { name: p.recommended }) : T('No emulator yet'), Tn(p.count, '{n} game', '{n} games'), p.bios?.label, jobText(p)].filter(Boolean).join(' · '),
+        value: p.job?.state === 'installing' ? jobValue(p.job) : p.emulator ? T('Ready') : p.job?.state === 'waiting' ? T('Waiting') : T('Set up'), ...jobBar(p), act: () => { P.system = p.name; setView('system'); } }))
+        : [{ kind: 'note', label: T('No systems yet. Add the ones you play.') }]),
       // a ROMs subfolder named after no system: its games can't start until it's renamed
-      ...odd.map(p => ({ kind: 'info', label: `ROMs › ${p.name}`, sub: 'Folder not recognised: rename it to a system’s name, for example SNES or Genesis', value: `${p.count} game${p.count === 1 ? '' : 's'}` })),
-      { kind: 'row', key: 'sys-add', label: '+ Add a system', sub: 'Installs its emulator and makes its folders', act: () => setView('add-system') },
-      { kind: 'row', ic: '⌕', label: 'Find installed emulators', sub: `Looks for emulators already on ${HERE}`, act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? `Found ${r.found} emulator${r.found === 1 ? '' : 's'}` : 'No new emulators found', 3000)) },
+      ...odd.map(p => ({ kind: 'info', label: T('ROMs › {name}', { name: p.name }), sub: T('Folder not recognised: rename it to a system’s name, for example SNES or Genesis'), value: Tn(p.count, '{n} game', '{n} games') })),
+      { kind: 'row', key: 'sys-add', label: T('+ Add a system'), sub: T('Installs its emulator and makes its folders'), act: () => setView('add-system') },
+      { kind: 'row', ic: '⌕', label: T('Find installed emulators'), sub: T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
     ];
   }
   if (P.view === 'add-system') {
     const rest = d.platforms.filter(p => !p.chosen && p.group !== 'Other');
     return [
-      ...(rest.length ? groupRows(rest, p => ({ kind: 'row', key: 'add-' + p.name, ...sysLogo(p.name), label: p.name, value: 'Add',
-        sub: !p.recommended ? 'Choose its program yourself' : p.emulator ? `${p.emulator} is already here` : p.install ? `Installs ${p.install}` : `${p.recommended}, from its project page`,
+      ...(rest.length ? groupRows(rest, p => ({ kind: 'row', key: 'add-' + p.name, ...sysLogo(p.name), label: p.name, value: T('Add'),
+        sub: !p.recommended ? T('Choose its program yourself') : p.emulator ? T('{name} is already here', { name: p.emulator }) : p.install ? T('Installs {name}', { name: p.install }) : T('{name}, from its project page', { name: p.recommended }),
         act: async () => {
           const r = await work(api('/api/systems/add', { system: p.name }));
           if (!r) return;
           const q = r.platforms?.find(x => x.name === p.name);
-          toast(q?.job && q.job.state !== 'ready' && !q.emulator ? `${p.name} added. Installing ${q.install}…` : `${p.name} added`, 4000);
+          toast(q?.job && q.job.state !== 'ready' && !q.emulator ? T('{name} added. Installing {program}…', { name: p.name, program: q.install }) : T('{name} added', { name: p.name }), 4000);
           P.system = p.name; setView('system'); watchQueue();
-        } })) : [{ kind: 'note', label: 'Every system is already in your list.' }]),
-      { kind: 'row', label: 'Back', act: () => setView('systems') },
+        } })) : [{ kind: 'note', label: T('Every system is already in your list.') }]),
+      { kind: 'row', label: T('Back'), act: () => setView('systems') },
     ];
   }
   if (P.view === 'system') {
     const p = d.platforms.find(x => x.name === P.system);
-    if (!p) return [{ kind: 'row', label: 'Back', act: () => setView('systems') }];
-    const b = p.bios || { needs: [], folder: false, label: 'Nothing needed' }, job = p.job && p.job.state !== 'ready' && !p.emulator ? p.job : null;
+    if (!p) return [{ kind: 'row', label: T('Back'), act: () => setView('systems') }];
+    const b = p.bios || { needs: [], folder: false, label: T('Nothing needed') }, job = p.job && p.job.state !== 'ready' && !p.emulator ? p.job : null;
     return [  // the page title names the system
-      { kind: 'info', label: p.emulator ? `Plays in ${p.emulator}` : p.recommended ? `Emulator: ${p.recommended}` : 'No emulator chosen',
-        sub: [p.emulatorVersion && `Version ${p.emulatorVersion}`, `${p.count} game${p.count === 1 ? '' : 's'}`, b.label, job && !p.install && jobText(p)].filter(Boolean).join(' · ') },  // (the Install row says it otherwise)
-      ...(!p.emulator && p.install ? [{ kind: 'row', key: 'sys-install', ic: icon('pad'), label: `Install ${p.install}`, value: job && job.state !== 'failed' ? jobValue(job) : job ? 'Try again' : 'Install',
-        sub: job ? jobText(p) : 'Downloads it from the emulator’s own project. It can take a few minutes: watch for Windows prompts.', ...jobBar(p),
-        act: () => job && job.state !== 'failed' ? toast('It’s on its way', 2500) : work(api('/api/emulators/install', { system: p.name })).then(r => { if (r) { toast(`Installing ${p.install}…`, 3000); watchQueue(); } }) }] : []),
-      ...(p.site ? [{ kind: 'row', ic: icon('link'), label: `${p.recommended} project page`, sub: p.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), value: 'Open',
-        act: () => api('/api/emulators/site', { system: p.name }).then(() => toast('Opened in your browser', 3000), e => toast(e.message)) }] : []),
+      { kind: 'info', label: p.emulator ? T('Plays in {name}', { name: p.emulator }) : p.recommended ? T('Emulator: {name}', { name: p.recommended }) : T('No emulator chosen'),
+        sub: [p.emulatorVersion && T('Version {version}', { version: p.emulatorVersion }), Tn(p.count, '{n} game', '{n} games'), b.label, job && !p.install && jobText(p)].filter(Boolean).join(' · ') },  // (the Install row says it otherwise)
+      ...(!p.emulator && p.install ? [{ kind: 'row', key: 'sys-install', ic: icon('pad'), label: T('Install {name}', { name: p.install }), value: job && job.state !== 'failed' ? jobValue(job) : job ? T('Try again') : T('Install'),
+        sub: job ? jobText(p) : T('Downloads it from the emulator’s own project. It can take a few minutes: watch for Windows prompts.'), ...jobBar(p),
+        act: () => job && job.state !== 'failed' ? toast(T('It’s on its way'), 2500) : work(api('/api/emulators/install', { system: p.name })).then(r => { if (r) { toast(T('Installing {name}…', { name: p.install }), 3000); watchQueue(); } }) }] : []),
+      ...(p.site ? [{ kind: 'row', ic: icon('link'), label: T('{name} project page', { name: p.recommended }), sub: p.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), value: T('Open'),
+        act: () => api('/api/emulators/site', { system: p.name }).then(() => toast(T('Opened in your browser'), 3000), e => toast(e.message)) }] : []),
       // where it went: an install from here lands where its maker's installer puts it
-      ...(p.emulator && p.emulatorDir ? [{ kind: 'row', key: 'sys-emudir', ic: icon('folder'), label: 'Open emulator folder', sub: p.emulatorDir, value: 'Open',
-        act: () => api('/api/systems/emulator-folder', { system: p.name }).then(() => toast('Opened in File Explorer', 3000), e => toast(e.message)) }] : []),
-      { kind: 'row', key: 'sys-choose', ic: icon('folder'), label: 'Choose program', sub: p.emulator || `Select an emulator already on ${HERE}`, value: p.emulator ? 'Change' : 'Choose',
-        act: async () => { const path = await pickProgram(`Choose the emulator for ${p.name}`); if (path === null) return; const r = await work(api('/api/emulators/set', { system: p.name, path })); const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(`${p.name} games will start in ${e}`, 3000); } },
+      ...(p.emulator && p.emulatorDir ? [{ kind: 'row', key: 'sys-emudir', ic: icon('folder'), label: T('Open emulator folder'), sub: p.emulatorDir, value: T('Open'),
+        act: () => api('/api/systems/emulator-folder', { system: p.name }).then(() => toast(T('Opened in File Explorer'), 3000), e => toast(e.message)) }] : []),
+      { kind: 'row', key: 'sys-choose', ic: icon('folder'), label: T('Choose program'), sub: p.emulator || T('Select an emulator already on this PC'), value: p.emulator ? T('Change') : T('Choose'),
+        act: async () => { const path = await pickProgram(T('Choose the emulator for {name}', { name: p.name })); if (path === null) return; const r = await work(api('/api/emulators/set', { system: p.name, path })); const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(T('{name} games will start in {program}', { name: p.name, program: e }), 3000); } },
       // a second A to stop, like every removal
-      ...(p.emulator ? [removable(`stop-${p.name}`, `Stop using ${p.emulator}`, 'Its games won’t start until you choose a program again. The emulator stays installed', '/api/emulators/clear', { system: p.name },
-        `${p.name} no longer uses ${p.emulator}`, `Press ${btn('a', 1)} again to stop using it`)] : []),
-      { kind: 'head', label: 'BIOS and firmware' },
+      ...(p.emulator ? [removable(`stop-${p.name}`, T('Stop using {name}', { name: p.emulator }), T('Its games won’t start until you choose a program again. The emulator stays installed'), '/api/emulators/clear', { system: p.name },
+        T('{name} no longer uses {program}', { name: p.name, program: p.emulator }), T('Press {button} again to stop using it', { button: btn('a', 1) }))] : []),
+      { kind: 'head', label: T('BIOS and firmware') },
       ...(b.folder ? [
-        ...b.needs.map(n => ({ kind: 'info', label: n.file, sub: n.why, value: n.found ? '✓ Found' : n.req ? 'Needed' : 'Optional' })),
+        ...b.needs.map(n => ({ kind: 'info', label: n.file, sub: n.why, value: n.found ? T('✓ Found') : n.req ? T('Needed') : T('Optional') })),
         ...(b.note ? [{ kind: 'note', warn: !b.note.ok, label: b.note.msg }] : []),
-        { kind: 'row', key: 'sys-bios', ic: icon('folder'), label: 'Open BIOS folder', sub: `Put the files in ROMs › ${p.name} › BIOS and they’re set up for ${p.recommended || 'its emulator'}`,
-          act: () => api('/api/systems/bios', { system: p.name }).then(() => toast('Opened in File Explorer', 3000), e => toast(e.message)) },
-      ] : [{ kind: 'info', label: `${p.recommended || 'Its emulator'} needs no BIOS or firmware`, value: 'Nothing needed' }]),
+        { kind: 'row', key: 'sys-bios', ic: icon('folder'), label: T('Open BIOS folder'), sub: T('Put the files in ROMs › {system} › BIOS and they’re set up for {program}', { system: p.name, program: p.recommended || T('its emulator') }),
+          act: () => api('/api/systems/bios', { system: p.name }).then(() => toast(T('Opened in File Explorer'), 3000), e => toast(e.message)) },
+      ] : [{ kind: 'info', label: p.recommended ? T('{name} needs no BIOS or firmware', { name: p.recommended }) : T('Its emulator needs no BIOS or firmware'), value: T('Nothing needed') }]),
       ...(p.steps ? [{ kind: 'note', label: p.steps }] : []),
-      ...(p.group === 'Other' ? [] : [{ kind: 'row', key: `rm-${p.name}`, warn: P.confirm === `rm-${p.name}`, label: 'Remove this system',
-        sub: P.confirm === `rm-${p.name}` ? `Press ${btn('a', 1)} again to remove` : `Your games, BIOS files and the emulator stay on ${HERE}`,
-        act: () => P.confirm === `rm-${p.name}` ? work(api('/api/systems/remove', { system: p.name }), `Removed ${p.name}`).then(r => r && setView('systems')) : (P.confirm = `rm-${p.name}`, renderPanel()) }]),
-      { kind: 'row', label: 'Back', act: () => setView('systems') },
+      ...(p.group === 'Other' ? [] : [{ kind: 'row', key: `rm-${p.name}`, warn: P.confirm === `rm-${p.name}`, label: T('Remove this system'),
+        sub: P.confirm === `rm-${p.name}` ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Your games, BIOS files and the emulator stay on this PC'),
+        act: () => P.confirm === `rm-${p.name}` ? work(api('/api/systems/remove', { system: p.name }), T('Removed {name}', { name: p.name })).then(r => r && setView('systems')) : (P.confirm = `rm-${p.name}`, renderPanel()) }]),
+      { kind: 'row', label: T('Back'), act: () => setView('systems') },
     ];
   }
   if (P.view?.startsWith('setup-')) return setupItems(d, prof);
@@ -3788,235 +3835,238 @@ function panelItems() {
   if (P.view === 'hidden') {
     const hidden = LIB.filter(g => g.hidden).sort((a, b) => a.title.localeCompare(b.title));
     return [
-      { kind: 'note', label: hidden.length ? 'Select a game to put it back in your library.' : 'No hidden games. Hide one from its quick menu (Y / O).' },
-      ...hidden.map(g => ({ kind: 'row', label: g.title, sub: g.group, value: 'Unhide', act: () => unhideFromList(g) })),
+      { kind: 'note', label: hidden.length ? T('Select a game to put it back in your library.') : T('No hidden games. Hide one from its quick menu (Y / O).') },
+      ...hidden.map(g => ({ kind: 'row', label: g.title, sub: g.group, value: T('Unhide'), act: () => unhideFromList(g) })),
     ];
   }
   if (P.view === 'steam') return [  // the Steam on this PC first, no key; then in the order they're done: get the key, fill in both, check privacy, connect
     ...(d.steamSuggestedId && !(acc.steam && !acc.steam.local) ? [
-      { kind: 'row', label: 'Use the Steam on this PC', sub: `Signed in as ${d.steamUser || 'this account'}. Reads what Steam already holds here: no key, no sign-in`, value: acc.steam?.local ? '✓ In use' : '', primary: !acc.steam?.local,
-        act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), 'Steam connected', subReturn()) },
-      { kind: 'note', label: 'This shows the games installed on this PC with their play time. Games you own but haven’t installed need a Steam Web API key.' },
-      { kind: 'head', label: 'Also show games that aren’t installed' }]
-      : [{ kind: 'note', label: 'Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.' }]),
+      { kind: 'row', label: T('Use the Steam on this PC'), sub: T('Signed in as {name}. Reads what Steam already holds here: no key, no sign-in', { name: d.steamUser || T('this account') }), value: acc.steam?.local ? T('✓ In use') : '', primary: !acc.steam?.local,
+        act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), T('Steam connected'), subReturn()) },
+      { kind: 'note', label: T('This shows the games installed on this PC with their play time. Games you own but haven’t installed need a Steam Web API key.') },
+      { kind: 'head', label: T('Also show games that aren’t installed') }]
+      : [{ kind: 'note', label: T('Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.') }]),
     { kind: 'note', label: STEAM_KEY_STEPS },
-    { kind: 'row', label: 'Open Steam’s API key page', sub: 'Opens steamcommunity.com/dev/apikey in your web browser', act: () => api('/api/accounts/steam/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'profile', label: 'Steam profile link or ID', value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
-    { kind: 'input', id: 'key', label: 'Steam Web API key', secret: true, value: '', placeholder: '32 letters and numbers' },
-    { kind: 'note', label: 'Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.' },
-    { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), 'Steam connected', subReturn()) },
+    { kind: 'row', label: T('Open Steam’s API key page'), sub: T('Opens steamcommunity.com/dev/apikey in your web browser'), act: () => api('/api/accounts/steam/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'input', id: 'profile', label: T('Steam profile link or ID'), value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
+    { kind: 'input', id: 'key', label: T('Steam Web API key'), secret: true, value: '', placeholder: T('32 letters and numbers') },
+    { kind: 'note', label: T('Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.') },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), T('Steam connected'), subReturn()) },
     ...disconnect('steam', 'Steam'),
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'ra') return [
-    { kind: 'note', label: 'RetroAchievements adds achievements to classic games. Sign in on retroachievements.org (free), then copy the Web API key from your settings page. Sign in to RetroAchievements inside your emulators too (RetroArch, DuckStation, PCSX2, Dolphin…) so they can unlock achievements while you play.' },
-    { kind: 'row', label: 'Open RetroAchievements settings', sub: 'Opens in your web browser; the key is under "Keys"', act: () => api('/api/accounts/ra/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'rauser', label: 'Username', value: '', placeholder: 'Your RetroAchievements username' },
-    { kind: 'input', id: 'rakey', label: 'Web API key', secret: true, value: '', placeholder: 'Paste the key here' },
-    { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/ra', { user: val('rauser'), key: val('rakey') }), 'RetroAchievements connected', subReturn()) },
-    { kind: 'row', label: 'Back', act: panelBack },
+    { kind: 'note', label: T('RetroAchievements adds achievements to classic games. Sign in on retroachievements.org (free), then copy the Web API key from your settings page. Sign in to RetroAchievements inside your emulators too (RetroArch, DuckStation, PCSX2, Dolphin…) so they can unlock achievements while you play.') },
+    { kind: 'row', label: T('Open RetroAchievements settings'), sub: T('Opens in your web browser; the key is under "Keys"'), act: () => api('/api/accounts/ra/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'input', id: 'rauser', label: T('Username'), value: '', placeholder: T('Your RetroAchievements username') },
+    { kind: 'input', id: 'rakey', label: T('Web API key'), secret: true, value: '', placeholder: T('Paste the key here') },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/ra', { user: val('rauser'), key: val('rakey') }), T('RetroAchievements connected'), subReturn()) },
+    { kind: 'row', label: T('Back'), act: panelBack },
   ];
   if (P.view === 'itad') return [
-    { kind: 'note', label: 'Optional. Store › Prices compares shop prices using IsThereAnyDeal.com, with your own free key. Ultra Front End isn’t affiliated with IsThereAnyDeal, and its shop links are opened as they come, affiliate tags included.' },
-    { kind: 'note', label: '1. Choose “Open IsThereAnyDeal” below and sign in.\n2. Register an app, then copy its API key (not the client ID or secret).\n3. Come back here, select the box below and choose Paste (or press Ctrl+V), then Connect.' },
-    { kind: 'row', label: 'Open IsThereAnyDeal', sub: 'Your apps page, in your web browser', act: () => api('/api/accounts/itad/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'itadkey', label: 'IsThereAnyDeal API key', secret: true, value: '', placeholder: 'Paste the key here' },
-    { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/itad', { key: val('itadkey') }), 'IsThereAnyDeal connected', subReturn()) },
-    { kind: 'row', label: 'Back', act: panelBack },
+    { kind: 'note', label: T('Optional. Store › Prices compares shop prices using IsThereAnyDeal.com, with your own free key. Ultra Front End isn’t affiliated with IsThereAnyDeal, and its shop links are opened as they come, affiliate tags included.') },
+    { kind: 'note', label: T('1. Choose “Open IsThereAnyDeal” below and sign in.\n2. Register an app, then copy its API key (not the client ID or secret).\n3. Come back here, select the box below and choose Paste (or press Ctrl+V), then Connect.') },
+    { kind: 'row', label: T('Open IsThereAnyDeal'), sub: T('Your apps page, in your web browser'), act: () => api('/api/accounts/itad/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'input', id: 'itadkey', label: T('IsThereAnyDeal API key'), secret: true, value: '', placeholder: T('Paste the key here') },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/itad', { key: val('itadkey') }), T('IsThereAnyDeal connected'), subReturn()) },
+    { kind: 'row', label: T('Back'), act: panelBack },
   ];
   if (P.view === 'sgdb') return [
-    ...(P.game ? [{ kind: 'note', label: 'Changing a cover, logo or background uses SteamGridDB, a free artwork site. Connect it once here.' }] : []),
-    { kind: 'note', label: 'Optional. Covers already come from Steam for Steam games and from libretro for emulated ones, with no account. SteamGridDB, a free community site, adds a choice of covers, backgrounds and logos for every game, animated covers and backgrounds, and covers for Switch games.' },
-    { kind: 'note', label: '1. Choose “Open SteamGridDB” below. Its API page opens in your web browser.\n2. Sign in there, or make a free account if you don’t have one.\n3. On that page, choose “Generate API Key”, then copy the key.\n4. Come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.' },
-    { kind: 'row', label: 'Open SteamGridDB', sub: 'Its API page, in your web browser', act: () => api('/api/accounts/sgdb/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'input', id: 'sgdbkey', label: 'SteamGridDB API key', secret: true, value: '', placeholder: 'Paste the key here' },
-    { kind: 'row', label: 'Connect', primary: true, act: async () => { const r = await work(api('/api/accounts/sgdb', { key: val('sgdbkey') }), 'SteamGridDB connected', P.game ? 'game' : subReturn()); if (r && P.game) openArt(P.artKind); } },
-    { kind: 'row', label: 'Back', act: panelBack },
+    ...(P.game ? [{ kind: 'note', label: T('Changing a cover, logo or background uses SteamGridDB, a free artwork site. Connect it once here.') }] : []),
+    { kind: 'note', label: T('Optional. Covers already come from Steam for Steam games and from libretro for emulated ones, with no account. SteamGridDB, a free community site, adds a choice of covers, backgrounds and logos for every game, animated covers and backgrounds, and covers for Switch games.') },
+    { kind: 'note', label: T('1. Choose “Open SteamGridDB” below. Its API page opens in your web browser.\n2. Sign in there, or make a free account if you don’t have one.\n3. On that page, choose “Generate API Key”, then copy the key.\n4. Come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.') },
+    { kind: 'row', label: T('Open SteamGridDB'), sub: T('Its API page, in your web browser'), act: () => api('/api/accounts/sgdb/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'input', id: 'sgdbkey', label: T('SteamGridDB API key'), secret: true, value: '', placeholder: T('Paste the key here') },
+    { kind: 'row', label: T('Connect'), primary: true, act: async () => { const r = await work(api('/api/accounts/sgdb', { key: val('sgdbkey') }), T('SteamGridDB connected'), P.game ? 'game' : subReturn()); if (r && P.game) openArt(P.artKind); } },
+    { kind: 'row', label: T('Back'), act: panelBack },
   ];
   if (P.view === 'game') {
     const g = P.game, svg = n => n === 'play' ? ICON_PLAY : icon(n);  // same icons as the quick menu
     return [
-      { kind: 'note', label: [g.group, g.installed === false ? 'Not installed' : '', g.minutes ? `${Math.round(g.minutes / 6) / 10} h played` : ''].filter(Boolean).join(' · ') },
-      { kind: 'row', ic: svg('play'), label: g.installed === false ? 'Install' : 'Play', primary: true, act: () => { closePanel(); launchGame(g); } },
-      ...(D.open ? [] : [{ kind: 'row', ic: svg('info'), label: 'Game details', sub: 'Playtime, news and more', act: () => { closePanel(); openDetails(g); } }]),
-      ...(g.source === 'Emulators' ? [] : [{ kind: 'row', ic: svg('folder'), label: 'Change app location', sub: g.appPath || 'Choose a different game or launcher .exe', act: () => changeAppLocation(g) }]),
-      ...(g.appPath ? [{ kind: 'row', ic: svg('reset'), label: 'Restore default app location', sub: 'Use the original launch option for this game', act: () => changeAppLocation(g, true) }] : []),
-      { kind: 'row', ic: svg('image'), label: 'Change cover', sub: 'The art in the game row', act: () => artOrConnect('cover') },
-      { kind: 'row', ic: svg('image'), label: 'Change logo', sub: 'The title logo on the game details screen', act: () => artOrConnect('logo') },
-      ...(g.customLogo ? [{ kind: 'row', ic: svg('reset'), label: 'Reset logo', act: () => resetArt(g, 'logo') }] : []),
-      { kind: 'row', ic: svg('wide'), label: 'Change background', sub: 'The art behind the game’s details screen', act: () => artOrConnect('hero') },
-      ...(g.custom ? [{ kind: 'row', ic: svg('reset'), label: 'Reset cover', act: () => resetArt(g, 'cover') }] : []),
-      ...(g.customHero ? [{ kind: 'row', ic: svg('reset'), label: 'Reset background', act: () => resetArt(g, 'hero') }] : []),
-      { kind: 'row', ic: svg(g.hidden ? 'eye' : 'eyeoff'), label: g.hidden ? 'Unhide game' : 'Hide game', sub: g.hidden ? 'Put it back in your library' : 'Find it again in Settings › Hidden games', act: () => setHidden(g, !g.hidden) },
-      { kind: 'row', ic: svg('back'), label: 'Back', act: closePanel },
+      { kind: 'note', label: [g.group, g.installed === false ? T('Not installed') : '', g.minutes ? T('{h} h played', { h: fixed(Math.round(g.minutes / 6) / 10) }) : ''].filter(Boolean).join(' · ') },
+      { kind: 'row', ic: svg('play'), label: g.installed === false ? T('Install') : T('Play'), primary: true, act: () => { closePanel(); launchGame(g); } },
+      ...(D.open ? [] : [{ kind: 'row', ic: svg('info'), label: T('Game details'), sub: T('Playtime, news and more'), act: () => { closePanel(); openDetails(g); } }]),
+      ...(g.source === 'Emulators' ? [] : [{ kind: 'row', ic: svg('folder'), label: T('Change app location'), sub: g.appPath || T('Choose a different game or launcher .exe'), act: () => changeAppLocation(g) }]),
+      ...(g.appPath ? [{ kind: 'row', ic: svg('reset'), label: T('Restore default app location'), sub: T('Use the original launch option for this game'), act: () => changeAppLocation(g, true) }] : []),
+      { kind: 'row', ic: svg('image'), label: T('Change cover'), sub: T('The art in the game row'), act: () => artOrConnect('cover') },
+      { kind: 'row', ic: svg('image'), label: T('Change logo'), sub: T('The title logo on the game details screen'), act: () => artOrConnect('logo') },
+      ...(g.customLogo ? [{ kind: 'row', ic: svg('reset'), label: T('Reset logo'), act: () => resetArt(g, 'logo') }] : []),
+      { kind: 'row', ic: svg('wide'), label: T('Change background'), sub: T('The art behind the game’s details screen'), act: () => artOrConnect('hero') },
+      ...(g.custom ? [{ kind: 'row', ic: svg('reset'), label: T('Reset cover'), act: () => resetArt(g, 'cover') }] : []),
+      ...(g.customHero ? [{ kind: 'row', ic: svg('reset'), label: T('Reset background'), act: () => resetArt(g, 'hero') }] : []),
+      { kind: 'row', ic: svg(g.hidden ? 'eye' : 'eyeoff'), label: g.hidden ? T('Unhide game') : T('Hide game'), sub: g.hidden ? T('Put it back in your library') : T('Find it again in Settings › Hidden games'), act: () => setHidden(g, !g.hidden) },
+      { kind: 'row', ic: svg('back'), label: T('Back'), act: closePanel },
     ];
   }
   if (P.view === 'art') {
     const A = P.art;
     return [
       ...(A.note && !A.loading ? [{ kind: 'note', warn: true, label: A.note }] : []),  // SteamGridDB unreachable: libretro's art only
-      ...(A.loading ? [{ kind: 'note', label: 'Loading artwork…' }]
-        : A.grids.length ? A.grids.map(a => ({ kind: 'thumb', thumb: a.thumb, badge: a.animated ? 'Animated' : '', label: a.author ? `by ${a.author}` : '', act: () => chooseArt(a.url) }))
-        : [{ kind: 'note', label: A.missing ? `SteamGridDB doesn’t list “${A.missing}” yet. New games often take a few weeks to get artwork there: try again later, or pick another game below.`
-          : !A.current && A.games.length ? 'Which game is it? Pick it below, or search by name.'
-          : `No ${P.artKind === 'logo' ? 'logos' : P.artKind === 'hero' ? 'backgrounds' : 'covers'} found for this game. Try another name below.` }]),
-      { kind: 'head', label: A.current ? `Showing: ${A.current.name}${A.current.year ? ` (${A.current.year})` : ''}. Not the right game?` : 'Search' },
+      ...(A.loading ? [{ kind: 'note', label: T('Loading artwork…') }]
+        : A.grids.length ? A.grids.map(a => ({ kind: 'thumb', thumb: a.thumb, badge: a.animated ? T('Animated') : '', label: a.author ? T('by {name}', { name: a.author }) : '', act: () => chooseArt(a.url) }))
+        : [{ kind: 'note', label: A.missing ? T('SteamGridDB doesn’t list “{title}” yet. New games often take a few weeks to get artwork there: try again later, or pick another game below.', { title: A.missing })
+          : !A.current && A.games.length ? T('Which game is it? Pick it below, or search by name.')
+          : (P.artKind === 'logo' ? T('No logos found for this game. Try another name below.') : P.artKind === 'hero' ? T('No backgrounds found for this game. Try another name below.') : T('No covers found for this game. Try another name below.')) }]),
+      { kind: 'head', label: A.current ? T('Showing: {title}. Not the right game?', { title: A.current.name + (A.current.year ? ` (${A.current.year})` : '') }) : T('Search') },
       ...A.games.filter(x => !A.current || x.id !== A.current.id).map(x => ({ kind: 'row', label: `${x.name}${x.year ? ` (${x.year})` : ''}`, act: () => loadArt({ sgdbId: x.id, query: A.query }) })),
-      { kind: 'input', id: 'artq', label: 'Search by name', value: A.query || P.game.title, placeholder: 'Game name' },
-      { kind: 'row', label: 'Search', act: () => loadArt({ query: val('artq') }) },
-      { kind: 'row', label: 'Back', act: closePanel },  // as B does
+      { kind: 'input', id: 'artq', label: T('Search by name'), value: A.query || P.game.title, placeholder: T('Game name') },
+      { kind: 'row', label: T('Search'), act: () => loadArt({ query: val('artq') }) },
+      { kind: 'row', label: T('Back'), act: closePanel },  // as B does
     ];
   }
   if (P.view === 'epic') return [
-    { kind: 'note', label: 'Epic has no official way to share your library, so this signs in the way Epic’s own launcher does. You sign in on Epic’s own website; this app never sees your password.' },
-    { kind: 'row', label: '1. Open Epic sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/epic/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'note', label: 'After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.' },
-    { kind: 'input', id: 'code', label: '2. Paste the code', secret: true, value: '', placeholder: 'authorizationCode…' },
-    { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), 'Epic connected', subReturn()) },
+    { kind: 'note', label: T('Epic has no official way to share your library, so this signs in the way Epic’s own launcher does. You sign in on Epic’s own website; this app never sees your password.') },
+    { kind: 'row', label: T('1. Open Epic sign-in'), sub: T('Opens in your web browser'), act: () => api('/api/accounts/epic/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'note', label: T('After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.') },
+    { kind: 'input', id: 'code', label: T('2. Paste the code'), secret: true, value: '', placeholder: 'authorizationCode…' },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), T('Epic connected'), subReturn()) },
     ...disconnect('epic', 'Epic Games'),
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'gog') return [
-    { kind: 'note', label: 'GOG has no official way to share your wishlist, so this uses GOG Galaxy’s own sign-in. You sign in on GOG’s website; this app never sees your password.' },
-    { kind: 'row', label: '1. Open GOG sign-in', sub: 'Opens in your web browser', act: () => api('/api/accounts/gog/open', {}).then(() => toast('Opened in your browser')) },
-    { kind: 'note', label: 'After signing in you land on a mostly blank page. Copy its whole address (it contains "code=") and paste it below.' },
-    { kind: 'input', id: 'gogcode', label: '2. Paste the address', value: '', placeholder: 'https://embed.gog.com/on_login_success?…' },
-    { kind: 'row', label: 'Connect', primary: true, act: () => work(api('/api/accounts/gog', { code: val('gogcode') }), 'GOG connected', subReturn()) },
-    ...disconnect('gog', 'GOG wishlist'),
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+    { kind: 'note', label: T('GOG has no official way to share your wishlist, so this uses GOG Galaxy’s own sign-in. You sign in on GOG’s website; this app never sees your password.') },
+    { kind: 'row', label: T('1. Open GOG sign-in'), sub: T('Opens in your web browser'), act: () => api('/api/accounts/gog/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'note', label: T('After signing in you land on a mostly blank page. Copy its whole address (it contains "code=") and paste it below.') },
+    { kind: 'input', id: 'gogcode', label: T('2. Paste the address'), value: '', placeholder: 'https://embed.gog.com/on_login_success?…' },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/gog', { code: val('gogcode') }), T('GOG connected'), subReturn()) },
+    ...disconnect('gog', T('GOG wishlist')),
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'accounts') return [
-    { logo: 'steam', ...(acc.steam?.local ? { kind: 'row', label: 'Steam', sub: `Steam on this PC · ${acc.steam.label}`, act: () => setView('steam') }  // (its page has Disconnect, and the key for the rest)
-      : acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
-      : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
-    { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
-      : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
-    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG wishlist', 'gog', 'Connected · shows in the Store', { name: 'gog' })
-      : { kind: 'row', label: 'Connect GOG wishlist', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
-    { img: SGDB_LOGO, ...(acc.sgdb ? accountRow(acc.sgdb, 'acc-sgdb', 'SteamGridDB', 'sgdb', 'Connected · used for covers, backgrounds and logos', { name: 'sgdb' })
-      : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
-    { ic: icon('bag'), ...(acc.itad ? accountRow(acc.itad, 'acc-itad', 'IsThereAnyDeal', 'itad', 'Connected · used for Store › Prices', { name: 'itad' })
-      : { kind: 'row', label: 'Connect IsThereAnyDeal (optional)', sub: 'Compare game prices across shops', act: () => setView('itad') }) },
-    { ic: icon('crown'), ...(acc.ra ? accountRow(acc.ra, 'acc-ra', 'RetroAchievements', 'ra', `Connected · ${acc.ra.label} · ${acc.ra.points} points`, { name: 'ra' })
-      : { kind: 'row', label: 'Connect RetroAchievements', sub: 'Achievements for your ROMs and emulated games', act: () => setView('ra') }) },
+    { logo: 'steam', ...(acc.steam?.local ? { kind: 'row', label: 'Steam', sub: T('Steam on this PC · {account}', { account: acc.steam.label }), act: () => setView('steam') }  // (its page has Disconnect, and the key for the rest)
+      : acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', T('Connected · {account} · {n} games', { account: acc.steam.label, n: acc.steam.count }), { name: 'steam' })
+      : { kind: 'row', label: T('Connect Steam'), sub: T('Show every game you own on Steam, installed or not'), act: () => setView('steam') }) },
+    { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', T('Connected · {account} · {n} games', { account: acc.epic.label, n: acc.epic.count }), { name: 'epic' })
+      : { kind: 'row', label: T('Connect Epic Games'), sub: T('Show every game you own on Epic'), act: () => setView('epic') }) },
+    { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', T('GOG wishlist'), 'gog', T('Connected · shows in the Store'), { name: 'gog' })
+      : { kind: 'row', label: T('Connect GOG wishlist'), sub: T('Show your GOG wishlist in the Store'), act: () => setView('gog') }) },
+    { img: SGDB_LOGO, ...(acc.sgdb ? accountRow(acc.sgdb, 'acc-sgdb', 'SteamGridDB', 'sgdb', T('Connected · used for covers, backgrounds and logos'), { name: 'sgdb' })
+      : { kind: 'row', label: T('Connect SteamGridDB (optional)'), sub: T('Choose any game’s artwork, animated covers and backgrounds, Switch covers'), act: () => setView('sgdb') }) },
+    { ic: icon('bag'), ...(acc.itad ? accountRow(acc.itad, 'acc-itad', 'IsThereAnyDeal', 'itad', T('Connected · used for Store › Prices'), { name: 'itad' })
+      : { kind: 'row', label: T('Connect IsThereAnyDeal (optional)'), sub: T('Compare game prices across shops'), act: () => setView('itad') }) },
+    { ic: icon('crown'), ...(acc.ra ? accountRow(acc.ra, 'acc-ra', 'RetroAchievements', 'ra', T('Connected · {account} · {n} points', { account: acc.ra.label, n: acc.ra.points }), { name: 'ra' })
+      : { kind: 'row', label: T('Connect RetroAchievements'), sub: T('Achievements for your ROMs and emulated games'), act: () => setView('ra') }) },
     ...GAME_SERVICES.map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
       const found = d.options[service.id + 'Local'] && d.services?.[service.id]?.count;
       const notInst = d.options[service.id + 'Local'] && d.services?.[service.id]?.notInstalled;  // (Amazon Games only: games owned but not installed)
       return { kind: 'row', logo: service.logo, ic: service.ic, label: service.name,
-        sub: [found && `${found} installed game${found === 1 ? '' : 's'} found`, notInst && `${notInst} not installed`, libraries.length && `${libraries.length} game source${libraries.length === 1 ? '' : 's'} added`].filter(Boolean).join(' · ')
-          || (d.services?.[service.id] ? `Finds games installed on ${HERE}` : `Add games installed on ${HERE}`),
-        value: libraries.length ? 'Manage' : 'Set up', act: () => { P.service = service.id; setView('service'); } };
+        sub: [found && Tn(found, '{n} installed game found', '{n} installed games found'), notInst && T('{n} not installed', { n: notInst }), libraries.length && Tn(libraries.length, '{n} game source added', '{n} game sources added')].filter(Boolean).join(' · ')
+          || (d.services?.[service.id] ? T('Finds games installed on this PC') : T('Add games installed on this PC')),
+        value: libraries.length ? T('Manage') : T('Set up'), act: () => { P.service = service.id; setView('service'); } };
     }),
     ...launcherRows(d, false),
     // game streaming services: a tile on the home screen for each one switched on
-    { kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
-      { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) })),
-    { kind: 'note', label: 'Select a connected account twice to disconnect it.' },
+    { kind: 'head', label: T('Cloud gaming') }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
+      { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: T('On your home screen: opens its app, or its website'), act: () => setOpt(k) })),
+    { kind: 'note', label: T('Select a connected account twice to disconnect it.') },
   ];
   if (P.view === 'service') {
     const service = GAME_SERVICES.find(s => s.id === P.service);
     const add = async kind => {
       const paths = await libPaths(kind); if (!paths) return;
       const r = await work(api('/api/libraries/add', { kind, provider: service.id, ...paths }));
-      if (r?.added) toast(`${service.name} games added`);
+      if (r?.added) toast(T('{name} games added', { name: service.name }));
     };
     const auto = d.services?.[service.id];  // EA app, Ubisoft Connect, GOG and Battle.net games are found automatically
     const key = service.id + 'Local';
     return [  // the page title names the service
       ...(auto ? [
-        { kind: 'row', logo: service.logo, ic: service.ic, label: 'Find installed games automatically', value: onOff(d.options[key]),
-          sub: !d.options[key] ? 'Off' : auto.count ? `${auto.count} found on ${HERE} · they start through ${service.name}`
-            : auto.detected ? `${service.name} is installed, but no games from it were found` : `${service.name} isn’t installed on ${HERE}`,
+        { kind: 'row', logo: service.logo, ic: service.ic, label: T('Find installed games automatically'), value: onOff(d.options[key]),
+          sub: !d.options[key] ? T('Off') : auto.count ? T('{n} found on this PC · they start through {name}', { n: auto.count, name: service.name })
+            : auto.detected ? T('{name} is installed, but no games from it were found', { name: service.name }) : T('{name} isn’t installed on this PC', { name: service.name }),
           act: () => setOpt(key) },
-        { kind: 'note', label: service.id === 'amazon' ? `Games ${service.name} installs show up by themselves, and so do games it lists that aren’t installed yet (shown when “Show games that aren’t installed” is on): Install opens ${service.name}. Keep it signed in so games can start.` : `Games ${service.name} installs show up by themselves. Your online library (games you own but haven’t installed) isn’t shown, because ${service.name} doesn’t share it. Keep ${service.name} signed in so games can start.` },
-        { kind: 'head', label: 'Games it doesn’t find' },
-      ] : [{ kind: 'note', label: `Add installed games from ${HERE}. Your online account library is not synced. Keep the service’s launcher signed in for games that require it.` }]),
-      { kind: 'row', logo: service.logo, ic: service.ic, label: 'Add games folder', sub: 'Choose the folder containing your installed games, with one subfolder per game', act: () => add('pc') },
-      { kind: 'row', ic: icon('folder'), label: 'Add a game or launcher', sub: 'Choose a specific .exe; you can change its app location later', act: () => add('game') },
-      ...d.libraries.filter(l => l.provider === service.id).map(l => removable(l.id, l.type === 'game' ? 'Game or launcher' : 'Games folder', l.path, '/api/libraries/remove', { id: l.id })),
-      { kind: 'row', label: 'Back', act: () => setView('accounts') },
+        { kind: 'note', label: service.id === 'amazon' ? T('Games {name} installs show up by themselves, and so do games it lists that aren’t installed yet (shown when “Show games that aren’t installed” is on): Install opens {name}. Keep it signed in so games can start.', { name: service.name }) : T('Games {name} installs show up by themselves. Your online library (games you own but haven’t installed) isn’t shown, because {name} doesn’t share it. Keep {name} signed in so games can start.', { name: service.name }) },
+        { kind: 'head', label: T('Games it doesn’t find') },
+      ] : [{ kind: 'note', label: T('Add installed games from this PC. Your online account library is not synced. Keep the service’s launcher signed in for games that require it.') }]),
+      { kind: 'row', logo: service.logo, ic: service.ic, label: T('Add games folder'), sub: T('Choose the folder containing your installed games, with one subfolder per game'), act: () => add('pc') },
+      { kind: 'row', ic: icon('folder'), label: T('Add a game or launcher'), sub: T('Choose a specific .exe; you can change its app location later'), act: () => add('game') },
+      ...d.libraries.filter(l => l.provider === service.id).map(l => removable(l.id, l.type === 'game' ? T('Game or launcher') : T('Games folder'), l.path, '/api/libraries/remove', { id: l.id })),
+      { kind: 'row', label: T('Back'), act: () => setView('accounts') },
     ];
   }
   if (P.view === 'libraries') return [
-    ...(LIB.length ? [] : [{ kind: 'row', label: 'Run the setup guide again', sub: 'Your games aren’t set up yet: the guide finds your emulators and games, and connects your accounts', primary: true, act: openSetup }]),
-    { kind: 'head', label: 'ROMs folder' },
-    { kind: 'row', ic: icon('folder'), label: d.romRoot ? 'ROMs folder' : 'Set up a ROMs folder', value: d.romRoot ? 'Change' : 'Choose',
-      sub: d.romRoot || 'One folder with a subfolder for each console. Drop ROMs and ISOs into the matching folder.', act: chooseRomRoot },
+    ...(LIB.length ? [] : [{ kind: 'row', label: T('Run the setup guide again'), sub: T('Your games aren’t set up yet: the guide finds your emulators and games, and connects your accounts'), primary: true, act: openSetup }]),
+    { kind: 'head', label: T('ROMs folder') },
+    { kind: 'row', ic: icon('folder'), label: d.romRoot ? T('ROMs folder') : T('Set up a ROMs folder'), value: d.romRoot ? T('Change') : T('Choose'),
+      sub: d.romRoot || T('One folder with a subfolder for each console. Drop ROMs and ISOs into the matching folder.'), act: chooseRomRoot },
     // set up before 1.2.5: ROMs and the emulators the app downloaded can join everything else in C:\Ultra-Front-End
     ...(d.homeMove && (d.homeMove.roms || d.homeMove.emus.length) ? [(() => {
-      const m = d.homeMove, what = [m.roms && 'your ROMs folder', m.emus.length && `${m.emus.join(', ')}`].filter(Boolean).join(' and ');
-      return { kind: 'row', key: 'home-move', ic: icon('folder'), warn: P.confirm === 'home-move', label: `Move into ${m.home}`, value: 'Move',
-        sub: P.confirm === 'home-move' ? `Press ${btn('a', 1)} again to move. Close any emulator first`
-          : `Moves ${what} there, with every game’s playtime, favourites and artwork${m.why ? `. ${m.why}` : ''}`,
+      const m = d.homeMove, what = m.roms && m.emus.length ? T('your ROMs folder and {list}', { list: m.emus.join(', ') }) : m.roms ? T('your ROMs folder') : m.emus.join(', ');
+      return { kind: 'row', key: 'home-move', ic: icon('folder'), warn: P.confirm === 'home-move', label: T('Move into {folder}', { folder: m.home }), value: T('Move'),
+        sub: P.confirm === 'home-move' ? T('Press {button} again to move. Close any emulator first', { button: btn('a', 1) })
+          : T('Moves {what} there, with every game’s playtime, favourites and artwork', { what }) + (m.why ? `. ${m.why}` : ''),
         act: async () => {
           if (P.confirm !== 'home-move') { P.confirm = 'home-move'; return renderPanel(); }
           P.confirm = null;
           const r = await work(api('/api/home/move', {}));
-          if (r) { toast(r.failed?.length ? `${r.moved.length ? `Moved ${r.moved.join(', ')}. ` : ''}${r.failed.join(', ')} ${r.failed.length === 1 && !r.failed[0].includes(',') ? 'is' : 'are'} in use by another program, so ${r.moved.length ? 'that stayed' : 'nothing moved'}. Restart Windows, then press Move again` : `Moved into ${m.home}`, 9000); await afterLibraryChange(); }
+          if (r) { const v = { moved: (r.moved || []).join(', '), failed: (r.failed || []).join(', ') }, one = r.failed?.length === 1 && !r.failed[0].includes(','); toast(r.failed?.length ? (r.moved.length ? (one ? T('Moved {moved}. {failed} is in use by another program, so that stayed. Restart Windows, then press Move again', v) : T('Moved {moved}. {failed} are in use by another program, so that stayed. Restart Windows, then press Move again', v)) : one ? T('{failed} is in use by another program, so nothing moved. Restart Windows, then press Move again', v) : T('{failed} are in use by another program, so nothing moved. Restart Windows, then press Move again', v)) : T('Moved into {folder}', { folder: m.home }), 9000); await afterLibraryChange(); }
         } };
     })()] : []),
-    ...(d.romRoot ? [{ kind: 'row', label: 'Open ROMs folder', sub: 'Opens it in File Explorer so you can add games', act: () => api('/api/romroot/open', {}).then(() => toast('Opened in File Explorer')) }] : []),
-    { kind: 'head', label: 'Other libraries' },
-    ...d.libraries.map(l => removable(l.id, l.type === 'folder' ? `Folder: ${l.path.split(/[\\/]/).filter(Boolean).pop() || l.path}` : l.name,
-      l.type === 'folder' ? l.path : `${typeName[l.type]} · ${l.path} · ${l.count} game${l.count === 1 ? '' : 's'}`, '/api/libraries/remove', { id: l.id })),
-    ...(d.libraries.length ? [{ kind: 'note', label: 'Select a library twice to remove it (your files are not touched).' }] : []),
-    { kind: 'row', label: '+ Add a folder of PC games', sub: 'Each subfolder becomes a game, e.g. decompiled ports or DRM-free games', act: () => addLib('pc') },
-    { kind: 'row', label: '+ Add a ROM folder and emulator', sub: 'Pick the ROM folder, then the emulator’s .exe', act: () => addLib('roms') },
-    { kind: 'row', label: '+ Add a single game', sub: 'Pick any game’s .exe', act: () => addLib('game') },
-    { kind: 'row', label: '+ Add a folder', sub: 'A tile that opens a folder in File Explorer, for apps, movies or anything you open often', act: () => addLib('folder') },
+    ...(d.romRoot ? [{ kind: 'row', label: T('Open ROMs folder'), sub: T('Opens it in File Explorer so you can add games'), act: () => api('/api/romroot/open', {}).then(() => toast(T('Opened in File Explorer'))) }] : []),
+    { kind: 'head', label: T('Other libraries') },
+    ...d.libraries.map(l => removable(l.id, l.type === 'folder' ? T('Folder: {name}', { name: l.path.split(/[\\/]/).filter(Boolean).pop() || l.path }) : l.name,
+      l.type === 'folder' ? l.path : `${typeName[l.type]} · ${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`, '/api/libraries/remove', { id: l.id })),
+    ...(d.libraries.length ? [{ kind: 'note', label: T('Select a library twice to remove it (your files are not touched).') }] : []),
+    { kind: 'row', label: T('+ Add a folder of PC games'), sub: T('Each subfolder becomes a game, e.g. decompiled ports or DRM-free games'), act: () => addLib('pc') },
+    { kind: 'row', label: T('+ Add a ROM folder and emulator'), sub: T('Pick the ROM folder, then the emulator’s .exe'), act: () => addLib('roms') },
+    { kind: 'row', label: T('+ Add a single game'), sub: T('Pick any game’s .exe'), act: () => addLib('game') },
+    { kind: 'row', label: T('+ Add a folder'), sub: T('A tile that opens a folder in File Explorer, for apps, movies or anything you open often'), act: () => addLib('folder') },
   ];
   if (P.view === 'scores') return [
-    { kind: 'row', label: 'Metacritic score', value: onOff(d.options.showScore), sub: 'On a game’s details page and in the Store', act: () => setOpt('showScore').then(() => { S.score = P.data.options.showScore; }) },
-    ...[['scoreSteam', 'Steam reviews'], ['scoreUsers', 'User score'], ['scoreOpenCritic', 'OpenCritic score']].map(([k, label]) =>
-      ({ kind: 'row', label, value: onOff(d.options[k]), sub: 'Among the scores beside a game on the Store’s Prices page', act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
+    { kind: 'row', label: T('Metacritic score'), value: onOff(d.options.showScore), sub: T('On a game’s details page and in the Store'), act: () => setOpt('showScore').then(() => { S.score = P.data.options.showScore; }) },
+    ...[['scoreSteam', T('Steam reviews')], ['scoreUsers', T('User score')], ['scoreOpenCritic', T('OpenCritic score')]].map(([k, label]) =>
+      ({ kind: 'row', label, value: onOff(d.options[k]), sub: T('Among the scores beside a game on the Store’s Prices page'), act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'artwork') return [
-    { kind: 'row', ic: icon('bolt'), label: 'Intro', value: onOff(introOn()), sub: 'The short animation and sound when the frontend opens',
+    { kind: 'row', ic: icon('bolt'), label: T('Intro'), value: onOff(introOn()), sub: T('The short animation and sound when the frontend opens'),
       act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
-    { kind: 'row', ic: icon('bolt'), label: 'Outro', value: onOff(outroEnabled()), sub: 'The short animation and sound when the frontend closes', act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
-    { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the soft backdrop', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
-    { kind: 'row', label: 'Review scores', value: scoresOn === 4 ? 'All' : scoresOn ? `${scoresOn} of 4` : 'Off', sub: 'Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic', act: () => setView('scores') },
-    { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
-    { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') },
-    { kind: 'note', label: `To change one game’s art, select it and press ${btn('y')}${lastSrc === 'key' ? '' : ' (or O)'} for its quick menu.` },
+    { kind: 'row', ic: icon('bolt'), label: T('Outro'), value: onOff(outroEnabled()), sub: T('The short animation and sound when the frontend closes'), act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
+    { kind: 'row', ic: icon('wide'), label: T('Full-screen game art'), value: onOff(d.options.artBackground), sub: T('The selected game’s art fills the home screen behind the row, instead of the soft backdrop'), act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
+    { kind: 'row', label: T('Review scores'), value: scoresOn === 4 ? T('All') : scoresOn ? T('{n} of {total}', { n: scoresOn, total: 4 }) : T('Off'), sub: T('Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic'), act: () => setView('scores') },
+    { kind: 'row', label: T('Find artwork & info online'), value: onOff(d.options.onlineCovers), sub: T('Covers, logos, backgrounds and descriptions for games that don’t have them'), act: () => setOpt('onlineCovers') },
+    { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? T('Connected') : T('Optional'), sub: T('More artwork to choose from, animated covers and backgrounds'), act: () => acc.sgdb ? toast(T('SteamGridDB is connected')) : setView('sgdb') },
+    { kind: 'note', label: lastSrc === 'key' ? T('To change one game’s art, select it and press {button} for its quick menu.', { button: btn('y') }) : T('To change one game’s art, select it and press {button} (or O) for its quick menu.', { button: btn('y') }) },
   ];
   return [  // general
-    { kind: 'row', label: 'Start with Windows', value: STARTUP.find(s => s.mode === startupMode(d)).label.replace(/^Don’t start with Windows$/, 'Off'),
+    { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
       sub: STARTUP.find(s => s.mode === startupMode(d)).sub, act: () => setStartup(STARTUP[(STARTUP.findIndex(s => s.mode === startupMode(d)) + 1) % STARTUP.length].mode) },
     ...autologonRows(d),
-    { kind: 'row', label: 'Do not disturb while playing', value: onOff(d.options.dndWhilePlaying), sub: 'Windows’ notification pop-ups stay hidden while a game is running, and come back after', act: () => setOpt('dndWhilePlaying') },
-    { kind: 'row', ic: icon('pad'), label: 'Keep games on screen', value: onOff(d.options.keepOnScreen),
-      sub: 'Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings',
+    { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
+    { kind: 'row', ic: icon('pad'), label: T('Keep games on screen'), value: onOff(d.options.keepOnScreen),
+      sub: T('Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings'),
       act: () => setOpt('keepOnScreen') },
-    { kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') },
-    { kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
-      sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
-    { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
-      sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') },
-    { kind: 'row', label: 'Show a game once when you own it on several stores', value: onOff(d.options.groupCopies),
-      sub: 'A game from two stores (Steam and Epic, say) is one tile; its menu has Play from to choose the store', act: () => setOpt('groupCopies') },
-    { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
+    { kind: 'row', ic: icon('pad'), label: T('Open with the Xbox button'), value: onOff(d.options.guideOpens), sub: T('The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.'), act: () => setOpt('guideOpens') },
+    { kind: 'row', label: T('Installed Steam games'), value: d.steamDetected ? onOff(d.options.steamLocal) : T('Steam not found'),
+      sub: !d.steamDetected ? '' : d.options.steamLocal ? T('{n} found on this PC', { n: d.localSteamCount }) : T('Off: your installed Steam games are hidden'), act: () => d.steamDetected && setOpt('steamLocal') },
+    { kind: 'row', label: T('Show games that aren’t installed'), value: onOff(d.options.showUninstalled),
+      sub: acc.steam || acc.epic ? T('Owned games from your accounts') : T('Owned games from connected accounts (none connected)'), act: () => setOpt('showUninstalled') },
+    { kind: 'row', label: T('Show a game once when you own it on several stores'), value: onOff(d.options.groupCopies),
+      sub: T('A game from two stores (Steam and Epic, say) is one tile; its menu has Play from to choose the store'), act: () => setOpt('groupCopies') },
+    // the language: left and right choose, A switches to it (the page starts again in it); kept with this screen's settings
+    { kind: 'row', key: 'lang', ic: icon('globe'), label: T('Language'), value: LANGS.find(l => l[0] === (P.lang || LANG))?.[1] || LANG, sub: (P.lang || LANG) !== LANG ? T('Press {button} to switch to it', { button: btn('a') }) : T('Press left or right to choose'),
+      adjust: dx => { const i = LANGS.findIndex(l => l[0] === (P.lang || LANG)); P.lang = LANGS[(i + dx + LANGS.length) % LANGS.length][0]; tick(760, .05); renderPanel(); }, act: () => setLang(P.lang && P.lang !== LANG ? P.lang : LANGS[(LANGS.findIndex(l => l[0] === LANG) + 1) % LANGS.length][0]) },
+    { kind: 'row', label: T('UI scale'), value: `${Math.round(uiScale() * 100)}%`, sub: T('Press left or right to make everything bigger or smaller'), bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
-    { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: 'Accent colour', value: ACCENTS.find(a => a[0] === accentId())[1], sub: `Press left or right, or ${btn('a')}, to change the colour of the highlight`,
+    { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), value: ACCENTS.find(a => a[0] === accentId())[1], sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
       adjust: dx => setAccent(dx), act: () => setAccent(1) },
-    { kind: 'row', label: 'Dim when idle', value: dimMinutes() ? `${dimMinutes()} minutes` : 'Off', sub: 'Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it',
+    { kind: 'row', label: T('Dim when idle'), value: dimMinutes() ? Tn(dimMinutes(), '{n} minute', '{n} minutes') : T('Off'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       adjust: dx => setDim(dx), act: () => setDim(1, true) },
-    { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
-    { kind: 'row', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right of every screen', act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
+    { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
+    { kind: 'row', label: T('Button hints'), value: onOff(S.hints !== false), sub: T('What the buttons do, at the bottom right of every screen'), act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
-    { kind: 'row', label: 'UI sounds', value: S.sound ? `${S.uiVolume ?? 60}` : 'Off', sub: `Press left or right to change the volume, ${btn('a')} to switch them off or on`, bar: S.sound ? S.uiVolume ?? 60 : 0,
+    { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
-    { kind: 'row', label: 'Rescan everything', sub: 'Look for new games in every library and account', act: () => work(api('/api/rescan', {}), 'Library updated') },
+    { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
     ...saveSettingRows(),
-    ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: 'Extras' }, ...recorderRows(d), ...extraRows(d)] : []),
+    ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d)] : []),
     ...d.errors.map(e => ({ kind: 'note', warn: true, label: e })),
   ];
 }
 const val = id => $(`#panel input[data-id="${id}"]`)?.value || '';
 // ---------- extras: optional tools that install through the emulator queue (Settings › General and the setup guide) ----------
-const PM_RIGHTS = { ready: 'Ready', signout: 'Sign out and back in to finish', needed: 'Needs permission' };
+const PM_RIGHTS = { ready: T('Ready'), signout: T('Sign out and back in to finish'), needed: T('Needs permission') };
 // Game launchers (Steam, Epic, EA app, Ubisoft Connect, GOG Galaxy, Battle.net, Rockstar): installed through the same queue
 // as the emulators when they're missing, from the setup guide's Accounts step and Settings › Accounts.
 const LAUNCHER_LOGO = { steam: 'steam', epic: 'epicgames', ea: 'ea', ubisoft: 'ubisoft', gog: 'gogdotcom', battlenet: 'battledotnet', rockstar: 'rockstargames' };
@@ -4024,19 +4074,19 @@ function launcherRows(d, setup) {
   const list = d.launchers || [];
   if (!list.length) return [];
   const missing = list.filter(l => !l.installed);
-  const install = l => l.job && ['waiting', 'installing'].includes(l.job.state) ? toast('It’s on its way', 2500)
-    : work(api('/api/launchers/install', { id: l.id })).then(r => { if (r) { toast(`Installing ${l.name}…`, 3000); watchQueue(); } });
+  const install = l => l.job && ['waiting', 'installing'].includes(l.job.state) ? toast(T('It’s on its way'), 2500)
+    : work(api('/api/launchers/install', { id: l.id })).then(r => { if (r) { toast(T('Installing {name}…', { name: l.name }), 3000); watchQueue(); } });
   return [
-    { kind: 'head', label: 'Game launchers' },
-    { kind: 'note', label: missing.length ? `${setup ? 'Don’t have one you use? ' : ''}Press ${btn('a')} to install it from its maker. Their games then show up here by themselves.`
-      : 'Every launcher is installed.' },
+    { kind: 'head', label: T('Game launchers') },
+    { kind: 'note', label: missing.length ? setup ? T('Don’t have one you use? Press {button} to install it from its maker. Their games then show up here by themselves.', { button: btn('a') }) : T('Press {button} to install it from its maker. Their games then show up here by themselves.', { button: btn('a') })
+      : T('Every launcher is installed.') },
     ...list.map(l => {
       const job = !l.installed && l.job && l.job.state !== 'ready' ? l.job : null;
       return { kind: 'row', key: 'launcher-' + l.id, logo: LAUNCHER_LOGO[l.id], label: l.name,
-        value: l.installed ? '✓ Installed' : job ? (job.state === 'failed' ? 'Try again' : jobValue(job)) : 'Install',
-        sub: l.installed ? '' : job?.state === 'failed' ? `Install failed: ${job.error}` : job?.state === 'installing' && job.stage ? progressText(job)
-          : job ? 'Waiting to install' : `Not installed on ${HERE}`,
-        ...jobBar({ job }), act: () => l.installed ? toast(`${l.name} is installed`, 2000) : install(l) };
+        value: l.installed ? T('✓ Installed') : job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : T('Install'),
+        sub: l.installed ? '' : job?.state === 'failed' ? T('Install failed: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job)
+          : job ? T('Waiting to install') : T('Not installed on this PC'),
+        ...jobBar({ job }), act: () => l.installed ? toast(T('{name} is installed', { name: l.name }), 2000) : install(l) };
     }),
   ];
 }
@@ -4044,66 +4094,66 @@ function launcherRows(d, setup) {
 function recorderRows(d, setup) {
   const rec = d.extras?.recorder;
   if (!rec?.available) return [];
-  const job = rec.job && rec.job.state !== 'ready' ? rec.job : null, what = 'Record gameplay with sound from the in-game menu';
-  const install = () => job && job.state !== 'failed' ? toast('It’s on its way', 2500)
-    : work(api('/api/extras/install', { name: 'recorder' })).then(r => { if (r) { toast('Setting up video recording…', 3000); watchQueue(); } });
-  if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: setup ? `Video recording: ${what}` : 'Video recording',
-    value: job ? (job.state === 'failed' ? 'Try again' : jobValue(job)) : setup ? '' : 'Set up',
-    sub: job?.state === 'failed' ? `Couldn’t set it up: ${job.error}` : job?.state === 'installing' && job.stage ? progressText(job) : job ? 'Downloading FFmpeg (about 80 MB, once)…'
-      : setup ? `Press ${btn('a')} to tick it. Ultra Front End downloads FFmpeg (about 80 MB, once) to record with` : `${what}. Downloads FFmpeg (about 80 MB, once)`,
+  const job = rec.job && rec.job.state !== 'ready' ? rec.job : null, what = T('Record gameplay with sound from the in-game menu');
+  const install = () => job && job.state !== 'failed' ? toast(T('It’s on its way'), 2500)
+    : work(api('/api/extras/install', { name: 'recorder' })).then(r => { if (r) { toast(T('Setting up video recording…'), 3000); watchQueue(); } });
+  if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: setup ? T('Video recording: {what}', { what }) : T('Video recording'),
+    value: job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : setup ? '' : T('Set up'),
+    sub: job?.state === 'failed' ? T('Couldn’t set it up: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job) : job ? T('Downloading FFmpeg (about 80 MB, once)…')
+      : setup ? T('Press {button} to tick it. Ultra Front End downloads FFmpeg (about 80 MB, once) to record with', { button: btn('a') }) : T('{what}. Downloads FFmpeg (about 80 MB, once)', { what }),
     ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'rec-rm';
   return [
-    { kind: 'row', key: 'rec', ic: icon('album'), label: setup ? `Video recording: ${what}` : 'Video recording', value: setup ? '✓' : 'Ready',
-      sub: 'Record video and take screenshots from the in-game menu; they appear in the Album', act: () => toast('Ready: use Record video in the in-game menu', 3000) },
-    ...(setup ? [] : [{ kind: 'row', key: 'rec-rm', warn: rm, label: 'Remove video recording', sub: rm ? `Press ${btn('a', 1)} again to remove` : 'Deletes FFmpeg from the data folder (your videos stay)',
-      act: () => rm ? work(api('/api/extras/remove', { name: 'recorder' }), 'Video recording removed') : (P.confirm = 'rec-rm', renderPanel()) }]),
+    { kind: 'row', key: 'rec', ic: icon('album'), label: setup ? T('Video recording: {what}', { what }) : T('Video recording'), value: setup ? '✓' : T('Ready'),
+      sub: T('Record video and take screenshots from the in-game menu; they appear in the Album'), act: () => toast(T('Ready: use Record video in the in-game menu'), 3000) },
+    ...(setup ? [] : [{ kind: 'row', key: 'rec-rm', warn: rm, label: T('Remove video recording'), sub: rm ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Deletes FFmpeg from the data folder (your videos stay)'),
+      act: () => rm ? work(api('/api/extras/remove', { name: 'recorder' }), T('Video recording removed')) : (P.confirm = 'rec-rm', renderPanel()) }]),
   ];
 }
 function extraRows(d, setup) {
   const pm = d.extras?.presentmon;
   if (!pm?.available) return [];
-  const job = pm.job && pm.job.state !== 'ready' ? pm.job : null, what = 'FPS, frame times, CPU and GPU in games';
-  const install = () => job && job.state !== 'failed' ? toast('It’s on its way', 2500)
-    : work(api('/api/extras/install', { name: 'presentmon' })).then(r => { if (r) { toast('Installing the performance overlay…', 3000); watchQueue(); } });
-  if (!pm.installed) return [{ kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? `Performance overlay: ${what}` : 'Performance overlay',
-    value: job ? (job.state === 'failed' ? 'Try again' : jobValue(job)) : setup ? '' : 'Install',
-    sub: job?.state === 'failed' ? `Install failed: ${job.error}` : job?.state === 'installing' && job.stage ? progressText(job) : job ? 'Downloading Intel’s PresentMon from its GitHub page…'
-      : setup ? `Press ${btn('a')} to tick it and install Intel’s PresentMon, which reads frame times from Windows` : `${what}. Installs Intel’s PresentMon`, ...jobBar({ job }), act: install }];
+  const job = pm.job && pm.job.state !== 'ready' ? pm.job : null, what = T('FPS, frame times, CPU and GPU in games');
+  const install = () => job && job.state !== 'failed' ? toast(T('It’s on its way'), 2500)
+    : work(api('/api/extras/install', { name: 'presentmon' })).then(r => { if (r) { toast(T('Installing the performance overlay…'), 3000); watchQueue(); } });
+  if (!pm.installed) return [{ kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what }) : T('Performance overlay'),
+    value: job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : setup ? '' : T('Install'),
+    sub: job?.state === 'failed' ? T('Install failed: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job) : job ? T('Downloading Intel’s PresentMon from its GitHub page…')
+      : setup ? T('Press {button} to tick it and install Intel’s PresentMon, which reads frame times from Windows', { button: btn('a') }) : T('{what}. Installs Intel’s PresentMon', { what }), ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'pm-rm';
   return [
-    { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? `Performance overlay: ${what}` : 'Performance overlay', value: setup ? '✓' : PM_RIGHTS[pm.rights],
-      sub: `PresentMon ${pm.version} · ${{ ready: 'Ready to show in games', signout: 'Windows gives you the permission at your next sign-in',
-        needed: 'PresentMon needs permission to read frame times' }[pm.rights]}`, act: () => pm.rights === 'needed' ? allowPresentmon() : toast(PM_RIGHTS[pm.rights], 3000) },
-    ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: 'Show in games', value: pm.mode[0].toUpperCase() + pm.mode.slice(1),
-      sub: `Off, Compact (FPS) or Full (frame times, CPU and GPU). Press ${btn('a')} to change`,
+    { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what }) : T('Performance overlay'), value: setup ? '✓' : PM_RIGHTS[pm.rights],
+      sub: `PresentMon ${pm.version} · ${{ ready: T('Ready to show in games'), signout: T('Windows gives you the permission at your next sign-in'),
+        needed: T('PresentMon needs permission to read frame times') }[pm.rights]}`, act: () => pm.rights === 'needed' ? allowPresentmon() : toast(PM_RIGHTS[pm.rights], 3000) },
+    ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: T('Show in games'), value: { off: T('Off'), compact: T('Compact'), full: T('Full') }[pm.mode] || pm.mode[0].toUpperCase() + pm.mode.slice(1),
+      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }),
       act: () => api('/api/hud', {}).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
-    ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: 'Give permission', value: 'Allow', act: allowPresentmon,
-      sub: 'Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in' }] : []),
-    ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: 'Remove the performance overlay', sub: rm ? `Press ${btn('a', 1)} again to remove` : 'Deletes PresentMon from the data folder',
-      act: () => rm ? work(api('/api/extras/remove', { name: 'presentmon' }), 'Performance overlay removed') : (P.confirm = 'pm-rm', renderPanel()) }]),
+    ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: T('Give permission'), value: T('Allow'), act: allowPresentmon,
+      sub: T('Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in') }] : []),
+    ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: T('Remove the performance overlay'), sub: rm ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Deletes PresentMon from the data folder'),
+      act: () => rm ? work(api('/api/extras/remove', { name: 'presentmon' }), T('Performance overlay removed')) : (P.confirm = 'pm-rm', renderPanel()) }]),
   ];
 }
 async function allowPresentmon() {
-  toast('Answer Windows’ prompt to give permission…', 4000);
+  toast(T('Answer Windows’ prompt to give permission…'), 4000);
   const r = await work(api('/api/extras/permission', { name: 'presentmon' }));
   const now = r?.extras?.presentmon?.rights;
-  if (now && now !== 'needed') toast(now === 'ready' ? 'Ready' : 'Done. Sign out of Windows and back in to finish.', 6000);
+  if (now && now !== 'needed') toast(now === 'ready' ? T('Ready') : T('Done. Sign out of Windows and back in to finish.'), 6000);
 }
 // ---------- systems (Settings › Systems and the setup guide) ----------
 const sysLogo = name => PLATFORM_LOGO[name] ? { logo: PLATFORM_LOGO[name] } : { ic: icon('pad') };
-const jobValue = j => j.state === 'installing' && j.progress != null ? `${Math.floor(j.progress)}%` : ({ waiting: 'Waiting', installing: 'Installing…', failed: 'Failed', ready: 'Ready' })[j.state];
+const jobValue = j => j.state === 'installing' && j.progress != null ? `${Math.floor(j.progress)}%` : ({ waiting: T('Waiting'), installing: T('Installing…'), failed: T('Failed'), ready: T('Ready') })[j.state];
 // An emulator install for this system: waiting its turn, installing (how far it's got), or failed (and why)
 function jobText(p) {
   const j = p.job;
   if (!j || p.emulator) return '';
-  return { waiting: 'Waiting to install', installing: j.stage ? progressText(j) : `Installing ${p.install || p.recommended}…`, failed: `Install failed: ${j.error}`, ready: '' }[j.state];
+  return { waiting: T('Waiting to install'), installing: j.stage ? progressText(j) : T('Installing {name}…', { name: p.install || p.recommended }), failed: T('Install failed: {error}', { error: j.error }), ready: '' }[j.state];
 }
 // "Downloading 34% · 12 of 35 MB", or the stage alone while there's no telling how far it's got
-const mb = n => { const v = n / 1048576; return v < 10 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v); };
+const mb = n => { const v = n / 1048576; return v < 10 ? fixed(v, 1).replace(/[.,]0$/, '') : Math.round(v); };
 function progressText(j) {
-  if (j.progress == null) return `${j.stage}…`;
-  return `${j.stage} ${Math.floor(j.progress)}%${j.total ? ` · ${mb(j.done || 0)} of ${mb(j.total)} MB` : ''}`;
+  if (j.progress == null) return `${Tv(j.stage)}…`;
+  return `${Tv(j.stage)} ${Math.floor(j.progress)}%${j.total ? ' · ' + T('{done} of {total} MB', { done: mb(j.done || 0), total: mb(j.total) }) : ''}`;
 }
 // While a job installs, its rows get a bar: how far, or a short sliding bar while that isn't known. Nothing otherwise.
 const jobBar = p => p.job?.state === 'installing' && !p.emulator ? { bar: p.job.progress ?? 'busy' } : {};
@@ -4112,13 +4162,13 @@ function queueLine(q) {
   const batch = (q?.jobs || []).filter(j => j.id >= (q.batch || 0)), now = batch.find(j => j.state === 'installing');
   if (!q?.busy || !now) return [];
   const n = batch.filter(j => ['ready', 'failed'].includes(j.state)).length + 1;
-  return [{ kind: 'info', key: 'pick-progress', label: `Installing ${n} of ${batch.length} · ${now.emulator}${now.progress != null ? ` ${Math.floor(now.progress)}%` : ''}`,
-    sub: now.stage ? progressText(now) : 'Starting…', bar: now.progress ?? 'busy' }];
+  return [{ kind: 'info', key: 'pick-progress', label: T('Installing {n} of {total} · {name}', { n, total: batch.length, name: now.emulator }) + (now.progress != null ? ` ${Math.floor(now.progress)}%` : ''),
+    sub: now.stage ? progressText(now) : T('Starting…'), bar: now.progress ?? 'busy' }];
 }
 // Rows under a heading per maker, in the helper's order
 function groupRows(list, row) {
   const out = [];
-  list.forEach((p, i) => { if (p.group !== list[i - 1]?.group) out.push({ kind: 'head', label: p.group }); out.push(row(p)); });
+  list.forEach((p, i) => { if (p.group !== list[i - 1]?.group) out.push({ kind: 'head', label: Tv(p.group) }); out.push(row(p)); });
   return out;
 }
 // While emulators install, the open system pages follow along
@@ -4149,7 +4199,7 @@ function watchQueue() {
 // Game menu (Y / O / right-click on a cover).
 async function openGame(g, view) {
   if (!g) return;
-  if (!API) return toast('Start the frontend with Start Frontend.bat to change artwork');
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat to change artwork'));
   P.open = true; P.game = g; P.view = 'game'; P.focus = 0; P.confirm = null;
   document.body.classList.add('panel-open');
   tick(640, .06);
@@ -4159,24 +4209,24 @@ async function openGame(g, view) {
   renderPanel();
 }
 async function changeAppLocation(g, reset = false) {
-  const path = reset ? undefined : await pickProgram('Choose the game or launcher program'); if (path === null) return;
+  const path = reset ? undefined : await pickProgram(T('Choose the game or launcher program')); if (path === null) return;
   const r = await work(api('/api/game/app-location', { id: g.id, reset, path }));
   if (!r || r.cancelled) return;
   if (P.open) P.game = LIB.find(game => game.id === g.id) || g;
   renderPanel();
   if (D.open) refreshDetails();
-  toast(reset ? 'Default app location restored' : 'App location updated');
+  toast(reset ? T('Default app location restored') : T('App location updated'));
 }
 // Emulated games also get libretro's box art and screens, so their picker works without SteamGridDB.
 function artOrConnect(kind) { P.artKind = kind; P.data?.accounts?.sgdb || (P.artKind !== 'logo' && P.game?.source === 'Emulators') ? openArt(kind) : setView('sgdb'); }
 function openArt(kind = 'cover') { P.artKind = kind; P.view = 'art'; P.art = { loading: true, games: [], grids: [], current: null }; P.focus = 0; renderPanel(); loadArt({}); }
 async function chooseArt(url) {
   const id = P.game.id;
-  const r = await work(api('/api/art/set', { id, url, kind: P.artKind }), P.artKind === 'logo' ? 'Logo updated' : P.artKind === 'hero' ? 'Background updated' : 'Cover updated');
+  const r = await work(api('/api/art/set', { id, url, kind: P.artKind }), P.artKind === 'logo' ? T('Logo updated') : P.artKind === 'hero' ? T('Background updated') : T('Cover updated'));
   if (r) { forgetArt(id); closePanel(); refreshDetails(); }
 }
 async function resetArt(g, kind) {
-  await work(api('/api/art/reset', { id: g.id, kind }), kind === 'logo' ? 'Logo reset' : kind === 'hero' ? 'Background reset' : 'Cover reset');
+  await work(api('/api/art/reset', { id: g.id, kind }), kind === 'logo' ? T('Logo reset') : kind === 'hero' ? T('Background reset') : T('Cover reset'));
   forgetArt(g.id); closePanel(); refreshDetails();
 }
 // New art for a game: drop what this page looked up for it before (its background, its details and logo). Kept, the home
@@ -4201,13 +4251,15 @@ function setView(v) {
 }
 // The time zone picker (Settings, and the setup guide) in two steps: Automatic and the regions, then the places in the
 // chosen one. B goes back from a region to the regions (see panelBack).
+// The time zone regions' names (the zones' own first part), shown in the page's language
+const TZ_REGION = { Africa: T('Africa'), America: T('America'), Antarctica: T('Antarctica'), Arctic: T('Arctic'), Asia: T('Asia'), Atlantic: T('Atlantic'), Australia: T('Australia'), Europe: T('Europe'), Indian: T('Indian'), Pacific: T('Pacific') };
 const zonesOf = region => (ZONES[region] || []).slice().sort((a, b) => zoneName(a).localeCompare(zoneName(b)));
 function zoneRows(cur = 'auto', pick) {
   const row = (z, sub) => ({ kind: 'row', key: 'tz-' + z, label: zoneName(z), sub, value: `${cur === z ? '✓  ' : ''}${timeIn(z)}`, act: () => pick(z) });
-  if (!ZONES[P.tzRegion]) return [row('auto', `Follows ${HERE}’s setting`),
-    ...Object.keys(ZONES).sort().map(g => ({ kind: 'row', key: 'tz-' + g, label: g.replace(/_/g, ' '), sub: `${ZONES[g].length} places`, value: cur.startsWith(g + '/') ? `✓  ${zoneName(cur)}` : '',
+  if (!ZONES[P.tzRegion]) return [row('auto', T('Follows this PC’s setting')),
+    ...Object.keys(ZONES).sort().map(g => ({ kind: 'row', key: 'tz-' + g, label: TZ_REGION[g] || g.replace(/_/g, ' '), sub: T('{n} places', { n: ZONES[g].length }), value: cur.startsWith(g + '/') ? `✓  ${zoneName(cur)}` : '',
       act: () => { P.tzRegion = g; P.focusKey = 'tz-' + (zonesOf(g).includes(cur) ? cur : zonesOf(g)[0]); renderPanel(); } }))];  // (lands on your zone)
-  return [{ kind: 'row', key: 'tz-regions', label: 'All regions', sub: P.tzRegion.replace(/_/g, ' '), act: tzRegions },
+  return [{ kind: 'row', key: 'tz-regions', label: T('All regions'), sub: TZ_REGION[P.tzRegion] || P.tzRegion.replace(/_/g, ' '), act: tzRegions },
     ...zonesOf(P.tzRegion).map(z => row(z, z.split('/').slice(1, -1).join(' ').replace(/_/g, ' ')))];
 }
 function tzRegions() { P.focusKey = 'tz-' + P.tzRegion; P.tzRegion = null; renderPanel(); }
@@ -4217,13 +4269,13 @@ async function pickAvatar(id) {
   setView(subReturn());
 }
 async function chooseRomRoot(useDefault) {
-  const path = useDefault === true ? undefined : await pickPath('dir', 'Choose your ROMs folder', null, null, 'A folder for each console goes inside it'); if (path === null) return;
-  if (useDefault !== true && path === undefined) toast('Choose or create a folder in the window that just opened…', 4000);
+  const path = useDefault === true ? undefined : await pickPath('dir', T('Choose your ROMs folder'), null, null, T('A folder for each console goes inside it')); if (path === null) return;
+  if (useDefault !== true && path === undefined) toast(T('Choose or create a folder in the window that just opened…'), 4000);
   const r = await work(api(useDefault === true ? '/api/romroot/default' : '/api/romroot/choose', { path }));
   if (!r || r.cancelled) return;
-  const has = (r.platforms || []).filter(p => p.count), n = has.reduce((s, p) => s + p.count, 0), emus = r.found ? `${r.found} emulator${r.found === 1 ? '' : 's'}` : '';
-  toast(n ? `Found ${n} game${n === 1 ? '' : 's'} for ${has.map(p => p.name).join(', ')}${emus ? ` and ${emus}` : ''}`
-    : `ROMs folder ready${r.made ? `: made ${r.made} console folders` : ''}. Drop games into the console folders${emus ? `. Found ${emus}` : ''}`, 5000);
+  const has = (r.platforms || []).filter(p => p.count), n = has.reduce((s, p) => s + p.count, 0), emus = r.found ? Tn(r.found, '{n} emulator', '{n} emulators') : '';
+  toast(n ? (emus ? Tn(n, 'Found {n} game for {systems} and {emulators}', 'Found {n} games for {systems} and {emulators}', { systems: has.map(p => p.name).join(', '), emulators: emus }) : Tn(n, 'Found {n} game for {systems}', 'Found {n} games for {systems}', { systems: has.map(p => p.name).join(', ') }))
+    : (r.made ? T('ROMs folder ready: made {n} console folders. Drop games into the console folders', { n: r.made }) : T('ROMs folder ready. Drop games into the console folders')) + (emus ? '. ' + T('Found {emulators}', { emulators: emus }) : ''), 5000);
 }
 
 // ---------- folder and file picker ----------
@@ -4241,11 +4293,11 @@ function pickPath(kind, title, exts, ic, hint) {
 const pickProgram = title => pickPath('file', title, ['.exe'], 'pad');
 // The paths a library needs: a folder, a program, or a folder and an emulator; null if cancelled
 async function libPaths(kind) {
-  const dir = { pc: 'Choose a folder of PC games', roms: 'Choose a folder of ROMs for one system', folder: 'Choose a folder to open from the home screen' }[kind];
-  const path = dir ? await pickPath('dir', dir, null, null, kind === 'pc' ? 'Each subfolder becomes a game' : '') : await pickProgram('Choose the game’s program');
+  const dir = { pc: T('Choose a folder of PC games'), roms: T('Choose a folder of ROMs for one system'), folder: T('Choose a folder to open from the home screen') }[kind];
+  const path = dir ? await pickPath('dir', dir, null, null, kind === 'pc' ? T('Each subfolder becomes a game') : '') : await pickProgram(T('Choose the game’s program'));
   if (path === null) return null;
   if (kind !== 'roms') return { path };
-  const emulator = await pickProgram('Choose the emulator that plays these games');
+  const emulator = await pickProgram(T('Choose the emulator that plays these games'));
   return emulator === null ? null : { path, emulator };
 }
 async function brOpen(path, from) {
@@ -4270,14 +4322,14 @@ function brUp() {
 function brItems() {
   const b = P.br, folder = f => ({ kind: 'row', key: 'br-' + f.path, ic: icon('folder'), label: f.name, act: () => brOpen(f.path) });
   return [
-    { kind: 'note', label: b.path || (b.hint ? `Choose where it is. ${b.hint}` : 'Choose where it is') },
+    { kind: 'note', label: b.path || (b.hint ? T('Choose where it is. {hint}', { hint: b.hint }) : T('Choose where it is')) },
     ...(b.problem ? [{ kind: 'note', warn: true, label: b.problem }] : []),
-    ...(b.kind === 'dir' && b.path ? [{ kind: 'row', key: 'br-here', ic: icon('folder'), label: 'Choose this folder', primary: true, act: () => brDone(b.path) }] : []),
-    ...(b.parent != null ? [{ kind: 'row', key: 'br-up', ic: icon('back'), label: 'Up one level', act: brUp }] : []),
+    ...(b.kind === 'dir' && b.path ? [{ kind: 'row', key: 'br-here', ic: icon('folder'), label: T('Choose this folder'), primary: true, act: () => brDone(b.path) }] : []),
+    ...(b.parent != null ? [{ kind: 'row', key: 'br-up', ic: icon('back'), label: T('Up one level'), act: brUp }] : []),
     ...b.dirs.map(folder),
     ...b.files.map(f => ({ kind: 'row', key: 'br-' + f.path, ic: icon(b.ic || 'image'), label: f.name, act: () => brDone(f.path) })),
-    ...(!b.dirs.length && !b.files.length && b.path ? [{ kind: 'note', label: b.kind === 'dir' ? 'No folders in here' : 'No folders or matching files in here' }] : []),
-    { kind: 'row', key: 'br-cancel', label: 'Cancel', act: () => brDone(null) },
+    ...(!b.dirs.length && !b.files.length && b.path ? [{ kind: 'note', label: b.kind === 'dir' ? T('No folders in here') : T('No folders or matching files in here') }] : []),
+    { kind: 'row', key: 'br-cancel', label: T('Cancel'), act: () => brDone(null) },
   ];
 }
 
@@ -4291,13 +4343,13 @@ async function bkLoad() {
   if (P.open && P.view === 'about') renderPanel();
 }
 async function bkMake() {
-  const path = await pickPath('dir', 'Choose where to save the backup', null, null, 'Documents is a good place');
+  const path = await pickPath('dir', T('Choose where to save the backup'), null, null, T('Documents is a good place'));
   if (path === null) return;
   const r = await work(api('/api/backup', { path, accounts: BK.accounts }), null, null, true);
-  if (r) toast(`Saved ${r.name}${r.accounts ? '. It holds your sign-ins, so keep it private' : ''}${r.skipped ? `. ${r.skipped} picture${r.skipped === 1 ? ' was' : 's were'} too big to include` : ''}`, 8000);
+  if (r) toast(T('Saved {name}', { name: r.name }) + (r.accounts ? '. ' + T('It holds your sign-ins, so keep it private') : '') + (r.skipped ? '. ' + Tn(r.skipped, '{n} picture was too big to include', '{n} pictures were too big to include') : ''), 8000);
 }
 async function bkChoose() {
-  const path = await pickPath('file', 'Choose a backup to restore', ['.zip'], 'folder');
+  const path = await pickPath('file', T('Choose a backup to restore'), ['.zip'], 'folder');
   if (path === null) return;
   try { BK.info = await api('/api/restore', { action: 'inspect', path }); BK.path = path; } catch (e) { return toast(e.message, 6000); }
   P.confirm = null; P.focusKey = 'bk-go'; renderPanel();  // (the rows it adds are below the screen: go to them)
@@ -4306,38 +4358,38 @@ async function bkRestore() {
   const r = await work(api('/api/restore', { action: 'restore', path: BK.path }), null, null, true);
   if (!r) return;
   BK.info = null; BK.undo = { at: Date.now() / 1000 };
-  const notes = [...(r.accounts ? [] : ['Your accounts weren’t in the backup: connect them again in Settings › Accounts.']),
-    ...(r.missing.length ? [`These folders or programs from the backup aren’t on this PC, so set them up again: ${r.missing.slice(0, 6).join('; ')}${r.missing.length > 6 ? ` and ${r.missing.length - 6} more` : ''}.`] : [])];
-  if (!notes.length) { toast('Settings restored'); return profileReload(); }
-  BK.done = { title: 'Settings restored', notes }; P.focusKey = 'bk-continue'; renderPanel();
+  const notes = [...(r.accounts ? [] : [T('Your accounts weren’t in the backup: connect them again in Settings › Accounts.')]),
+    ...(r.missing.length ? [T('These folders or programs from the backup aren’t on this PC, so set them up again: {list}.', { list: r.missing.slice(0, 6).join('; ') + (r.missing.length > 6 ? ' ' + T('and {n} more', { n: r.missing.length - 6 }) : '') })] : [])];
+  if (!notes.length) { toast(T('Settings restored')); return profileReload(); }
+  BK.done = { title: T('Settings restored'), notes }; P.focusKey = 'bk-continue'; renderPanel();
 }
 async function bkUndo() {
   const r = await work(api('/api/restore', { action: 'undo' }), null, null, true);
-  if (r) { toast('Your settings from before the restore are back'); profileReload(); }
+  if (r) { toast(T('Your settings from before the restore are back')); profileReload(); }
 }
 function backupRows() {
   if (!API) return [];
   if (!BK.loaded) bkLoad();
   if (BK.done) return [{ kind: 'head', label: BK.done.title }, ...BK.done.notes.map(label => ({ kind: 'note', label })),
-    { kind: 'row', key: 'bk-continue', label: 'Continue', primary: true, act: profileReload }];
+    { kind: 'row', key: 'bk-continue', label: T('Continue'), primary: true, act: profileReload }];
   const i = BK.info, c = P.confirm;
   return [
-    { kind: 'head', label: 'Back up and restore' },
-    { kind: 'row', key: 'bk-acc', label: 'Include account sign-ins', value: onOff(BK.accounts), warn: BK.accounts,
-      sub: BK.accounts ? 'The backup file then lets anyone who has it use those accounts, so keep it private' : 'Off: after a restore you connect your accounts again',
+    { kind: 'head', label: T('Back up and restore') },
+    { kind: 'row', key: 'bk-acc', label: T('Include account sign-ins'), value: onOff(BK.accounts), warn: BK.accounts,
+      sub: BK.accounts ? T('The backup file then lets anyone who has it use those accounts, so keep it private') : T('Off: after a restore you connect your accounts again'),
       act: () => { BK.accounts = !BK.accounts; renderPanel(); } },
-    { kind: 'row', key: 'bk-make', ic: icon('folder'), label: 'Back up settings', sub: 'Settings, profiles, favourites, play time and the artwork you chose, in one file', act: bkMake },
-    { kind: 'row', key: 'bk-choose', ic: icon('folder'), label: 'Restore settings', sub: 'Choose a backup file', act: bkChoose },
+    { kind: 'row', key: 'bk-make', ic: icon('folder'), label: T('Back up settings'), sub: T('Settings, profiles, favourites, play time and the artwork you chose, in one file'), act: bkMake },
+    { kind: 'row', key: 'bk-choose', ic: icon('folder'), label: T('Restore settings'), sub: T('Choose a backup file'), act: bkChoose },
     ...(i ? [
-      { kind: 'note', label: `${BK.path.split(/[\\/]/).pop()}: made ${i.date} by version ${i.app}. Profiles: ${i.profiles.join(', ')}. ${i.accounts ? 'It includes account sign-ins.' : 'It has no account sign-ins.'}` },
-      { kind: 'row', key: 'bk-go', label: c === 'bk-2' ? 'Replace my settings now' : 'Replace my current settings with this backup', warn: !!c,
-        sub: c === 'bk-2' ? `Last check: your settings, profiles, favourites and play time here are replaced. Press ${btn('a', 1)} to restore`
-          : c === 'bk-1' ? `This replaces your current settings. Press ${btn('a', 1)} again to go on` : 'Replaces your current settings',
+      { kind: 'note', label: T('{file}: made {date} by version {version}. Profiles: {profiles}.', { file: BK.path.split(/[\\/]/).pop(), date: i.date, version: i.app, profiles: i.profiles.join(', ') }) + ' ' + (i.accounts ? T('It includes account sign-ins.') : T('It has no account sign-ins.')) },
+      { kind: 'row', key: 'bk-go', label: c === 'bk-2' ? T('Replace my settings now') : T('Replace my current settings with this backup'), warn: !!c,
+        sub: c === 'bk-2' ? T('Last check: your settings, profiles, favourites and play time here are replaced. Press {button} to restore', { button: btn('a', 1) })
+          : c === 'bk-1' ? T('This replaces your current settings. Press {button} again to go on', { button: btn('a', 1) }) : T('Replaces your current settings'),
         act: () => c === 'bk-2' ? (P.confirm = null, bkRestore()) : (P.confirm = c === 'bk-1' ? 'bk-2' : 'bk-1', renderPanel()) },
-      { kind: 'row', key: 'bk-no', label: 'Don’t restore', act: () => { BK.info = null; P.confirm = null; renderPanel(); } },
+      { kind: 'row', key: 'bk-no', label: T('Don’t restore'), act: () => { BK.info = null; P.confirm = null; renderPanel(); } },
     ] : []),
-    ...(BK.undo ? [{ kind: 'row', key: 'bk-undo', label: 'Undo the last restore', warn: c === 'bk-undo',
-      sub: c === 'bk-undo' ? `Brings back what the restore replaced. Press ${btn('a', 1)} again` : 'Brings back the settings from before it',
+    ...(BK.undo ? [{ kind: 'row', key: 'bk-undo', label: T('Undo the last restore'), warn: c === 'bk-undo',
+      sub: c === 'bk-undo' ? T('Brings back what the restore replaced. Press {button} again', { button: btn('a', 1) }) : T('Brings back the settings from before it'),
       act: () => c === 'bk-undo' ? (P.confirm = null, bkUndo()) : (P.confirm = 'bk-undo', renderPanel()) }] : []),
   ];
 }
@@ -4348,7 +4400,7 @@ function backupRows() {
 const SV = { info: {}, peeking: {}, game: null, data: null, settings: null, loading: false };
 const SAVE_KEEP = [3, 5, 10];
 const savesCovered = g => !!g && g.source !== 'Emulators' && g.source !== 'Cloud' && !g.isFolder && !g.system;
-const fmtSize = n => n >= 1048576 ? `${(n / 1048576).toFixed(n >= 104857600 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const fmtSize = n => n >= 1048576 ? `${fixed(n / 1048576, n >= 104857600 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 // The game menu's row: says when no save folder is known. Asked for once in a while, and the open menu relabelled when it's in.
 function saveLabel(g) {
   const i = SV.info[g.id];
@@ -4356,7 +4408,7 @@ function saveLabel(g) {
     SV.peeking[g.id] = true;
     api(`/api/saves?id=${encodeURIComponent(g.id)}`).then(r => { SV.info[g.id] = { ...r, at: Date.now() }; quickRelabel(); }).catch(() => {}).finally(() => { delete SV.peeking[g.id]; });
   }
-  return i?.covered && !i.folders.length ? 'No save folder known · choose one' : 'Save backups';
+  return i?.covered && !i.folders.length ? T('No save folder known · choose one') : T('Save backups');
 }
 async function openSaves(g) {
   if (!API || !g) return;
@@ -4377,12 +4429,12 @@ async function svLoad() {
 }
 async function svFolder(reset) {
   const g = SV.game;
-  const path = reset ? null : await pickPath('dir', 'Choose where this game keeps its saves', null, null, 'Its own save folder, not Documents or AppData itself');
+  const path = reset ? null : await pickPath('dir', T('Choose where this game keeps its saves'), null, null, T('Its own save folder, not Documents or AppData itself'));
   if (!reset && path === null) return;
   try {
     SV.data = await api('/api/saves/folder', reset ? { id: g.id, reset: true } : { id: g.id, path });
     SV.info[g.id] = { ...SV.data, at: Date.now() };
-    toast(reset ? 'The save folder is found by itself again' : 'Save folder set: it’s backed up after each time you play', 4000);
+    toast(reset ? T('The save folder is found by itself again') : T('Save folder set: it’s backed up after each time you play'), 4000);
   } catch (e) { toast(e.message, 5000); }
   if (P.open && P.view === 'saves') renderPanel();
 }
@@ -4390,36 +4442,36 @@ async function svRestore(b) {
   P.working = true; P.workingAt = Date.now(); P.confirm = null; renderPanel();
   try {
     const r = await api('/api/saves/restore', { id: SV.game.id, name: b.name });
-    toast(r.failed.length ? `Restored ${r.restored} file${r.restored === 1 ? '' : 's'}; ${r.failed.length} couldn’t be written. The saves from before are kept as a backup`
-      : 'Saves restored. The ones from before are kept as a backup', 6000);
+    toast(r.failed.length ? Tn(r.restored, 'Restored {n} file; {failed} couldn’t be written. The saves from before are kept as a backup', 'Restored {n} files; {failed} couldn’t be written. The saves from before are kept as a backup', { failed: r.failed.length })
+      : T('Saves restored. The ones from before are kept as a backup'), 6000);
   } catch (e) { toast(e.message, Math.max(5000, e.message.length * 60)); }
   finally { P.working = false; }
   await svLoad();
 }
 function saveRows() {
   const d = SV.data, g = SV.game, c = P.confirm;
-  if (!d) return [{ kind: 'note', label: 'Loading…' }];
-  if (!d.covered) return [{ kind: 'note', label: 'Save backups are for PC games. Emulated games keep their saves per profile.' }];
+  if (!d) return [{ kind: 'note', label: T('Loading…') }];
+  if (!d.covered) return [{ kind: 'note', label: T('Save backups are for PC games. Emulated games keep their saves per profile.') }];
   const where = d.folders.join(' · ');
-  const status = d.tooLarge ? d.note : d.missing ? `The chosen save folder isn’t there: ${d.chosen}` : !d.folders.length ? 'No save folder known · choose one'
-    : !d.on ? 'Backups are off in Settings › General' : d.last ? `Last backup: ${fmtWhen(d.last)}` : 'Backed up after the game is next played and closed';
+  const status = d.tooLarge ? d.note : d.missing ? T('The chosen save folder isn’t there: {folder}', { folder: d.chosen }) : !d.folders.length ? T('No save folder known · choose one')
+    : !d.on ? T('Backups are off in Settings › General') : d.last ? T('Last backup: {when}', { when: fmtWhen(d.last) }) : T('Backed up after the game is next played and closed');
   return [
     { kind: 'note', warn: d.tooLarge || d.missing, label: status },
-    { kind: 'row', key: 'sv-folder', ic: icon('folder'), label: 'Save folder', value: d.chosen ? 'Chosen' : { steam: 'Steam Cloud', list: 'Found' }[d.kind] || 'Choose',
-      sub: where || d.chosen || 'No save folder known · choose one', act: () => svFolder(false) },
-    ...(d.chosen ? [{ kind: 'row', key: 'sv-reset', ic: icon('reset'), label: 'Find the save folder by itself', sub: 'Forgets the folder chosen here', act: () => svFolder(true) }] : []),
-    { kind: 'head', label: 'Backups' },
-    ...(d.backups.length ? [] : [{ kind: 'note', label: 'None yet. One is made after the game closes, when its saves changed.' }]),
+    { kind: 'row', key: 'sv-folder', ic: icon('folder'), label: T('Save folder'), value: d.chosen ? T('Chosen') : { steam: T('Steam Cloud'), list: T('Found') }[d.kind] || T('Choose'),
+      sub: where || d.chosen || T('No save folder known · choose one'), act: () => svFolder(false) },
+    ...(d.chosen ? [{ kind: 'row', key: 'sv-reset', ic: icon('reset'), label: T('Find the save folder by itself'), sub: T('Forgets the folder chosen here'), act: () => svFolder(true) }] : []),
+    { kind: 'head', label: T('Backups') },
+    ...(d.backups.length ? [] : [{ kind: 'note', label: T('None yet. One is made after the game closes, when its saves changed.') }]),
     ...d.backups.map(b => {
       const k = 'sv-' + b.name, first = c === k + '-1', second = c === k + '-2';
-      return { kind: 'row', key: k, ic: icon('reset'), warn: first || second, label: fmtWhen(b.time) + (b.reason === 'before-restore' ? ' · before a restore' : ''), value: fmtSize(b.size),
-        sub: second ? `Last check: the save files in ${where} are replaced with this backup's. Press ${btn('a', 1)} to restore`
-          : first ? `This replaces the current save files in ${where}. If the game syncs saves to the cloud, the store may ask which to keep. Press ${btn('a', 1)} again to go on`
-          : `${b.files} file${b.files === 1 ? '' : 's'}${b.locked ? ` · ${b.locked} in use were left out` : ''}`,
-        act: () => d.running ? toast(`Close ${g.title} first, then restore its saves`, 4000) : !d.folders.length ? toast('Choose the save folder first', 4000)
+      return { kind: 'row', key: k, ic: icon('reset'), warn: first || second, label: fmtWhen(b.time) + (b.reason === 'before-restore' ? ' · ' + T('before a restore') : ''), value: fmtSize(b.size),
+        sub: second ? T("Last check: the save files in {folder} are replaced with this backup's. Press {button} to restore",{ folder: where, button: btn('a', 1) })
+          : first ? T('This replaces the current save files in {folder}. If the game syncs saves to the cloud, the store may ask which to keep. Press {button} again to go on', { folder: where, button: btn('a', 1) })
+          : Tn(b.files, '{n} file', '{n} files') + (b.locked ? ' · ' + T('{n} in use were left out', { n: b.locked }) : ''),
+        act: () => d.running ? toast(T('Close {title} first, then restore its saves', { title: g.title }), 4000) : !d.folders.length ? toast(T('Choose the save folder first'), 4000)
           : second ? svRestore(b) : (P.confirm = first ? k + '-2' : k + '-1', renderPanel()) };
     }),
-    { kind: 'row', key: 'sv-back', ic: icon('back'), label: 'Back', act: closePanel },
+    { kind: 'row', key: 'sv-back', ic: icon('back'), label: T('Back'), act: closePanel },
   ];
 }
 // Settings › General: on/off, how many to keep, the list of save locations (off until switched on), the folder
@@ -4433,14 +4485,14 @@ function saveSettingRows() {
   const set = body => api('/api/saves/settings', body).then(r => { SV.settings = r; SV.info = {}; renderPanel(); return r; }, e => toast(e.message));
   const keep = (step, wrap) => { const i = SAVE_KEEP.indexOf(s.keep) + step; return SAVE_KEEP[wrap ? (i + SAVE_KEEP.length) % SAVE_KEEP.length : clamp(i, 0, SAVE_KEEP.length - 1)]; };
   return [
-    { kind: 'head', label: 'Save backups' },
-    { kind: 'row', key: 'sv-on', ic: icon('folder'), label: 'Back up PC game saves', value: onOff(s.on), sub: 'After a PC game closes, its saves are copied into the frontend’s data folder when they changed. Nothing leaves this PC',
+    { kind: 'head', label: T('Save backups') },
+    { kind: 'row', key: 'sv-on', ic: icon('folder'), label: T('Back up PC game saves'), value: onOff(s.on), sub: T('After a PC game closes, its saves are copied into the frontend’s data folder when they changed. Nothing leaves this PC'),
       act: () => set({ on: !s.on }) },
-    { kind: 'row', key: 'sv-keep', ic: icon('sliders'), label: 'Backups kept per game', value: `${s.keep}`, sub: `Press left or right, or ${btn('a')}, to change it. The oldest go first`,
+    { kind: 'row', key: 'sv-keep', ic: icon('sliders'), label: T('Backups kept per game'), value: `${s.keep}`, sub: T('Press left or right, or {button}, to change it. The oldest go first', { button: btn('a') }),
       adjust: dx => keep(dx) !== s.keep && set({ keep: keep(dx) }), act: () => set({ keep: keep(1, true) }) },
-    { kind: 'row', key: 'sv-find', label: 'Find save folders automatically', value: onOff(s.find), sub: 'Downloads a community list of save locations from GitHub. Nothing about your games is sent',
-      act: () => set({ find: !s.find }).then(r => r?.find && toast('Downloading the list of save locations…', 3000)) },
-    { kind: 'row', key: 'sv-open', ic: icon('folder'), label: 'Open the backups folder', sub: s.folder, act: () => api('/api/saves/open', {}).then(() => toast('Opened in File Explorer'), e => toast(e.message)) },
+    { kind: 'row', key: 'sv-find', label: T('Find save folders automatically'), value: onOff(s.find), sub: T('Downloads a community list of save locations from GitHub. Nothing about your games is sent'),
+      act: () => set({ find: !s.find }).then(r => r?.find && toast(T('Downloading the list of save locations…'), 3000)) },
+    { kind: 'row', key: 'sv-open', ic: icon('folder'), label: T('Open the backups folder'), sub: s.folder, act: () => api('/api/saves/open', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) },
   ];
 }
 
@@ -4448,13 +4500,13 @@ function saveSettingRows() {
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
 const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
   'setup-extras', 'setup-startup', 'setup-done'];
-const SETUP_TITLES = { 'setup-welcome': 'Ultra Front End', 'setup-privacy': 'Privacy & your PC', 'setup-profile': 'Your profile', 'setup-time': 'Time zone', 'setup-accounts': 'Accounts',
-  'setup-games': 'Emulators & games', 'setup-systems': 'Your systems', 'setup-extras': 'Extras', 'setup-startup': 'Starting up', 'setup-done': 'All done' };
+const SETUP_TITLES = { 'setup-welcome': T('Ultra Front End'), 'setup-privacy': T('Privacy & your PC'), 'setup-profile': T('Your profile'), 'setup-time': T('Time zone'), 'setup-accounts': T('Accounts'),
+  'setup-games': T('Emulators & games'), 'setup-systems': T('Your systems'), 'setup-extras': T('Extras'), 'setup-startup': T('Starting up'), 'setup-done': T('All done') };
 // Start with Windows: the choices, in Settings and in the setup guide
 const STARTUP = [
-  { mode: 'background', label: 'Start in the background', sub: 'Nothing opens, but the controller’s guide button (Xbox or Steam), holding View + Start, or the tray icon brings the frontend up straight away' },
-  { mode: 'open', label: 'Open the frontend', sub: 'It opens full screen when you sign in, like a console' },
-  { mode: 'off', label: 'Don’t start with Windows', sub: 'Open it yourself when you want it' },
+  { mode: 'background', label: T('Start in the background'), sub: T('Nothing opens, but the controller’s guide button (Xbox or Steam), holding View + Start, or the tray icon brings the frontend up straight away') },
+  { mode: 'open', label: T('Open the frontend'), sub: T('It opens full screen when you sign in, like a console') },
+  { mode: 'off', label: T('Don’t start with Windows'), sub: T('Open it yourself when you want it') },
 ];
 const startupMode = d => d?.options?.startup || 'background';
 // Signing in to Windows by itself, so the PC goes straight to the frontend. Windows asks for administrator permission;
@@ -4463,24 +4515,24 @@ function autologonRows(d, setup) {
   const al = d.autologon;
   if (!al?.available) return [];
   const sure = P.confirm === 'autologon';
-  const sub = al.on ? 'Windows skips its sign-in screen when the PC starts and when it wakes from sleep'
-    : sure ? `Anyone who turns on ${HERE} is signed in as you. Press ${btn('a')} again to turn it on`
-    : al.other ? `Windows signs in ${al.other} by itself now. Turn it on to sign in ${al.user} instead`
-    : 'Skip Windows’ sign-in screen, so the PC goes straight to Ultra Front End. Windows asks for permission first';
+  const sub = al.on ? T('Windows skips its sign-in screen when the PC starts and when it wakes from sleep')
+    : sure ? T('Anyone who turns on this PC is signed in as you. Press {button} again to turn it on', { button: btn('a') })
+    : al.other ? T('Windows signs in {other} by itself now. Turn it on to sign in {user} instead', { other: al.other, user: al.user })
+    : T('Skip Windows’ sign-in screen, so the PC goes straight to Ultra Front End. Windows asks for permission first');
   return [
-    { kind: 'row', key: 'autologon', warn: sure, label: 'Sign in to Windows automatically', value: setup ? (al.on ? '✓' : '') : al.other && !al.on ? 'Another account' : onOff(al.on), sub,
+    { kind: 'row', key: 'autologon', warn: sure, label: T('Sign in to Windows automatically'), value: setup ? (al.on ? '✓' : '') : al.other && !al.on ? T('Another account') : onOff(al.on), sub,
       act: () => al.on || sure ? setAutologon(!al.on, al) : (P.confirm = 'autologon', renderPanel()) },
-    ...(al.other && !al.on ? [{ kind: 'row', key: 'autologon-off', label: `Stop signing in ${al.other} automatically`, sub: 'Windows asks for the sign-in again', act: () => setAutologon(false, al) }] : []),
+    ...(al.other && !al.on ? [{ kind: 'row', key: 'autologon-off', label: T('Stop signing in {other} automatically', { other: al.other }), sub: T('Windows asks for the sign-in again'), act: () => setAutologon(false, al) }] : []),
   ];
 }
 async function setAutologon(on, al) {
   P.confirm = null;
-  toast(on ? `Answer Windows’ prompt. If your account has a password, Windows’ User Accounts window opens: select ${al.user}, untick “Users must enter a user name and password”, choose OK, then type your Windows password` : 'Answer Windows’ prompt…', on ? 20000 : 6000);
+  toast(on ? T('Answer Windows’ prompt. If your account has a password, Windows’ User Accounts window opens: select {user}, untick “Users must enter a user name and password”, choose OK, then type your Windows password', { user: al.user }) : T('Answer Windows’ prompt…'), on ? 20000 : 6000);
   const r = await work(api('/api/autologon', { on }));
   if (!r) return;
   // a password goes into Windows' own window: it was open (and waited for) by the time this answer came
-  if (r.autologonState === 'cancelled') toast('Nothing changed: the User Accounts window was closed', 5000);
-  else toast(on ? 'Windows will sign you in by itself' : 'Windows will ask you to sign in again', 4000);
+  if (r.autologonState === 'cancelled') toast(T('Nothing changed: the User Accounts window was closed'), 5000);
+  else toast(on ? T('Windows will sign you in by itself') : T('Windows will ask you to sign in again'), 4000);
 }
 async function setStartup(mode) {
   try { P.data = { ...P.data, ...(await api('/api/options', { startup: mode })) }; } catch (e) { toast(e.message); }
@@ -4511,61 +4563,61 @@ async function finishSetup(skipped) {
   closePanel();
   // skipped, the start-up step wasn't seen: say what was chosen for it, and where it changes
   if (skipped === true && API && mode !== 'off')
-    toast(`Ultra Front End will ${mode === 'open' ? 'open' : 'start in the background'} when you sign in to Windows. Change it in Settings › General.`, 6000);
+    toast(mode === 'open' ? T('Ultra Front End will open when you sign in to Windows. Change it in Settings › General.') : T('Ultra Front End will start in the background when you sign in to Windows. Change it in Settings › General.'), 6000);
 }
 function setupItems(d, prof) {
-  const acc = d.accounts, next = { kind: 'row', label: 'Next', primary: true, act: () => setupGo(1) };
+  const acc = d.accounts, next = { kind: 'row', label: T('Next'), primary: true, act: () => setupGo(1) };
   switch (P.view) {
     case 'setup-welcome': return [
-      { kind: 'html', html: '<div class="sw-hero"><div class="sw-big">Welcome</div><p>Let’s set up your game library. It takes a minute, and you can change everything later in Settings.</p></div>' },
-      { kind: 'row', label: 'Get started', primary: true, act: () => setupGo(1) },
-      { kind: 'row', label: 'Skip setup', sub: 'Go straight to your games with the recommended settings', act: () => finishSetup(true) },
+      { kind: 'html', html: `<div class="sw-hero"><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p></div>` },
+      { kind: 'row', label: T('Get started'), primary: true, act: () => setupGo(1) },
+      { kind: 'row', label: T('Skip setup'), sub: T('Go straight to your games with the recommended settings'), act: () => finishSetup(true) },
     ];
     // what reaches the internet and what changes on the PC, before any of it happens (SignPath's code signing terms ask for both)
     case 'setup-privacy': {
       return [
-        { kind: 'note', label: `No account, ads or tracking: your library stays on this device. Press ${btn('a')} to turn a choice on or off. You can change them later in Settings.` },
-        { kind: 'row', label: 'Find artwork & info online', value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
-          sub: 'Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata' },
-        { kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
-          sub: 'Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it' },
-        { kind: 'note', label: 'Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.' },
-        { kind: 'note', label: 'Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.' },
+        { kind: 'note', label: T('No account, ads or tracking: your library stays on this device. Press {button} to turn a choice on or off. You can change them later in Settings.', { button: btn('a') }) },
+        { kind: 'row', label: T('Find artwork & info online'), value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
+          sub: T('Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata') },
+        { kind: 'row', label: T('Keep games on screen'), value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
+          sub: T('Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it') },
+        { kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
+        { kind: 'note', label: T('Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.') },
         next,
       ];
     }
     case 'setup-profile': return [
-      { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Your name')}</div><div class="pp-sub">Shown in the top corner</div></div></div>` },
-      { kind: 'input', id: 'pname', label: 'What should we call you?', value: prof.name || '', placeholder: 'Your name', max: NAME_MAX },
-      { kind: 'row', label: 'Choose a profile icon', value: 'Pick', act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; setView('avatar'); }) },
+      { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || T('Your name'))}</div><div class="pp-sub">${T('Shown in the top corner')}</div></div></div>` },
+      { kind: 'input', id: 'pname', label: T('What should we call you?'), value: prof.name || '', placeholder: T('Your name'), max: NAME_MAX },
+      { kind: 'row', label: T('Choose a profile icon'), value: T('Pick'), act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; setView('avatar'); }) },
       { ...next, act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; setupGo(1); }) },
     ];
     case 'setup-time': return [
-      { kind: 'note', label: 'Where are you? The clock uses this time zone.' },
-      { ...next, sub: `Keep ${zoneName(prof.timezone || 'auto')}` },
+      { kind: 'note', label: T('Where are you? The clock uses this time zone.') },
+      { ...next, sub: T('Keep {zone}', { zone: zoneName(prof.timezone || 'auto') }) },
       ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setupGo(1); })),
     ];
     case 'setup-accounts': return [
-      { kind: 'note', label: `${d.steamDetected ? 'Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. ' : 'Connect the stores you use to see every game you own. '}`
-        + 'Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.' },
-      acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: '✓ Connected', sub: acc.steam.local ? `Steam on this PC · ${acc.steam.label}` : `${acc.steam.count} games`, act: () => {} } : { kind: 'row', logo: 'steam', label: 'Connect Steam', sub: 'Every game you own on Steam', act: () => setView('steam') },
-      acc.epic ? { kind: 'row', logo: 'epicgames', label: 'Epic Games', value: '✓ Connected', sub: `${acc.epic.count} games`, act: () => {} } : { kind: 'row', logo: 'epicgames', label: 'Connect Epic Games', sub: 'Every game you own on Epic', act: () => setView('epic') },
-      { kind: 'note', label: 'Optional: more artwork. Your games already get covers without it.' },
-      acc.sgdb ? { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: '✓ Connected', sub: 'Choose artwork, animated covers', act: () => {} } : { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB (optional)', sub: 'Choose covers and backgrounds, animated ones too, and Switch covers. Free account', act: () => setView('sgdb') },
+      { kind: 'note', label: d.steamDetected ? T('Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.')
+        : T('Connect the stores you use to see every game you own. Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.') },
+      acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: T('✓ Connected'), sub: acc.steam.local ? T('Steam on this PC · {account}', { account: acc.steam.label }) : T('{n} games', { n: acc.steam.count }), act: () => {} } : { kind: 'row', logo: 'steam', label: T('Connect Steam'), sub: T('Every game you own on Steam'), act: () => setView('steam') },
+      acc.epic ? { kind: 'row', logo: 'epicgames', label: 'Epic Games', value: T('✓ Connected'), sub: T('{n} games', { n: acc.epic.count }), act: () => {} } : { kind: 'row', logo: 'epicgames', label: T('Connect Epic Games'), sub: T('Every game you own on Epic'), act: () => setView('epic') },
+      { kind: 'note', label: T('Optional: more artwork. Your games already get covers without it.') },
+      acc.sgdb ? { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: T('✓ Connected'), sub: T('Choose artwork, animated covers'), act: () => {} } : { kind: 'row', img: SGDB_LOGO, label: T('SteamGridDB (optional)'), sub: T('Choose covers and backgrounds, animated ones too, and Switch covers. Free account'), act: () => setView('sgdb') },
       ...launcherRows(d, true),
       next,
     ];
     case 'setup-games': {
       const withEmu = d.platforms.filter(p => p.emulator), pc = d.libraries.filter(l => l.type === 'pc' && !l.provider);
       return [
-        { kind: 'note', label: 'Emulated games: pick one ROMs folder and the frontend makes a subfolder for every console. Drop your ROMs and ISOs into the right one.' },
-        ...(d.romRoot ? [{ kind: 'row', label: 'ROMs folder', sub: d.romRoot, value: '✓ Change', act: chooseRomRoot }]
-          : [{ kind: 'row', label: 'Use C:\\Ultra-Front-End\\ROMs (recommended)',
-            sub: 'A folder for each system you play goes inside', value: 'Use', act: () => chooseRomRoot(true) },
-            { kind: 'row', label: 'Choose a different folder', sub: 'Somewhere else, like another drive', value: 'Choose', act: chooseRomRoot }]),
-        { kind: 'row', label: 'Find installed emulators', sub: withEmu.length ? `Ready: ${withEmu.map(p => `${p.name} (${p.emulator})`).join(', ')}` : `Looks for emulators already on ${HERE}`, act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? `Found ${r.found} emulator${r.found === 1 ? '' : 's'}` : 'No new emulators found', 3000)) },
-        { kind: 'row', label: '+ Add a folder of PC games', act: () => addLib('pc'), value: pc.length ? '✓ Add another' : '',  // what's been added stays on show
-          sub: pc.length ? pc.map(l => `${l.path} · ${l.count} game${l.count === 1 ? '' : 's'}`).join('; ') : 'Optional: decompiled ports or DRM-free games' },
+        { kind: 'note', label: T('Emulated games: pick one ROMs folder and the frontend makes a subfolder for every console. Drop your ROMs and ISOs into the right one.') },
+        ...(d.romRoot ? [{ kind: 'row', label: T('ROMs folder'), sub: d.romRoot, value: T('✓ Change'), act: chooseRomRoot }]
+          : [{ kind: 'row', label: T('Use C:\\Ultra-Front-End\\ROMs (recommended)'),
+            sub: T('A folder for each system you play goes inside'), value: T('Use'), act: () => chooseRomRoot(true) },
+            { kind: 'row', label: T('Choose a different folder'), sub: T('Somewhere else, like another drive'), value: T('Choose'), act: chooseRomRoot }]),
+        { kind: 'row', label: T('Find installed emulators'), sub: withEmu.length ? T('Ready: {list}', { list: withEmu.map(p => `${p.name} (${p.emulator})`).join(', ') }) : T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
+        { kind: 'row', label: T('+ Add a folder of PC games'), act: () => addLib('pc'), value: pc.length ? T('✓ Add another') : '',  // what's been added stays on show
+          sub: pc.length ? pc.map(l => `${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`).join('; ') : T('Optional: decompiled ports or DRM-free games') },
         next,
       ];
     }
@@ -4576,24 +4628,24 @@ function setupItems(d, prof) {
       known.forEach(p => { if ((p.chosen || p.count) && !P.unpicked.has(p.name)) P.pick.add(p.name); });
       const mine = known.filter(p => p.count || p.emulator || p.chosen), rest = known.filter(p => !mine.includes(p));  // the ones with games or an emulator come first
       const pickRow = p => ({ kind: 'row', key: 'pick-' + p.name, ...sysLogo(p.name), label: p.name, value: P.pick.has(p.name) ? '✓' : '', ...jobBar(p),
-        sub: jobText(p) || [p.emulator ? `${p.emulator} · Ready` : p.recommended, p.count ? `${p.count} game${p.count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+        sub: jobText(p) || [p.emulator ? T('{name} · Ready', { name: p.emulator }) : p.recommended, p.count ? Tn(p.count, '{n} game', '{n} games') : ''].filter(Boolean).join(' · '),
         act: () => { const off = P.pick.has(p.name); off ? P.pick.delete(p.name) : P.pick.add(p.name); off ? P.unpicked.add(p.name) : P.unpicked.delete(p.name); tick(760, .05); renderPanel(); } });
       const todo = known.filter(p => P.pick.has(p.name) && !p.emulator && p.install && !['waiting', 'installing'].includes(p.job?.state));
       const save = install => work(api('/api/systems/choose', { systems: [...P.pick], install }));
       const go = { ...next, key: 'pick-next', primary: !todo.length,
-        sub: todo.length ? `Installs the emulators for ${todo.length} ticked system${todo.length === 1 ? '' : 's'}` : P.pick.size ? `${P.pick.size} system${P.pick.size === 1 ? '' : 's'} ticked` : '',
-        act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast('Installing… Windows may ask once for permission. You can carry on', 5000); watchQueue(); } setupGo(1); } } };
+        sub: todo.length ? Tn(todo.length, 'Installs the emulators for {n} ticked system', 'Installs the emulators for {n} ticked systems') : P.pick.size ? Tn(P.pick.size, '{n} system ticked', '{n} systems ticked') : '',
+        act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast(T('Installing… Windows may ask once for permission. You can carry on'), 5000); watchQueue(); } setupGo(1); } } };
       return [
-        { kind: 'note', label: `Which systems do you play? Press ${btn('a')} to tick or untick one. Each gets its own folder in your ROMs folder, and its emulator is installed for you.` },
+        { kind: 'note', label: T('Which systems do you play? Press {button} to tick or untick one. Each gets its own folder in your ROMs folder, and its emulator is installed for you.', { button: btn('a') }) },
         ...queueLine(d.queue),
-        ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: `Install emulators for ${todo.length} system${todo.length === 1 ? '' : 's'}`,
-          sub: 'One at a time, from each emulator’s own project. You can carry on while they install',
-          act: async () => { if (await save(true)) { toast('Installing… Windows may ask once for permission. You can carry on', 5000); watchQueue(); } } }] : []),
+        ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: Tn(todo.length, 'Install emulators for {n} system', 'Install emulators for {n} systems'),
+          sub: T('One at a time, from each emulator’s own project. You can carry on while they install'),
+          act: async () => { if (await save(true)) { toast(T('Installing… Windows may ask once for permission. You can carry on'), 5000); watchQueue(); } } }] : []),
         go,
         ...groupRows(mine, pickRow),
         // the rest of the systems wait behind one row, so a controller doesn't walk past all of them
-        ...(rest.length ? [{ kind: 'row', key: 'pick-more', label: 'More systems', value: P.moreSystems ? 'Hide' : `${rest.length} more`,
-          sub: P.moreSystems ? '' : 'Systems with no games or emulator here yet', act: () => { P.moreSystems = !P.moreSystems; renderPanel(); } }] : []),
+        ...(rest.length ? [{ kind: 'row', key: 'pick-more', label: T('More systems'), value: P.moreSystems ? T('Hide') : T('{n} more', { n: rest.length }),
+          sub: P.moreSystems ? '' : T('Systems with no games or emulator here yet'), act: () => { P.moreSystems = !P.moreSystems; renderPanel(); } }] : []),
         ...(P.moreSystems ? groupRows(rest, pickRow) : []),
         { ...go, key: 'pick-next-end' },
       ];
@@ -4602,22 +4654,22 @@ function setupItems(d, prof) {
       const pm = d.extras?.presentmon, rec = d.extras?.recorder;
       const chosen = pm?.installed || pm?.job && pm.job.state !== 'failed' || rec?.installed || rec?.job && rec.job.state !== 'failed';
       return [
-        { kind: 'note', label: `Optional extras. Press ${btn('a')} to tick one and it installs. You can add or remove them later in Settings › General.` },
+        { kind: 'note', label: T('Optional extras. Press {button} to tick one and it installs. You can add or remove them later in Settings › General.', { button: btn('a') }) },
         ...recorderRows(d, true),
         ...extraRows(d, true),
-        { ...next, key: 'extras-next', label: chosen ? 'Next' : 'Skip', sub: chosen ? '' : 'Nothing extra for now' },
+        { ...next, key: 'extras-next', label: chosen ? T('Next') : T('Skip'), sub: chosen ? '' : T('Nothing extra for now') },
       ];
     }
     case 'setup-startup': return [
-      { kind: 'note', label: 'Should Ultra Front End start when you sign in to Windows? You can change this later in Settings › General, or from its tray icon.' },
-      ...STARTUP.map(s => ({ kind: 'row', label: s.label + (s.mode === 'background' ? ' (recommended)' : ''), sub: s.sub,
+      { kind: 'note', label: T('Should Ultra Front End start when you sign in to Windows? You can change this later in Settings › General, or from its tray icon.') },
+      ...STARTUP.map(s => ({ kind: 'row', label: s.mode === 'background' ? T('{label} (recommended)', { label: s.label }) : s.label, sub: s.sub,
         value: startupMode(d) === s.mode ? '✓' : '', act: () => setStartup(s.mode) })),
       ...autologonRows(d, true),
       next,
     ];
     default: return [
-      { kind: 'html', html: `<div class="sw-hero"><span class="avatar big">${avatarHTML(prof)}</span><div class="sw-big">You’re all set${prof.name ? ', ' + esc(prof.name) : ''}</div><p>Press ${btn('a')} on a game to see its details, ${btn('y')} for its quick menu, and ${btn('lb')} / ${btn('rb')} to switch platforms.</p></div>` },
-      { kind: 'row', label: 'Start playing', primary: true, act: finishSetup },
+      { kind: 'html', html: `<div class="sw-hero"><span class="avatar big">${avatarHTML(prof)}</span><div class="sw-big">${prof.name ? T('You’re all set, {name}', { name: esc(prof.name) }) : T('You’re all set')}</div><p>${T('Press {a} on a game to see its details, {y} for its quick menu, and {lb} / {rb} to switch platforms.', { a: btn('a'), y: btn('y'), lb: btn('lb'), rb: btn('rb') })}</p></div>` },
+      { kind: 'row', label: T('Start playing'), primary: true, act: finishSetup },
     ];
   }
 }
@@ -4626,7 +4678,7 @@ function setupItems(d, prof) {
 async function unhideFromList(g) {
   try { await api('/api/game/hide', { id: g.id, hidden: false }); } catch (e) { return toast(e.message); }
   await loadLibrary(); buildRow(false);
-  toast(`${g.title} is back in your library`);
+  toast(T('{title} is back in your library', { title: g.title }));
   if (!LIB.some(x => x.hidden)) P.side = true;  // the last one: nothing left to highlight here, so back to the categories
   renderPanel();
 }
@@ -4639,33 +4691,33 @@ async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options
 function emuUpdateRows(d) {
   if (!d.emuUpdates) return [];
   const list = d.emuUpdates.list || [], run = name => api('/api/emulators/update', name ? { name } : {})
-    .then(r => { P.data = r; renderPanel(); watchQueue(); toast(name ? `Updating ${name}…` : 'Updating your emulators…', 3000); }, e => toast(e.message));
+    .then(r => { P.data = r; renderPanel(); watchQueue(); toast(name ? T('Updating {name}…', { name }) : T('Updating your emulators…'), 3000); }, e => toast(e.message));
   // each update's own job in the install queue: how far it's got while it runs, and Updated or Failed once it's done
   const jobs = (d.queue?.jobs || []).filter(j => j.update), jobOf = name => [...jobs].reverse().find(j => j.emulator === name);
   const busy = jobs.filter(j => j.state === 'waiting' || j.state === 'installing'), now = jobs.find(j => j.state === 'installing');
   const done = jobs.filter(j => (j.state === 'ready' || j.state === 'failed') && !list.some(u => u.name === j.emulator));
   return [
-    { kind: 'head', label: 'Emulator updates' },
+    { kind: 'head', label: T('Emulator updates') },
     ...list.map(u => { const j = jobOf(u.name), on = j && (j.state === 'waiting' || j.state === 'installing');
-      return { kind: on ? 'info' : 'row', key: 'emu-up-' + u.name, ic: icon('download'), label: on ? `Updating ${u.name}` : `Update ${u.name}`,
-        value: on ? jobValue(j) : j?.state === 'failed' ? 'Try again' : 'Update',
-        sub: on ? (j.state === 'waiting' ? 'Waiting its turn' : j.stage ? progressText(j) : 'Starting…') : j?.state === 'failed' ? `Didn't update: ${j.error}`
-          : [u.to && `New: ${u.to}`, u.systems.join(', '), u.installer && 'Its installer may ask Windows for permission'].filter(Boolean).join(' · '),
+      return { kind: on ? 'info' : 'row', key: 'emu-up-' + u.name, ic: icon('download'), label: on ? T('Updating {name}', { name: u.name }) : T('Update {name}', { name: u.name }),
+        value: on ? jobValue(j) : j?.state === 'failed' ? T('Try again') : T('Update'),
+        sub: on ? (j.state === 'waiting' ? T('Waiting its turn') : j.stage ? progressText(j) : T('Starting…')) : j?.state === 'failed' ? T("Didn't update: {error}", { error: j.error })
+          : [u.to && T('New: {version}', { version: u.to }), u.systems.join(', '), u.installer && T('Its installer may ask Windows for permission')].filter(Boolean).join(' · '),
         ...(j?.state === 'installing' ? { bar: j.progress ?? 'busy' } : {}), act: on ? null : () => run(u.name) }; }),
-    ...done.map(j => ({ kind: 'info', key: 'emu-done-' + j.emulator, ic: icon(j.state === 'ready' ? 'star' : 'close'), label: j.state === 'ready' ? `${j.emulator} is up to date` : `${j.emulator} didn't update`,
-      value: j.state === 'ready' ? 'Updated' : 'Failed', sub: j.state === 'ready' ? 'Updated just now' : j.error })),
-    ...(list.length > 1 && !busy.length ? [{ kind: 'row', key: 'emu-up-all', label: 'Update all', value: `${list.length}`, sub: 'One after another, with one Windows prompt for the installers', act: () => run() }] : []),
-    ...(busy.length && jobs.length > 1 ? [{ kind: 'info', key: 'emu-up-progress', label: `Updating ${jobs.length - busy.length + 1} of ${jobs.length}${now ? ` · ${now.emulator}` : ''}`,
-      sub: now?.stage ? progressText(now) : 'Starting…', bar: now?.progress ?? 'busy' }] : []),
-    { kind: 'row', key: 'emu-up-check', label: 'Check for emulator updates',
-      sub: d.emuUpdates.checked ? `Checked ${fmtDate(d.emuUpdates.checked)}${list.length ? '' : ': all up to date'}. Checked every day; downloaded emulators update by themselves` : 'Checked every day; downloaded emulators update by themselves',
-      act: () => work(api('/api/emulators/update', { check: true })).then(r => r && toast(r.emuUpdates?.list?.length ? `${r.emuUpdates.list.length} update${r.emuUpdates.list.length === 1 ? '' : 's'} found` : 'Your emulators are up to date', 3000)) },
+    ...done.map(j => ({ kind: 'info', key: 'emu-done-' + j.emulator, ic: icon(j.state === 'ready' ? 'star' : 'close'), label: j.state === 'ready' ? T('{name} is up to date', { name: j.emulator }) : T("{name} didn't update", { name: j.emulator }),
+      value: j.state === 'ready' ? T('Updated') : T('Failed'), sub: j.state === 'ready' ? T('Updated just now') : j.error })),
+    ...(list.length > 1 && !busy.length ? [{ kind: 'row', key: 'emu-up-all', label: T('Update all'), value: `${list.length}`, sub: T('One after another, with one Windows prompt for the installers'), act: () => run() }] : []),
+    ...(busy.length && jobs.length > 1 ? [{ kind: 'info', key: 'emu-up-progress', label: T('Updating {n} of {total}', { n: jobs.length - busy.length + 1, total: jobs.length }) + (now ? ` · ${now.emulator}` : ''),
+      sub: now?.stage ? progressText(now) : T('Starting…'), bar: now?.progress ?? 'busy' }] : []),
+    { kind: 'row', key: 'emu-up-check', label: T('Check for emulator updates'),
+      sub: d.emuUpdates.checked ? list.length ? T('Checked {when}. Checked every day; downloaded emulators update by themselves', { when: fmtDate(d.emuUpdates.checked) }) : T('Checked {when}: all up to date. Checked every day; downloaded emulators update by themselves', { when: fmtDate(d.emuUpdates.checked) }) : T('Checked every day; downloaded emulators update by themselves'),
+      act: () => work(api('/api/emulators/update', { check: true })).then(r => r && toast(r.emuUpdates?.list?.length ? Tn(r.emuUpdates.list.length, '{n} update found', '{n} updates found') : T('Your emulators are up to date'), 3000)) },
   ];
 }
 async function addLib(kind) {
   const paths = await libPaths(kind); if (!paths) return;
   const r = await work(api('/api/libraries/add', { kind, ...paths }));
-  if (r?.added) toast(kind === 'folder' ? 'Folder added: Play opens it' : `Added ${r.added}: ${r.count} game${r.count === 1 ? '' : 's'}`, 3000);
+  if (r?.added) toast(kind === 'folder' ? T('Folder added: Play opens it') : Tn(r.count, 'Added {name}: {n} game', 'Added {name}: {n} games', { name: r.added }), 3000);
 }
 // Run a request, then refresh the panel and the game row.
 async function work(promise, okMsg, nextView, keepRow) {  // keepRow: the games didn't change, so leave the library and home row alone
@@ -4699,13 +4751,13 @@ function renderPanel() {
   document.body.classList.toggle('settings-page', page);
   if (page) {
     if (SETTINGS.some(c => c.id === catOf(P.view))) P.cat = catOf(P.view);  // Settings opens on it again next time
-    $('#panel .pside').innerHTML = `<div class="pside-title">${icon('settings')}<span>Settings</span></div>` +
+    $('#panel .pside').innerHTML = `<div class="pside-title">${icon('settings')}<span>${T('Settings')}</span></div>` +
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  let title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', system: P.system, 'add-system': 'Add a system',
-    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: `Save backups · ${P.game?.title}`,
-    art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), system: P.system, 'add-system': T('Add a system'),
+    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }),
+    art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
     ? `<span class="psteps">${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span>${esc(SETUP_TITLES[P.view])}`
@@ -4730,7 +4782,7 @@ function renderPanel() {
     if (it.kind === 'head') return `<div class="phead">${esc(it.label)}</div>`;
     if (it.kind === 'html') return it.html;
     if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
-    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${btn('a')} opens the keyboard</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
+    if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${T('{button} opens the keyboard', { button: btn('a') })}</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
@@ -4779,7 +4831,7 @@ function panelMove(dy) {
   }
   focusOn(clamp(P.focus + dy, 0, P.focusIdx.length - 1));
 }
-// Settings rows without an icon of their own get one from what they're about, so every row lines up with one
+// Settings rows without an icon of their own get one from what they're about, so every row lines up with one (read from the English text, so it's the same icon in every language)
 const ROW_ICONS = [[/disturb|notification/i, 'bellOff'], [/sign in to windows/i, 'user'], [/start with windows|startup|restart|shut ?down|sleep|power/i, 'power'],
   [/keep games on screen|full ?screen|borderless|window/i, 'wide'], [/xbox button|controller|button|gamepad|stick|vibrat|motion/i, 'pad'],
   [/friend/i, 'friends'], [/account|profile|name|sign in|steam id|login/i, 'user'], [/hidden|show games|uninstalled|not installed/i, 'eye'],
@@ -4788,7 +4840,7 @@ const ROW_ICONS = [[/disturb|notification/i, 'bellOff'], [/sign in to windows/i,
   [/folder|location|path|drive/i, 'folder'], [/record|video|capture|album|clip/i, 'album'], [/performance|fps|overlay|hud/i, 'bolt'],
   [/dark|night|theme|colour|color/i, 'moon'], [/reset|clear|restore|forget|remove|delete/i, 'reset'], [/news/i, 'news'], [/search/i, 'search'],
   [/keyboard|typ/i, 'keyboard'], [/count|usage|stats|about|help|licen/i, 'info'], [/link|connect|web/i, 'link']];
-const rowIcon = label => (ROW_ICONS.find(([re]) => re.test(label || '')) || [, 'settings'])[1];
+const rowIcon = label => (ROW_ICONS.find(([re]) => re.test(enOf(label || ''))) || [, 'settings'])[1];
 function setUiVolume(change) {
   S.uiVolume = clamp((S.uiVolume ?? 60) + change, 0, 100); S.sound = true;  // changing the level while they're off switches them on
   save(); tick(760, .08); renderPanel();  // the tick lets you hear the new level
@@ -4855,10 +4907,10 @@ const PT_BITS = [['A', 2, 0, 665, 163], ['B', 2, 1, 711, 122], ['X', 2, 2, 618, 
   ['View', 3, 6, 270, 66], ['Menu', 2, 6, 558, 66], ['...', 2, 4, 414, 333], ['L3', 3, 7, 292, 170], ['R3', 2, 5, 535, 170], ['L pad', 5, 2, 260, 330], ['R pad', 4, 6, 570, 330],
   ['L4', 4, 1, 40, 320], ['L5', 4, 2, 40, 390], ['R4', 2, 7, 790, 320], ['R5', 3, 0, 790, 390], ['L stick', 5, 0, 292, 215], ['R stick', 4, 4, 535, 215]];
 const INTRO = { open: false, timer: 0 };
-const PT = { open: false, timer: 0, last: null, change: 'Press something', bHeld: 0, live: '', drawn: '', pick: null, padId: '', prev: [] };
-const ptFoot = live => live === 'steam' ? `Hold ${btn('b', 0, 1, 1)} for 2 seconds, or press Esc, to leave`  // (named as the controller in use names them; the tester reads the buttons as they are, not as they are set)
-  : live === 'pad' ? `Hold ${btn('b', 0, 1, 1)} for 2 seconds, press Esc, or click, to leave · ${btn('lb', 0, 1, 1)} / ${btn('rb', 0, 1, 1)} switch drawings`
-  : `Press ${btn('b', 0, 1)} or Esc, or click, to leave`;
+const PT = { open: false, timer: 0, last: null, change: T('Press something'), bHeld: 0, live: '', drawn: '', pick: null, padId: '', prev: [] };
+const ptFoot = live => live === 'steam' ? T('Hold {button} for 2 seconds, or press Esc, to leave', { button: btn('b', 0, 1, 1) })  // (named as the controller in use names them; the tester reads the buttons as they are, not as they are set)
+  : live === 'pad' ? T('Hold {button} for 2 seconds, press Esc, or click, to leave · {lb} / {rb} switch drawings', { button: btn('b', 0, 1, 1), lb: btn('lb', 0, 1, 1), rb: btn('rb', 0, 1, 1) })
+  : T('Press {button} or Esc, or click, to leave', { button: btn('b', 0, 1) });
 const PT_ART = { steam: ['controller-steam.png', 'Steam Controller'], xbox: ['pad-xbox.png', 'Xbox controller'], ps5: ['pad-ps5.png', 'DualSense'],
   ps4: ['pad-ps4.png', 'DualShock 4'], ps3: ['pad-ps3.png', 'DualShock 3'], sw2: ['pad-sw2.png', 'Pro Controller 2'], sw1: ['pad-sw1.png', 'Pro Controller'] };
 // Gaming handhelds (the app knows which one it runs on): their own drawing for their built-in controls
@@ -4892,7 +4944,7 @@ function padDrawing(id) {
   return /^054c:(0ce6|0df2)$/.test(vp) ? 'ps5' : /^054c:(05c4|09cc)$/.test(vp) ? 'ps4' : vp === '054c:0268' ? 'ps3' : 'xbox';
 }
 const padKnown = id => /xinput|xbox|045e/i.test(id) || padDrawing(id) !== 'xbox';
-const padName = id => id.replace(/\s*\([^()]*(STANDARD GAMEPAD|Vendor:|XInput)[^()]*\)\s*$/i, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').trim() || 'Controller';
+const padName = id => id.replace(/\s*\([^()]*(STANDARD GAMEPAD|Vendor:|XInput)[^()]*\)\s*$/i, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').trim() || T('Controller');
 function ptBuild(box, draw) {
   const [file, name] = PT_ART[draw];
   PT.drawn = draw;
@@ -4908,12 +4960,12 @@ function ptBuild(box, draw) {
   box.querySelector('.pt-pic').innerHTML = `<img src="assets/${file}" alt="${name}" draggable="false">${marks}`;
 }
 async function openPadTester() {
-  PT.open = true; PT.last = null; PT.bHeld = 0; PT.change = 'Press something'; PT.live = ''; PT.drawn = ''; PT.pick = null; PT.padId = ''; PT.prev = [];
+  PT.open = true; PT.last = null; PT.bHeld = 0; PT.change = T('Press something'); PT.live = ''; PT.drawn = ''; PT.pick = null; PT.padId = ''; PT.prev = [];
   const box = document.createElement('div');
   box.id = 'padtester';
   box.addEventListener('click', () => PT.last || closePadTester());  // a Steam Controller's pads click like a mouse: while one is in use, Esc or holding B
-  box.innerHTML = `<h2>Controller tester</h2><div class="pt-pic"></div>
-    <div class="pt-info"><span id="pt-state">Waiting for a controller…</span><span id="pt-change"></span></div>
+  box.innerHTML = `<h2>${T('Controller tester')}</h2><div class="pt-pic"></div>
+    <div class="pt-info"><span id="pt-state">${T('Waiting for a controller…')}</span><span id="pt-change"></span></div>
     <div class="pt-foot">${ptFoot('')}</div>`;
   document.body.appendChild(box);
   addEventListener('keydown', padTesterKey, true);
@@ -4942,15 +4994,15 @@ function steamTick(box, b) {
       const zone = box.querySelector(`[data-pad="${side}"]`), on = !!(b[byte] >> bit & 1);
       zone.classList.toggle('on', on);
       if (on) nudge(zone.firstChild, word(at) / 32768, word(at + 2) / 32768, 5);
-      zone.title = on ? `Pressure ${word(force)}` : '';
+      zone.title = on ? T('Pressure {n}', { n: word(force) }) : '';
     });
   }
-  box.querySelector('#pt-state').textContent = 'Steam Controller connected: left stick ' + Math.round(lx * 100) + ', ' + Math.round(ly * 100);
+  box.querySelector('#pt-state').textContent = T('Steam Controller connected: left stick {x}, {y}', { x: Math.round(lx * 100), y: Math.round(ly * 100) });
   if (PT.last) for (let i = 2; i < 6; i++) for (let k = 0; k < 8; k++) {
     const was = PT.last[i] >> k & 1, now = b[i] >> k & 1;
     if (was !== now && now) {
       const hit = PT_BITS.find(x => x[1] === i && x[2] === k);
-      PT.change = `Last pressed: ${hit ? hit[0] : 'not mapped yet'} (byte ${i}, bit ${k})`;
+      PT.change = T('Last pressed: {button} (byte {byte}, bit {bit})', { button: hit ? hit[0] : T('not mapped yet'), byte: i, bit: k });
     }
   }
   PT.last = b;
@@ -4958,7 +5010,7 @@ function steamTick(box, b) {
 }
 // Any other pad, in the standard Gamepad layout: buttons, trigger pressure and both sticks
 function padTick(box, pad) {
-  if (pad.id !== PT.padId) { PT.padId = pad.id; PT.pick = null; PT.prev = []; PT.change = 'Press something'; }
+  if (pad.id !== PT.padId) { PT.padId = pad.id; PT.pick = null; PT.prev = []; PT.change = T('Press something'); }
   const hh = HH_ART[SP.qa?.handheld], auto = hh && PADS_AT?.[hh] && padDrawing(pad.id) === 'xbox' ? hh : padDrawing(pad.id), on = i => !!pad.pressed[i];
   // LB / RB read here rather than as menu actions: for an Xbox pad those also come through the helper
   [[4, -1], [5, 1]].forEach(([i, dir]) => { if (on(i) && !PT.prev[i]) PT.pick = PT_PADS[(PT_PADS.indexOf(PT.pick || auto) + dir + PT_PADS.length) % PT_PADS.length]; });
@@ -4976,13 +5028,13 @@ function padTick(box, pad) {
     if (c && el) { el.style.left = `${(c.x + (pad.axes[a] || 0) * c.r * .7) / 8.3}%`; el.style.top = `${(c.y + (pad.axes[a + 1] || 0) * c.r * .7) / 6.15}%`; }
   });
   const hit = pad.pressed.findIndex((p, i) => p && !PT.prev[i]);
-  if (hit >= 0) PT.change = `Last pressed: ${ptName(draw, key(hit)) || 'not on this drawing'} (button ${hit})`;
+  if (hit >= 0) PT.change = T('Last pressed: {button} (button {n})', { button: ptName(draw, key(hit)) || T('not on this drawing'), n: hit });
   PT.prev = pad.pressed.slice();
-  const name = pad.slot != null ? `Xbox controller (XInput, player ${pad.slot + 1})`
+  const name = pad.slot != null ? T('Xbox controller (XInput, player {n})', { n: pad.slot + 1 })
     : /^wireless controller$/i.test(padName(pad.id)) ? PT_ART[auto][1] : padName(pad.id);  // Sony's DualShock 4 is just 'Wireless Controller'
-  box.querySelector('#pt-state').textContent = `Detected: ${name}` + (draw !== auto ? ` · showing the ${PT_ART[draw][1]} drawing`
-    : !padKnown(pad.id) ? ' · a layout this doesn’t know, shown as an Xbox controller' : '')
-    + ` · left stick ${Math.round((pad.axes[0] || 0) * 100)}, ${Math.round(-(pad.axes[1] || 0) * 100)}`;
+  box.querySelector('#pt-state').textContent = T('Detected: {name}', { name }) + (draw !== auto ? ' · ' + T('showing the {name} drawing', { name: PT_ART[draw][1] })
+    : !padKnown(pad.id) ? ' · ' + T('a layout this doesn’t know, shown as an Xbox controller') : '')
+    + ' · ' + T('left stick {x}, {y}', { x: Math.round((pad.axes[0] || 0) * 100), y: Math.round(-(pad.axes[1] || 0) * 100) });
   PT.bHeld = on(1) ? PT.bHeld || performance.now() : 0;
 }
 // The browser's pad (standard layout first), or else the helper's XInput copy
@@ -5008,7 +5060,7 @@ async function padTesterTick() {
       else {
         PT.bHeld = 0;
         if (!PT.drawn) ptBuild(box, 'xbox');
-        box.querySelector('#pt-state').textContent = 'No controller found. Press a button on it, or check it’s plugged in, or paired and switched on.';
+        box.querySelector('#pt-state').textContent = T('No controller found. Press a button on it, or check it’s plugged in, or paired and switched on.');
       }
     }
     if (PT.bHeld && performance.now() - PT.bHeld > 2000) return closePadTester();
@@ -5075,36 +5127,36 @@ function input(action) {
 // handler, change its line here, or the bar tells people something untrue.
 function hintsFor() {
   if (INTRO.open || S.busy || PT.open || SC.shown && !SC.mini || R.open) return [];  // (the reader has its own Zoom chip, in the same corner)
-  const ok = l => ['a', l], back = (l = 'Back') => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l], x = l => ['x', l];
-  const kb = () => [ok(SR.zone === 'res' ? 'Open' : 'Type'), ...(SR.zone === 'res' ? [y('Menu')] : []), x('Delete'), back(SR.entry || SR.prompt ? 'Cancel' : 'Back')];
+  const ok = l => ['a', l], back = (l = T('Back')) => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l], x = l => ['x', l];
+  const kb = () => [ok(SR.zone === 'res' ? T('Open') : T('Type')), ...(SR.zone === 'res' ? [y(T('Menu'))] : []), x(T('Delete')), back(SR.entry || SR.prompt ? T('Cancel') : T('Back'))];
   if (SP.open) return [];  // Quick Access fills that corner: no bar over its rows
   if (SR.entry) return kb();
-  if (P.open) return P.mapping ? [back('Cancel')] : P.confirm ? [ok('Confirm'), back('Cancel')] : [ok(P.side ? 'Open' : 'Select'), back()];
-  if (Q.open) return [ok('Select'), back('Close')];
-  if (TR.open) return [ok('Play'), y('Export'), tabs('Skip 5 s'), back()];
-  if (V.open) return document.body.classList.contains('video-playing') ? [] : [tabs('Browse'), ...(V.items[V.i]?.capture ? [y('More')] : []), back('Close')];
-  if (AP.open) return [tabs('Filter'), back()];
-  if (GP.open) return [ok(GP.zone ? 'View' : 'Select'), back()];
+  if (P.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : T('Select')), back()];
+  if (Q.open) return [ok(T('Select')), back(T('Close'))];
+  if (TR.open) return [ok(T('Play')), y(T('Export')), tabs(T('Skip 5 s')), back()];
+  if (V.open) return document.body.classList.contains('video-playing') ? [] : [tabs(T('Browse')), ...(V.items[V.i]?.capture ? [y(T('More'))] : []), back(T('Close'))];
+  if (AP.open) return [tabs(T('Filter')), back()];
+  if (GP.open) return [ok(GP.zone ? T('View') : T('Select')), back()];
   if (NP.open) {
     const store = NP.store, n = NP.items[NP.i];
-    const a = NP.tab === 'price' ? (NP.price?.connected === false ? 'Connect' : NP.side ? 'Open' : NP.deal ? 'Open shop' : n?.search ? 'Search' : 'Compare')
-      : spotting() ? (NP.btn === 1 ? 'Compare' : 'Open') : NP.tab === 'cal' || NP.tab === 'disc' || NP.tab === 'wish' ? 'Open' : 'Read';
-    return [ok(a), ...(spotting() && n ? [['x', 'Compare']] : []), ...(store ? [y('Search')] : []), tabs('Tabs'), back()];
+    const a = NP.tab === 'price' ? (NP.price?.connected === false ? T('Connect') : NP.side ? T('Open') : NP.deal ? T('Open shop') : n?.search ? T('Search') : T('Compare'))
+      : spotting() ? (NP.btn === 1 ? T('Compare') : T('Open')) : NP.tab === 'cal' || NP.tab === 'disc' || NP.tab === 'wish' ? T('Open') : T('Read');
+    return [ok(a), ...(spotting() && n ? [['x', T('Compare')]] : []), ...(store ? [y(T('Search'))] : []), tabs(T('Tabs')), back()];
   }
   if (SR.open) return kb();
-  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? 'Connect' : 'Open')] : []), back()];
-  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? 'Sort' : 'Search') : LP.zone === 'cats' ? 'Browse' : 'Open'), ...(LP.zone === 'grid' && lpGame() ? [y('Menu')] : []), x('Sort'), tabs('Category'), back()];
-  if (AL.open) return [...(albumItems().length ? [ok('Open'), y('More')] : []), tabs('Views'), back()];
+  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), back()];
+  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? T('Sort') : T('Search')) : LP.zone === 'cats' ? T('Browse') : T('Open')), ...(LP.zone === 'grid' && lpGame() ? [y(T('Menu'))] : []), x(T('Sort')), tabs(T('Category')), back()];
+  if (AL.open) return [...(albumItems().length ? [ok(T('Open')), y(T('More'))] : []), tabs(T('Views')), back()];
   if (D.open) {
-    if (D.menu) return [ok('Select'), back('Close')];
-    const act = detailActions()[D.a], text = act?.more ? 'More' : /^Press/.test(act?.label) ? 'Confirm' : act?.label || 'Select';
-    return [ok(D.col ? (achList() ? 'Open' : 'Read') : D.row === 1 ? 'View' : D.row === -1 ? 'Open' : D.row === -2 ? 'Read' : text), y('Menu'), back()];
+    if (D.menu) return [ok(T('Select')), back(T('Close'))];
+    const act = detailActions()[D.a], text = act?.more ? T('More') : /^Press/.test(enOf(act?.label || '')) ? T('Confirm') : act?.label || T('Select');
+    return [ok(D.col ? (achList() ? T('Open') : T('Read')) : D.row === 1 ? T('View') : D.row === -1 ? T('Open') : D.row === -2 ? T('Read') : text), y(T('Menu')), back()];
   }
-  const tab = TABS.length > 1 ? [tabs('Tabs')] : [];
-  if (S.zone === 2) return [ok('Done'), ...tab, back()];
-  if (S.zone === -1) return [ok('Profiles'), back()];
-  if (S.zone === 1) return [ok('Open'), ...tab, back()];
-  return game() ? [ok('Open'), y('Menu'), ...tab, ['view', 'Quick Access']] : [ok('Add games'), ...tab];
+  const tab = TABS.length > 1 ? [tabs(T('Tabs'))] : [];
+  if (S.zone === 2) return [ok(T('Done')), ...tab, back()];
+  if (S.zone === -1) return [ok(T('Profiles')), back()];
+  if (S.zone === 1) return [ok(T('Open')), ...tab, back()];
+  return game() ? [ok(T('Open')), y(T('Menu')), ...tab, ['view', T('Quick Access')]] : [ok(T('Add games')), ...tab];
 }
 // Which pad is in use, from the browser's id as the tester knows it (Xbox when the helper reads it: it only reads XInput)
 let padKind = 'xbox', padSeen = '';
@@ -5114,9 +5166,9 @@ const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', r
 // is named by its place: a b x y (the face), lb rb, lt rt, view (the small one on the left) and start. PM says where each
 // action is now. The d-pad, the sticks and the Guide button stay put, and so does the keyboard.
 const PAD_BTNS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'start'];  // in the browser's numbering for a standard pad
-const PAD_ACTS = [['ok', 'Select', 'a'], ['back', 'Back', 'b'], ['options', 'Game menu', 'y'], ['alt', 'Second action', 'x'], ['prevTab', 'Previous tab', 'lb'],
-  ['nextTab', 'Next tab', 'rb'], ['pageUp', 'Page up', 'lt'], ['pageDown', 'Page down', 'rt'], ['system', 'Quick Access', 'view']];
-const PAD_NOTES = { options: 'A game’s quick menu', alt: 'Sorts the Library, deletes a letter on the keyboard', system: 'Opens Quick Access', pageUp: 'A page up a long list', pageDown: 'A page down a long list' };
+const PAD_ACTS = [['ok', T('Select'), 'a'], ['back', T('Back'), 'b'], ['options', T('Game menu'), 'y'], ['alt', T('Second action'), 'x'], ['prevTab', T('Previous tab'), 'lb'],
+  ['nextTab', T('Next tab'), 'rb'], ['pageUp', T('Page up'), 'lt'], ['pageDown', T('Page down'), 'rt'], ['system', T('Quick Access'), 'view']];
+const PAD_NOTES = { options: T('A game’s quick menu'), alt: T('Sorts the Library, deletes a letter on the keyboard'), system: T('Opens Quick Access'), pageUp: T('A page up a long list'), pageDown: T('A page down a long list') };
 const PAD_DEFAULT = Object.fromEntries(PAD_ACTS.map(([a, , b]) => [a, b]));
 const ACT_OF = { a: 'ok', b: 'back', x: 'alt', y: 'options', lb: 'prevTab', rb: 'nextTab', lt: 'pageUp', rt: 'pageDown', view: 'system' };  // what btn('a') and the others stand for
 const SRV_BTN = { ok: 'a', back: 'b', alt: 'x', options: 'y', start: 'start', prevTab: 'lb', nextTab: 'rb', pageUp: 'lt', pageDown: 'rt', system: 'view' };  // the helper names a press by the button it was
@@ -5173,7 +5225,7 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (P.mapping !== true) { if (k === 'escape') { P.mapping = false; renderPanel(); } return; }  // (or for a pad button: only Esc, which cancels)
     P.mapping = false;
-    if (k !== 'escape' && !KEYS[k]) { S.optKey = k; save(); toast(`Quick menu set to that button (${e.key === ' ' ? 'Space' : e.key})`); }
+    if (k !== 'escape' && !KEYS[k]) { S.optKey = k; save(); toast(T('Quick menu set to that button ({key})', { key: e.key === ' ' ? T('Space') : e.key })); }
     return renderPanel();
   }
   if (e.ctrlKey && ['+', '-', '=', '0'].includes(e.key)) return e.preventDefault();  // no page zoom: Settings › General › UI scale does that
@@ -5204,7 +5256,7 @@ addEventListener('keydown', e => {
     keyHold[k] = setTimeout(again, 340);
   } else if (act) { e.preventDefault(); if (!e.repeat) inputFrom('key', act); }
   else if (!typing && !P.open && k === 'f') toggleFS();
-  else if (!typing && !P.open && k === 'm') { S.sound = !S.sound; save(); toast(`Sound ${S.sound ? 'on' : 'off'}`); }
+  else if (!typing && !P.open && k === 'm') { S.sound = !S.sound; save(); toast(S.sound ? T('Sound on') : T('Sound off')); }
   S.pad = false;
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); clearTimeout(keyHold[k]); delete keyHold[k]; });
@@ -5377,7 +5429,7 @@ function padAssign(p) {
     if (other) m[other] = m[act];
     m[act] = p;
     if (m[act] !== PM[act]) {
-      toast(`${name(act)} is on ${btn(p, 0, 0, 1)}${other && other !== act ? `, and ${name(other)} moved to ${btn(m[other], 0, 0, 1)}` : ''}`, 3500);
+      toast(other && other !== act ? T('{action} is on {button}, and {other} moved to {otherButton}', { action: name(act), button: btn(p, 0, 0, 1), other: name(other), otherButton: btn(m[other], 0, 0, 1) }) : T('{action} is on {button}', { action: name(act), button: btn(p, 0, 0, 1) }), 3500);
       setPadMap(m);
     }
   }
@@ -5397,7 +5449,7 @@ function padResetHold() {
   if (S.busy || [INTRO, PT, R, P, TR, V, AP, GP, NP, SR, HUB, LP, AL, D].some(x => x.open)) return;
   if (Q.open) closeQuick();
   if (SP.open) closeSys();
-  setPadMap(null); toast('Controller buttons are back to how they started', 3500);
+  setPadMap(null); toast(T('Controller buttons are back to how they started'), 3500);
 }
 function poll() {
   requestAnimationFrame(poll);
@@ -5426,12 +5478,12 @@ const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', '
 function padLive() {
   const el = $('#padlive'); if (!el) return;
   const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean);
-  const keys = `<br><br><b>Keys received:</b> ${recentKeys.length ? recentKeys.map(esc).join(', ') : 'none yet'}`;
+  const keys = `<br><br><b>${T('Keys received:')}</b> ${recentKeys.length ? recentKeys.map(esc).join(', ') : T('none yet')}`;
   el.innerHTML = !pads.length
-    ? `<b>No controller seen directly.</b> If pressing its buttons adds entries below, Steam is turning your controller into keyboard keys (Steam Input desktop mode). Add the frontend to Steam as a non-Steam game and open it from there, or use “Set the quick-menu button” above for Y.${keys}`
+    ? T('<b>No controller seen directly.</b> If pressing its buttons adds entries below, Steam is turning your controller into keyboard keys (Steam Input desktop mode). Add the frontend to Steam as a non-Steam game and open it from there, or use “Set the quick-menu button” above for Y.') + keys
     : pads.map(p => {
       const down = p.buttons.map((x, i) => x.pressed ? `${i}${p.mapping === 'standard' && PAD_NAMES[i] ? ` (${PAD_NAMES[i]})` : ''}` : null).filter(Boolean);
-      return `<b>${esc(p.id)}</b><br>${p.mapping === 'standard' ? 'Standard layout' : 'Non-standard layout: buttons may be mixed up'} · ${p.buttons.length} buttons<br>Pressed now: ${down.length ? down.join(', ') : 'nothing'}`;
+      return `<b>${esc(p.id)}</b><br>${p.mapping === 'standard' ? T('Standard layout') : T('Non-standard layout: buttons may be mixed up')} · ${T('{n} buttons', { n: p.buttons.length })}<br>${T('Pressed now: {list}', { list: down.length ? down.join(', ') : T('nothing') })}`;
     }).join('<br><br>') + keys;
 }
 function clock() { $('#clock').textContent = $('#dimclock').textContent = timeIn(PROFILE.timezone); }
@@ -5478,7 +5530,7 @@ if (API) setInterval(async () => {
   const b = (await api('/api/padraw').catch(() => ({}))).battery;
   if (b == null) return;
   if (b > 20) lowWarned = false;
-  else if (b <= 15 && !lowWarned) { lowWarned = true; toast(`Controller battery low: ${b}%`, 6000); }
+  else if (b <= 15 && !lowWarned) { lowWarned = true; toast(T('Controller battery low: {n}%', { n: b }), 6000); }
 }, 60000);
 if (API) helperPad();
 renderProfile();
