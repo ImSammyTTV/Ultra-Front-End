@@ -9,6 +9,15 @@ const ADDONS = { catalog: [], loaded: {}, defs: {}, ctx: {}, events: {}, qa: {},
 const addonGameItems = game => Object.values(ADDONS.gm).flatMap(fn => { try { return fn(game) || []; } catch (e) { console.error(e); return []; } });
 const addonState = () => { try { return JSON.parse(localStorage.getItem('fe-addons') || '{}'); } catch { return {}; } };
 const addonSave = st => { try { localStorage.setItem('fe-addons', JSON.stringify(st)); } catch {} };
+// An add-on's own words in the page's language: its translations ({ de: { 'English text': 'Deutsch' } }, in UFE.addon() and in its
+// addon.json for the title and description), else the app's own dictionary where the English is the same, else the English.
+// A built-in add-on's texts are in app/lang/*.json like the rest of the app's; nothing is ever translated for an add-on written by someone else.
+const addonText = (id, text, v) => {
+  const own = ADDONS.defs[id]?.translations?.[LANG]?.[text] ?? ADDONS.catalog.find(a => a.id === id)?.translations?.[LANG]?.[text];
+  return typeof own === 'string' && own ? fill(own, v) : Tv(text, v);
+};
+// the title or description in the Add-ons list: the built-in ones from the dictionaries, one from your folder as its addon.json translates it
+const addonWord = (a, field) => a.translations?.[LANG]?.[a[field]] || (a.own ? a[field] : Tv(a[field]));
 
 // events: the app calls addonEmit; add-ons listen with api.on(name, fn)
 function addonEmit(name, data) {
@@ -30,7 +39,9 @@ setInterval(async () => {
 function addonApi(id) {
   const own = { off: [], timers: [], els: [], styles: [] };
   const ctx = {
-    id, version: 2,
+    id, version: 2, lang: LANG,  // lang: the page's language code ('en', 'es', 'pt-BR', 'fr', 'de')
+    // text in the page's language: api.T('Hello {name}', { name }) uses this add-on's translations, then the app's own words
+    T: (text, v) => addonText(id, text, v),
     // where it can draw: 'header' (by the clock), 'home' (a layer over the home screen), 'quickaccess' (top of Quick Access)
     slot: name => document.querySelector(`[data-addon-slot="${name}"]`),
     add(slotName, el) { const s = ctx.slot(slotName); if (!s || !el) return null; slotName === 'header' && s.querySelector('#clock') ? s.querySelector('#clock').before(el) : s.append(el); own.els.push(el); return el; },
@@ -142,11 +153,11 @@ function addonSet(entry, installed) {
   st[entry.id] = { ...(st[entry.id] || {}), installed };
   addonSave(st);
   if (installed) addonLoad(entry); else addonUnmount(entry.id);
-  toast(installed ? T('{name} installed', { name: entry.title }) : T('{name} removed', { name: entry.title }), 2500);
+  toast(installed ? T('{name} installed', { name: addonWord(entry, 'title') }) : T('{name} removed', { name: addonWord(entry, 'title') }), 2500);
   renderPanel();
 }
 // Quick Access rows from add-ons, each add-on's under its own title, turned into the app's own row shape
-const addonTitle = id => ADDONS.qaOpts?.[id]?.title || ADDONS.catalog.find(a => a.id === id)?.title || id;
+const addonTitle = id => ADDONS.qaOpts?.[id]?.title || (a => a ? addonWord(a, 'title') : id)(ADDONS.catalog.find(a => a.id === id));
 function addonQaGroups() {
   return Object.entries(ADDONS.qa).map(([id, fn]) => {
     let rows = [];
@@ -166,15 +177,15 @@ function addonRows() {
   return [...ADDONS.catalog.flatMap(a => {
     const on = !!st[a.id]?.installed;
     return [
-      { kind: 'head', label: a.title },
+      { kind: 'head', label: addonWord(a, 'title') },
       // installed: A opens or closes its settings (and Remove, at the end of them); not installed: A installs it
-      { kind: 'row', key: 'addon-' + a.id, ic: `<img class="paddon" src="${esc(a.icon)}" alt="">`, label: a.title, sub: `${a.description} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
+      { kind: 'row', key: 'addon-' + a.id, ic: `<img class="paddon" src="${esc(a.icon)}" alt="">`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
         value: on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
         act: () => { if (!on) return addonSet(a, true); ADDONS.open = ADDONS.open === a.id ? '' : a.id; renderPanel(); } },
       ...(on && ADDONS.open === a.id ? [
         // each row its own key, so the highlight stays put as they redraw (a row named like the add-on would pull it back up)
         ...(ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
-        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: a.title }), warn: true, sub: T('Takes it off; install it again any time'), act: () => { ADDONS.open = ''; addonSet(a, false); } },
+        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: addonWord(a, 'title') }), warn: true, sub: T('Takes it off; install it again any time'), act: () => { ADDONS.open = ''; addonSet(a, false); } },
       ] : []),
     ];
   }), ...folder];
@@ -191,7 +202,7 @@ async function addonScan(first) {
   for (const a of ADDONS.catalog) {
     const old = before.get(a.id);
     if (first || !old) { if (st[a.id]?.installed) addonLoad(a); }
-    else if (a.stamp && old.stamp !== a.stamp) { addonReload(a); if (st[a.id]?.installed) toast(T('{name} reloaded', { name: a.title }), 1600); }
+    else if (a.stamp && old.stamp !== a.stamp) { addonReload(a); if (st[a.id]?.installed) toast(T('{name} reloaded', { name: addonWord(a, 'title') }), 1600); }
   }
   for (const [id] of before) if (!ADDONS.catalog.some(a => a.id === id)) addonUnmount(id);  // its folder was deleted
   if (!first && typeof P !== 'undefined' && P.open && ADDONS.catalog.length !== before.size) renderPanel();

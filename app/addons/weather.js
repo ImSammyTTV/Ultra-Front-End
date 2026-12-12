@@ -39,10 +39,10 @@ UFE.addon({
   options(api) {
     const s = api.settings('weather');
     return [
-      { kind: 'row', label: 'Temperature in', value: s.unit === 'f' ? '°F' : '°C', act: () => api.saveSettings('weather', { unit: s.unit === 'f' ? 'c' : 'f' }) },
-      { kind: 'row', label: 'Show humidity', value: s.humidity ? 'On' : 'Off', act: () => api.saveSettings('weather', { humidity: !s.humidity }) },
-      { kind: 'row', label: 'Place', value: s.city || 'From your time zone', sub: 'Choose a city, or leave it to follow your time zone',
-        act: () => api.ask('City for the weather (leave empty for your time zone)', city => api.saveSettings('weather', { city })) },
+      { kind: 'row', label: T('Temperature in'), value: s.unit === 'f' ? '°F' : '°C', act: () => api.saveSettings('weather', { unit: s.unit === 'f' ? 'c' : 'f' }) },
+      { kind: 'row', label: T('Show humidity'), value: s.humidity ? T('On') : T('Off'), act: () => api.saveSettings('weather', { humidity: !s.humidity }) },
+      { kind: 'row', label: T('Place'), value: s.city || T('From your time zone'), sub: T('Choose a city, or leave it to follow your time zone'),
+        act: () => api.ask(T('City for the weather (leave empty for your time zone)'), city => api.saveSettings('weather', { city })) },
     ];
   },
 });
