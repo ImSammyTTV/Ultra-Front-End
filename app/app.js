@@ -206,7 +206,7 @@ async function openProfiles() {
   try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
   const face = p => `<span class="avatar">${avatarHTML(p)}</span>`, others = r.profiles.filter(p => p.id && !p.active);
   sysMenu(T('Profiles'), [
-    ...r.profiles.map(p => ({ label: (p.name || T('Player')) + (p.active ? '  ✓' : ''), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
+    ...r.profiles.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
     { label: T('New profile'), ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX }) },
     ...(others.length ? [{ label: T('Remove a profile'), ic: icon('close'), warn: true, run: () => sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => removeProfile(p) }))) }] : []),
   ], '', true);
