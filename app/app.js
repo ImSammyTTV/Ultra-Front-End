@@ -675,7 +675,7 @@ const STORE_LOGOS = [[/^steam$/i, 'steam'], [/epic/i, 'epicgames'], [/^gog/i, 'g
   [/blizzard|battle/i, 'battledotnet'], [/rockstar/i, 'rockstargames']];
 const storeLogo = g => g.source === 'Emulators' ? PLATFORM_LOGO[platformOf(g)] : STORE_LOGOS.find(s => s[0].test(g.source || ''))?.[1];
 function storeBadge(g) {
-  const logo = S.storeBadge === false ? '' : storeLogo(g);
+  const logo = S.storeBadge === true ? storeLogo(g) : '';  // (off unless switched on)
   return logo ? `<i class="st-badge" title="${esc(g.source === 'Emulators' ? platformOf(g) : g.source)}"><b style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo] || 1}"></b></i>` : '';
 }
 // A game's completion status, set from its menu and never by itself. The ids are kept (and compared) in English
@@ -4442,7 +4442,7 @@ function panelItems() {
     { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
-    { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge !== false), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge === false; save(); buildRow(false); refreshPages(); renderPanel(); } },
+    { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge === true), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge !== true; save(); buildRow(false); refreshPages(); renderPanel(); } },
     { kind: 'row', label: T('Button hints'), value: onOff(S.hints !== false), sub: T('What the buttons do, at the bottom right of every screen'), act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
