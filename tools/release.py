@@ -31,8 +31,6 @@ SETUP = "UltraFrontEnd-Setup.exe"  # what people download first; ASSET is what c
 NOTICES = "THIRD_PARTY_NOTICES.md"  # shipped beside the exe on every release, with licenses/ zipped as licenses.zip
 BUILT = os.path.join(ROOT, "dist", "Game Frontend.exe")
 PKG_TOC = os.path.join(ROOT, "build", "Game Frontend", "PKG-00.toc")
-SERVICE = "UltraFrontEnd-Service.exe"  # the lighter build (service.py, Service.spec): no window, the browser is its screen
-SERVICE_BUILT = os.path.join(ROOT, "dist", SERVICE)
 BUILD_PACKAGES = ["pywebview", "pystray", "pillow", "pyinstaller", "windows-capture", "winrt-runtime", "winrt-Windows.Devices.Bluetooth.Advertisement",
                   "winrt-Windows.Devices.Bluetooth", "winrt-Windows.Foundation", "winrt-Windows.Foundation.Collections", "winrt-Windows.Storage.Streams"]
 MIN_SIZE = 5 * 1024 * 1024
@@ -189,10 +187,6 @@ def main():
         run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "Game Frontend.spec")
         if not os.path.isfile(BUILT) or os.path.getmtime(BUILT) < start - 2:
             sys.exit(f"PyInstaller didn't write {BUILT}.")
-        start = time.time()
-        run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "Service.spec")
-        if not os.path.isfile(SERVICE_BUILT) or os.path.getmtime(SERVICE_BUILT) < start - 2 or os.path.getsize(SERVICE_BUILT) < MIN_SIZE:
-            sys.exit(f"PyInstaller didn't write {SERVICE_BUILT}.")
     verify(py, version)
 
     out = os.path.join(ROOT, "dist", "release")
@@ -207,14 +201,12 @@ def main():
     # the installer people download first: the same exe under the Setup name, which opens its install window (setup_ui.py)
     setup = os.path.join(out, SETUP)
     shutil.copyfile(exe, setup)
-    service = os.path.join(out, SERVICE)
-    shutil.copyfile(SERVICE_BUILT, service)
 
     mac_files = mac_assets(args.mac, version, out) if args.mac else []
     if not args.notes:
         sys.exit("Write the release notes (a .md file) and pass it: the release's picture goes at their top.")
     notes = picture_notes(args.notes, version, repo, head, out)
-    cmd = ["gh", "release", "create", tag, setup, exe, service, *mac_files, notices, licenses, "--repo", repo, "--target", head,
+    cmd = ["gh", "release", "create", tag, setup, exe, *mac_files, notices, licenses, "--repo", repo, "--target", head,
            "--title", f"Ultra Front End {version}", "--notes-file", notes]
     print(f"{tag} for {repo}: {os.path.getsize(exe) / 1e6:.1f} MB, SHA-256 {digest}, Setup {os.path.getsize(setup) / 1e6:.1f} MB, with {NOTICES} and licenses.zip.")
     if args.dry_run:
