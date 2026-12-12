@@ -9,6 +9,14 @@
    "texts": 2275
   },
   {
+   "code": "zh-TW",
+   "name": "繁體中文",
+   "english": "Chinese (Traditional)",
+   "size": 191968,
+   "sha256": "3f5e5259af36363556f09031dd84d6a631d78cbc9c86cf3b5ce67705c16e31e1",
+   "texts": 2275
+  },
+  {
    "code": "cs",
    "name": "Čeština",
    "english": "Czech",
