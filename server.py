@@ -5603,6 +5603,7 @@ def session_end(game_id=None, min_age=0):
     if ended and not open_session():
         dnd_for_game(False)
         game_display_end()
+    save_after_session([s["game"] for s in ended])  # a PC game's saves, backed up in the background when they changed
 
 
 def open_session():
@@ -13105,6 +13106,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/priceart":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.reply(price_art((q.get("name") or [""])[0]))
+        if path == "/api/saves":  # a PC game's Save backups page: where its saves are and its backups (reads only)
+            return self.reply(save_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
+        if path == "/api/saves/settings":
+            return self.reply(save_settings_view())
         if path == "/api/discover":
             return self.reply(discover())
         if path == "/api/calendar":
@@ -13606,6 +13611,24 @@ class Handler(SimpleHTTPRequestHandler):
                 if not zipped.lower().endswith(".zip"):
                     raise ValueError("Choose a backup file (.zip)")
                 return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped))
+            if path == "/api/saves/folder":  # a PC game's save folder, from the page's picker; "reset": found by itself again
+                if body.get("reset"):
+                    return self.reply(save_choose(body.get("id") or "", reset=True))
+                if not isinstance(body.get("path"), str):
+                    raise ValueError("Choose a folder")
+                return self.reply(save_choose(body.get("id") or "", chosen_path(body, "path", "dir", "Choose the save folder")))
+            if path == "/api/saves/restore":  # only ever from the page, after the person confirmed twice
+                return self.reply(save_restore(body.get("id") or "", body.get("name") or ""))
+            if path == "/api/saves/settings":
+                keep = body.get("keep")
+                if keep is not None and (not isinstance(keep, int) or isinstance(keep, bool)):
+                    raise ValueError("Choose 3, 5 or 10")
+                return self.reply(save_set(on=body["on"] if isinstance(body.get("on"), bool) else None, keep=keep,
+                                           find=body["find"] if isinstance(body.get("find"), bool) else None))
+            if path == "/api/saves/open":  # the save backups folder in File Explorer (made if missing)
+                os.makedirs(save_root(), exist_ok=True)
+                open_target(save_root())
+                return self.reply({"ok": True})
             if path == "/api/profiles/saves":  # the profile in use's own emulator saves, in File Explorer (made if missing)
                 if not PROFILE["id"]:
                     raise ValueError("The first profile's saves are where each emulator keeps them")
@@ -14157,6 +14180,1075 @@ def remove_profile(pid):
                 os.remove(f)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- PC game save backups
+# After a PC game's session ends, its save folder is copied into one zip in DATA/save-backups/<game>/ when anything in it
+# changed. Nothing here ever deletes or changes a save file by itself: the only files it removes are its own older zips in
+# that folder (and its own temp files), and save files are written only by a restore the person chose and confirmed twice,
+# after the folder as it is then has been backed up first. Where a game's saves are, in this order: the folder the person
+# chose for it, the Steam account's cloud folder for a Steam game, and (only when switched on) a community list of save
+# locations downloaded from GitHub. Emulated games are left out: their saves are handled per profile (see profile_saves).
+SAVE_FOLDERS = "save-folders.json"  # game id -> the save folder chosen for it in its menu (shared by all profiles)
+SAVE_STATE = "save-backup-state.json"  # game id -> {"sig": what its folder looked like at the last backup, "tooLarge", "note"}
+SAVE_LIST = "save-list.json"  # the list of save locations, as a small index made when it is downloaded (save_list_parse)
+SAVE_LIST_META = "save-list-meta.json"  # its ETag, when it was last checked, and when a download last failed
+SAVE_LIST_URL = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/refs/heads/data/data/manifest.yaml"
+SAVE_LIST_MAX = 64 * 1024 ** 2  # the download is about 18 MB; anything past this isn't read
+SAVE_LIST_AGE = 7 * 86400  # checked for a newer copy at most once a week
+SAVE_FILE_MAX, SAVE_FOLDER_MAX, SAVE_FILES_MAX = 200 * 1024 ** 2, 1024 ** 3, 20000
+SAVE_KEEP = (3, 5, 10)  # Settings › General › Backups kept per game
+SAVE_DELAY = [15]  # seconds after a session ends before its backup starts: games write their saves as they close
+SAVE_ZIP = re.compile(r"(\d{8}-\d{6})(?:-(\d{1,2}))?\.zip", re.ASCII)  # this feature's own backup files, and only those
+SAVE_LOCK = threading.Lock()  # around each read-change-write of the save files above
+SAVE_BUSY = set()  # games whose saves are being backed up or restored right now
+SAVE_LIST_LOCK = threading.Lock()  # one download of the list at a time
+SAVE_LIST_MEM = {"key": None, "data": None}  # the index as last read, and the file's (time, size) it was read from
+
+
+class SaveTooLarge(Exception):
+    pass
+
+
+def save_settings():
+    cfg = config()
+    keep = cfg.get("saveBackupsKeep")
+    return {"on": cfg.get("saveBackups", True) is not False, "keep": keep if keep in SAVE_KEEP else 5, "find": cfg.get("saveLocations") is True}
+
+
+def save_set(on=None, keep=None, find=None):
+    """Settings › General: backups on or off, how many to keep, and whether the list of save locations is used."""
+    with CONFIG_LOCK:
+        cfg = config()
+        if on is not None:
+            cfg["saveBackups"] = bool(on)
+        if keep is not None:
+            if keep not in SAVE_KEEP:
+                raise ValueError("Choose 3, 5 or 10")
+            cfg["saveBackupsKeep"] = keep
+        if find is not None:
+            cfg["saveLocations"] = bool(find)
+        store("config.json", cfg)
+    if find:  # switched on: the list comes now, in the background
+        threading.Thread(target=save_list_refresh, daemon=True).start()
+    return save_settings_view()
+
+
+def save_settings_view():
+    meta = load(SAVE_LIST_META, {}, DATA)
+    meta = meta if isinstance(meta, dict) else {}
+    return {**save_settings(), "listGames": int(meta.get("games") or 0) if os.path.isfile(os.path.join(DATA, SAVE_LIST)) else 0,
+            "folder": save_root()}
+
+
+def save_root():
+    return os.path.join(DATA, "save-backups")
+
+
+def save_backup_dir(game_id):
+    return os.path.join(save_root(), safe_name(game_id)[:120])
+
+
+def save_game(game_id):
+    """The game a backup is for ({"id", "title", "appid", "source"}), or None for a game this doesn't cover (emulated,
+    cloud, a folder tile) or doesn't know. A copy hidden behind the tile of another store's copy is found too."""
+    if not isinstance(game_id, str) or not game_id or len(game_id) > 300:
+        return None
+    g = STATE["byId"].get(game_id)
+    if not g:
+        for shown in STATE["games"]:
+            c = next((c for c in shown.get("copies") or [] if c.get("id") == game_id), None)
+            if c:
+                g = {**shown, "id": game_id, "source": c.get("source"), "appid": None}
+                break
+    m = re.fullmatch(r"steam-(\d{1,10})", game_id)
+    if not g and m:
+        g = {"id": game_id, "title": game_id, "source": "Steam"}
+    if not g or g.get("source") in ("Emulators", "Cloud") or g.get("isFolder") or g.get("system"):
+        return None
+    appid = str(g.get("appid") or (m.group(1) if m else ""))
+    return {"id": game_id, "title": str(g.get("title") or game_id)[:200], "appid": appid if appid.isdigit() else "", "source": g.get("source")}
+
+
+def save_game_running(game_id):
+    """True while the game is open (or paused by Quick Resume): its saves are left alone then."""
+    s = open_session()
+    if s and s.get("game") == game_id:
+        return True
+    if game_id in RUN_NOW or game_id in paused_games():
+        return True
+    proc = RUNNING.get(game_id)
+    if proc is not None and getattr(proc, "poll", lambda: 0)() is None:
+        return True
+    try:
+        return bool(game_pids(game_id))
+    except Exception:
+        return False
+
+
+def save_places():
+    """What the list's placeholders stand for on this PC."""
+    home = os.path.expanduser("~")
+    env = os.environ.get
+    return {"home": home, "winAppData": env("APPDATA") or os.path.join(home, "AppData", "Roaming"),
+            "winLocalAppData": env("LOCALAPPDATA") or os.path.join(home, "AppData", "Local"),
+            "winLocalAppDataLow": os.path.join(home, "AppData", "LocalLow"), "winDocuments": documents(),
+            "winPublic": env("PUBLIC") or "", "winProgramData": env("ProgramData") or "", "osUserName": env("USERNAME") or ""}
+
+
+def save_protected():
+    """Folders that are never a game's save folder, nor is any folder that holds one of them: the drive's own folders, the
+    person's home and the shared folders in it, Windows, Program Files, Steam's own folders and this app's data folder."""
+    p, home = save_places(), os.path.expanduser("~")
+    env = os.environ.get
+    found = [home, p["winDocuments"], os.path.join(home, "Documents"), os.path.join(p["winDocuments"], "My Games"),
+             os.path.join(home, "Documents", "My Games"), os.path.join(home, "Saved Games"), os.path.join(home, "AppData"),
+             p["winAppData"], p["winLocalAppData"], p["winLocalAppDataLow"], os.path.join(home, "Desktop"), os.path.join(home, "Downloads"),
+             os.path.join(home, "OneDrive"), os.path.join(home, "OneDrive", "Documents"), p["winPublic"],
+             os.path.join(p["winPublic"], "Documents") if p["winPublic"] else "", p["winProgramData"], env("SystemRoot"), env("WINDIR"),
+             env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramW6432"), DATA, ROOT]
+    sp = steam_path()
+    if sp:
+        found += [sp, os.path.join(sp, "userdata"), os.path.join(sp, "steamapps"), os.path.join(sp, "steamapps", "common")]
+        found += glob.glob(os.path.join(sp, "userdata", "*"))  # one Steam user's folder holds every game's
+    return [d for d in found if d]
+
+
+def save_path_problem(path, extra=()):
+    """Why `path` can't be used as a save folder, as a plain sentence, or "" when it can. Only a full path on one of this
+    PC's drives, with no "..", that isn't a drive itself or one of the folders save_protected names (nor holds one), and
+    isn't inside Windows' folder or this app's data folder. Checked as written and again where it really leads (a link)."""
+    if not isinstance(path, str) or not path or "\x00" in path or len(path) > 400:
+        return "That isn't a folder"
+    if not re.match(r"[A-Za-z]:[\\/]", path):
+        return "Choose a folder on one of this PC's drives"
+    if ".." in re.split(r"[\\/]", path):
+        return "That folder's path isn't usable"
+    windows = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or ""
+    protected = [os.path.normcase(os.path.normpath(d)) for d in [*save_protected(), *extra] if d]
+    for p in dict.fromkeys((os.path.normcase(os.path.normpath(path)), os.path.normcase(os.path.realpath(path)))):
+        if len(p) <= 3 or os.path.dirname(p) == p:
+            return "Choose the game's own save folder, not a whole drive"
+        for d in protected:
+            if p == d or d.startswith(p.rstrip(os.sep) + os.sep):
+                return f"Choose the game's own save folder, not {os.path.basename(path.rstrip(chr(92) + '/')) or path} itself"
+        for d in (DATA, windows):
+            d = os.path.normcase(os.path.normpath(d)) if d else ""
+            if d and p.startswith(d.rstrip(os.sep) + os.sep):
+                return "That folder can't hold game saves"
+    return ""
+
+
+def save_nonempty(folder):
+    try:
+        with os.scandir(folder) as it:
+            return any(True for _ in it)
+    except OSError:
+        return False
+
+
+def steam_remote(appid):
+    """<Steam>/userdata/<account>/<appid>/remote of the Steam user signed in on this PC, when it's there and not empty."""
+    sp, users = steam_path(), steam_users()
+    if not sp or not users or not str(appid).isdigit():
+        return ""
+    account = int(next(iter(users))) - 76561197960265728
+    folder = os.path.join(sp, "userdata", str(account), str(int(appid)), "remote")
+    return folder if account > 0 and os.path.isdir(folder) and save_nonempty(folder) else ""
+
+
+def save_chosen(game_id):
+    chosen = load(SAVE_FOLDERS, {}, DATA)
+    p = chosen.get(game_id) if isinstance(chosen, dict) else None
+    return p if isinstance(p, str) else ""
+
+
+def save_sources(g):
+    """(kind, [folders]) where this game's saves are: "chosen", "steam", "list", or ("", []) when none is known. The chosen
+    folder wins even when it's gone (then nothing is backed up until it's back or another is chosen)."""
+    chosen = save_chosen(g["id"])
+    if chosen:
+        ok = not save_path_problem(chosen) and os.path.isdir(chosen)
+        return ("chosen", [chosen] if ok else [])
+    remote = steam_remote(g["appid"]) if g["appid"] else ""
+    if remote and not save_path_problem(remote):
+        return ("steam", [remote])
+    found = save_list_folders(g)
+    return ("list", found) if found else ("", [])
+
+
+# ---- the list of save locations: off by default; downloaded only when switched on, then at most weekly
+def save_list_refresh(force=False):
+    """Downloads the list when it's switched on and the copy here is missing or a week old (a 304 keeps the copy). Returns
+    True when a new copy was saved. Never raises: without the list, games just have no folder from it."""
+    if not save_settings()["find"] or not SAVE_LIST_LOCK.acquire(blocking=False):
+        return False
+    try:
+        meta = load(SAVE_LIST_META, {}, DATA)
+        meta = meta if isinstance(meta, dict) else {}
+        have, now = os.path.isfile(os.path.join(DATA, SAVE_LIST)), time.time()
+        if not force and ((have and now - float(meta.get("checked") or 0) < SAVE_LIST_AGE) or now - float(meta.get("failed") or 0) < 3600):
+            return False
+        headers = {"User-Agent": UA}
+        if have and isinstance(meta.get("etag"), str):
+            headers["If-None-Match"] = meta["etag"][:200]
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SAVE_LIST_URL, headers=headers), timeout=60) as r:
+                if int(r.headers.get("Content-Length") or 0) > SAVE_LIST_MAX:
+                    raise ValueError("too big")
+                data = r.read(SAVE_LIST_MAX + 1)
+                etag = r.headers.get("ETag") or ""
+            if len(data) > SAVE_LIST_MAX:
+                raise ValueError("too big")
+        except urllib.error.HTTPError as e:
+            if e.code == 304 and have:
+                store(SAVE_LIST_META, {**meta, "checked": now}, DATA)
+                return False
+            store(SAVE_LIST_META, {**meta, "failed": now}, DATA)
+            return False
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
+            store(SAVE_LIST_META, {**meta, "failed": now}, DATA)
+            return False
+        index = save_list_parse(data.decode("utf-8", "replace"))
+        del data
+        if not index or not index["games"]:
+            store(SAVE_LIST_META, {**meta, "failed": now}, DATA)
+            return False
+        store(SAVE_LIST, index, DATA)
+        store(SAVE_LIST_META, {"etag": etag[:200], "checked": now, "games": len(index["games"])}, DATA)
+        return True
+    except Exception:
+        log_error()
+        return False
+    finally:
+        SAVE_LIST_LOCK.release()
+
+
+def save_list():
+    """The list's index, or None when it's switched off or there's no usable copy."""
+    if not save_settings()["find"]:
+        return None
+    path = os.path.join(DATA, SAVE_LIST)
+    try:
+        key = (os.path.getmtime(path), os.path.getsize(path))
+    except OSError:
+        return None
+    if SAVE_LIST_MEM["key"] != key:
+        data = load(SAVE_LIST, None, DATA)
+        ok = (isinstance(data, dict) and isinstance(data.get("games"), list) and isinstance(data.get("steam"), dict)
+              and isinstance(data.get("title"), dict))
+        SAVE_LIST_MEM.update(key=key, data=data if ok else None)
+    return SAVE_LIST_MEM["data"]
+
+
+def save_list_folders(g):
+    """The folders the list names for this game that are on this PC, usable and not empty. Matched by Steam app id, then
+    by the exact title (as copy_key compares them)."""
+    index = save_list()
+    if not index:
+        return []
+    n = index["steam"].get(g["appid"]) if g["appid"] else None
+    if n is None:
+        n = index["title"].get(copy_key(g["title"]))
+    if not isinstance(n, int) or not 0 <= n < len(index["games"]):
+        return []
+    entry = index["games"][n]
+    paths = entry[1] if isinstance(entry, list) and len(entry) == 2 and isinstance(entry[1], list) else []
+    places, base = save_places(), ""
+    if any("<base>" in p or "<root>" in p for p in paths if isinstance(p, str)):
+        base = game_dir(g["id"]).rstrip("\\/")
+    found = []
+    for raw in paths[:40]:
+        folder = save_expand(raw, places, base, g["appid"])
+        # an entry naming the game's whole install folder (or what holds it) would copy the game itself
+        if (folder and os.path.isdir(folder) and not save_path_problem(folder, [base] if base else [])
+                and folder not in found and save_nonempty(folder)):
+            found.append(folder)
+    # one folder inside another is the same files twice: only the outer one
+    return [f for f in found if not any(o != f and os.path.normcase(f).startswith(os.path.normcase(o).rstrip(os.sep) + os.sep) for o in found)][:8]
+
+
+def save_expand(raw, places, base="", store_id=""):
+    """One path from the list as a folder on this PC: placeholders filled in, then cut back to before the first part with a
+    wildcard in it (the folder then holds what the pattern matches). "" when it can't be used here (a placeholder with no
+    meaning here, a relative path, ".."). The caller still checks the result with save_path_problem."""
+    if not isinstance(raw, str) or not raw or len(raw) > 400 or "\x00" in raw:
+        return ""
+    s = raw.replace("\\", "/")
+    if base:
+        s = s.replace("<root>/<game>", "<base>").replace("<base>", base.replace("\\", "/"))
+
+    def fill(m):
+        name = m.group(1)
+        if places.get(name):
+            return places[name].replace("\\", "/")
+        if name == "storeGameId" and store_id:
+            return store_id
+        if name in ("storeUserId", "storeGameId"):
+            return "*"  # not known here: a wildcard, so the folder stops before it
+        raise KeyError(name)
+    try:
+        s = re.sub(r"<(\w+)>", fill, s)
+    except KeyError:
+        return ""
+    parts = s.split("/")
+    if ".." in parts or "." in parts or "<" in s or ">" in s:
+        return ""
+    keep = []
+    for part in parts:
+        if any(c in part for c in "*?[]{}"):
+            break
+        keep.append(part)
+    folder = "/".join(keep).rstrip("/")
+    if not re.match(r"[A-Za-z]:/", folder + "/"):
+        return ""
+    return os.path.normpath(folder)
+
+
+def save_list_parse(text):
+    """The list (YAML) as a compact index: {"games": [[name, [path, ...]]], "steam": {appid: n}, "title": {key: n}}, with
+    only the paths that hold saves on Windows. A small reader for the plain block layout the file is written in (maps,
+    "- " lists, plain and quoted text); it never runs anything, and a game whose part it can't follow is skipped. Returns
+    None when the text isn't the list at all."""
+    if not isinstance(text, str) or len(text) > SAVE_LIST_MAX:
+        return None
+    games, steam_ids, titles, aliases = [], {}, {}, []
+    block, name = [], None
+
+    def finish():
+        if name is None:
+            return
+        try:
+            data = yaml_block(block)
+        except (ValueError, IndexError, RecursionError):
+            return
+        if not isinstance(data, dict):
+            return
+        paths = []
+        files = data.get("files")
+        for path, spec in (files.items() if isinstance(files, dict) else []):
+            if not isinstance(path, str) or len(path) > 400 or path.startswith(("./", "../", ".\\", "..\\")):
+                continue
+            spec = spec if isinstance(spec, dict) else {}
+            tags, when = spec.get("tags"), spec.get("when")
+            if isinstance(tags, list) and tags and "save" not in tags:
+                continue  # config files and the like
+            if isinstance(when, list) and when and not any(isinstance(w, dict) and w.get("os") in (None, "windows") for w in when):
+                continue  # another operating system's
+            paths.append(path)
+        ids = []
+        st = data.get("steam")
+        if isinstance(st, dict) and str(st.get("id") or "").isdigit():
+            ids.append(str(st["id"]))
+        extra = (data.get("id") or {}).get("steamExtra") if isinstance(data.get("id"), dict) else None
+        ids += [str(i) for i in extra if str(i).isdigit()] if isinstance(extra, list) else []
+        alias = data.get("alias")
+        if paths:
+            n = len(games)
+            games.append([name[:200], paths[:40]])
+            titles.setdefault(copy_key(name), n)
+            for i in ids:
+                steam_ids.setdefault(i, n)
+        elif isinstance(alias, str) and alias:
+            aliases.append((name, alias, ids))
+
+    lines = text.splitlines()
+    if not lines or not any(l.strip() for l in lines[:50]):
+        return None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#") or line.strip() in ("---", "..."):
+            continue
+        if not line.startswith((" ", "\t")):
+            finish()
+            block, name = [], None
+            try:
+                key, rest = yaml_key(line.rstrip())
+            except ValueError:
+                continue
+            if rest:  # a game is a map: "name: something" on one line isn't one
+                continue
+            name = key
+        elif name is not None:
+            block.append(line)
+    finish()
+    by_name = {g[0]: n for n, g in enumerate(games)}
+    for name, alias, ids in aliases:  # a second name for a game listed under another
+        n = by_name.get(alias)
+        if n is not None:
+            titles.setdefault(copy_key(name), n)
+            for i in ids:
+                steam_ids.setdefault(i, n)
+    return {"games": games, "steam": steam_ids, "title": titles} if games or steam_ids else None
+
+
+YAML_ESCAPES = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f", "r": "\r", "e": "\x1b", " ": " ",
+                '"': '"', "/": "/", "\\": "\\", "N": "\x85", "_": "\xa0"}
+
+
+def yaml_scalar(s):
+    """A scalar from the list: (value, the rest of the line). Double-quoted with escapes, single-quoted, or plain (up to a
+    " #" comment). `{}` and `[]` are an empty map and list."""
+    s = s.strip()
+    if s.startswith('"'):
+        out, i = [], 1
+        while i < len(s):
+            c = s[i]
+            if c == '"':
+                return "".join(out), s[i + 1:]
+            if c == "\\" and i + 1 < len(s):
+                e = s[i + 1]
+                width = {"x": 2, "u": 4, "U": 8}.get(e)
+                if width:
+                    code = s[i + 2:i + 2 + width]
+                    if len(code) != width or not all(h in "0123456789abcdefABCDEF" for h in code):
+                        raise ValueError("bad escape")
+                    out.append(chr(min(int(code, 16), 0x10FFFF)))
+                    i += 2 + width
+                    continue
+                out.append(YAML_ESCAPES.get(e, e))
+                i += 2
+                continue
+            out.append(c)
+            i += 1
+        raise ValueError("unclosed quote")
+    if s.startswith("'"):
+        out, i = [], 1
+        while i < len(s):
+            if s[i] == "'":
+                if s[i + 1:i + 2] == "'":
+                    out.append("'")
+                    i += 2
+                    continue
+                return "".join(out), s[i + 1:]
+            out.append(s[i])
+            i += 1
+        raise ValueError("unclosed quote")
+    if s == "{}":
+        return {}, ""
+    if s == "[]":
+        return [], ""
+    if s[:1] in "[{&*!|>":
+        raise ValueError("not handled")  # flow collections, anchors, tags and block text: the list doesn't use them
+    cut = s.find(" #")
+    return (s[:cut] if cut >= 0 else s).strip(), ""
+
+
+def yaml_key(s):
+    """("key", "value text") from "key: value" or "key:" (the key plain or quoted)."""
+    s = s.strip()
+    if s[:1] in "\"'":
+        key, rest = yaml_scalar(s)
+        rest = rest.lstrip()
+        if not rest.startswith(":"):
+            raise ValueError("no colon")
+        return key, rest[1:].strip()
+    i = s.find(": ")
+    if i < 0:
+        if not s.endswith(":"):
+            raise ValueError("no colon")
+        i = len(s) - 1
+    key = s[:i].strip()
+    if not key or key[:1] in "[{&*!|>-?":
+        raise ValueError("not handled")
+    return key, s[i + 1:].strip()
+
+
+def yaml_value(text):
+    if not text:
+        return None
+    value, rest = yaml_scalar(text)
+    if rest.strip() and not rest.strip().startswith("#"):
+        raise ValueError("text after a value")
+    return value
+
+
+def yaml_block(lines):
+    """One game's lines (all indented) as nested dicts and lists. Indentation decides the nesting; a "- " item may sit at
+    its key's own indentation or deeper. Anything else raises ValueError (and that game is skipped)."""
+    root, stack, pending = {}, [], None  # stack: (indentation, container); pending: (indentation, dict, key) awaiting its value
+    for line in lines[:5000]:
+        lead = line[:len(line) - len(line.lstrip())]
+        if "\t" in lead:
+            raise ValueError("tab")
+        ind, s = len(lead), line.strip()
+        item = s == "-" or s.startswith("- ")
+        if not stack:
+            if item:
+                raise ValueError("a game is a map")
+            stack.append((ind, root))  # the game's own keys are at the first indentation
+        if pending:
+            p_ind, p_dict, p_key = pending
+            pending = None
+            if ind > p_ind or (item and ind == p_ind):
+                p_dict[p_key] = [] if item else {}
+                stack.append((ind, p_dict[p_key]))
+        # out of the containers this line isn't inside (a key at a list's own indentation ends that list)
+        while len(stack) > 1 and (stack[-1][0] > ind or (stack[-1][0] == ind and not item and isinstance(stack[-1][1], list))):
+            stack.pop()
+        top_ind, top = stack[-1]
+        if top_ind != ind:
+            raise ValueError("bad indentation")
+        if item:
+            if not isinstance(top, list):
+                raise ValueError("item outside a list")
+            rest = s[1:].strip()
+            if not rest:
+                raise ValueError("nested list")
+            try:
+                key, value = yaml_key(rest)
+            except ValueError:
+                top.append(yaml_value(rest))
+                continue
+            d = {}
+            top.append(d)
+            sub = ind + (len(s) - len(rest))  # the item's other keys line up with its first
+            stack.append((sub, d))
+            d[key] = yaml_value(value)
+            if not value:
+                pending = (sub, d, key)
+            continue
+        if not isinstance(top, dict):
+            raise ValueError("key inside a list")
+        key, value = yaml_key(s)
+        top[key] = yaml_value(value)
+        if not value:
+            pending = (ind, top, key)
+    return root
+
+
+# ---- making a backup
+SAVE_LINK_TAGS = (0xA000000C, 0xA0000003)  # a symbolic link, a junction (mount point)
+
+
+def save_is_link(path, st, is_dir):
+    """True for a link or junction, and for a folder that is any other kind of reparse point except a cloud folder
+    (OneDrive's): neither is gone into, so nothing outside a save folder is read or written through one."""
+    if os.path.islink(path) or (hasattr(os.path, "isjunction") and os.path.isjunction(path)):
+        return True
+    if not getattr(st, "st_file_attributes", 0) & 0x400:
+        return False
+    tag = getattr(st, "st_reparse_tag", 0)
+    return tag in SAVE_LINK_TAGS or (is_dir and (tag & 0xFFFF0FFF) != 0x9000001A)
+
+
+def save_skip_entry(entry):
+    """Why a folder entry isn't copied ("link", "online-only"), or "": links and junctions are never followed out of the
+    save folder, and files that are only in the cloud (OneDrive's placeholders) aren't downloaded to copy them."""
+    try:
+        if entry.is_symlink() or (getattr(entry, "is_junction", None) and entry.is_junction()):
+            return "link"
+        st = os.lstat(entry.path)
+        is_dir = entry.is_dir(follow_symlinks=False)
+    except OSError:
+        return "unreadable"
+    if save_is_link(entry.path, st, is_dir):
+        return "link"
+    if getattr(st, "st_file_attributes", 0) & (0x1000 | 0x40000 | 0x400000) and not is_dir:  # offline, recall on open or on read
+        return "online-only"
+    return ""
+
+
+def save_scan(folders):
+    """Every file in the save folders, without following links: (files [(member, path, size, mtime)], skipped [{path, why}],
+    signature [newest mtime, total size, count]). Raises SaveTooLarge past SAVE_FOLDER_MAX or SAVE_FILES_MAX."""
+    files, skipped, newest, total, count = [], [], 0, 0, 0
+    for n, top in enumerate(folders):
+        stack = [(top, "")]
+        while stack:
+            folder, rel = stack.pop()
+            try:
+                with os.scandir(folder) as it:
+                    entries = list(it)
+            except OSError:
+                skipped.append({"path": f"{n}/{rel}".rstrip("/"), "why": "unreadable"})
+                continue
+            for e in entries:
+                member = f"{n}/{rel}{e.name}"
+                why = save_skip_entry(e)
+                if why:
+                    skipped.append({"path": member, "why": why})
+                    continue
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append((e.path, f"{rel}{e.name}/"))
+                        continue
+                    if not e.is_file(follow_symlinks=False):
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    skipped.append({"path": member, "why": "unreadable"})
+                    continue
+                count += 1
+                total += st.st_size
+                newest = max(newest, st.st_mtime_ns)
+                if count > SAVE_FILES_MAX or total > SAVE_FOLDER_MAX:
+                    raise SaveTooLarge("over 1 GB" if total > SAVE_FOLDER_MAX else f"over {SAVE_FILES_MAX:,} files")
+                if st.st_size > SAVE_FILE_MAX:
+                    skipped.append({"path": member, "why": "over 200 MB"})
+                    continue
+                files.append((member, e.path, st.st_size, st.st_mtime))
+    return files, skipped, [newest, total, count]
+
+
+def save_state(game_id, **changes):
+    with SAVE_LOCK:
+        state = load(SAVE_STATE, {}, DATA)
+        state = state if isinstance(state, dict) else {}
+        if changes:
+            mine = state.get(game_id) if isinstance(state.get(game_id), dict) else {}
+            state[game_id] = {**mine, **changes}
+            store(SAVE_STATE, state, DATA)
+        return state.get(game_id) if isinstance(state.get(game_id), dict) else {}
+
+
+def save_busy(game_id):
+    """A context that marks the game busy, or raises ValueError when a backup or restore of it is already running."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def held():
+        with SAVE_LOCK:
+            if game_id in SAVE_BUSY:
+                raise ValueError("A backup of this game's saves is being made. Try again in a moment")
+            SAVE_BUSY.add(game_id)
+        try:
+            yield
+        finally:
+            with SAVE_LOCK:
+                SAVE_BUSY.discard(game_id)
+    return held()
+
+
+def save_backup(game_id, reason="auto", force=False, protect=()):
+    """Backs up the game's save folder when anything in it changed since the last backup (or always, with force). Returns
+    {"made": file name or None, "why": why not, ...}. reason "auto" (after a session) needs the setting on."""
+    if reason == "auto" and not save_settings()["on"]:
+        return {"made": None, "why": "off"}
+    g = save_game(game_id)
+    if not g:
+        return {"made": None, "why": "not covered"}
+    try:
+        with save_busy(game_id):
+            return save_backup_now(g, reason, force, protect)
+    except ValueError:
+        return {"made": None, "why": "busy"}
+
+
+def save_backup_now(g, reason, force=False, protect=()):
+    """save_backup's work, with the game already marked busy."""
+    import zipfile
+    kind, folders = save_sources(g)
+    if not folders:
+        return {"made": None, "why": "no folder"}
+    try:
+        files, skipped, sig = save_scan(folders)
+    except SaveTooLarge as e:
+        save_state(g["id"], tooLarge=True, note=f"Too large to back up automatically ({e})")
+        return {"made": None, "why": "too large"}
+    last = save_state(g["id"])
+    if last.get("tooLarge"):
+        save_state(g["id"], tooLarge=False, note="")
+    if not files:
+        return {"made": None, "why": "empty", "skipped": skipped, "folders": folders}
+    if not force and last.get("sig") == sig and last.get("folders") == folders and save_list_backups(g["id"]):
+        return {"made": None, "why": "unchanged"}
+    out = save_backup_dir(g["id"])
+    os.makedirs(out, exist_ok=True)
+    if os.path.islink(out) or save_path_inside(out, save_root()) is None:
+        raise ValueError("The save backups folder isn't usable")
+    for attempt in range(3):  # a file that stops reading part way (another program locked part of it): again without it
+        # a second backup in the same second is numbered after the highest number used in it (never a pruned one's
+        # name again), so the names keep the order the backups were made in
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        used = [save_zip_key(n[:-5] if n.endswith(".part") else n)[1] for n in os.listdir(out) if n.startswith(stamp)]
+        n = max(used, default=0) + 1
+        if n > 99:
+            return {"made": None, "why": "busy"}
+        target = os.path.join(out, stamp + ("" if n == 1 else f"-{n}") + ".zip")
+        part, done, locked, failed_mid = target + ".part", 0, [], None
+        try:
+            with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
+                for member, path, size, mtime in files:
+                    try:
+                        src = open(path, "rb")  # a file the game holds open without sharing fails here
+                    except OSError:
+                        locked.append(member)
+                        continue
+                    with src:
+                        info = zipfile.ZipInfo(member, time.localtime(max(mtime, 315532800))[:6])
+                        info.compress_type = zipfile.ZIP_DEFLATED
+                        try:
+                            if size <= 32 * 1024 ** 2:
+                                data = src.read(SAVE_FILE_MAX + 1)
+                                if len(data) > SAVE_FILE_MAX:
+                                    skipped.append({"path": member, "why": "over 200 MB"})
+                                    continue
+                                zf.writestr(info, data)
+                            else:
+                                with zf.open(info, "w", force_zip64=True) as dst:
+                                    got = 0
+                                    while True:
+                                        try:
+                                            chunk = src.read(1024 * 1024)
+                                        except OSError:
+                                            failed_mid = member
+                                            raise
+                                        if not chunk:
+                                            break
+                                        got += len(chunk)
+                                        if got > SAVE_FILE_MAX:
+                                            failed_mid = member
+                                            raise OSError("grew past the limit")
+                                        dst.write(chunk)
+                        except OSError:
+                            if failed_mid:
+                                raise
+                            locked.append(member)
+                            continue
+                    done += 1
+                manifest = {"format": 1, "app": VERSION, "game": g["title"], "id": g["id"], "kind": kind, "reason": reason,
+                            "sources": [{"n": n, "path": f} for n, f in enumerate(folders)], "files": done,
+                            "size": sum(size for member, path, size, mtime in files if member not in locked), "time": time.time(),
+                            "date": time.strftime("%Y-%m-%d %H:%M:%S"), "sig": sig, "locked": locked[:500], "skipped": skipped[:500]}
+                zf.writestr("backup.json", json.dumps(manifest, indent=1))
+            replace_retry(part, target)
+        except OSError:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            if failed_mid and attempt < 2:
+                files = [f for f in files if f[0] != failed_mid]
+                skipped.append({"path": failed_mid, "why": "locked"})
+                continue
+            raise
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
+        break
+    save_state(g["id"], sig=sig, folders=folders, last=time.time(), tooLarge=False, note="")
+    save_prune(g["id"], save_settings()["keep"], {os.path.basename(target), *protect})
+    return {"made": os.path.basename(target), "files": done, "locked": locked, "skipped": skipped, "folders": folders}
+
+
+def save_path_inside(path, folder):
+    """`path` as a real path when it is inside `folder` (both followed to where they really lead), else None."""
+    try:
+        real, base = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(folder))
+    except (OSError, ValueError):
+        return None
+    return real if real != base and real.startswith(base.rstrip(os.sep) + os.sep) else None
+
+
+def save_zip_key(name):
+    m = SAVE_ZIP.fullmatch(name)
+    return (m.group(1), int(m.group(2) or 1)) if m else ("", 0)
+
+
+def save_prune(game_id, keep, protect=()):
+    """Keeps the newest `keep` backups of the game. Only files this feature named (SAVE_ZIP) in the game's own folder in
+    DATA/save-backups are ever removed, only when they open as one of its backups, and never one in `protect`."""
+    import zipfile
+    folder = save_backup_dir(game_id)
+    if keep not in SAVE_KEEP or os.path.islink(folder) or not os.path.isdir(folder) or save_path_inside(folder, save_root()) is None:
+        return []
+    found = []
+    with os.scandir(folder) as it:
+        for e in it:
+            if SAVE_ZIP.fullmatch(e.name) and not e.is_symlink() and e.is_file(follow_symlinks=False):
+                found.append(e)
+    found.sort(key=lambda e: save_zip_key(e.name), reverse=True)
+    removed = []
+    for e in found[keep:]:
+        if e.name in protect or save_path_inside(e.path, folder) is None:
+            continue
+        try:
+            with zipfile.ZipFile(e.path) as z:
+                meta = json.loads(z.read("backup.json").decode("utf-8")) if z.getinfo("backup.json").file_size < 1024 ** 2 else {}
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            continue  # not one of ours after all: left where it is
+        if not isinstance(meta, dict) or meta.get("id") != game_id:
+            continue
+        try:
+            os.remove(e.path)
+            removed.append(e.name)
+        except OSError:
+            pass
+    return removed
+
+
+def save_read_manifest(path):
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            info = z.getinfo("backup.json")
+            if info.file_size > 1024 ** 2:
+                return None
+            meta = json.loads(z.read(info).decode("utf-8"))
+    except (OSError, KeyError, ValueError, RecursionError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
+def save_list_backups(game_id):
+    """The game's backups, newest first: [{name, time, files, size, reason, locked}]."""
+    folder, out = save_backup_dir(game_id), []
+    try:
+        names = [n for n in os.listdir(folder) if SAVE_ZIP.fullmatch(n)]
+    except OSError:
+        return []
+    for n in sorted(names, key=save_zip_key, reverse=True)[:50]:
+        meta = save_read_manifest(os.path.join(folder, n))
+        if not meta or meta.get("id") != game_id:
+            continue
+        num = lambda k: meta.get(k) if isinstance(meta.get(k), (int, float)) and not isinstance(meta.get(k), bool) else 0
+        out.append({"name": n, "time": num("time"), "files": int(num("files")), "size": int(num("size")),
+                    "reason": meta.get("reason") if meta.get("reason") in ("auto", "before-restore") else "auto",
+                    "locked": len(meta.get("locked") or []) if isinstance(meta.get("locked"), list) else 0})
+    return out
+
+
+def save_view(game_id):
+    """What the game's Save backups page shows."""
+    g = save_game(game_id)
+    if not g:
+        return {"id": game_id, "covered": False}
+    kind, folders = save_sources(g)
+    state, chosen = save_state(game_id), save_chosen(game_id)
+    backups = save_list_backups(game_id)
+    return {"id": game_id, "covered": True, "title": g["title"], "kind": kind, "folders": folders, "chosen": chosen,
+            "missing": bool(chosen and not folders), "backups": backups, "last": backups[0]["time"] if backups else 0,
+            "tooLarge": bool(state.get("tooLarge")), "note": str(state.get("note") or ""), "running": save_game_running(game_id),
+            **save_settings()}
+
+
+def save_choose(game_id, path=None, reset=False):
+    """The save folder chosen in the game's menu (path from the page's picker), or back to finding it (reset)."""
+    if not save_game(game_id):
+        raise ValueError("Save backups are for PC games")
+    with SAVE_LOCK:
+        chosen = load(SAVE_FOLDERS, {}, DATA)
+        chosen = chosen if isinstance(chosen, dict) else {}
+        if reset:
+            chosen.pop(game_id, None)
+        else:
+            problem = save_path_problem(path)
+            if problem:
+                raise ValueError(problem)
+            if not os.path.isdir(path):
+                raise ValueError("That folder isn't there any more")
+            chosen[game_id] = os.path.normpath(path)
+        store(SAVE_FOLDERS, chosen, DATA)
+    return save_view(game_id)
+
+
+def save_after_session(game_ids):
+    """session_end: each PC game that just closed gets a backup, a little later, in the background."""
+    for game_id in dict.fromkeys(game_ids):
+        if isinstance(game_id, str) and save_settings()["on"] and save_game(game_id):
+            threading.Thread(target=save_backup_later, args=(game_id,), daemon=True).start()
+
+
+def save_low_priority():
+    """This thread's CPU and disk use at background priority (Windows), so a backup never slows the app or a game."""
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentThread.restype = ctypes.c_void_p
+        if not k32.SetThreadPriority(ctypes.c_void_p(k32.GetCurrentThread()), 0x00010000):  # THREAD_MODE_BACKGROUND_BEGIN
+            k32.SetThreadPriority(ctypes.c_void_p(k32.GetCurrentThread()), -2)  # THREAD_PRIORITY_LOWEST
+    except (OSError, AttributeError):
+        pass
+
+
+def save_backup_later(game_id):
+    try:
+        save_low_priority()
+        time.sleep(SAVE_DELAY[0])
+        if save_game_running(game_id):  # started again, or only paused: next time it closes
+            return
+        if save_settings()["find"]:
+            save_list_refresh()
+        save_backup(game_id)
+    except Exception:
+        log_error()
+
+
+# ---- restoring: only when the person chooses a backup and confirms twice
+SAVE_DEVICES = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(?:\..*)?", re.I)
+
+
+def save_member_parts(info, sources):
+    """The checked parts of one zip member ([source number, name, ...]), or raises ValueError: relative paths only, no
+    "..", no drive letters or absolute paths, no backslashes, colons or device names, no links or encrypted entries, and
+    only into a save folder the backup recorded."""
+    n, orig = info.filename, info.orig_filename
+    if ("\\" in orig or "\x00" in orig or ":" in n or n.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", n)
+            or any(ord(c) < 32 for c in n) or len(n) > 600):
+        raise ValueError(n)
+    if info.flag_bits & 0x1 or (info.external_attr >> 16) & 0o170000 == 0o120000:
+        raise ValueError(n)
+    parts = n.split("/")
+    if not parts[0].isdigit() or int(parts[0]) not in sources or len(parts) < 2:
+        raise ValueError(n)
+    for part in parts[1:]:
+        if not part or part in (".", "..") or part != part.rstrip(". ") or SAVE_DEVICES.fullmatch(part) or len(part) > 255 or any(c in part for c in '<>"|?*'):
+            raise ValueError(n)
+    return [int(parts[0]), *parts[1:]]
+
+
+def save_restore(game_id, name):
+    """Puts a backup's files back into the game's save folder. Refused while the game runs. Every member is checked
+    before anything is written, the folder as it is now is backed up first (so the restore can be undone), and files in
+    the folder that aren't in the backup are left where they are. Returns {"restored", "safety", "failed"}."""
+    import zipfile
+    if not isinstance(name, str) or not SAVE_ZIP.fullmatch(name):
+        raise ValueError("Choose one of this game's backups")
+    g = save_game(game_id)
+    if not g:
+        raise ValueError("Save backups are for PC games")
+    if save_game_running(game_id):
+        raise ValueError(f"Close {g['title']} first, then restore its saves")
+    path = os.path.join(save_backup_dir(game_id), name)
+    if not os.path.isfile(path) or os.path.islink(path) or save_path_inside(path, save_root()) is None:
+        raise ValueError("That backup isn't there any more")
+    with save_busy(game_id):
+        meta = save_read_manifest(path)
+        if not meta or meta.get("id") != game_id or not isinstance(meta.get("sources"), list):
+            raise ValueError("That backup can't be read, so nothing was restored")
+        kind, folders = save_sources(g)
+        now = {os.path.normcase(os.path.normpath(f)): f for f in folders}
+        sources = {}
+        for s in meta["sources"][:20]:
+            if not (isinstance(s, dict) and isinstance(s.get("n"), int) and not isinstance(s.get("n"), bool) and isinstance(s.get("path"), str)):
+                raise ValueError("That backup can't be read, so nothing was restored")
+            dest = now.get(os.path.normcase(os.path.normpath(s["path"])))
+            if not dest or save_path_problem(dest):
+                raise ValueError(f"That backup was made from {s['path']}, which isn't this game's save folder now. Nothing was restored")
+            sources[s["n"]] = dest
+        try:
+            zf = zipfile.ZipFile(path)
+        except (OSError, zipfile.BadZipFile):
+            raise ValueError("That backup is damaged, so nothing was restored")
+        with zf:
+            plan, seen, total = [], set(), 0
+            infos = zf.infolist()
+            if len(infos) > SAVE_FILES_MAX + 1:
+                raise ValueError("That backup holds too many files, so nothing was restored")
+            for info in infos:
+                if info.filename == "backup.json":
+                    continue
+                if info.filename.endswith("/"):
+                    continue  # a folder entry: folders are made as files need them
+                try:
+                    parts = save_member_parts(info, sources)
+                except ValueError:
+                    raise ValueError("That backup holds a file with a path that isn't allowed, so nothing was restored")
+                if info.file_size > SAVE_FILE_MAX:
+                    raise ValueError("That backup holds a file that is too big, so nothing was restored")
+                total += info.file_size
+                if total > SAVE_FOLDER_MAX:
+                    raise ValueError("That backup is too big, so nothing was restored")
+                folder = sources[parts[0]]
+                target = os.path.normpath(os.path.join(folder, *parts[1:]))
+                key = os.path.normcase(target)
+                if key in seen or not key.startswith(os.path.normcase(os.path.normpath(folder)).rstrip(os.sep) + os.sep):
+                    raise ValueError("That backup holds a file with a path that isn't allowed, so nothing was restored")
+                seen.add(key)
+                problem = save_target_problem(folder, parts[1:])
+                if problem:
+                    raise ValueError(f"{problem}, so nothing was restored")
+                plan.append((info, folder, parts[1:], target, "/".join(str(p) for p in parts)))
+            if save_game_running(game_id):
+                raise ValueError(f"Close {g['title']} first, then restore its saves")
+            # the folder as it is now, first: a restore can be undone by restoring this one
+            safety = save_backup_now(g, "before-restore", force=True, protect={name})
+            if safety.get("why") == "too large":
+                raise ValueError("The save folder is too large to back up first, so nothing was restored")
+            if not safety.get("made") and safety.get("why") != "empty":
+                raise ValueError("The save folder couldn't be backed up first, so nothing was restored")
+            # a file the safety backup couldn't hold (in use, too big, only online) is never written over
+            held = set()
+            for m in [*(safety.get("locked") or []), *(s["path"] for s in safety.get("skipped") or [])]:
+                n, _, rel = m.partition("/")
+                if n.isdigit() and int(n) < len(safety.get("folders") or []) and rel:
+                    held.add(os.path.normcase(os.path.normpath(os.path.join(safety["folders"][int(n)], *rel.split("/")))))
+            if any(t == h or t.startswith(h + os.sep) for t in (os.path.normcase(p[3]) for p in plan) for h in held):
+                raise ValueError("Some save files are in use and couldn't be backed up first, so nothing was restored. Close the game and try again")
+            restored, failed = 0, []
+            for info, folder, rel, target, member in plan:
+                try:
+                    save_write_member(zf, info, folder, rel, target)
+                    restored += 1
+                except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError):
+                    failed.append(member)
+    save_state(game_id, sig=None)  # the next session's backup is made whatever the folder looks like then
+    return {"restored": restored, "safety": safety.get("made"), "failed": failed[:50]}
+
+
+def save_target_problem(folder, rel):
+    """Why a file can't be written at folder/rel, or "": every folder on the way must be a real folder (no link or junction
+    that could lead out of the save folder), and an existing file there must be a plain file."""
+    cur = folder
+    for i, part in enumerate(rel):
+        cur = os.path.join(cur, part)
+        if not os.path.lexists(cur):
+            return ""
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            return "A save file can't be reached"
+        last = i == len(rel) - 1
+        if save_is_link(cur, st, not last or os.path.isdir(cur)):
+            return "The save folder holds a link where the backup has a file"
+        if last and not os.path.isfile(cur):
+            return "The save folder holds a folder where the backup has a file"
+        if not last and not os.path.isdir(cur):
+            return "The save folder holds a file where the backup has a folder"
+    return ""
+
+
+def save_write_member(zf, info, folder, rel, target):
+    """One file from the zip into the save folder: folders made one at a time (each checked not to be a link), written to a
+    temp file beside it, then swapped in. Never more bytes than the zip's directory said."""
+    if save_target_problem(folder, rel):
+        raise ValueError("path changed")
+    cur = folder
+    for part in rel[:-1]:
+        cur = os.path.join(cur, part)
+        if not os.path.lexists(cur):
+            os.mkdir(cur)
+    real, base = os.path.normcase(os.path.realpath(os.path.dirname(target))), os.path.normcase(os.path.realpath(folder))
+    if real != base and not real.startswith(base.rstrip(os.sep) + os.sep):
+        raise ValueError("outside")  # (a folder on the way was swapped for a link since it was checked)
+    tmp = os.path.join(os.path.dirname(target), f".{rel[-1][:80]}.{os.getpid()}.restore-part")
+    try:
+        with zf.open(info) as src, open(tmp, "xb") as dst:
+            got = 0
+            while True:
+                chunk = src.read(1024 * 1024)
+                if not chunk:
+                    break
+                got += len(chunk)
+                if got > info.file_size or got > SAVE_FILE_MAX:
+                    raise ValueError("bigger than it said")
+                dst.write(chunk)
+        try:
+            stamp = time.mktime(info.date_time + (0, 0, -1))
+            os.utime(tmp, (stamp, stamp))
+        except (OverflowError, ValueError, OSError):
+            pass
+        replace_retry(tmp, target)
+    except BaseException:
+        try:
+            if os.path.lexists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ---------------------------------------------------------------- back up and restore settings

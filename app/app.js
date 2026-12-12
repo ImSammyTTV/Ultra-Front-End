@@ -3054,6 +3054,7 @@ function gameItems(g) {
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: 'App location', ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
     ...(API ? [{ label: `Display mode: ${g.display ? `${g.display.w} × ${g.display.h}, ${g.display.hz} Hz` : 'desktop'}`, ic: svg('sliders'), run: () => gameDisplay(g) },
       { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
+    ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide game' : 'Hide game', ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
   ];
@@ -3681,6 +3682,7 @@ function panelItems() {
     ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', act: openSetup }] : []),
     ...backupRows(),
   ];
+  if (P.view === 'saves') return saveRows();
   if (!API) return [{ kind: 'note', label: 'Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.' }];
   if (!d) return [{ kind: 'note', label: 'Loading…' }];
   const acc = d.accounts;
@@ -4007,6 +4009,7 @@ function panelItems() {
     { kind: 'row', label: 'UI sounds', value: S.sound ? `${S.uiVolume ?? 60}` : 'Off', sub: `Press left or right to change the volume, ${btn('a')} to switch them off or on`, bar: S.sound ? S.uiVolume ?? 60 : 0,
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
     { kind: 'row', label: 'Rescan everything', sub: 'Look for new games in every library and account', act: () => work(api('/api/rescan', {}), 'Library updated') },
+    ...saveSettingRows(),
     ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: 'Extras' }, ...recorderRows(d), ...extraRows(d)] : []),
     ...d.errors.map(e => ({ kind: 'note', warn: true, label: e })),
   ];
@@ -4339,6 +4342,108 @@ function backupRows() {
   ];
 }
 
+// ---------- PC game save backups (a game's menu › Save backups, and Settings › General) ----------
+// The helper backs a PC game's save folder up by itself after the game closes. Restoring is only ever chosen here: pick a
+// backup, two presses say what happens, the third restores (the helper backs the folder up first, so a restore can be undone).
+const SV = { info: {}, peeking: {}, game: null, data: null, settings: null, loading: false };
+const SAVE_KEEP = [3, 5, 10];
+const savesCovered = g => !!g && g.source !== 'Emulators' && g.source !== 'Cloud' && !g.isFolder && !g.system;
+const fmtSize = n => n >= 1048576 ? `${(n / 1048576).toFixed(n >= 104857600 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+// The game menu's row: says when no save folder is known. Asked for once in a while, and the open menu relabelled when it's in.
+function saveLabel(g) {
+  const i = SV.info[g.id];
+  if ((!i || Date.now() - i.at > 30000) && API && !SV.peeking[g.id]) {
+    SV.peeking[g.id] = true;
+    api(`/api/saves?id=${encodeURIComponent(g.id)}`).then(r => { SV.info[g.id] = { ...r, at: Date.now() }; quickRelabel(); }).catch(() => {}).finally(() => { delete SV.peeking[g.id]; });
+  }
+  return i?.covered && !i.folders.length ? 'No save folder known · choose one' : 'Save backups';
+}
+async function openSaves(g) {
+  if (!API || !g) return;
+  P.open = true; P.game = g; P.view = 'saves'; P.focus = 0; P.confirm = null; SV.game = g; SV.data = null;
+  document.body.classList.add('panel-open');
+  tick(640, .06);
+  renderPanel();
+  await svLoad();
+}
+async function svLoad() {
+  const g = SV.game;
+  try {
+    const r = await api(`/api/saves?id=${encodeURIComponent(g.id)}`);
+    if (SV.game !== g) return;
+    SV.data = r; SV.info[g.id] = { ...r, at: Date.now() };
+  } catch (e) { toast(e.message, 4000); }
+  if (P.open && P.view === 'saves') renderPanel();
+}
+async function svFolder(reset) {
+  const g = SV.game;
+  const path = reset ? null : await pickPath('dir', 'Choose where this game keeps its saves', null, null, 'Its own save folder, not Documents or AppData itself');
+  if (!reset && path === null) return;
+  try {
+    SV.data = await api('/api/saves/folder', reset ? { id: g.id, reset: true } : { id: g.id, path });
+    SV.info[g.id] = { ...SV.data, at: Date.now() };
+    toast(reset ? 'The save folder is found by itself again' : 'Save folder set: it’s backed up after each time you play', 4000);
+  } catch (e) { toast(e.message, 5000); }
+  if (P.open && P.view === 'saves') renderPanel();
+}
+async function svRestore(b) {
+  P.working = true; P.workingAt = Date.now(); P.confirm = null; renderPanel();
+  try {
+    const r = await api('/api/saves/restore', { id: SV.game.id, name: b.name });
+    toast(r.failed.length ? `Restored ${r.restored} file${r.restored === 1 ? '' : 's'}; ${r.failed.length} couldn’t be written. The saves from before are kept as a backup`
+      : 'Saves restored. The ones from before are kept as a backup', 6000);
+  } catch (e) { toast(e.message, Math.max(5000, e.message.length * 60)); }
+  finally { P.working = false; }
+  await svLoad();
+}
+function saveRows() {
+  const d = SV.data, g = SV.game, c = P.confirm;
+  if (!d) return [{ kind: 'note', label: 'Loading…' }];
+  if (!d.covered) return [{ kind: 'note', label: 'Save backups are for PC games. Emulated games keep their saves per profile.' }];
+  const where = d.folders.join(' · ');
+  const status = d.tooLarge ? d.note : d.missing ? `The chosen save folder isn’t there: ${d.chosen}` : !d.folders.length ? 'No save folder known · choose one'
+    : !d.on ? 'Backups are off in Settings › General' : d.last ? `Last backup: ${fmtWhen(d.last)}` : 'Backed up after the game is next played and closed';
+  return [
+    { kind: 'note', warn: d.tooLarge || d.missing, label: status },
+    { kind: 'row', key: 'sv-folder', ic: icon('folder'), label: 'Save folder', value: d.chosen ? 'Chosen' : { steam: 'Steam Cloud', list: 'Found' }[d.kind] || 'Choose',
+      sub: where || d.chosen || 'No save folder known · choose one', act: () => svFolder(false) },
+    ...(d.chosen ? [{ kind: 'row', key: 'sv-reset', ic: icon('reset'), label: 'Find the save folder by itself', sub: 'Forgets the folder chosen here', act: () => svFolder(true) }] : []),
+    { kind: 'head', label: 'Backups' },
+    ...(d.backups.length ? [] : [{ kind: 'note', label: 'None yet. One is made after the game closes, when its saves changed.' }]),
+    ...d.backups.map(b => {
+      const k = 'sv-' + b.name, first = c === k + '-1', second = c === k + '-2';
+      return { kind: 'row', key: k, ic: icon('reset'), warn: first || second, label: fmtWhen(b.time) + (b.reason === 'before-restore' ? ' · before a restore' : ''), value: fmtSize(b.size),
+        sub: second ? `Last check: the save files in ${where} are replaced with this backup's. Press ${btn('a', 1)} to restore`
+          : first ? `This replaces the current save files in ${where}. If the game syncs saves to the cloud, the store may ask which to keep. Press ${btn('a', 1)} again to go on`
+          : `${b.files} file${b.files === 1 ? '' : 's'}${b.locked ? ` · ${b.locked} in use were left out` : ''}`,
+        act: () => d.running ? toast(`Close ${g.title} first, then restore its saves`, 4000) : !d.folders.length ? toast('Choose the save folder first', 4000)
+          : second ? svRestore(b) : (P.confirm = first ? k + '-2' : k + '-1', renderPanel()) };
+    }),
+    { kind: 'row', key: 'sv-back', ic: icon('back'), label: 'Back', act: closePanel },
+  ];
+}
+// Settings › General: on/off, how many to keep, the list of save locations (off until switched on), the folder
+function saveSettingRows() {
+  if (!API) return [];
+  const s = SV.settings;
+  if (!s) {
+    if (!SV.loading) { SV.loading = true; api('/api/saves/settings').then(r => { SV.settings = r; if (P.open && P.view === 'general') renderPanel(); }).catch(() => {}).finally(() => { SV.loading = false; }); }
+    return [];
+  }
+  const set = body => api('/api/saves/settings', body).then(r => { SV.settings = r; SV.info = {}; renderPanel(); return r; }, e => toast(e.message));
+  const keep = (step, wrap) => { const i = SAVE_KEEP.indexOf(s.keep) + step; return SAVE_KEEP[wrap ? (i + SAVE_KEEP.length) % SAVE_KEEP.length : clamp(i, 0, SAVE_KEEP.length - 1)]; };
+  return [
+    { kind: 'head', label: 'Save backups' },
+    { kind: 'row', key: 'sv-on', ic: icon('folder'), label: 'Back up PC game saves', value: onOff(s.on), sub: 'After a PC game closes, its saves are copied into the frontend’s data folder when they changed. Nothing leaves this PC',
+      act: () => set({ on: !s.on }) },
+    { kind: 'row', key: 'sv-keep', ic: icon('sliders'), label: 'Backups kept per game', value: `${s.keep}`, sub: `Press left or right, or ${btn('a')}, to change it. The oldest go first`,
+      adjust: dx => keep(dx) !== s.keep && set({ keep: keep(dx) }), act: () => set({ keep: keep(1, true) }) },
+    { kind: 'row', key: 'sv-find', label: 'Find save folders automatically', value: onOff(s.find), sub: 'Downloads a community list of save locations from GitHub. Nothing about your games is sent',
+      act: () => set({ find: !s.find }).then(r => r?.find && toast('Downloading the list of save locations…', 3000)) },
+    { kind: 'row', key: 'sv-open', ic: icon('folder'), label: 'Open the backups folder', sub: s.folder, act: () => api('/api/saves/open', {}).then(() => toast('Opened in File Explorer'), e => toast(e.message)) },
+  ];
+}
+
 // ---------- first-time setup guide ----------
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
 const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
@@ -4599,7 +4704,7 @@ function renderPanel() {
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
   let title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', system: P.system, 'add-system': 'Add a system',
-    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title,
+    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: `Save backups · ${P.game?.title}`,
     art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
