@@ -8703,7 +8703,7 @@ def watch_controller():
             elif d not in repeat:
                 repeat[d] = now + 0.38
                 pad_emit(d)
-            elif now >= repeat[d] and (d in ("left", "right") or not overlay_open()):  # the short overlay menu: left and right only (volume)
+            elif now >= repeat[d]:
                 repeat[d] = now + 0.11
                 pad_emit(d)
 
@@ -11516,8 +11516,8 @@ def steam_button_reader(path, active):
             for k in state - held:
                 pad_emit(k, "steam")
                 repeat[k] = now + 0.38
-            for k in state & set(repeat) & {"up", "down", "left", "right"}:  # directions only; in the short overlay menu just left and right (volume)
-                if now >= repeat[k] and (k in ("left", "right") or not overlay_open()):
+            for k in state & set(repeat) & {"up", "down", "left", "right"}:  # directions only
+                if now >= repeat[k]:
                     repeat[k] = now + 0.11
                     pad_emit(k, "steam")
             held = state
