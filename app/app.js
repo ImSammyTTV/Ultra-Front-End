@@ -1049,7 +1049,7 @@ function sysMenu(title, items, meta = '', pill = false) {  // meta: a line under
   $('#quick').classList.add('sys');  // no game here: no cover, just the choices
   $('#quick').classList.toggle('pill', pill);
   if (pill) { const r = $('.user .avatar').getBoundingClientRect(), z = innerWidth / document.documentElement.clientWidth || 1, q = $('#quick .q-inner').style; q.setProperty('--px', (r.right / z + r.width * .25) + 'px'); q.setProperty('--py', ((r.top + r.bottom) / 2 / z) + 'px'); }
-  $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
+  $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${qLabel(it)}</span></div>`).join('');
   quickFocus();
 }
 function quitFrontend() {
@@ -3351,6 +3351,7 @@ function gameItems(g) {
     ...(API ? [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
       { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) },
       { label: g.launchSet ? T('Launch options: {n} set', { n: g.launchSet }) : T('Launch options'), ic: svg('sliders'), run: () => openLaunchOpts(g) }] : []),
+    ...(API && g.sbs ? [{ label: T('Play side by side'), sub: T('Experimental'), ic: svg('wide'), run: () => openSbs(g) }] : []),  // PC games only (the helper says which)
     ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? T('Unhide game') : T('Hide game'), ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -3389,7 +3390,7 @@ function openQuick(g) {
   cover.innerHTML = g.cover ? '' : `<div class="ph">${esc(g.title)}</div>`;
   $('#quick .q-meta').textContent = [g.system || g.group, g.installed === false ? T('Not installed') : '', g.minutes ? T('{time} played', { time: fmtTime(g.minutes) }) : ''].filter(Boolean).join(' · ');
   $('#quick .q-title').textContent = g.title;
-  $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
+  $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${qLabel(it)}</span></div>`).join('');
   $('#quick').classList.add('sys');  // every menu here is the same side panel
   $('#quick').classList.remove('pill');
   $('#quick .sys-info').innerHTML = ''; $('#quick .sys-time').innerHTML = '';
@@ -3397,6 +3398,7 @@ function openQuick(g) {
   document.body.classList.add('quick-open');
   tick(600, .07);
 }
+const qLabel = it => esc(it.label) + (it.sub ? `<small>${esc(it.sub)}</small>` : '');  // a row's label, and its small line under it if it has one
 function closeQuick() { Q.open = false; document.body.classList.remove('quick-open'); tick(420, .06); }
 function quickFocus() {
   document.querySelectorAll('#quick .q-item').forEach((e, j) => e.classList.toggle('sel', j === Q.i));
@@ -3408,7 +3410,7 @@ function quickActivate() { const it = Q.items[Q.i]; tick(880, .08); if (it?.stay
 function quickRelabel() {
   if (!Q.open || !Q.game?.id) return;
   Q.items = quickItems(Q.game);
-  document.querySelectorAll('#quick .q-item span').forEach((s, j) => { if (Q.items[j]) s.textContent = Q.items[j].label; });
+  document.querySelectorAll('#quick .q-item span').forEach((s, j) => { if (Q.items[j]) s.innerHTML = qLabel(Q.items[j]); });
 }
 $('#quick').addEventListener('click', e => {
   const it = e.target.closest('.q-item');
@@ -4095,6 +4097,7 @@ function panelItems() {
   if (P.view === 'windows') return windowsRows(P.win);
   if (P.view === 'saves') return saveRows();
   if (P.view === 'launchopts') return launchOptRows();
+  if (P.view === 'sbs') return sbsRows();
   if (P.view === 'homeapp') return homeAppRows();
   if (!API) return [{ kind: 'note', label: T('Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.') }];
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
@@ -5034,6 +5037,79 @@ function launchOptRows() {
   ];
 }
 
+// ---------- Play side by side (a PC game's menu, experimental) ----------
+// Two copies of the game, one on each half of the screen, for two people who then meet in the game's own LAN or online
+// menu. The helper starts the program twice and places the two windows; nothing is put into the game. Kept on this PC.
+const SBS = { game: null, data: null, timer: 0 };
+async function openSbs(g) {
+  if (!API || !g) return;
+  P.open = true; P.game = g; P.view = 'sbs'; P.focus = 0; P.confirm = null; SBS.game = g; SBS.data = null;
+  document.body.classList.add('panel-open');
+  tick(640, .06);
+  renderPanel();
+  try { const r = await api('/api/sidebyside?id=' + encodeURIComponent(g.id)); if (SBS.game === g) SBS.data = r; } catch (e) { toast(e.message, 4000); }
+  if (P.open && P.view === 'sbs') renderPanel();
+  sbsWatch();
+}
+async function sbsSet(body, url = '/api/sidebyside') {
+  const g = SBS.game;
+  try { const r = await api(url, { id: g.id, ...body }); if (SBS.game === g) SBS.data = r; }
+  catch (e) { toast(e.message, Math.max(4000, e.message.length * 60)); }
+  if (P.open && P.view === 'sbs') renderPanel();
+  sbsWatch();
+}
+// While the copies start, the page asks how far it has got; how it went is a toast, and stays on the Last result row.
+// While they run and the page is open, it asks now and then, so the Start row is back once both have closed.
+function sbsWatch() {
+  clearTimeout(SBS.timer);
+  const g = SBS.game, was = SBS.data;
+  if (!g || !(was?.step || was?.running && P.open && P.view === 'sbs')) return;
+  SBS.timer = setTimeout(async () => {
+    let r;
+    try { r = await api('/api/sidebyside?id=' + encodeURIComponent(g.id)); } catch { return; }
+    if (SBS.game !== g) return;
+    SBS.data = r;
+    if (was.step && !r.step && r.last) toast(sbsResult(r.last), 8000);
+    if (P.open && P.view === 'sbs') renderPanel();
+    sbsWatch();
+  }, was.step ? 700 : 2000);
+}
+const sbsResult = last => [last.text, last.left].filter(Boolean).join('. ');
+function sbsType(field, now, label) {
+  openSearch(null, text => sbsSet({ field, value: text.trim() }), { id: 'sbs-' + field, label, max: 500 });
+  $('#srq').value = now || ''; searchRun();
+}
+async function sbsProgram() {
+  const path = await pickProgram(T('Choose the game’s program'));
+  if (path) sbsSet({ field: 'exe', path });
+}
+function sbsRows() {
+  const d = SBS.data, g = SBS.game;
+  if (!d) return [{ kind: 'note', label: T('Loading…') }];
+  const args = (n, v) => ({ kind: 'row', key: 'sbs-args' + n, ic: icon('keyboard'), label: T('Copy {n} arguments', { n }), value: v ? '' : T('None'), sub: v || T('Added after the program’s own, for example -windowed'),
+    act: () => sbsType('args' + n, v, T('Arguments for copy {n} of {title}', { n, title: g.title })) });
+  return [
+    { kind: 'note', label: T('Experimental. Two copies of the game, one on each half of the screen, to play together through the game’s own LAN or online menu. Nothing is added to the game: the app only starts it twice and places its windows.') },
+    d.kind === 'direct' ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Started twice, straight from {path}', { path: d.exe }) }
+      : { kind: 'row', key: 'sbs-exe', ic: icon('pad'), label: T('Program'), value: d.name || T('Choose'), warn: !!d.problem,
+        sub: d.problem || (d.exe ? T('Both copies start straight from {path}, since a second copy can’t open through {store}', { path: d.exe, store: d.store })
+          : T('{store} starts this game, and a second copy can’t open that way. Choose the game’s program once: both copies then start straight from it', { store: d.store })), act: sbsProgram },
+    args(1, d.args1),
+    args(2, d.args2),
+    { kind: 'row', key: 'sbs-layout', ic: icon('wide'), label: T('Layout'), cur: d.layout, set: v => sbsSet({ field: 'layout', value: v }),
+      choices: [{ value: 'lr', label: T('Left and right') }, { value: 'tb', label: T('Top and bottom') }], sub: d.layout === 'tb' ? T('Copy 1 at the top, copy 2 at the bottom') : T('Copy 1 on the left, copy 2 on the right') },
+    { kind: 'row', key: 'sbs-bg', ic: icon('controllers'), label: T('Keep reading controllers in the background'), value: onOff(d.background),
+      sub: T('Both copies get SDL’s setting for it, so a game made with SDL still reads its controller while the other copy has the focus'), act: () => sbsSet({ field: 'background', value: !d.background }) },
+    { kind: 'info', ic: icon('info'), label: T('How it works'), sub: T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
+    { kind: 'row', key: 'sbs-start', ic: ICON_PLAY, primary: true, label: d.step || (d.running ? T('Playing side by side') : T('Start side by side')), hint: d.step ? undefined : d.running ? T('Resume') : T('Start'),
+      sub: d.step ? T('Each copy has up to {n} seconds to open its window', { n: 25 }) : d.running ? T('Brings copy 1 back to the front. Close the game as usual: both copies close') : T('Starts the first copy, then the second, and puts one on each half of this screen'),
+      act: () => d.step ? null : d.running ? resumeGame(g) : sbsSet({}, '/api/sidebyside/start') },
+    { kind: 'info', ic: icon(d.last?.ok ? 'check' : 'info'), label: T('Last result'), value: d.last ? fmtDate(d.last.at) : T('None'), warn: !!d.last && !d.last.ok,
+      sub: d.last ? sbsResult(d.last) : T('Not started yet') },
+    { kind: 'row', key: 'sbs-back', ic: icon('back'), label: T('Back'), act: closePanel },
+  ];
+}
+
 // ---------- first-time setup guide ----------
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
 const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
@@ -5378,7 +5454,7 @@ function renderPanel() {
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
   let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
-    downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
+    downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
