@@ -4259,28 +4259,34 @@ function panelItems() {
     { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   return [  // general
+    { kind: 'head', label: T('Starting up') },
     { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
       sub: STARTUP.find(s => s.mode === startupMode(d)).sub, steps: false, choices: STARTUP.map(s => ({ value: s.mode, label: s.label })), cur: startupMode(d), set: setStartup },
     ...autologonRows(d),
-    { kind: 'row', label: T('Game sound in Quick Access'), value: onOff(d.options.menuSound), sub: T('On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent'), act: () => setOpt('menuSound') },
-    { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
+    { kind: 'head', label: T('Power') },
     { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
     // only on a PC with a battery (a handheld or a laptop); also in Quick Access › Power
     ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),
       choices: LOW_BATTERY_STEPS.map(v => ({ value: v, label: v ? `${v}%` : T('Off') })), cur: d.options.lowBattery, set: setLowBattery }] : []),
     { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep'), act: openWake },
+    { kind: 'head', label: T('In a game') },
+    { kind: 'row', label: T('Game sound in Quick Access'), value: onOff(d.options.menuSound), sub: T('On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent'), act: () => setOpt('menuSound') },
+    { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
     { kind: 'row', ic: icon('pad'), label: T('Keep games on screen'), value: onOff(d.options.keepOnScreen),
       sub: T('Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings'),
       act: () => setOpt('keepOnScreen') },
     { kind: 'row', ic: icon('pad'), label: T('Open with the Xbox button'), value: onOff(d.options.guideOpens), sub: T('The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.'), act: () => setOpt('guideOpens') },
     ...(d.steamDetected ? [{ kind: 'row', ic: icon('pad'), label: T('Steam’s own overlay'), sub: T('In games Steam starts, Steam shows its own overlay on the Steam and Xbox buttons, and only Steam can switch that off. This opens Steam’s In Game settings: turn off “Enable the Steam Overlay while in-game” and the buttons open Quick Access alone'),
       act: () => api('/api/windows/open', { what: 'steamoverlay' }).then(() => toast(T('Opened Steam’s settings')), e => toast(e.message)) }] : []),
+    { kind: 'head', label: T('Library') },
     { kind: 'row', label: T('Installed Steam games'), value: d.steamDetected ? onOff(d.options.steamLocal) : T('Steam not found'),
       sub: !d.steamDetected ? '' : d.options.steamLocal ? T('{n} found on this PC', { n: d.localSteamCount }) : T('Off: your installed Steam games are hidden'), act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: T('Show games that aren’t installed'), value: onOff(d.options.showUninstalled),
       sub: acc.steam || acc.epic ? T('Owned games from your accounts') : T('Owned games from connected accounts (none connected)'), act: () => setOpt('showUninstalled') },
     { kind: 'row', label: T('Show a game once when you own it on several stores'), value: onOff(d.options.groupCopies),
       sub: T('A game from two stores (Steam and Epic, say) is one tile; its menu has Play from to choose the store'), act: () => setOpt('groupCopies') },
+    { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
+    { kind: 'head', label: T('Look and sound') },
     // the language: left and right pick one (shown in the row), A lists them, and choosing from the list switches to it (the page starts again in it); kept with this screen's settings
     { kind: 'row', key: 'lang', ic: icon('globe'), label: T('Language'), value: LANGS.find(l => l[0] === (P.lang || LANG))?.[1] || LANG, sub: T('Press left or right, or {button}, to choose', { button: btn('a') }),
       wrap: true, choices: LANGS.map(([value, label]) => ({ value, label })), cur: P.lang || LANG, peek: v => { P.lang = v; tick(760, .05); renderPanel(); }, set: v => v === LANG ? (P.lang = null, renderPanel()) : setLang(v) },
@@ -4298,7 +4304,6 @@ function panelItems() {
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
-    { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
     ...saveSettingRows(),
     ...(d.extras?.perf?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d), ...((d.queue?.jobs || []).some(j => j.state !== 'ready') ? [downloadsRow(d)] : [])] : []),
     { kind: 'head', label: T('Experimental') },
@@ -5356,8 +5361,15 @@ function renderPanel() {
   else { list.innerHTML = draw(selI); P.listPlain = plain; }
   $('#panel .pbusy').classList.toggle('on', P.working);
   // Settings shows one explanation at a time, under the list: the highlighted row's, or the category's while choosing one
-  const helpOf = P.items[selI], help = $('#panel .phelp');
-  help.textContent = !page ? '' : inSide ? SETTINGS.find(c => c.id === catOf(P.view))?.about || '' : helpOf?.sub || '';
+  // (a box beside the list on a wide screen, with the row's name, icon and value; a line under it on a narrow one)
+  const helpOf = P.items[selI], help = $('#panel .phelp'), helpCat = SETTINGS.find(c => c.id === catOf(P.view));
+  const helpNow = helpOf?.vhtml || (helpOf?.value ? esc(helpOf.value) : '');
+  const helpIc = inSide || !helpOf ? (helpCat ? icon(helpCat.icon) : '') : helpOf.ic || icon(helpOf.kind === 'input' ? 'keyboard' : rowIcon(helpOf.label));
+  const helpHTML = !page ? '' : inSide || !helpOf
+    ? (helpCat ? `${rowPreview(null, helpIc)}<b class="ph-t">${helpCat.label}</b><span class="ph-d">${esc(helpCat.about || '')}</span>` : '')
+    : `${rowPreview(helpOf, helpIc)}<b class="ph-t">${esc(helpOf.label || '')}</b><span class="ph-d">${esc(helpOf.sub || '')}</span>` +
+      (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : '');
+  if (help.innerHTML !== helpHTML || P.helpHTML !== helpHTML) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; }
   help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
   // on the page's own clock (startTime 0), so the bar slides on smoothly when the rows are drawn again
   document.querySelectorAll('#panel .pbar.busy i').forEach(i => { if (!i.getAnimations().length) i.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(334%)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' }).startTime = 0; });  // (once per bar: a bar kept between draws keeps its own)
@@ -5422,6 +5434,24 @@ function setDim(minutes) {
 function setUiScale(value) {
   S.uiScale = value;
   applyScale(); save(); tick(760, .08); renderPanel();
+}
+// Settings' box beside the list opens with a small moving picture of what the highlighted setting does: a little screen
+// drawn with shapes (no game's art, no words to translate), chosen from the row's English name. A row with no picture of
+// its own shows its icon.
+const ROW_SCENES = [[/start with windows|sign in to windows/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|what can wake/i, 'awake'], [/game sound/i, 'duck'],
+  [/do not disturb/i, 'dnd'], [/keep games on screen|own overlay|xbox button/i, 'menu'], [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'],
+  [/installed steam|rescan/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'], [/home layout/i, 'layout'], [/dim when idle/i, 'dim'], [/platform icons/i, 'tabs'],
+  [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds/i, 'eq'], [/performance overlay|show in games|show in ultra/i, 'perf'], [/video recording/i, 'rec']];
+function rowPreview(it, ic) {
+  const scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] : '';
+  const n = (k, c) => Array.from({ length: k }, () => `<i class="${c}"></i>`).join('');
+  const covers = `<span class="pv-row">${n(5, 'pv-cv')}</span>`, game = '<i class="pv-game"></i>', menu = `<span class="pv-menu">${n(4, 'pv-ln')}</span>`;
+  const body = { boot: `<i class="pv-desk"></i><span class="pv-app">${covers}</span>`, batt: `<span class="pv-batt"><i></i></span><span class="pv-card">${n(2, 'pv-ln')}</span>`,
+    awake: `<span class="pv-dl"><i></i></span><i class="pv-moon"></i>`, duck: `${game}<span class="pv-bars">${n(5, 'pv-b')}</span>${menu}`, dnd: `${game}<span class="pv-card pv-toast">${n(2, 'pv-ln')}</span>`,
+    menu: `${game}${menu}`, merge: covers, notinst: covers, lib: covers, scale: covers, accent: covers, layout: `${covers}<span class="pv-shelves">${n(3, 'pv-shelf')}</span>`,
+    dim: `${covers}<i class="pv-black"></i><i class="pv-clock"></i>`, tabs: `${covers}<span class="pv-tabs">${n(4, 'pv-tab')}</span>`, status: `${covers}<span class="pv-stat">${n(3, 'pv-dot')}<i class="pv-time"></i></span>`,
+    badge: covers, eq: `<span class="pv-bars pv-eq">${n(7, 'pv-b')}</span>`, perf: `${game}<span class="pv-fps">${n(3, 'pv-ln')}</span>`, rec: `${game}<i class="pv-rec"></i>` }[scene];
+  return `<span class="ph-stage${scene ? ' pv-' + scene : ' pv-icon'}">${body || `<span class="pv-big">${ic}</span>`}</span>`;
 }
 function catStep(d) {  // the shoulder buttons: the next Settings category, from anywhere on a category's own page
   if (!pageMode() || SUB_VIEW[P.view] || P.br || P.working || P.mapping) return;
