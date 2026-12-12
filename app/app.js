@@ -1,7 +1,5 @@
 // Home screen: one row of covers, round shortcut buttons, source tabs.
-const ON_MAC = /Macintosh|Mac OS X/.test(navigator.userAgent), ON_ANDROID = /Android/.test(navigator.userAgent),
-  HERE = ON_MAC ? 'this Mac' : ON_ANDROID ? 'this device' : 'this PC';  // the page's word for the computer
-const ON_LINUX = /Linux|X11/.test(navigator.userAgent) && !ON_ANDROID, UNIX = ON_MAC || ON_LINUX;  // (Linux: the Steam Deck first)
+const HERE = 'this PC';  // the page's word for the computer
 // Focus zones (up/down): 0 = game row, 1 = buttons, 2 = source tabs.
 const $ = q => document.querySelector(q);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -88,9 +86,6 @@ const BUTTONS = [
   { name: 'News', icon: 'news', run: () => openNewsPage() },
   { name: 'Settings', icon: 'settings', run: () => openPanel() },
 ];
-
-// Safari's engine (the Mac app) draws some glass differently; styles.css adjusts for it under .webkit
-if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.userAgent)) document.documentElement.classList.add('webkit');
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
@@ -201,7 +196,7 @@ const PLATFORM_ORDER = ['PC', 'PS5', 'PS4', 'PS3', 'PS2', 'PS1', 'PSP', 'PS Vita
   'PC Engine', 'PC Engine CD', 'PC-FX', 'Neo Geo', 'Neo Geo CD', 'Neo Geo Pocket', 'Atari Jaguar', 'Atari Lynx', 'Atari 7800', 'Atari 5200', 'Atari 2600',
   'Atari ST', 'Atari 8-bit', 'WonderSwan', 'Arcade', '3DO', 'CD-i', 'ColecoVision', 'Intellivision', 'Vectrex', 'Odyssey 2', 'N-Gage',
   'DOS', 'ScummVM', 'C64', 'VIC-20', 'Amiga', 'ZX Spectrum', 'Amstrad CPC', 'MSX', 'Apple II', 'Flash'];
-const platformOf = g => g.source === 'Emulators' ? (g.system || g.group) : g.source === 'Android' ? 'Android' : 'PC';
+const platformOf = g => g.source === 'Emulators' ? (g.system || g.group) : 'PC';
 // Platform logos (Simple Icons, Wikimedia Commons) for the tab bar; consoles without a free logo of their own use their maker's.
 const SGDB_LOGO = 'steamgriddb.png';  // white-on-transparent version of SteamGridDB's logo
 const PLATFORM_LOGO = { PC: 'windows11', PS5: 'playstation5', PS4: 'playstation4', PS3: 'playstation3', PS2: 'playstation2', PS1: 'playstation',
@@ -879,7 +874,7 @@ function back() { if (S.zone !== 0) { S.zone = 0; tick(420, .06); update(); } el
 // Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
 const POWER = [{ id: 'sleep', ic: 'moon', label: 'Sleep', done: 'Going to sleep' }, { id: 'restart', ic: 'reset', label: 'Restart', confirm: true },
   { id: 'shutdown', ic: 'power', label: 'Shut down', confirm: true }, { id: 'exit', ic: 'exit', label: 'Exit' }];
-const powerChoices = () => API && !ON_ANDROID ? POWER : POWER.filter(p => p.id === 'exit');  // Android apps can't sleep or restart the device
+const powerChoices = () => API ? POWER : POWER.filter(p => p.id === 'exit');
 function powerPick(p) {
   if (p.id === 'exit') return quitFrontend();
   if (p.confirm && SP.confirm !== p.id) {
@@ -907,7 +902,6 @@ function sysMenu(title, items) {
 function quitFrontend() {
   playOutro(() => {
     if (window.pywebview?.api?.quit) window.pywebview.api.quit();
-    else if (window.AndroidApp) window.AndroidApp.quit();
     else window.close();
   });
 }
@@ -3040,7 +3034,7 @@ function gameItems(g) {
     { label: 'Rename', ic: svg('keyboard'), run: () => renameGame(g) },
     ...(g.renamed ? [{ label: 'Restore original name', ic: svg('reset'), run: () => setGameName(g, '') }] : []),
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: 'App location', ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
-    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', ic: svg('sliders'), run: () => gameDisplay(g) },
+    ...(API ? [{ label: 'Display mode', ic: svg('sliders'), run: () => gameDisplay(g) },
       { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide game' : 'Hide game', ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -3513,14 +3507,14 @@ const SETTINGS = [
   { id: 'hidden', label: 'Hidden games', icon: 'eyeoff' },
   { id: 'addons', label: 'Add-ons', icon: 'star' },
   { id: 'about', label: 'About', icon: 'info' },
-].filter(c => !(ON_ANDROID && c.id === 'accounts'));  // no store accounts on Android
+];
 const GAME_SERVICES = [
   { id: 'ea', name: 'EA app', logo: 'ea' },
   { id: 'ubisoft', name: 'Ubisoft Connect', logo: 'ubisoft' },
   { id: 'gog', name: 'GOG', logo: 'gogdotcom' },
   { id: 'rockstar', name: 'Rockstar Games', logo: 'rockstargames' },
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
-  ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' }] : []),
+  { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
 const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
@@ -3644,31 +3638,22 @@ function panelItems() {
       sub: P.mapping ? 'Press the button you want now (for example Y)…  Esc cancels' : 'If Y does nothing, choose this, then press Y',
       value: S.optKey ? `Key: ${S.optKey === ' ' ? 'Space' : S.optKey}` : 'Y / O', act: () => { P.mapping = true; renderPanel(); } },
     { kind: 'html', html: '<div id="padlive" class="pnote padlive">Checking…</div>' },
-    ...(API && ON_MAC ? [{ kind: 'row', label: 'Xbox button opens Ultra Front End', value: d?.homeOpensUs ? 'On' : 'Set up',  // macOS' own setting: only System Settings can change it
-      sub: d?.homeOpensUs ? 'From anywhere, even when it’s closed. Change it in System Settings › Game Controllers'
-        : 'Otherwise it opens Apple’s Games app. In System Settings › Game Controllers, set Press Home Button to Open to Other…, then Ultra Front End',
-      act: () => api('/api/mac/controller-settings', {}).then(() => toast('Next to Press Home Button to Open, choose Other…, then Ultra Front End in Applications', 8000), e => toast(e.message)) }] : []),
     ...(API ? [{ kind: 'row', ic: icon('pad'), label: 'Controller tester', sub: 'See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others', act: openPadTester },
-      ...(ON_MAC ? [] : [{ kind: 'row', label: 'Wii Remote motion from the Steam Controller', value: onOff(P.data?.options?.wiiMotion),  // Windows only
-        sub: 'Shake and tilt in Dolphin. Adds keys to Wii Remote 1 in Dolphin’s settings (a copy of them is kept)', act: () => setOpt('wiiMotion').then(renderPanel) }])] : []),
+      { kind: 'row', label: 'Wii Remote motion from the Steam Controller', value: onOff(P.data?.options?.wiiMotion),
+        sub: 'Shake and tilt in Dolphin. Adds keys to Wii Remote 1 in Dolphin’s settings (a copy of them is kept)', act: () => setOpt('wiiMotion').then(renderPanel) }] : []),
   ];
   if (P.view === 'about') return [
     { kind: 'head', label: 'Ultra Front End' },
-    { kind: 'note', label: ON_ANDROID ? 'A fullscreen, controller-friendly launcher for your Android games and emulators.' : 'A fullscreen, controller-friendly launcher for Steam, Epic, your own game folders, emulators and ports.' },
+    { kind: 'note', label: 'A fullscreen, controller-friendly launcher for Steam, Epic, your own game folders, emulators and ports.' },
     ...updateRows(P.data?.update),
     ...(P.data ? emuUpdateRows(P.data) : []),  // the emulators it installed, beside the app's own updates
     // information only: these can't be highlighted, so A never seems to do nothing
     { kind: 'info', label: 'Your data', sub: `Libraries, accounts, artwork and play history are kept on ${HERE} only, in the frontend’s data folder.` },
     { kind: 'info', label: 'Artwork and info', sub: 'Steam, Epic, SteamGridDB, libretro and Wikipedia. Descriptions from Wikipedia are under CC BY-SA 4.0' },
     { kind: 'info', label: 'Trademarks', sub: 'All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.' },
-    { kind: 'info', label: 'Open-source licences', sub: (ON_ANDROID ? 'MIT. Built with AndroidX (Apache-2.0): see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page' : 'MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page') + '. Store prices come from IsThereAnyDeal.com' },
+    { kind: 'info', label: 'Open-source licences', sub: 'MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com' },
     { kind: 'info', label: 'Helper', sub: API ? `Running on ${HERE} (${location.host})` : 'Not running: start the frontend with Start Frontend.bat' },
     ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', act: openSetup }] : []),
-    ...(API && ON_MAC ? [  // on Windows this is in Settings › Apps (the installer registers it)
-      { kind: 'head', label: 'Uninstall' },
-      uninstallRow('uninstall-keep', false, 'Uninstall Ultra Front End', 'Moves the app to the Trash. Your settings, artwork and captures are kept, for if you install it again'),
-      uninstallRow('uninstall-wipe', true, 'Uninstall and delete my settings', 'Also moves your settings, artwork, captures and recordings to the Trash. Emulators it installed stay'),
-    ] : []),
   ];
   if (!API) return [{ kind: 'note', label: 'Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.' }];
   if (!d) return [{ kind: 'note', label: 'Loading…' }];
@@ -3715,7 +3700,7 @@ function panelItems() {
         : [{ kind: 'note', label: 'No systems yet. Add the ones you play.' }]),
       // a ROMs subfolder named after no system: its games can't start until it's renamed
       ...odd.map(p => ({ kind: 'info', label: `ROMs › ${p.name}`, sub: 'Folder not recognised: rename it to a system’s name, for example SNES or Genesis', value: `${p.count} game${p.count === 1 ? '' : 's'}` })),
-      { kind: 'row', key: 'sys-add', label: '+ Add a system', sub: ON_ANDROID ? 'Makes its folders in your ROMs folder' : 'Installs its emulator and makes its folders', act: () => setView('add-system') },
+      { kind: 'row', key: 'sys-add', label: '+ Add a system', sub: 'Installs its emulator and makes its folders', act: () => setView('add-system') },
       { kind: 'row', ic: '⌕', label: 'Find installed emulators', sub: `Looks for emulators already on ${HERE}`, act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? `Found ${r.found} emulator${r.found === 1 ? '' : 's'}` : 'No new emulators found', 3000)) },
     ];
   }
@@ -3744,11 +3729,11 @@ function panelItems() {
       ...(!p.emulator && p.install ? [{ kind: 'row', key: 'sys-install', ic: icon('pad'), label: `Install ${p.install}`, value: job && job.state !== 'failed' ? jobValue(job) : job ? 'Try again' : 'Install',
         sub: job ? jobText(p) : 'Downloads it from the emulator’s own project. It can take a few minutes: watch for Windows prompts.', ...jobBar(p),
         act: () => job && job.state !== 'failed' ? toast('It’s on its way', 2500) : work(api('/api/emulators/install', { system: p.name })).then(r => { if (r) { toast(`Installing ${p.install}…`, 3000); watchQueue(); } }) }] : []),
-      ...(p.site ? [{ kind: 'row', ic: icon('link'), label: ON_ANDROID ? `Get ${p.recommended}` : `${p.recommended} project page`, sub: ON_ANDROID ? 'From Google Play, or from its own website' : p.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), value: 'Open',
-        act: () => api('/api/emulators/site', { system: p.name }).then(() => toast(ON_ANDROID ? 'Opened Google Play' : 'Opened in your browser', 3000), e => toast(e.message)) }] : []),
+      ...(p.site ? [{ kind: 'row', ic: icon('link'), label: `${p.recommended} project page`, sub: p.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''), value: 'Open',
+        act: () => api('/api/emulators/site', { system: p.name }).then(() => toast('Opened in your browser', 3000), e => toast(e.message)) }] : []),
       // where it went: an install from here lands where its maker's installer puts it
       ...(p.emulator && p.emulatorDir ? [{ kind: 'row', key: 'sys-emudir', ic: icon('folder'), label: 'Open emulator folder', sub: p.emulatorDir, value: 'Open',
-        act: () => api('/api/systems/emulator-folder', { system: p.name }).then(() => toast(ON_MAC ? 'Opened in Finder' : 'Opened in File Explorer', 3000), e => toast(e.message)) }] : []),
+        act: () => api('/api/systems/emulator-folder', { system: p.name }).then(() => toast('Opened in File Explorer', 3000), e => toast(e.message)) }] : []),
       { kind: 'row', key: 'sys-choose', ic: icon('folder'), label: 'Choose program', sub: p.emulator || `Select an emulator already on ${HERE}`, value: p.emulator ? 'Change' : 'Choose',
         act: async () => { const path = await pickProgram(`Choose the emulator for ${p.name}`); if (path === null) return; const r = await work(api('/api/emulators/set', { system: p.name, path })); const e = r?.platforms?.find(x => x.name === p.name)?.emulator; if (e) toast(`${p.name} games will start in ${e}`, 3000); } },
       // a second A to stop, like every removal
@@ -3871,7 +3856,6 @@ function panelItems() {
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
   if (P.view === 'accounts') return [
-    ...(ON_MAC && !d.steamDetected ? [{ kind: 'note', label: 'Steam games play through the Steam app, which isn’t included. Install Steam for Mac from steampowered.com to play them.' }] : []),
     { logo: 'steam', ...(acc.steam?.local ? { kind: 'row', label: 'Steam', sub: `Steam on this PC · ${acc.steam.label}`, act: () => setView('steam') }  // (its page has Disconnect, and the key for the rest)
       : acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
       : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
@@ -3895,8 +3879,8 @@ function panelItems() {
     }),
     ...launcherRows(d, false),
     // game streaming services: a tile on the home screen for each one switched on
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
-      { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) }))] : []),
+    { kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
+      { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) })),
     { kind: 'note', label: 'Select a connected account twice to disconnect it.' },
   ];
   if (P.view === 'service') {
@@ -3941,8 +3925,7 @@ function panelItems() {
           if (r) { toast(r.failed?.length ? `${r.moved.length ? `Moved ${r.moved.join(', ')}. ` : ''}${r.failed.join(', ')} ${r.failed.length === 1 && !r.failed[0].includes(',') ? 'is' : 'are'} in use by another program, so ${r.moved.length ? 'that stayed' : 'nothing moved'}. Restart Windows, then press Move again` : `Moved into ${m.home}`, 9000); await afterLibraryChange(); }
         } };
     })()] : []),
-    ...(d.romRoot ? [{ kind: 'row', label: 'Open ROMs folder', sub: `Opens it in ${ON_ANDROID ? 'Files' : 'File Explorer'} so you can add games`, act: () => api('/api/romroot/open', {}).then(() => toast(ON_ANDROID ? 'Opened in Files' : 'Opened in File Explorer')) }] : []),
-    ...(ON_ANDROID ? [{ kind: 'note', label: 'Android games on this device show up by themselves.' }] : [
+    ...(d.romRoot ? [{ kind: 'row', label: 'Open ROMs folder', sub: 'Opens it in File Explorer so you can add games', act: () => api('/api/romroot/open', {}).then(() => toast('Opened in File Explorer')) }] : []),
     { kind: 'head', label: 'Other libraries' },
     ...d.libraries.map(l => removable(l.id, l.type === 'folder' ? `Folder: ${l.path.split(/[\\/]/).filter(Boolean).pop() || l.path}` : l.name,
       l.type === 'folder' ? l.path : `${typeName[l.type]} · ${l.path} · ${l.count} game${l.count === 1 ? '' : 's'}`, '/api/libraries/remove', { id: l.id })),
@@ -3950,7 +3933,7 @@ function panelItems() {
     { kind: 'row', label: '+ Add a folder of PC games', sub: 'Each subfolder becomes a game, e.g. decompiled ports or DRM-free games', act: () => addLib('pc') },
     { kind: 'row', label: '+ Add a ROM folder and emulator', sub: 'Pick the ROM folder, then the emulator’s .exe', act: () => addLib('roms') },
     { kind: 'row', label: '+ Add a single game', sub: 'Pick any game’s .exe', act: () => addLib('game') },
-    { kind: 'row', label: '+ Add a folder', sub: `A tile that opens a folder in ${ON_MAC ? 'Finder' : 'File Explorer'}, for apps, movies or anything you open often`, act: () => addLib('folder') }]),
+    { kind: 'row', label: '+ Add a folder', sub: 'A tile that opens a folder in File Explorer, for apps, movies or anything you open often', act: () => addLib('folder') },
   ];
   if (P.view === 'scores') return [
     { kind: 'row', label: 'Metacritic score', value: onOff(d.options.showScore), sub: 'On a game’s details page and in the Store', act: () => setOpt('showScore').then(() => { S.score = P.data.options.showScore; }) },
@@ -3965,24 +3948,22 @@ function panelItems() {
     { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the soft backdrop', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
     { kind: 'row', label: 'Review scores', value: scoresOn === 4 ? 'All' : scoresOn ? `${scoresOn} of 4` : 'Off', sub: 'Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic', act: () => setView('scores') },
     { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
-    ...(ON_ANDROID ? [] : [{ kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') }]),
+    { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') },
     { kind: 'note', label: `To change one game’s art, select it and press ${btn('y')}${lastSrc === 'key' ? '' : ' (or O)'} for its quick menu.` },
   ];
   return [  // general
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', label: 'Start with Windows', value: STARTUP.find(s => s.mode === startupMode(d)).label.replace(/^Don’t start with Windows$/, 'Off'),
-      sub: STARTUP.find(s => s.mode === startupMode(d)).sub, act: () => setStartup(STARTUP[(STARTUP.findIndex(s => s.mode === startupMode(d)) + 1) % STARTUP.length].mode) }] : []),
-    ...(UNIX ? [{ kind: 'row', ic: icon('power'), label: 'Open at login', value: onOff(startupMode(d) === 'open'), sub: ON_MAC ? 'Opens full screen when you sign in to your Mac' : 'Opens full screen when you sign in to the desktop (on a Steam Deck, Desktop Mode)',
-      act: () => setStartup(startupMode(d) === 'open' ? 'off' : 'open') }] : []),
+    { kind: 'row', label: 'Start with Windows', value: STARTUP.find(s => s.mode === startupMode(d)).label.replace(/^Don’t start with Windows$/, 'Off'),
+      sub: STARTUP.find(s => s.mode === startupMode(d)).sub, act: () => setStartup(STARTUP[(STARTUP.findIndex(s => s.mode === startupMode(d)) + 1) % STARTUP.length].mode) },
     ...autologonRows(d),
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', label: 'Do not disturb while playing', value: onOff(d.options.dndWhilePlaying), sub: 'Windows’ notification pop-ups stay hidden while a game is running, and come back after', act: () => setOpt('dndWhilePlaying') }] : []),
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', ic: icon('pad'), label: 'Keep games on screen', value: onOff(d.options.keepOnScreen),
+    { kind: 'row', label: 'Do not disturb while playing', value: onOff(d.options.dndWhilePlaying), sub: 'Windows’ notification pop-ups stay hidden while a game is running, and come back after', act: () => setOpt('dndWhilePlaying') },
+    { kind: 'row', ic: icon('pad'), label: 'Keep games on screen', value: onOff(d.options.keepOnScreen),
       sub: 'Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings',
-      act: () => setOpt('keepOnScreen') }] : []),
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') }] : []),
-    ...(ON_ANDROID ? [] : [{ kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
+      act: () => setOpt('keepOnScreen') },
+    { kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') },
+    { kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
-      sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') }]),
+      sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') },
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: 'Accent colour', value: ACCENTS.find(a => a[0] === accentId())[1], sub: `Press left or right, or ${btn('a')}, to change the colour of the highlight`,
@@ -4214,8 +4195,7 @@ async function chooseRomRoot(useDefault) {
 // ---------- folder and file picker ----------
 // The helper's own file dialogs can't be driven with a controller, so choosing a folder or a file lists them in the panel
 // instead: A opens a folder or picks a file, B goes up a level (and leaves from the first list). Only the path comes back; the
-// helper checks it as it checked the dialog's answer. pickPath gives that path, or null when cancelled, or undefined when this
-// device has no list for it (a Mac's or Linux's program choice): the helper's own dialog asks instead.
+// helper checks it as it checked the dialog's answer. pickPath gives that path, or null when cancelled.
 function pickPath(kind, title, exts, ic, hint) {
   return new Promise(resolve => {
     P.br?.resolve(null);
@@ -4223,8 +4203,8 @@ function pickPath(kind, title, exts, ic, hint) {
     brOpen('');
   });
 }
-// A program: Windows lists .exe files; elsewhere programs have no one ending (an app is a folder), so the helper's dialog does it
-const pickProgram = title => /Windows/.test(navigator.userAgent) ? pickPath('file', title, ['.exe'], 'pad') : (toast('Choose in the window that just opened…', 4000), undefined);
+// A program: the list shows .exe files
+const pickProgram = title => pickPath('file', title, ['.exe'], 'pad');
 // The paths a library needs: a folder, a program, or a folder and an emulator; null if cancelled
 async function libPaths(kind) {
   const dir = { pc: 'Choose a folder of PC games', roms: 'Choose a folder of ROMs for one system', folder: 'Choose a folder to open from the home screen' }[kind];
@@ -4269,9 +4249,8 @@ function brItems() {
 
 // ---------- first-time setup guide ----------
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
-// a Mac has no Windows-only extras (the performance overlay) or start-with-Windows step
-const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', ...(ON_ANDROID ? [] : ['setup-accounts']), 'setup-games', 'setup-systems',
-  ...(UNIX || ON_ANDROID ? [] : ['setup-extras', 'setup-startup']), 'setup-done'];
+const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
+  'setup-extras', 'setup-startup', 'setup-done'];
 const SETUP_TITLES = { 'setup-welcome': 'Ultra Front End', 'setup-privacy': 'Privacy & your PC', 'setup-profile': 'Your profile', 'setup-time': 'Time zone', 'setup-accounts': 'Accounts',
   'setup-games': 'Emulators & games', 'setup-systems': 'Your systems', 'setup-extras': 'Extras', 'setup-startup': 'Starting up', 'setup-done': 'All done' };
 // Start with Windows: the choices, in Settings and in the setup guide
@@ -4334,7 +4313,7 @@ async function finishSetup(skipped) {
   document.body.classList.remove('setup-mode');
   closePanel();
   // skipped, the start-up step wasn't seen: say what was chosen for it, and where it changes
-  if (skipped === true && API && mode !== 'off' && /Windows/.test(navigator.userAgent))
+  if (skipped === true && API && mode !== 'off')
     toast(`Ultra Front End will ${mode === 'open' ? 'open' : 'start in the background'} when you sign in to Windows. Change it in Settings › General.`, 6000);
 }
 function setupItems(d, prof) {
@@ -4347,13 +4326,12 @@ function setupItems(d, prof) {
     ];
     // what reaches the internet and what changes on the PC, before any of it happens (SignPath's code signing terms ask for both)
     case 'setup-privacy': {
-      const WINDOWS = /Windows/.test(navigator.userAgent);
       return [
         { kind: 'note', label: `No account, ads or tracking: your library stays on this device. Press ${btn('a')} to turn a choice on or off. You can change them later in Settings.` },
         { kind: 'row', label: 'Find artwork & info online', value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
           sub: 'Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata' },
-        ...(WINDOWS ? [{ kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
-          sub: 'Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it' }] : []),
+        { kind: 'row', label: 'Keep games on screen', value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
+          sub: 'Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it' },
         { kind: 'note', label: 'Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.' },
         { kind: 'note', label: 'Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.' },
         next,
@@ -4372,8 +4350,7 @@ function setupItems(d, prof) {
     ];
     case 'setup-accounts': return [
       { kind: 'note', label: `${d.steamDetected ? 'Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. ' : 'Connect the stores you use to see every game you own. '}`
-        + 'Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.'
-        + (ON_MAC && !d.steamDetected ? ' Steam games play through the Steam app, which isn’t included: install Steam for Mac from steampowered.com to play them.' : '') },
+        + 'Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.' },
       acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: '✓ Connected', sub: acc.steam.local ? `Steam on this PC · ${acc.steam.label}` : `${acc.steam.count} games`, act: () => {} } : { kind: 'row', logo: 'steam', label: 'Connect Steam', sub: 'Every game you own on Steam', act: () => setView('steam') },
       acc.epic ? { kind: 'row', logo: 'epicgames', label: 'Epic Games', value: '✓ Connected', sub: `${acc.epic.count} games`, act: () => {} } : { kind: 'row', logo: 'epicgames', label: 'Connect Epic Games', sub: 'Every game you own on Epic', act: () => setView('epic') },
       { kind: 'note', label: 'Optional: more artwork. Your games already get covers without it.' },
@@ -4386,12 +4363,12 @@ function setupItems(d, prof) {
       return [
         { kind: 'note', label: 'Emulated games: pick one ROMs folder and the frontend makes a subfolder for every console. Drop your ROMs and ISOs into the right one.' },
         ...(d.romRoot ? [{ kind: 'row', label: 'ROMs folder', sub: d.romRoot, value: '✓ Change', act: chooseRomRoot }]
-          : [{ kind: 'row', label: ON_ANDROID ? 'Use the ROMs folder on this device (recommended)' : UNIX ? 'Use the ROMs folder in your home folder (recommended)' : 'Use C:\\Ultra-Front-End\\ROMs (recommended)',
-            sub: ON_ANDROID ? 'Internal storage › ROMs, with a folder for each system you play inside' : UNIX ? `~/ROMs, with a folder for each system you play inside${ON_LINUX ? '. For an SD card, choose a different folder' : ''}` : 'A folder for each system you play goes inside', value: 'Use', act: () => chooseRomRoot(true) },
+          : [{ kind: 'row', label: 'Use C:\\Ultra-Front-End\\ROMs (recommended)',
+            sub: 'A folder for each system you play goes inside', value: 'Use', act: () => chooseRomRoot(true) },
             { kind: 'row', label: 'Choose a different folder', sub: 'Somewhere else, like another drive', value: 'Choose', act: chooseRomRoot }]),
         { kind: 'row', label: 'Find installed emulators', sub: withEmu.length ? `Ready: ${withEmu.map(p => `${p.name} (${p.emulator})`).join(', ')}` : `Looks for emulators already on ${HERE}`, act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? `Found ${r.found} emulator${r.found === 1 ? '' : 's'}` : 'No new emulators found', 3000)) },
-        ...(ON_ANDROID ? [{ kind: 'note', label: 'Android games on this device show up by themselves.' }] : [{ kind: 'row', label: '+ Add a folder of PC games', act: () => addLib('pc'), value: pc.length ? '✓ Add another' : '',  // what's been added stays on show
-          sub: pc.length ? pc.map(l => `${l.path} · ${l.count} game${l.count === 1 ? '' : 's'}`).join('; ') : 'Optional: decompiled ports or DRM-free games' }]),
+        { kind: 'row', label: '+ Add a folder of PC games', act: () => addLib('pc'), value: pc.length ? '✓ Add another' : '',  // what's been added stays on show
+          sub: pc.length ? pc.map(l => `${l.path} · ${l.count} game${l.count === 1 ? '' : 's'}`).join('; ') : 'Optional: decompiled ports or DRM-free games' },
         next,
       ];
     }
@@ -4410,7 +4387,7 @@ function setupItems(d, prof) {
         sub: todo.length ? `Installs the emulators for ${todo.length} ticked system${todo.length === 1 ? '' : 's'}` : P.pick.size ? `${P.pick.size} system${P.pick.size === 1 ? '' : 's'} ticked` : '',
         act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast('Installing… Windows may ask once for permission. You can carry on', 5000); watchQueue(); } setupGo(1); } } };
       return [
-        { kind: 'note', label: `Which systems do you play? Press ${btn('a')} to tick or untick one. Each gets its own folder in your ROMs folder` + (ON_ANDROID ? '. Get its emulator from Google Play: Settings › Systems shows which one.' : ', and its emulator is installed for you.') },
+        { kind: 'note', label: `Which systems do you play? Press ${btn('a')} to tick or untick one. Each gets its own folder in your ROMs folder, and its emulator is installed for you.` },
         ...queueLine(d.queue),
         ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: `Install emulators for ${todo.length} system${todo.length === 1 ? '' : 's'}`,
           sub: 'One at a time, from each emulator’s own project. You can carry on while they install',
@@ -4463,7 +4440,7 @@ async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options
 // Settings › Systems: newer versions of the emulators the app installed. Downloaded ones update by themselves when nothing
 // is running; ones with an installer wait here, since their installers may ask Windows for permission.
 function emuUpdateRows(d) {
-  if (ON_MAC || ON_ANDROID || !d.emuUpdates) return [];
+  if (!d.emuUpdates) return [];
   const list = d.emuUpdates.list || [], run = name => api('/api/emulators/update', name ? { name } : {})
     .then(r => { P.data = r; renderPanel(); watchQueue(); toast(name ? `Updating ${name}…` : 'Updating your emulators…', 3000); }, e => toast(e.message));
   // each update's own job in the install queue: how far it's got while it runs, and Updated or Failed once it's done
@@ -4494,19 +4471,6 @@ async function addLib(kind) {
   if (r?.added) toast(kind === 'folder' ? 'Folder added: Play opens it' : `Added ${r.added}: ${r.count} game${r.count === 1 ? '' : 's'}`, 3000);
 }
 // Run a request, then refresh the panel and the game row.
-// Settings › About › Uninstall (Mac): press twice; the helper moves things to the Trash and the app quits
-function uninstallRow(key, wipe, label, sub) {
-  return { kind: 'row', key, label, warn: P.confirm === key, sub: P.confirm === key ? `Press ${btn('a', 1)} again to uninstall` : sub,
-    act: async () => {
-      if (P.confirm !== key) { P.confirm = key; return renderPanel(); }
-      P.confirm = null;
-      try {
-        const r = await api('/api/uninstall', { wipe });
-        if (!r.ok) return toast(`Couldn’t uninstall: ${r.failed.join(', ')}`, 8000), renderPanel();
-        toast(wipe ? 'Uninstalled. The app and your settings are in the Trash' : 'Uninstalled. The app is in the Trash; your settings were kept', 8000);
-      } catch (e) { toast(e.message); renderPanel(); }
-    } };
-}
 async function work(promise, okMsg, nextView, keepRow) {  // keepRow: the games didn't change, so leave the library and home row alone
   P.working = true; P.workingAt = Date.now(); renderPanel();
   try {
@@ -5152,7 +5116,7 @@ async function helperPad() {
       HP.live = true; HP.pads = r.pads;
       // Every page open on the helper hears the controller: only Ultra Front End's own window acts on it, or a browser tab
       // you're looking at. A tab in the background (or a test page) pressing along opened program pickers by itself.
-      const mine = window.pywebview || window.AndroidApp || (document.visibilityState === 'visible' && document.hasFocus());
+      const mine = window.pywebview || (document.visibilityState === 'visible' && document.hasFocus());
       if (mine) r.actions.forEach(a => { S.pad = true; inputFrom('xinput', a); });
       HP.seq = r.seq;
     } catch {
@@ -5179,9 +5143,9 @@ function inputFrom(src, act) {
 function poll() {
   requestAnimationFrame(poll);
   const t = performance.now();
-  // XInput pads already come through the helper; the browser handles the rest (DualSense, Switch Pro, any pad on a Mac)
+  // XInput pads already come through the helper; the browser handles the rest (DualSense, Switch Pro)
   // Only while this window has the focus: a browser reads the pad even behind a game, so B there opened the Exit menu here
-  const gp = !document.hasFocus() ? null : [...(navigator.getGamepads?.() || [])].find(p => p && !(HP.live && HP.pads && (ON_LINUX || /xinput|xbox/i.test(p.id))));  // (on Linux the helper reads every pad)
+  const gp = !document.hasFocus() ? null : [...(navigator.getGamepads?.() || [])].find(p => p && !(HP.live && HP.pads && /xinput|xbox/i.test(p.id)));
   if (gp) {
     const b = n => !!gp.buttons[n]?.pressed, ax = n => gp.axes[n] || 0;
     padSeen = gp.id;
@@ -5212,10 +5176,7 @@ function padLive() {
   const el = $('#padlive'); if (!el) return;
   const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean);
   const keys = `<br><br><b>Keys received:</b> ${recentKeys.length ? recentKeys.map(esc).join(', ') : 'none yet'}`;
-  el.innerHTML = ON_MAC && !pads.length && HP.pads  // a Mac reads controllers through macOS (the helper), not the page
-    ? `<b>Controller connected</b> (${HP.pads === 1 ? 'one' : HP.pads}). Ultra Front End reads it through macOS.${keys}`
-    : ON_MAC && !pads.length ? `<b>No controller connected.</b> Pair it in System Settings › Bluetooth, or plug it in with a cable.${keys}`
-    : !pads.length
+  el.innerHTML = !pads.length
     ? `<b>No controller seen directly.</b> If pressing its buttons adds entries below, Steam is turning your controller into keyboard keys (Steam Input desktop mode). Add the frontend to Steam as a non-Steam game and open it from there, or use “Set the quick-menu button” above for Y.${keys}`
     : pads.map(p => {
       const down = p.buttons.map((x, i) => x.pressed ? `${i}${p.mapping === 'standard' && PAD_NAMES[i] ? ` (${PAD_NAMES[i]})` : ''}` : null).filter(Boolean);

@@ -6,7 +6,7 @@ import re
 from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable,
                                                  VarFileInfo, VarStruct, VSVersionInfo)
 
-# The exe's Details tab (product name and version), read from server.py like the Mac spec. Code signing (SignPath)
+# The exe's Details tab (product name and version), read from server.py. Code signing (SignPath)
 # requires the product name to be the project's name and the version to be set on every build.
 VERSION = re.search(r'^VERSION = "([^"]+)"', open("server.py", encoding="utf-8").read(), re.M).group(1)
 _nums = tuple((list(map(int, re.findall(r"\d+", VERSION)))[:4] + [0, 0, 0, 0])[:4])
