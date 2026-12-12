@@ -3730,17 +3730,19 @@ Object.assign(QA_HOST, {
 const P = { open: false, view: 'main', focus: 0, items: [], data: null, confirm: null, working: false };
 // Settings is a full page: categories down the left, that category's options on the right.
 // The same panel also shows the artwork picker as a dialog when opened for a game (P.game set).
+// In the order people reach for them: how the app behaves first, then who is playing, where the games come from, how
+// they are played and shown, and the rarely opened ones last.
 const SETTINGS = [
-  { id: 'profile', label: T('Profile'), icon: 'user' },
-  { id: 'accounts', label: T('Accounts'), icon: 'link' },
-  { id: 'libraries', label: T('Libraries'), icon: 'library' },
-  { id: 'systems', label: T('Systems'), icon: 'pad' },
-  { id: 'artwork', label: T('Artwork & info'), icon: 'image' },
-  { id: 'general', label: T('General'), icon: 'sliders' },
-  { id: 'pad', label: T('Controllers'), icon: 'controllers' },
-  { id: 'hidden', label: T('Hidden games'), icon: 'eyeoff' },
-  { id: 'addons', label: T('Add-ons'), icon: 'star' },
-  { id: 'about', label: T('About'), icon: 'info' },
+  { id: 'general', label: T('General'), icon: 'sliders', about: T('How the app starts, looks, sounds and behaves') },
+  { id: 'profile', label: T('Profile'), icon: 'user', about: T('Your name, picture, PIN and saves') },
+  { id: 'accounts', label: T('Accounts'), icon: 'link', about: T('The stores and services you are signed in to') },
+  { id: 'libraries', label: T('Libraries'), icon: 'library', about: T('The folders and launchers your games come from') },
+  { id: 'systems', label: T('Systems'), icon: 'pad', about: T('Emulators, and the systems they play') },
+  { id: 'pad', label: T('Controllers'), icon: 'controllers', about: T('Buttons, vibration and the controllers that are connected') },
+  { id: 'artwork', label: T('Artwork & info'), icon: 'image', about: T('Covers, backgrounds, scores and game details') },
+  { id: 'hidden', label: T('Hidden games'), icon: 'eyeoff', about: T('Games you have hidden from the library') },
+  { id: 'addons', label: T('Add-ons'), icon: 'star', about: T('Extras that add to the app') },
+  { id: 'about', label: T('About'), icon: 'info', about: T('Version, updates, your data and licences') },
 ];
 const GAME_SERVICES = [
   { id: 'ea', name: 'EA app', logo: 'ea' },
@@ -5310,7 +5312,8 @@ function renderPanel() {
   document.body.classList.toggle('settings-page', page);
   if (page) {
     if (SETTINGS.some(c => c.id === catOf(P.view))) P.cat = catOf(P.view);  // Settings opens on it again next time
-    $('#panel .pside').innerHTML = SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
+    $('#panel .pside').innerHTML = `<b class="pcat-lr">${btn('lb')}</b>` + SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('') + `<b class="pcat-lr">${btn('rb')}</b>`;
+    $('#panel .pbox').dataset.word = T('Settings');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // on a narrow screen or at a large UI scale the row scrolls
   }
   let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
@@ -5321,6 +5324,7 @@ function renderPanel() {
     ? `<span class="psteps"><span>${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span><em>${T('{done} of {total}', { done: SETUP_STEPS.indexOf(P.view) + 1, total: SETUP_STEPS.length })}</em></span>${esc(SETUP_TITLES[P.view])}`
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
+  $('#panel .pbox').classList.toggle('sub', !!(page && (SUB_VIEW[P.view] || P.br)));  // a page under a category has its own title
   $('#panel .pbox').classList.toggle('hero', P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));  // (the card keeps its size; these two sit in the middle of it)
   // Moving the highlight only moves the highlight: rewriting the list restarted every animated preview and redrew every
   // picture, which flickered. The list is written again only when what it shows has changed.
@@ -5351,6 +5355,10 @@ function renderPanel() {
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
   else { list.innerHTML = draw(selI); P.listPlain = plain; }
   $('#panel .pbusy').classList.toggle('on', P.working);
+  // Settings shows one explanation at a time, under the list: the highlighted row's, or the category's while choosing one
+  const helpOf = P.items[selI], help = $('#panel .phelp');
+  help.textContent = !page ? '' : inSide ? SETTINGS.find(c => c.id === catOf(P.view))?.about || '' : helpOf?.sub || '';
+  help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
   // on the page's own clock (startTime 0), so the bar slides on smoothly when the rows are drawn again
   document.querySelectorAll('#panel .pbar.busy i').forEach(i => { if (!i.getAnimations().length) i.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(334%)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' }).startTime = 0; });  // (once per bar: a bar kept between draws keeps its own)
   const cur = $('#panel .plist .sel');
@@ -5414,6 +5422,12 @@ function setDim(minutes) {
 function setUiScale(value) {
   S.uiScale = value;
   applyScale(); save(); tick(760, .08); renderPanel();
+}
+function catStep(d) {  // the shoulder buttons: the next Settings category, from anywhere on a category's own page
+  if (!pageMode() || SUB_VIEW[P.view] || P.br || P.working || P.mapping) return;
+  const i = SETTINGS.findIndex(c => c.id === catOf(P.view)), n = clamp(i + d, 0, SETTINGS.length - 1);
+  if (n === i) return;
+  P.view = SETTINGS[n].id; P.focus = 0; P.confirm = null; P.side = true; tick(640, .04); renderPanel(); followQueue();
 }
 function panelMoveX(dx) {
   if (!P.side && P.items[P.focusIdx?.[P.focus]]?.adjust) return P.items[P.focusIdx[P.focus]].adjust(dx);
@@ -5645,7 +5659,8 @@ function input(action) {
     options: searchMenu, alt: () => searchType('Delete') };
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
     : P.open && !Q.open  // (a Settings row's list of choices is over the panel)
-    ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack }
+    ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack,
+        prevTab: () => catStep(-1), nextTab: () => catStep(1) }
     : Q.open
       ? { up: () => quickMove(-1), down: () => quickMove(1), left: () => $('#quick.pill') && quickMove(-1), right: () => $('#quick.pill') && quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
     : TR.open
