@@ -69,7 +69,7 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang, homeLayout: S.homeLayout })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const UI_SCALES = Array.from({ length: Math.round((SCALE.max - SCALE.min) / SCALE.step) + 1 }, (_, i) => Math.round((SCALE.min + i * SCALE.step) * 100) / 100);
@@ -82,9 +82,9 @@ const accentId = () => ACCENTS.some(a => a[0] === S.accent) ? S.accent : 'blue';
 const applyAccent = () => document.documentElement.dataset.accent = accentId();
 applyAccent();  // here, before the first paint
 // Selection is remembered per tab, by game id, so it survives rescans.
-const idx = () => Math.max(0, S.list.findIndex(g => g.id === S.sel[TABS[S.tab].name]));
+const idx = () => SH.on ? shelfIdx() : Math.max(0, S.list.findIndex(g => g.id === S.sel[TABS[S.tab].name]));  // (Shelves: in the focused shelf)
 const game = () => S.list[idx()];
-const select = i => { if (S.list[i]) S.sel[TABS[S.tab].name] = S.list[i].id; };
+const select = i => { if (SH.on) return shelfSelect(i); if (S.list[i]) S.sel[TABS[S.tab].name] = S.list[i].id; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const colorOf = g => g.color || `hsl(${hue(g.title)},45%,42%)`;
@@ -624,6 +624,7 @@ function tileHTML(g, i, animate) {
 }
 let rowKey = '';
 function buildRow(animate) {
+  if (SH.on) return buildShelves(animate);
   S.list = LIB.filter(TABS[S.tab].has).sort(byRecent);
   select(idx());
   // A refresh that changed nothing (back from a game, a rescan) keeps the tiles, so no cover reloads or decodes again
@@ -676,19 +677,241 @@ function update() {
   });
   placeStrip();
   watchAnims(strip, true);
+  if (SH.on) shelvesUpdate();
   [...$('#buttons').children].forEach((e, i) => e.classList.toggle('sel', S.zone === 1 && i === S.btn));
   [...$('#tabs').children].forEach((e, i) => e.classList.toggle('sel', i === S.tab));
   const g = game();
-  setTitle(S.zone === 1 ? Tv(BUTTONS[S.btn].name) : S.zone === -1 ? T('Profiles') : g ? g.title : LIB.length ? TABS[S.tab].label || TABS[S.tab].name : T('Welcome'));
+  setTitle(S.zone === 1 ? Tv(BUTTONS[S.btn].name) : S.zone === -1 ? T('Profiles') : g ? g.title : shelfMore() ? T('See all: {name}', { name: shelfMore().label }) : LIB.length ? TABS[S.tab].label || TABS[S.tab].name : T('Welcome'));
   parallax();
   if (g && g.id !== lastSel) {  // Big Picture-style: the new cover pops and catches the light, the background follows
     lastSel = g.id;
-    const t = strip.children[idx()];
+    const t = selTile();
     if (t) { t.classList.remove('pop', 'in'); void t.offsetWidth; t.classList.add('pop'); floatTo(t, S.dir); }
     scheduleBackground(g);
     schedulePrefetch(g);
-  } else if (g && F.el !== strip.children[idx()]) floatTo(strip.children[idx()], 0);  // row was rebuilt (tab switch)
+  } else if ((g || shelfMore()) && F.el !== selTile()) floatTo(selTile(), 0);  // row was rebuilt (tab switch)
 }
+
+// ---------- Home layout: Shelves (Settings › General › Home layout) ----------
+// In place of the one big row, a stack of smaller rows that scrolls up and down: what you play, favourites, what's new,
+// your collections, what you're playing through, then each store and console in the tabs' order. The tile is the row's own
+// (tileHTML), so covers look and behave the same. The profile, title, buttons and tabs are Classic's; the selected tab
+// filters every shelf. S.list is the focused shelf's games, so game(), the background and the menus work as on Classic.
+// SH.sel keeps each shelf's selection (by game id, '+more' for its See all tile) while the app runs; SH.off how far each
+// shelf has scrolled sideways; SH.at the focused shelf of each tab. Sizes are read once per window size and scale.
+const SH = { on: false, box: null, rows: [], r: 0, tabName: '', sel: {}, off: {}, at: {}, key: '', tile: null, sec: null, play: null, size: '', pitch: 0, view: 0, colW: 0, cols: 1, shift: 0, clearKey: '' };
+const HOME_LAYOUTS = () => [['classic', T('Classic')], ['shelves', T('Shelves')]];  // (read when shown: the language can change)
+const SHELF_MAX = 12;  // covers per shelf; a store's or console's shelf ends with See all
+const homeLayout = () => S.homeLayout === 'shelves' ? 'shelves' : 'classic';
+const selTile = () => SH.on ? SH.tile : strip.children[idx()];
+const shKey = id => TABS[S.tab].name + '\n' + id;
+const shCount = row => row.games.length + (row.more ? 1 : 0);
+function shelfIdx() {
+  const row = SH.rows[SH.r], s = row && SH.sel[shKey(row.id)];
+  if (!row) return 0;
+  return s === '+more' && row.more ? row.games.length : Math.max(0, row.games.findIndex(g => g.id === s));
+}
+function shelfSelect(i) {
+  const row = SH.rows[SH.r];
+  if (row && (row.games[i] || i === row.games.length && row.more)) SH.sel[shKey(row.id)] = row.games[i]?.id ?? '+more';
+}
+// The See all tile in focus: what it opens (else null)
+const shelfMore = () => { const row = SH.on && SH.rows[SH.r]; return row?.more && shelfIdx() === row.games.length ? row.more : null; };
+function setHomeLayout(v) {
+  S.homeLayout = v; save(); applyHomeLayout(); tick(760, .08); renderPanel();
+}
+// Switched at once: the other layout's tiles go, so nothing of it stays in memory
+function applyHomeLayout() {
+  const on = homeLayout() === 'shelves';
+  if (on === SH.on) return;
+  SH.on = on; document.body.classList.toggle('shelves', on);
+  if (on) { shelvesBox(); strip.innerHTML = ''; rowKey = ''; }
+  else { SH.box.innerHTML = ''; Object.assign(SH, { rows: [], key: '', tile: null, sec: null, play: null, tabName: '' }); }
+  if (LIB.length) buildRow(false);
+}
+function shelvesBox() {
+  if (SH.box) return SH.box;
+  const box = SH.box = document.createElement('div');
+  box.id = 'shelves'; $('#row').after(box);
+  box.addEventListener('animationend', e => { if (e.animationName === 'tileIn') e.target.classList.remove('in'); });
+  box.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') F.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
+  // a click picks a cover (on another shelf too), a second click opens it; the right button is its menu, as on the row
+  const pick = e => {
+    const t = e.target.closest('.tile'), sec = t?.closest('.shelf');
+    if (!t || !sec) return null;
+    const r = +sec.dataset.r, i = +t.dataset.i, same = S.zone === 0 && r === SH.r && i === idx();
+    S.zone = 0; SH.r = r; S.list = SH.rows[r].games; select(i);
+    return same;
+  };
+  box.addEventListener('click', e => {
+    if (SWIPE.moved) { SWIPE.moved = false; return; }
+    const same = pick(e);
+    if (same === null) return;
+    if (same) activate(); else { tick(760, .035, .022); save(); update(); }
+  });
+  box.addEventListener('contextmenu', e => { if (pick(e) === null) return; e.preventDefault(); update(); openQuick(game()); });
+  // touch: a drag along a shelf moves a cover per cover-width, a drag up or down a shelf per shelf height
+  box.addEventListener('pointerdown', e => {
+    SWIPE.moved = false;
+    if (e.pointerType !== 'touch' || S.busy) return;
+    Object.assign(SWIPE, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    const sec = e.target.closest('.shelf');
+    if (sec && +sec.dataset.r !== SH.r) { S.zone = 0; shelfMove(0, +sec.dataset.r - SH.r); }
+  });
+  box.addEventListener('pointermove', e => {
+    if (e.pointerId !== SWIPE.id) return;
+    const sx = SH.colW * uiScale() || innerWidth / 8, sy = SH.pitch * uiScale() || innerHeight / 4;
+    for (let k = 0; k < 20 && (Math.abs(e.clientX - SWIPE.x) >= sx || Math.abs(e.clientY - SWIPE.y) >= sy); k++) {
+      if (S.zone !== 0) S.zone = 0;
+      SWIPE.moved = true;
+      if (Math.abs(e.clientX - SWIPE.x) >= sx) { const d = e.clientX < SWIPE.x ? 1 : -1; SWIPE.x -= d * sx; move(d, 0); }
+      else { const d = e.clientY < SWIPE.y ? 1 : -1; SWIPE.y -= d * sy; if (SH.r + d >= 0 && SH.r + d < SH.rows.length) move(0, d); }
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(t => box.addEventListener(t, e => { if (e.pointerId === SWIPE.id) SWIPE.id = null; }));
+  return box;
+}
+// The shelves for the selected tab, from the library already loaded. Empty ones are left out.
+function shelfRows() {
+  const tab = TABS[S.tab], base = LIB.filter(tab.has), rows = [];
+  const push = (id, label, list, more = null, always = false) => { if (list.length) rows.push({ id, label, games: list.slice(0, SHELF_MAX), more: more && (always || list.length > SHELF_MAX) ? { ...more, label } : null }); };
+  push('recent', T('Continue playing'), base.filter(g => g.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed || a.title.localeCompare(b.title)));
+  if (tab.name !== 'Favourites') push('fav', T('Favourites'), base.filter(g => g.favorite).sort(byRecent), { cat: 'Favourites' });
+  push('new', T('Recently added'), base.filter(g => g.firstSeen).sort((a, b) => b.firstSeen - a.firstSeen || a.title.localeCompare(b.title)));
+  [...new Set(base.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b))
+    .forEach(n => push('c:' + n, n, base.filter(g => (g.collections || []).includes(n)).sort(byRecent), { cat: n }));
+  push('playing', statusLabel('playing'), base.filter(g => g.status === 'playing').sort(byRecent), { f: { status: ['playing'] } });
+  // the stores in the Library's order (most games first) where the PC tab is, then the consoles in the tabs' order
+  const pc = base.filter(g => g.source !== 'Emulators'), stores = {}, rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;
+  pc.forEach(g => lpStores(g).forEach(s => (stores[s] = stores[s] || []).push(g)));
+  Object.keys(stores).sort((a, b) => stores[b].length - stores[a].length).forEach(s => push('s:' + s, s, stores[s].sort(byRecent), { cat: s }, true));
+  [...new Set(base.filter(g => g.source === 'Emulators').map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .forEach(p => push('p:' + p, p, base.filter(g => g.source === 'Emulators' && platformOf(g) === p).sort(byRecent), { cat: p, platform: true }, true));
+  return rows;
+}
+const moreTileHTML = (row, animate, delay) => `<div class="tile sh-more${animate ? ' in' : ''}" data-i="${row.games.length}" style="animation-delay:${delay}ms;--c:var(--accent)">
+  <div class="art"><div class="sh-all">${icon('library')}<b>${T('See all')}</b><span>${esc(row.label)}</span></div></div></div>`;
+function buildShelves(animate) {
+  const tab = TABS[S.tab].name, rows = shelfRows();
+  // the shelf it was on (by id) stays focused; another tab comes back to the shelf it had
+  const want = SH.tabName === tab ? SH.rows[SH.r]?.id : SH.at[tab];
+  let r = rows.findIndex(x => x.id === want);
+  if (r < 0) r = SH.tabName === tab ? Math.min(SH.r, rows.length - 1) : 0;
+  SH.rows = rows; SH.r = Math.max(0, r); SH.tabName = tab;
+  S.list = rows[SH.r]?.games || [];
+  // A refresh that changed nothing keeps the tiles (no cover reloads), as the row does
+  const key = S.tab + '\n' + rows.map(x => x.id + '\t' + !!x.more + '\n' + x.games.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, S.storeBadge, RUN.has(g.id), PAUSED.has(g.id)].join('\t')).join('\n')).join('\n\n');
+  if (animate || key !== SH.key) {
+    const box = shelvesBox(), d = (r, i) => Math.min(Math.max(0, r - SH.r) * 3 + i, 16) * 45;
+    box.innerHTML = rows.length ? `<div class="sh-stack">${rows.map((x, r) => `<section class="shelf" data-r="${r}"><h3 class="sh-head">${esc(x.label)}</h3><div class="sh-row">${
+      x.games.map((g, i) => tileHTML(g, i, animate).replace(/animation-delay:\d+ms/, `animation-delay:${d(r, i)}ms`)).join('')}${x.more ? moreTileHTML(x, animate, d(r, x.games.length)) : ''}</div></section>`).join('')}</div>`
+      : `<div class="empty"><b>${API ? T('No games yet') : T('No games here yet')}</b>${API ? `<span>${T('Open Settings to add your libraries and accounts.')}</span>` : ''}</div>`;
+    Object.assign(SH, { tile: null, sec: null, play: null, size: '' });
+  }
+  SH.key = key;
+  select(idx());
+  shelvesPlace(false);
+  update();
+}
+// Widths and heights, read once per window size and UI scale: never on a keypress
+function shelvesMeasure() {
+  const sec = SH.box?.querySelector('.shelf'), t = sec?.querySelector('.tile');
+  if (!t) return false;
+  const size = innerWidth + 'x' + innerHeight + 'x' + uiScale();
+  if (SH.size !== size) {
+    const edge = parseFloat(getComputedStyle($('header')).left) || 0;  // the shelves start under the profile picture, and keep that much room on the right
+    SH.pitch = sec.offsetHeight; SH.view = SH.box.clientHeight; SH.colW = t.offsetWidth + (parseFloat(getComputedStyle(t.parentElement).columnGap) || 0);
+    SH.cols = Math.max(1, Math.floor((innerWidth / uiScale() - 2 * edge + SH.colW - t.offsetWidth) / SH.colW));
+    SH.size = size; SH.all = true;
+  }
+  return true;
+}
+// How far a shelf is scrolled sideways: the focus keeps a cover of room on each side while there's more that way
+function shelfOff(r) {
+  const row = SH.rows[r], k = shKey(row.id), n = shCount(row), i = r === SH.r ? idx() : -1;
+  let off = SH.off[k] || 0;
+  if (i >= 0) { if (i > off + SH.cols - 2) off = i - SH.cols + 2; if (i < off + 1) off = i - 1; }
+  return (SH.off[k] = clamp(off, 0, Math.max(0, n - SH.cols)));
+}
+function shelvesPlace(smooth = true) {
+  if (!shelvesMeasure()) return;
+  const stack = SH.box.firstElementChild, secs = stack.children, last = SH.rows.length - 1;
+  // the focused shelf at the top, with the next below it; the last one shows with the one before it. Its covers always end
+  // above the fade at the bottom (a larger UI scale leaves less room): the box's padding, the gap under a shelf and the fade
+  // are styles.css's 1.4vh, 2.6vh and 5vh.
+  const vh = innerHeight / 100, need = 1.4 * vh + (SH.r + 1) * SH.pitch - 2.6 * vh - (SH.view - 5 * vh);
+  const y = clamp(Math.max(Math.min(SH.r, last - 1) * SH.pitch, need), 0, SH.r * SH.pitch), all = SH.all || !smooth;
+  const set = () => {
+    stack.style.transform = `translateY(${-y}px)`;
+    for (let r = 0; r <= last; r++) if (all || r === SH.r) secs[r].lastElementChild.style.transform = `translateX(${-shelfOff(r) * SH.colW - (r === SH.r ? SH.shift : 0)}px)`;
+  };
+  if (all) { stack.classList.add('still'); set(); void stack.offsetWidth; stack.classList.remove('still'); } else set();
+  SH.all = false;
+}
+// After update() changed the selection: the focus moves to the new tile, its shelf, its animated cover; then the stack follows
+function shelvesUpdate() {
+  if (!SH.box) return;
+  const i = idx(), sec = SH.box.querySelectorAll('.shelf')[SH.r] || null, tile = sec?.lastElementChild.children[i] || null;
+  if (SH.tile !== tile) { SH.tile?.classList.remove('sel'); tile?.classList.add('sel'); SH.tile = tile; }
+  if (SH.sec !== sec) {
+    SH.sec?.classList.remove('on'); SH.sec?.querySelectorAll('.tile').forEach(t => t.classList.remove('nearby'));
+    sec?.classList.add('on'); sec?.querySelectorAll('.tile').forEach(t => t.classList.add('nearby'));
+    // this shelf's covers and the next two load now; the rest as they come near (lazy), as the row does
+    for (const s of [...SH.box.querySelectorAll('.shelf')].slice(Math.max(0, SH.r - 1), SH.r + 3)) s.querySelectorAll('.art img').forEach(im => { if (im.loading !== 'eager') { im.loading = 'eager'; im.decoding = 'async'; } });
+    SH.sec = sec;
+  }
+  const im = tile?.querySelector('img.anim-cover') || null;  // only the focused cover plays its animation
+  if (SH.play !== im) {  // (a stopped one is hidden too: an image that loses its src shows as broken)
+    if (SH.play) { SH.play.removeAttribute('src'); SH.play.style.display = 'none'; }
+    if (im) { im.style.display = ''; im.src = im.dataset.anim; }
+    SH.play = im;
+  }
+  if (SH.rows[SH.r]) SH.at[TABS[S.tab].name] = SH.rows[SH.r].id;
+  shelvesPlace();
+}
+function shelfMove(dx, dy) {
+  if (S.zone !== 0 || !SH.rows.length) return false;
+  const row = SH.rows[SH.r], i = idx();
+  if (dy) {
+    const to = SH.rows[SH.r + dy];
+    if (!to) return false;  // above the first shelf is the profile, below the last the buttons
+    const col = i - (SH.off[shKey(row.id)] || 0);  // the same place across the screen, or the last cover if the shelf is shorter
+    SH.r += dy; S.list = to.games;
+    select(clamp((SH.off[shKey(to.id)] || 0) + col, 0, shCount(to) - 1));
+  } else {
+    const n = clamp(i + dx, 0, shCount(row) - 1);
+    if (n === i) return true;
+    select(n);
+  }
+  tick(760, .035, .022); save(); update();
+  return true;
+}
+function shelvesOut() {  // the tab is changing: the shelves in view leave as the row's tiles do
+  [...(SH.box?.querySelectorAll('.shelf') || [])].slice(Math.max(0, SH.r - 1), SH.r + 3).forEach(s => s.querySelectorAll('.tile').forEach(t => t.classList.add('out')));
+}
+// See all: the Library, on that store's, console's or collection's category (Playing: filtered to it)
+function shelfSeeAll(m) {
+  tick(880, .08);
+  openLibraryPage();
+  if (!LP.open) return;
+  if (m.f) LP.f = { ...m.f };
+  else { const at = m.platform ? LP.cats.findIndex(c => c.platform && c.name === m.cat) : LP.cats.findLastIndex(c => !c.platform && !c.genre && c.name === m.cat); if (at > 0) LP.cat = at; }
+  renderLibraryPage();
+}
+// A side menu over Home (the game's menu, Quick Access) would hide a cover near the right: its shelf slides left until the
+// cover clears the menu, and back when it closes (the menus' own classes on the body say when)
+function shelfClear() {
+  const b = document.body.classList, menu = b.contains('quick-open') && !$('#quick').classList.contains('pill') ? '#quick .q-inner' : b.contains('sys-open') ? '#syspanel .sp-box' : '';
+  const key = menu && menu + SH.r + ':' + idx();
+  if (key === SH.clearKey) return;
+  SH.clearKey = key; SH.shift = 0;
+  if (menu && SH.tile) SH.shift = Math.max(0, (SH.tile.getBoundingClientRect().right + innerHeight * .03 - (innerWidth - $(menu).getBoundingClientRect().width)) / uiScale());
+  shelvesPlace();
+}
+new MutationObserver(() => { if (SH.on) shelfClear(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+addEventListener('resize', () => { if (SH.on) shelvesPlace(false); });
+new MutationObserver(() => { if (SH.on && SH.size && !SH.size.endsWith('x' + uiScale())) shelvesPlace(false); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });  // a new UI scale
+applyHomeLayout();
 
 // ---------- floaty selected cover ----------
 // Floaty tiles applied to the selected cover: it rises, sways and bobs,
@@ -852,6 +1075,7 @@ function scheduleBackground(g, delay = 120) {
 // ---------- actions ----------
 function move(dx, dy) {
   if (S.busy) return;
+  if (SH.on && shelfMove(dx, dy)) return;  // Shelves: along a shelf and between shelves (leaving the first or last one goes on below)
   if (dy) {
     const z = clamp(S.zone + dy, API ? -1 : 0, 2);  // -1: the profile corner above the row, 0 the row, 1 the buttons, 2 the tabs
     if (z === S.zone) return;
@@ -957,6 +1181,7 @@ function setTab(n) {
   S.tab = n; S.tabName = TABS[n].name; tick(560, .07); save();
   peekTabs();
   [...strip.children].forEach(t => t.classList.add('out'));
+  if (SH.on) shelvesOut();
   setTimeout(() => buildRow(true), 180);
   [...$('#tabs').children].forEach((e, i) => e.classList.toggle('sel', i === S.tab));
   tabsInView();
@@ -1015,6 +1240,7 @@ async function activate() {
     return;
   }
   const g = game();
+  if (!g && shelfMore()) return shelfSeeAll(shelfMore());
   if (!g) return openPanel('libraries');
   openDetails(g);
 }
@@ -4049,6 +4275,8 @@ function panelItems() {
       choices: UI_SCALES.map(v => ({ value: v, label: `${Math.round(v * 100)}%` })), cur: Math.round(uiScale() * 100) / 100, set: setUiScale },
     { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
       wrap: true, choices: ACCENTS.map(([value, label]) => ({ value, label })), cur: accentId(), set: setAccent },
+    { kind: 'row', ic: icon('library'), label: T('Home layout'), sub: T('Classic: one large row of covers. Shelves: rows of covers for what you play, favourites, collections, stores and consoles'),
+      choices: HOME_LAYOUTS().map(([value, label]) => ({ value, label })), cur: homeLayout(), set: setHomeLayout },
     { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
@@ -5469,7 +5697,7 @@ function hintsFor() {
   if (S.zone === 2) return [ok(T('Done')), ...tab, back()];
   if (S.zone === -1) return [ok(T('Profiles')), back()];
   if (S.zone === 1) return [ok(T('Open')), ...tab, back()];
-  return game() ? [ok(T('Open')), y(T('Menu')), ...tab, ['view', T('Quick Access')]] : [ok(T('Add games')), ...tab];
+  return game() ? [ok(T('Open')), y(T('Menu')), ...tab, ['view', T('Quick Access')]] : shelfMore() ? [ok(T('See all')), ...tab] : [ok(T('Add games')), ...tab];
 }
 // Which pad is in use, from the browser's id as the tester knows it (Xbox when the helper reads it: it only reads XInput)
 let padKind = 'xbox', padSeen = '';
