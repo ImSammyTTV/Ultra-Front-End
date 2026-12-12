@@ -13308,6 +13308,25 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/profiles/remove":
                 remove_profile(body.get("id") or "")
                 return self.reply(profiles_view())
+            if path == "/api/backup":  # Settings › About: one zip of the settings into a folder the picker chose
+                folder = chosen_path(body, "path", "dir", "Choose where to save the backup")
+                if not folder:
+                    return self.reply({"cancelled": True})
+                return self.reply(make_backup(folder, bool(body.get("accounts"))))
+            if path == "/api/restore":  # "action": status (is there a restore to undo), inspect (what a backup holds), restore, undo
+                action = body.get("action") or "status"
+                if action == "status":
+                    return self.reply(backup_status())
+                if action == "undo":
+                    return self.reply(restore_undo())
+                if action not in ("inspect", "restore"):
+                    raise ValueError("Send an action")
+                zipped = chosen_path(body, "path", "file", "Choose a backup to restore", [("Backups", "*.zip")])
+                if not zipped:
+                    return self.reply({"cancelled": True})
+                if not zipped.lower().endswith(".zip"):
+                    raise ValueError("Choose a backup file (.zip)")
+                return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped))
             if path == "/api/browse":  # the page's folder and file picker: one folder's names, nothing written, no file read
                 return self.reply(browse(body.get("path"), body.get("exts")))
             if path == "/api/profile/picture":
@@ -13850,6 +13869,446 @@ def remove_profile(pid):
                 os.remove(f)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- back up and restore settings
+# One zip file holds the choices that are the person's own: settings, profiles, favourites and play time, the artwork they
+# chose, and a few small per-game choices. It leaves out whatever can be found or downloaded again (caches, tools, emulators),
+# whatever belongs to this PC's running state (captures, logs, what a game paused) and the printer's access code. The sign-ins
+# (accounts.json) go in only when asked. A restore reads the zip into a staging folder and checks all of it before it changes
+# anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept), and writes with temp file + os.replace.
+BACKUP_FORMAT = 1
+BACKUP_SHARED = ("config.json", "profiles.json", "display-games.json", "quickresume.json", "hud.json", "hud-card.json")
+BACKUP_OWN = ("overrides.json", "playlog.json", "sessions.json")  # each profile's own (accounts.json: only when asked)
+BACKUP_TYPES = {"config.json": dict, "profiles.json": dict, "display-games.json": dict, "quickresume.json": list, "hud.json": dict,
+                "hud-card.json": dict, "overrides.json": dict, "playlog.json": dict, "sessions.json": list, "accounts.json": dict,
+                "profile.json": dict, "manifest.json": dict}
+BACKUP_IMG = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+BACKUP_MAX_JSON, BACKUP_MAX_IMG, BACKUP_MAX_TOTAL, BACKUP_MAX_MEMBERS = 5 * 1024 ** 2, 20 * 1024 ** 2, 300 * 1024 ** 2, 5000
+_HEX8 = r"[0-9a-f]{8}"
+# Every member a backup may hold, by pattern: anything else is refused, so a crafted zip can't put a file anywhere else
+BACKUP_MEMBER = re.compile(
+    r"manifest\.json|(?:config|profiles|display-games|quickresume|hud|hud-card)\.json"
+    rf"|profiles/(?:main|{_HEX8})/(?:overrides|playlog|sessions|accounts)\.json"
+    rf"|profiles/{_HEX8}/profile\.json"
+    rf"|profiles/(?:main|{_HEX8})/avatar\.(?:png|jpg|jpeg|webp|gif)"
+    r"|art/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,150}\.(?:png|jpg|jpeg|webp|gif)", re.ASCII)
+BACKUP_DEVICES = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?", re.I)  # names Windows opens as devices
+BACKUP_UNDO_KEEP = 2
+
+
+def backup_locks():
+    """The locks a profile switch takes, and the config's: nothing changes these files while they are read or replaced."""
+    import contextlib
+    stack = contextlib.ExitStack()
+    for lock in (PROFILE_LOCK, CONFIG_LOCK, GOG_LOCK, EPIC_LOCK, OVERRIDES_LOCK, SESSION_LOCK, PLAYLOG_LOCK):
+        stack.enter_context(lock)
+    return stack
+
+
+def replace_retry(src, dst):
+    for attempt in range(20):  # (Windows briefly refuses while another program reads the file)
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+
+
+def make_backup(folder, accounts=False):
+    """Writes UltraFrontEnd-backup-<date>.zip into `folder` (never over an earlier one) and says what it holds."""
+    import zipfile
+    if not isinstance(folder, str) or not os.path.isdir(folder):
+        raise ValueError("That folder isn't there any more")
+    with backup_locks():
+        entries, blobs, skipped, total, profiles = [], {}, 0, 0, []  # entries: (member name, file); blobs: members made here
+        art = set()
+
+        def add(member, path, limit):
+            nonlocal skipped, total
+            size = os.path.getsize(path)
+            if size > limit:
+                if member.startswith("art/") or "avatar." in member:
+                    skipped += 1  # (a picture too big to restore is left out, and counted)
+                    return False
+                raise ValueError(f"{os.path.basename(path)} is too big to put in a backup")
+            total += size
+            entries.append((member, path))
+            return True
+
+        for name in BACKUP_SHARED:
+            if os.path.isfile(os.path.join(DATA, name)):
+                add(name, os.path.join(DATA, name), BACKUP_MAX_JSON)
+        if not os.path.isfile(os.path.join(DATA, "config.json")):  # (nothing saved yet: a restore still wants the file)
+            blobs["config.json"] = "{}"
+        listed = load("profiles.json", {})
+        listed = listed if isinstance(listed, dict) else {}
+        if not os.path.isfile(os.path.join(DATA, "profiles.json")) or listed.get("profiles", []) != profile_ids():  # no file, or one naming a profile that is gone: the list a restore can match
+            blobs["profiles.json"] = json.dumps({**listed, "profiles": profile_ids(), "active": listed.get("active") if listed.get("active") in profile_ids() else ""}, indent=1)
+            entries[:] = [e for e in entries if e[0] != "profiles.json"]
+        for pid in ["", *profile_ids()]:
+            base, tag = profile_folder(pid), pid or "main"
+            profiles.append({"id": tag, "name": str(profile(pid).get("name") or "")[:32]})
+            for name in [*BACKUP_OWN, *(["accounts.json"] if accounts else []), *(["profile.json"] if pid else [])]:
+                if os.path.isfile(os.path.join(base, name)):
+                    add(f"profiles/{tag}/{name}", os.path.join(base, name), BACKUP_MAX_JSON)
+            for pic in sorted(glob.glob(os.path.join(base, "avatar.*"))):
+                if os.path.splitext(pic)[1].lower() in BACKUP_IMG:
+                    add(f"profiles/{tag}/avatar{os.path.splitext(pic)[1].lower()}", pic, BACKUP_MAX_IMG)
+                    break
+            # the artwork this profile chose (covers, backgrounds, logos: set_art): what overrides.json names, no downloaded copies
+            for o in (load("overrides.json", {}, base) or {}).values():
+                for key in ("cover", "coverStill", "hero", "logo"):
+                    n = o.get(key) if isinstance(o, dict) else None
+                    if isinstance(n, str) and BACKUP_MEMBER.fullmatch("art/" + n) and ".." not in n and not BACKUP_DEVICES.fullmatch(n):
+                        art.add(n)
+        for n in sorted(art):
+            if os.path.isfile(os.path.join(ART_DIR, n)):
+                add("art/" + n, os.path.join(ART_DIR, n), BACKUP_MAX_IMG)
+        if total > BACKUP_MAX_TOTAL:
+            raise ValueError("Your settings and artwork are too big for one backup file")
+        manifest = {"format": BACKUP_FORMAT, "app": VERSION, "date": time.strftime("%Y-%m-%d %H:%M"), "accounts": bool(accounts),
+                    "profiles": profiles, "files": len(entries), "skippedArt": skipped}
+        stem = "UltraFrontEnd-backup-" + time.strftime("%Y-%m-%d")
+        target = next(p for p in (os.path.join(folder, stem + ("" if n == 1 else f"-{n}") + ".zip") for n in range(1, 1000)) if not os.path.exists(p))
+        part = target + ".part"
+        try:
+            with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("manifest.json", json.dumps(manifest, indent=1))
+                for member, text in blobs.items():
+                    zf.writestr(member, text)
+                for member, path in entries:
+                    zf.write(path, member)
+            os.replace(part, target)
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
+    return {"file": target, "name": os.path.basename(target), "profiles": len(profiles), "accounts": bool(accounts), "skipped": skipped}
+
+
+def backup_read(path, stage):
+    """Checks a backup zip all the way and writes its members into `stage` (a new folder), never anywhere else. Raises
+    ValueError with a plain sentence for anything that isn't a backup this version can restore."""
+    import zipfile
+    try:
+        zf = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError):
+        raise ValueError("That isn't an Ultra Front End backup")
+    with zf:
+        infos = zf.infolist()
+        if len(infos) > BACKUP_MAX_MEMBERS:
+            raise ValueError("That file holds too many items to be a backup")
+        files = [i for i in infos if not i.filename.endswith("/")]
+        if len({i.filename.lower() for i in files}) != len(files):
+            raise ValueError("That backup lists the same file twice, so it wasn't used")
+        first = next((i for i in files if i.filename == "manifest.json"), None)
+        if not first:
+            raise ValueError("That isn't an Ultra Front End backup (it has no manifest)")
+        if first.file_size > 1024 ** 2:
+            raise ValueError("That backup's manifest is too big, so it wasn't used")
+        try:
+            manifest = json.loads(zf.read(first).decode("utf-8"))
+        except (ValueError, zipfile.BadZipFile):
+            raise ValueError("That backup's manifest can't be read, so it wasn't used")
+        fmt = manifest.get("format") if isinstance(manifest, dict) else None
+        if not isinstance(fmt, int) or isinstance(fmt, bool) or fmt < 1:
+            raise ValueError("That isn't an Ultra Front End backup (its manifest isn't one)")
+        if fmt > BACKUP_FORMAT:
+            raise ValueError("That backup was made by a newer Ultra Front End. Update this one, then restore it")
+        mp = manifest.get("profiles")
+        if not (isinstance(mp, list) and 1 <= len(mp) <= 500 and all(isinstance(p, dict) and isinstance(p.get("id"), str) for p in mp)):
+            raise ValueError("That backup's profile list is damaged, so it wasn't used")
+        ids = [p["id"] for p in mp]
+        if ids[0] != "main" or len(set(ids)) != len(ids) or not all(i == "main" or re.fullmatch(_HEX8, i) for i in ids):
+            raise ValueError("That backup's profile list is damaged, so it wasn't used")
+        accounts = manifest.get("accounts")
+        if not isinstance(accounts, bool):
+            raise ValueError("That backup's manifest is damaged, so it wasn't used")
+        total = 0
+        for i in infos:
+            n = i.filename
+            if n.endswith("/"):  # a folder entry: nothing is made from it, but a known one is no harm
+                if i.file_size or not re.fullmatch(rf"(?:profiles|art|profiles/(?:main|{_HEX8}))/", n, re.ASCII):
+                    raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+                continue
+            if "\\" in i.orig_filename or n.startswith("/") or ".." in n or ":" in n or not BACKUP_MEMBER.fullmatch(n):
+                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+            if n.startswith("art/") and BACKUP_DEVICES.fullmatch(n[4:]):
+                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+            m = re.match(r"profiles/(main|[0-9a-f]{8})/", n)
+            if m and m.group(1) not in ids:
+                raise ValueError("That backup holds a profile its manifest doesn't list, so it wasn't used")
+            if n.endswith("accounts.json") and not accounts:
+                raise ValueError("That backup holds sign-ins its manifest doesn't mention, so it wasn't used")
+            if i.flag_bits & 0x1 or (i.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+            if i.file_size > (BACKUP_MAX_JSON if n.endswith(".json") else BACKUP_MAX_IMG):
+                raise ValueError("That backup holds a file that is too big, so it wasn't used")
+            total += i.file_size
+            if total > BACKUP_MAX_TOTAL:
+                raise ValueError("That backup is too big, so it wasn't used")
+        names = {i.filename for i in files}
+        for need in ("config.json", "profiles.json"):
+            if need not in names:
+                raise ValueError(f"That backup has no {need}, so it wasn't used")
+        for pid in ids[1:]:
+            if f"profiles/{pid}/profile.json" not in names:
+                raise ValueError("That backup is missing a profile's details, so it wasn't used")
+        # read each member (counting what really comes out, not what the directory says) into the staging folder
+        os.makedirs(stage)
+        staged, got, art = {}, 0, 0
+        for k, i in enumerate(files):
+            limit = BACKUP_MAX_JSON if i.filename.endswith(".json") else BACKUP_MAX_IMG
+            out = os.path.join(stage, f"{k}.part")
+            try:
+                with zf.open(i) as src, open(out, "wb") as dst:
+                    size = 0
+                    while True:
+                        chunk = src.read(1024 * 256)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        got += len(chunk)
+                        if size > limit or got > BACKUP_MAX_TOTAL:
+                            raise ValueError("That backup holds a file that is too big, so it wasn't used")
+                        dst.write(chunk)
+            except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
+                raise ValueError("That backup is damaged, so it wasn't used")
+            if i.filename.endswith(".json"):
+                try:
+                    with open(out, "rb") as f:
+                        data = json.loads(f.read().decode("utf-8"))
+                except (ValueError, RecursionError):
+                    raise ValueError(f"{os.path.basename(i.filename)} in that backup is damaged, so it wasn't used")
+                if not isinstance(data, BACKUP_TYPES[os.path.basename(i.filename)]):
+                    raise ValueError(f"{os.path.basename(i.filename)} in that backup is damaged, so it wasn't used")
+            else:
+                with open(out, "rb") as f:
+                    head = f.read(12)
+                if not (head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")) or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")):
+                    raise ValueError(f"{os.path.basename(i.filename)} in that backup isn't a picture, so it wasn't used")
+                art += i.filename.startswith("art/")
+            staged[i.filename] = out
+    # profiles.json must list the profiles the manifest does; a stale "active" one falls back to the first profile
+    with open(staged["profiles.json"], encoding="utf-8") as f:
+        listed = json.load(f)
+    if listed.get("profiles", []) != ids[1:]:
+        raise ValueError("That backup's profile list doesn't match its files, so it wasn't used")
+    active = listed.get("active", "")
+    if active not in ["", *ids[1:]]:
+        active = ""
+        with open(staged["profiles.json"], "w", encoding="utf-8") as f:
+            json.dump({**listed, "active": ""}, f, indent=1)
+    names = [str(p.get("name") or "")[:32] or "Player" for p in mp]
+    return {"staged": staged, "ids": ids, "accounts": accounts, "active": active,
+            "summary": {"date": str(manifest.get("date") or "")[:20], "app": str(manifest.get("app") or "")[:20], "profiles": names,
+                        "accounts": accounts, "art": art}}
+
+
+def backup_stage_folder():
+    """A new staging folder in the data folder (same drive as what it will replace); older ones a crash left are removed."""
+    for old in glob.glob(os.path.join(DATA, "restore-stage-*")):
+        shutil.rmtree(old, ignore_errors=True)
+    return os.path.join(DATA, f"restore-stage-{os.getpid()}-{int(time.time() * 1000)}")
+
+
+def backup_inspect(path):
+    """What a backup holds, for the page to show before it asks. All of it is checked (and nothing is kept)."""
+    stage = backup_stage_folder()
+    try:
+        return backup_read(path, stage)["summary"]
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def backup_undo_folders():
+    """The restore-undo folders, newest first: [(when, folder)]."""
+    found = []
+    for folder in glob.glob(os.path.join(DATA, "restore-undo-*")):
+        try:
+            with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
+                found.append((float(json.load(f).get("at", 0)), folder))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return sorted(found, reverse=True)
+
+
+def backup_status():
+    undo = backup_undo_folders()
+    return {"undo": {"at": undo[0][0]} if undo else None}
+
+
+def backup_rel(rel):
+    """A path under DATA from a relative name, or an error when the name leads anywhere else."""
+    full = os.path.normpath(os.path.join(DATA, rel))
+    if os.path.isabs(rel) or not full.startswith(os.path.normpath(DATA) + os.sep):
+        raise ValueError("A path in the undo folder points outside the data folder")
+    return full
+
+
+def backup_missing(cfg):
+    """The folders and programs a restored config.json names that aren't on this PC (it may be another PC)."""
+    paths = [cfg.get("romRoot")]
+    for lib in cfg.get("libraries") or []:
+        if isinstance(lib, dict):
+            paths += [lib.get("path"), lib.get("emulator")]
+    for emu in (cfg.get("emulators") or {}).values():
+        if isinstance(emu, dict):
+            paths.append(emu.get("path"))
+    out = []
+    for p in paths:
+        if isinstance(p, str) and p and p not in out and not os.path.exists(p):
+            out.append(p)
+    return out[:50]
+
+
+def backup_adopt(pid):
+    """What a profile switch does after the files change: the profile in use, and nothing kept in memory from the last one."""
+    PROFILE.update(id=pid, gen=PROFILE["gen"] + 1)
+    forget_profile()
+    threading.Thread(target=scan, args=[True], daemon=True).start()
+
+
+def restore_backup(path):
+    """Replaces the settings with a backup's. Everything is checked first; what is replaced is kept for an undo."""
+    busy = busy_with()
+    if busy:
+        raise ValueError(BUSY_FIRST[busy] + ", then try again")
+    stage = backup_stage_folder()
+    try:
+        with PROFILE_LOCK:
+            info = backup_read(path, stage)
+            with backup_locks():
+                busy = busy_with()
+                if busy:
+                    raise ValueError(BUSY_FIRST[busy] + ", then try again")
+                incoming = {}  # where it goes (relative to DATA) -> its staged file
+                for member, src in info["staged"].items():
+                    m = re.fullmatch(r"profiles/(main|[0-9a-f]{8})/(.+)", member)
+                    if not m:
+                        incoming[member] = src
+                    elif m.group(1) == "main":
+                        incoming[m.group(2)] = src
+                    else:
+                        incoming[f"profiles/{m.group(1)}/{m.group(2)}"] = src
+                incoming.pop("manifest.json")
+                have = lambda rel: os.path.isfile(os.path.join(DATA, rel))
+                replace = {rel for rel in incoming if have(rel)}  # (written over)
+                gone = [p for p in profile_ids() if p not in info["ids"]]  # profiles that aren't in the backup: moved aside whole
+                ours = set(BACKUP_OWN) | ({"accounts.json"} if info["accounts"] else set())
+                caches = (PROFILE_FILES - ours - {"accounts.json"}) if info["accounts"] else set()  # (a cache of the accounts that were)
+                for tag in info["ids"]:
+                    base = "" if tag == "main" else f"profiles/{tag}/"
+                    for name in [*ours, *caches, *(["profile.json"] if base else [])]:
+                        for rel in (base + name, base + name + ".bak"):
+                            if have(rel):
+                                replace.add(rel)
+                    folder = DATA if tag == "main" else profile_folder(tag)
+                    for pic in glob.glob(os.path.join(folder, "avatar.*")):
+                        replace.add(base + os.path.basename(pic))
+                for name in BACKUP_SHARED:
+                    for rel in (name, name + ".bak"):
+                        if have(rel):
+                            replace.add(rel)
+                art_gone = [os.path.relpath(f, DATA).replace(os.sep, "/") for pid in gone for f in glob.glob(os.path.join(ART_DIR, pid + "-*")) if os.path.isfile(f)]
+                added = sorted(rel for rel in incoming if rel not in replace)
+                added_dirs = [f"profiles/{t}" for t in info["ids"][1:] if not os.path.isdir(profile_folder(t))]
+                undo = os.path.join(DATA, "restore-undo-" + time.strftime("%Y%m%d-%H%M%S"))
+                while os.path.exists(undo):
+                    undo += "-x"
+                try:
+                    os.makedirs(undo)
+                    for rel in sorted(replace) + art_gone:
+                        os.makedirs(os.path.dirname(os.path.join(undo, rel)), exist_ok=True)
+                        shutil.copy2(os.path.join(DATA, rel), os.path.join(undo, rel))
+                    with open(os.path.join(undo, "undo.json"), "w", encoding="utf-8") as f:
+                        json.dump({"at": time.time(), "added": added, "addedDirs": added_dirs, "movedDirs": [f"profiles/{p}" for p in gone],
+                                   "was": PROFILE["id"]}, f, indent=1)
+                    for p in gone:  # (a profile that isn't in the backup is kept whole in the undo folder, not deleted)
+                        os.makedirs(os.path.join(undo, "profiles"), exist_ok=True)
+                        shutil.move(profile_folder(p), os.path.join(undo, "profiles", p))
+                    for rel in art_gone:
+                        os.remove(os.path.join(DATA, rel))
+                    for rel in sorted(replace):
+                        if rel not in incoming:
+                            os.remove(os.path.join(DATA, rel))
+                    for rel, src in incoming.items():
+                        dest = os.path.join(DATA, rel)
+                        os.makedirs(os.path.dirname(dest), exist_ok=True)
+                        replace_retry(src, dest)
+                except BaseException as e:  # nothing half done: what was replaced goes back
+                    try:
+                        backup_undo_apply(undo)
+                    except Exception:
+                        pass
+                    shutil.rmtree(undo, ignore_errors=True)
+                    if isinstance(e, (OSError, shutil.Error)):
+                        raise ValueError("The restore couldn't finish, so your settings were put back as they were. Close other programs that may hold them, then try again")
+                    raise
+                for old in backup_undo_folders()[BACKUP_UNDO_KEEP:]:
+                    shutil.rmtree(old[1], ignore_errors=True)
+                backup_adopt(info["active"])
+                missing = backup_missing(load("config.json", {}))
+        return {"missing": missing, "accounts": info["accounts"], "profile": info["active"]}
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def backup_undo_apply(folder):
+    """Puts back what the restore in `folder` replaced and takes away what it added."""
+    with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    for rel in meta.get("added") or []:
+        try:
+            os.remove(backup_rel(rel))
+        except FileNotFoundError:
+            pass
+    for rel in meta.get("addedDirs") or []:
+        if re.fullmatch(rf"profiles/{_HEX8}", rel):
+            shutil.rmtree(backup_rel(rel), ignore_errors=True)
+    for rel in meta.get("movedDirs") or []:
+        if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(os.path.join(folder, rel)):
+            os.makedirs(os.path.join(DATA, "profiles"), exist_ok=True)
+            shutil.rmtree(backup_rel(rel), ignore_errors=True)
+            shutil.move(os.path.join(folder, rel), backup_rel(rel))
+    for root, dirs, files in os.walk(folder):
+        for name in files:
+            src = os.path.join(root, name)
+            rel = os.path.relpath(src, folder).replace(os.sep, "/")
+            if rel == "undo.json":
+                continue
+            dest = backup_rel(rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            tmp = dest + ".undo.tmp"
+            shutil.copy2(src, tmp)
+            replace_retry(tmp, dest)
+
+
+def restore_undo():
+    """Brings back the settings from before the last restore."""
+    busy = busy_with()
+    if busy:
+        raise ValueError(BUSY_FIRST[busy] + ", then try again")
+    with PROFILE_LOCK, backup_locks():
+        found = backup_undo_folders()
+        if not found:
+            raise ValueError("There's no restore to undo")
+        busy = busy_with()
+        if busy:
+            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        try:
+            backup_undo_apply(found[0][1])
+        except (OSError, shutil.Error):
+            raise ValueError("The undo couldn't finish. Close other programs that may hold your settings, then try again")
+        shutil.rmtree(found[0][1], ignore_errors=True)
+        listed = load("profiles.json", {})
+        active = listed.get("active") if isinstance(listed, dict) else ""
+        backup_adopt(active if active in profile_ids() else "")
+    return {"profile": PROFILE["id"]}
 
 
 def note_start():

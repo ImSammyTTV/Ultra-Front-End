@@ -3638,6 +3638,7 @@ async function openPanel(view = P.cat || SETTINGS[0].id) {  // the category used
   renderPanel(); followQueue();
 }
 function closePanel() {
+  if (BK.done) { BK.done = null; return profileReload(); }  // a restore's note was open: the page starts again with the restored settings
   P.br?.resolve(null); P.br = null; P.open = false; P.game = null; P.mapping = false; P.setup = false; P.returnTo = null; P.lastFocus = {}; P.pick = null; P.listPlain = null;
   document.body.classList.remove('panel-open', 'settings-page', 'setup-mode'); document.activeElement?.blur?.();
   // what was typed belongs to this visit: kept, the next game's artwork search opened with this one's name in the box
@@ -3667,6 +3668,7 @@ function panelItems() {
     { kind: 'info', label: 'Open-source licences', sub: 'MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com' },
     { kind: 'info', label: 'Helper', sub: API ? `Running on ${HERE} (${location.host})` : 'Not running: start the frontend with Start Frontend.bat' },
     ...(API ? [{ kind: 'row', label: 'Run the setup guide again', sub: 'Privacy choices, name, icon, time zone, accounts and games', act: openSetup }] : []),
+    ...backupRows(),
   ];
   if (!API) return [{ kind: 'note', label: 'Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.' }];
   if (!d) return [{ kind: 'note', label: 'Loading…' }];
@@ -4259,6 +4261,67 @@ function brItems() {
     ...b.files.map(f => ({ kind: 'row', key: 'br-' + f.path, ic: icon(b.ic || 'image'), label: f.name, act: () => brDone(f.path) })),
     ...(!b.dirs.length && !b.files.length && b.path ? [{ kind: 'note', label: b.kind === 'dir' ? 'No folders in here' : 'No folders or matching files in here' }] : []),
     { kind: 'row', key: 'br-cancel', label: 'Cancel', act: () => brDone(null) },
+  ];
+}
+
+// ---------- back up and restore settings (Settings › About) ----------
+// A backup is one zip in a folder you choose. Sign-ins are in it only when asked. A restore shows what the file holds and
+// asks twice, then the page starts again (the helper keeps what was replaced, so the last restore can be undone).
+const BK = { accounts: false, loaded: false, undo: null, path: '', info: null, done: null };
+async function bkLoad() {
+  BK.loaded = true;
+  try { BK.undo = (await api('/api/restore', { action: 'status' })).undo; } catch {}
+  if (P.open && P.view === 'about') renderPanel();
+}
+async function bkMake() {
+  const path = await pickPath('dir', 'Choose where to save the backup', null, null, 'Documents is a good place');
+  if (path === null) return;
+  const r = await work(api('/api/backup', { path, accounts: BK.accounts }), null, null, true);
+  if (r) toast(`Saved ${r.name}${r.accounts ? '. It holds your sign-ins, so keep it private' : ''}${r.skipped ? `. ${r.skipped} picture${r.skipped === 1 ? ' was' : 's were'} too big to include` : ''}`, 8000);
+}
+async function bkChoose() {
+  const path = await pickPath('file', 'Choose a backup to restore', ['.zip'], 'folder');
+  if (path === null) return;
+  try { BK.info = await api('/api/restore', { action: 'inspect', path }); BK.path = path; } catch (e) { return toast(e.message, 6000); }
+  P.confirm = null; P.focusKey = 'bk-go'; renderPanel();  // (the rows it adds are below the screen: go to them)
+}
+async function bkRestore() {
+  const r = await work(api('/api/restore', { action: 'restore', path: BK.path }), null, null, true);
+  if (!r) return;
+  BK.info = null; BK.undo = { at: Date.now() / 1000 };
+  const notes = [...(r.accounts ? [] : ['Your accounts weren’t in the backup: connect them again in Settings › Accounts.']),
+    ...(r.missing.length ? [`These folders or programs from the backup aren’t on this PC, so set them up again: ${r.missing.slice(0, 6).join('; ')}${r.missing.length > 6 ? ` and ${r.missing.length - 6} more` : ''}.`] : [])];
+  if (!notes.length) { toast('Settings restored'); return profileReload(); }
+  BK.done = { title: 'Settings restored', notes }; P.focusKey = 'bk-continue'; renderPanel();
+}
+async function bkUndo() {
+  const r = await work(api('/api/restore', { action: 'undo' }), null, null, true);
+  if (r) { toast('Your settings from before the restore are back'); profileReload(); }
+}
+function backupRows() {
+  if (!API) return [];
+  if (!BK.loaded) bkLoad();
+  if (BK.done) return [{ kind: 'head', label: BK.done.title }, ...BK.done.notes.map(label => ({ kind: 'note', label })),
+    { kind: 'row', key: 'bk-continue', label: 'Continue', primary: true, act: profileReload }];
+  const i = BK.info, c = P.confirm;
+  return [
+    { kind: 'head', label: 'Back up and restore' },
+    { kind: 'row', key: 'bk-acc', label: 'Include account sign-ins', value: onOff(BK.accounts), warn: BK.accounts,
+      sub: BK.accounts ? 'The backup file then lets anyone who has it use those accounts, so keep it private' : 'Off: after a restore you connect your accounts again',
+      act: () => { BK.accounts = !BK.accounts; renderPanel(); } },
+    { kind: 'row', key: 'bk-make', ic: icon('folder'), label: 'Back up settings', sub: 'Settings, profiles, favourites, play time and the artwork you chose, in one file', act: bkMake },
+    { kind: 'row', key: 'bk-choose', ic: icon('folder'), label: 'Restore settings', sub: 'Choose a backup file', act: bkChoose },
+    ...(i ? [
+      { kind: 'note', label: `${BK.path.split(/[\\/]/).pop()}: made ${i.date} by version ${i.app}. Profiles: ${i.profiles.join(', ')}. ${i.accounts ? 'It includes account sign-ins.' : 'It has no account sign-ins.'}` },
+      { kind: 'row', key: 'bk-go', label: c === 'bk-2' ? 'Replace my settings now' : 'Replace my current settings with this backup', warn: !!c,
+        sub: c === 'bk-2' ? `Last check: your settings, profiles, favourites and play time here are replaced. Press ${btn('a', 1)} to restore`
+          : c === 'bk-1' ? `This replaces your current settings. Press ${btn('a', 1)} again to go on` : 'Replaces your current settings',
+        act: () => c === 'bk-2' ? (P.confirm = null, bkRestore()) : (P.confirm = c === 'bk-1' ? 'bk-2' : 'bk-1', renderPanel()) },
+      { kind: 'row', key: 'bk-no', label: 'Don’t restore', act: () => { BK.info = null; P.confirm = null; renderPanel(); } },
+    ] : []),
+    ...(BK.undo ? [{ kind: 'row', key: 'bk-undo', label: 'Undo the last restore', warn: c === 'bk-undo',
+      sub: c === 'bk-undo' ? `Brings back what the restore replaced. Press ${btn('a', 1)} again` : 'Brings back the settings from before it',
+      act: () => c === 'bk-undo' ? (P.confirm = null, bkUndo()) : (P.confirm = 'bk-undo', renderPanel()) }] : []),
   ];
 }
 
