@@ -1428,6 +1428,7 @@
   "Do not disturb is off": "Nicht stören ist aus",
   "{h} h {m} min": "{h} Std. {m} Min.",
   "{n} min": "{n} Min.",
+  "{time} to full": "{time} bis voll",
   "{name} is playing {game}": "{name} spielt {game}",
   "{n} online": "{n} online",
   "Nobody online": "Niemand online",

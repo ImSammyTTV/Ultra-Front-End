@@ -1428,6 +1428,7 @@
   "Do not disturb is off": "Ne pas déranger est désactivé",
   "{h} h {m} min": "{h} h {m} min",
   "{n} min": "{n} min",
+  "{time} to full": "{time} avant charge complète",
   "{name} is playing {game}": "{name} joue à {game}",
   "{n} online": "{n} en ligne",
   "Nobody online": "Personne en ligne",
