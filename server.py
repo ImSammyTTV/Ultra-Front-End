@@ -7714,6 +7714,30 @@ def perf_mode_view():
     return {"mode": hud_mode()}
 
 
+def drop_old_frame_tool():
+    """The frame tool older versions downloaded into data/tools is no longer used: its file goes. A copy an older version
+    left running (it outlives the app that started it) keeps the file open, so that one process, found by its full path, is
+    ended first. Nothing else in the folder is touched."""
+    for old in glob.glob(os.path.join(DATA, "tools", "PresentMon*.exe")):
+        try:
+            os.remove(old)
+            continue
+        except OSError:
+            pass
+        try:
+            script = "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:UFE_OLD_TOOL } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env={**os.environ, "UFE_OLD_TOOL": os.path.abspath(old)},
+                           capture_output=True, timeout=30, creationflags=0x08000000)
+            time.sleep(1)
+            os.remove(old)
+            import ctypes
+            import hud
+            if hud.FRAMES["state"] != "on":  # the trace session it left going (Windows keeps one after its program is gone), unless the app's own reader has it by now
+                hud._adv().ControlTraceW(0, hud.SESSION, ctypes.byref(hud._props()), 1)
+        except Exception:
+            pass  # the next start tries again
+
+
 def hud_mode(cycle=False, mode=None):
     import hud
     if isinstance(mode, str) and (mode in hud.MODES or mode in hud.ALIASES):  # one chosen from the list in Settings ("full" is the detailed panel's old name)
@@ -19458,11 +19482,7 @@ def main():
             try:
                 import hud
                 hud.T = T  # the panel's words in the language the page last reported
-                for old in glob.glob(os.path.join(DATA, "tools", "PresentMon*.exe")):  # the frame tool older versions downloaded, no longer used
-                    try:
-                        os.remove(old)
-                    except OSError:
-                        pass
+                threading.Thread(target=drop_old_frame_tool, daemon=True).start()
                 hud.start(hud_visible, load("hud.json", {}).get("mode"), hud_look, hud_battery)
             except Exception:
                 log_error()
