@@ -97,12 +97,17 @@ if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.us
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
 const applyScale = () => document.documentElement.style.setProperty('--scale', uiScale());
 applyScale();
+// Settings › General › Accent colour: the highlight and the home backdrop's tints are set by styles.css for each name, under :root[data-accent]
+const ACCENTS = [['blue', 'Blue'], ['violet', 'Violet'], ['emerald', 'Emerald'], ['amber', 'Amber'], ['rose', 'Rose'], ['ice', 'Ice white']];
+const accentId = () => ACCENTS.some(a => a[0] === S.accent) ? S.accent : 'blue';
+const applyAccent = () => document.documentElement.dataset.accent = accentId();
+applyAccent();  // here, before the first paint
 // Selection is remembered per tab, by game id, so it survives rescans.
 const idx = () => Math.max(0, S.list.findIndex(g => g.id === S.sel[TABS[S.tab].name]));
 const game = () => S.list[idx()];
@@ -3945,7 +3950,7 @@ function panelItems() {
     { kind: 'row', ic: icon('bolt'), label: 'Intro', value: onOff(introOn()), sub: 'The short animation and sound when the frontend opens',
       act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
     { kind: 'row', ic: icon('bolt'), label: 'Outro', value: onOff(outroEnabled()), sub: 'The short animation and sound when the frontend closes', act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
-    { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the soft blue backdrop', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
+    { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the soft backdrop', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
     { kind: 'row', label: 'Review scores', value: scoresOn === 4 ? 'All' : scoresOn ? `${scoresOn} of 4` : 'Off', sub: 'Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic', act: () => setView('scores') },
     { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
     ...(ON_ANDROID ? [] : [{ kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') }]),
@@ -3969,6 +3974,10 @@ function panelItems() {
       sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') }]),
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
+    { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: 'Accent colour', value: ACCENTS.find(a => a[0] === accentId())[1], sub: `Press left or right, or ${btn('a')}, to change the colour of the highlight`,
+      adjust: dx => setAccent(dx), act: () => setAccent(1) },
+    { kind: 'row', label: 'Dim when idle', value: dimMinutes() ? `${dimMinutes()} minutes` : 'Off', sub: 'Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it',
+      adjust: dx => setDim(dx), act: () => setDim(1, true) },
     { kind: 'row', label: 'Platform icons', value: onOff(S.tabIcons !== false), sub: 'Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar', act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
     { kind: 'row', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right of every screen', act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
@@ -4612,6 +4621,15 @@ function setUiVolume(change) {
   S.uiVolume = clamp((S.uiVolume ?? 60) + change, 0, 100); S.sound = true;  // changing the level while they're off switches them on
   save(); tick(760, .08); renderPanel();  // the tick lets you hear the new level
 }
+function setAccent(step) {
+  S.accent = ACCENTS[(ACCENTS.findIndex(a => a[0] === accentId()) + step + ACCENTS.length) % ACCENTS.length][0];
+  applyAccent(); save(); tick(760, .08); renderPanel();
+}
+function setDim(step, wrap) {  // left and right stop at the ends, A goes round
+  const i = DIM_STEPS.indexOf(dimMinutes()) + step;
+  S.dimMin = DIM_STEPS[wrap ? (i + DIM_STEPS.length) % DIM_STEPS.length : clamp(i, 0, DIM_STEPS.length - 1)];
+  save(); tick(760, .08); renderPanel();
+}
 function setUiScale(change) {
   S.uiScale = Math.round(clamp(uiScale() + change, SCALE.min, SCALE.max) * 100) / 100;
   applyScale(); save(); tick(760, .08); renderPanel();
@@ -5038,9 +5056,46 @@ strip.addEventListener('click', e => {
   S.zone = 0;
   if (i === idx()) activate(); else { select(i); tick(760, .035, .022); save(); update(); }
 });
+// ---------- idle dimming (Settings › General › Dim when idle) ----------
+// lastActive (above) is the last press, touch, mouse move or wheel turn, from the controller helper, the browser's pad or the keys.
+// The first input after dimming only wakes: it is kept from the page, and a pad press that was already down is ignored a moment.
+const DIM_STEPS = [0, 2, 5, 10, 20];
+const dimMinutes = () => DIM_STEPS.includes(S.dimMin) ? S.dimMin : 5;
+let dimmed = false, dimWokeAt = -1e9, dimMove = 0, dimVideos = [];
+const dimBusy = () => RUN.size || WALLPAPER || P.setup || P.working || S.busy || SC.shown || queueTimer || INTRO.open || PT.open;
+function dimOn() {
+  dimmed = true; awake = false;  // the scenery and the floating cover stop drawing
+  const c = $('#dimclock'), r = $('#clock').getBoundingClientRect();
+  c.style.transition = 'none'; c.style.transform = `translate(${r.left}px, ${r.top}px)`; c.offsetWidth; c.style.transition = '';  // starts where the clock was
+  const drift = () => { c.style.transform = `translate(${5 + Math.random() * 82}vw, ${6 + Math.random() * 86}vh)`; };
+  setTimeout(drift, 50); dimMove = setInterval(drift, 60000);
+  dimVideos = [...document.querySelectorAll('video')].filter(v => !v.paused); dimVideos.forEach(v => v.pause());
+  document.body.classList.add('dim');
+}
+function dimOff(byInput) {
+  if (!dimmed) return;
+  dimmed = false; clearInterval(dimMove); document.body.classList.remove('dim');
+  if (byInput) dimWokeAt = performance.now();
+  dimVideos.forEach(v => v.play?.().catch(() => {})); dimVideos = [];
+  lastActive = Date.now(); wake();
+}
+setInterval(() => {
+  if (dimmed) return void (dimBusy() && dimOff());  // a game started, or something to watch began
+  const m = dimMinutes();
+  if (!m || dimBusy() || document.hidden || !document.hasFocus()) return;
+  if (V.youtube?.getPlayerState?.() === 1 || [...document.querySelectorAll('video:not([loop])')].some(v => !v.paused && !v.ended)) lastActive = Date.now();  // watching is use
+  if (Date.now() - lastActive > m * 60000) dimOn();
+}, 5000);
+// Any input while dimmed wakes the screen and goes no further (capture: before every other handler)
+['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel', 'touchstart', 'touchend'].forEach(t => addEventListener(t, e => {
+  if (!dimmed && performance.now() - dimWokeAt > 400) return;
+  if (dimmed && !/^(key|mouse|pointer|touch)up$/.test(t)) dimOff(true);
+  e.stopImmediatePropagation(); e.preventDefault();
+}, { capture: true, passive: false }));
+addEventListener('focus', () => dimOff());  // coming back to the window
 let idleT;
 let mouseAt = null;  // a window opening under a still pointer fires one move: only real movement shows it
-addEventListener('mousemove', e => { const at = e.screenX + ',' + e.screenY, first = !mouseAt, same = at === mouseAt; mouseAt = at; if (first || same) return; pointerUsed(true); document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); });
+addEventListener('mousemove', e => { const at = e.screenX + ',' + e.screenY, first = !mouseAt, same = at === mouseAt; mouseAt = at; if (first || same) return; pointerUsed(true); dimOff(true); document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); });
 // The mouse's own Back button works like B everywhere, so a mouse can leave pages that have nothing to click to close them
 addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); safely(() => inputFrom('mouse', 'back')); } });
 // Touch and mouse: one round back button over every page and menu, doing what B does on the top one. It shows once a
@@ -5123,6 +5178,8 @@ function wallpaperKey(a) {
 const LAST_INPUT = {};
 let lastSrc = null;  // 'key', 'xinput', 'pad' or 'mouse': A on a text field opens the on-screen keyboard unless it came from a real keyboard
 function inputFrom(src, act) {
+  if (dimmed) return dimOff(true);  // the first press only wakes the screen
+  if (performance.now() - dimWokeAt < 350) return;  // and a pad button that was already down doesn't act
   wake(); lastActive = Date.now();
   const now = performance.now(), last = LAST_INPUT[act];
   if (last && last.src !== src && now - last.t < 220) return;
@@ -5141,6 +5198,7 @@ function poll() {
   if (gp) {
     const b = n => !!gp.buttons[n]?.pressed, ax = n => gp.axes[n] || 0;
     padSeen = gp.id;
+    if (gp.buttons.some(x => x.pressed) || gp.axes.some(a => Math.abs(a) > .5)) { lastActive = Date.now(); dimOff(true); }  // any pad activity counts, mapped or not, and wakes a dimmed screen
     if (!S.pad && (gp.buttons.some(x => x.pressed) || gp.axes.some(a => Math.abs(a) > .5))) S.pad = true;
     rep('u', b(12) || ax(1) < -.55, t, () => inputFrom('pad', 'up'));
     rep('d', b(13) || ax(1) > .55, t, () => inputFrom('pad', 'down'));
@@ -5177,7 +5235,7 @@ function padLive() {
       return `<b>${esc(p.id)}</b><br>${p.mapping === 'standard' ? 'Standard layout' : 'Non-standard layout: buttons may be mixed up'} · ${p.buttons.length} buttons<br>Pressed now: ${down.length ? down.join(', ') : 'nothing'}`;
     }).join('<br><br>') + keys;
 }
-function clock() { $('#clock').textContent = timeIn(PROFILE.timezone); }
+function clock() { $('#clock').textContent = $('#dimclock').textContent = timeIn(PROFILE.timezone); }
 
 // ---------- boot ----------
 drawButtons();
