@@ -20,7 +20,14 @@ html, body { height: 100%; overflow: hidden; background: #070c1a; color: var(--t
 body.idle, body.idle * { cursor: none !important; }
 
 /* ---------- wallpaper ---------- */
-#world { position: fixed; inset: 0; background: linear-gradient(180deg, #06123a 0%, #12307a 30%, #1f4a96 46%, #10285a 62%, #050c22 100%); filter: saturate(1.2); }
+/* A soft backdrop: deep blue above, a blurred band of light where the row stands, dark below. (The night scenery's
+   layers are still in the page, hidden: SCENERY in app.js.) */
+#world { position: fixed; inset: 0; filter: saturate(1.2); background:
+  radial-gradient(ellipse 46% 15% at 50% 60%, rgba(125, 211, 252, .26), transparent 72%),
+  radial-gradient(ellipse 60% 21% at 24% 58%, rgba(37, 99, 235, .5), transparent 72%),
+  radial-gradient(ellipse 58% 20% at 78% 59%, rgba(14, 165, 233, .34), transparent 72%),
+  linear-gradient(180deg, #081230 0%, #0c1c48 30%, #12306c 50%, #174488 59%, #0c1c44 71%, #060c20 86%, #04070f 100%); }
+#sky, #water, #world .layer { display: none; }
 #world canvas, .layer, #tint, #vignette { position: absolute; }
 #sky { inset: 0; width: 100%; height: 100%; }
 .layer { left: -6vw; width: 112vw; top: 0; height: 100%; background-repeat: no-repeat; background-size: 100% 100%; transition: transform 1.2s var(--ease); will-change: transform; }

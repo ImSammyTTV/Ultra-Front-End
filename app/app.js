@@ -282,7 +282,9 @@ function pine(x, base, h, fill) {
   for (let k = 0; k < 4; k++) { const y = base - h * (k / 4), w = h * .32 * (1 - k / 5); s += poly([[x - w, y], [x, y - h * .42], [x + w, y]], fill); }
   return s + `<rect x="${x - h * .02}" y="${base - 4}" width="${h * .04}" height="${h * .08}" fill="${fill}"/>`;
 }
+const SCENERY = false;  // the night scenery (hills, lake, stars) is switched off: Home's backdrop is the soft blue one in styles.css
 function buildWallpaper() {
+  if (!SCENERY) return;
   const fit = 2700 * innerWidth / innerHeight / (3440 / 1440);
   VW = Math.round(Math.max(1600, fit)); SLICE = fit < 1600;
   const k = VW / 2700;  // places and counts are shares of the 21:9 scene; heights and widths stay in viewBox units
@@ -361,6 +363,7 @@ function sizeCanvases() {
   ripples = Array.from({ length: Math.round(140 * innerWidth / innerHeight * 1440 / 3440) }, () => ({ x: r() * innerWidth, y: innerHeight * (.61 + r() * .28), w: (10 + r() * 60) * k, p: r() * 6.3, f: .5 + r() * 1.2 }));
 }
 function drawWorld(t) {
+  if (!SCENERY) return void (W.raf = 0);
   W.raf = awake ? requestAnimationFrame(drawWorld) : 0;
   if (t - W.last < 28 || S.artBg || covered()) return;
   W.last = t;
@@ -3015,11 +3018,11 @@ function openLocationMenu(g) {
     ...(g.appPath ? [{ label: 'Restore default location', ic: icon('reset'), run: () => changeAppLocation(g, true) }] : []),
   ]);
 }
-// Home background: the selected game's art full screen, or the night scenery (also in Settings › Artwork & info).
+// Home background: the selected game's art full screen, or the soft blue backdrop (also in Settings › Artwork & info).
 async function toggleArtBg() {
   try { const r = await api('/api/options', { artBackground: !S.artBg }); S.artBg = r.options.artBackground; }
   catch (e) { return toast(e.message); }
-  applyBackgroundMode(); toast(S.artBg ? 'Full-screen game art on' : 'Night scenery on');
+  applyBackgroundMode(); toast(S.artBg ? 'Full-screen game art on' : 'Full-screen game art off');
 }
 function openQuick(g) {
   if (!g) return;
@@ -3902,7 +3905,7 @@ function panelItems() {
     { kind: 'row', ic: icon('bolt'), label: 'Intro', value: onOff(introOn()), sub: 'The short animation and sound when the frontend opens',
       act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
     { kind: 'row', ic: icon('bolt'), label: 'Outro', value: onOff(outroEnabled()), sub: 'The short animation and sound when the frontend closes', act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
-    { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the night scenery', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
+    { kind: 'row', ic: icon('wide'), label: 'Full-screen game art', value: onOff(d.options.artBackground), sub: 'The selected game’s art fills the home screen behind the row, instead of the soft blue backdrop', act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
     { kind: 'row', label: 'Review scores', value: scoresOn === 4 ? 'All' : scoresOn ? `${scoresOn} of 4` : 'Off', sub: 'Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic', act: () => setView('scores') },
     { kind: 'row', label: 'Find artwork & info online', value: onOff(d.options.onlineCovers), sub: 'Covers, logos, backgrounds and descriptions for games that don’t have them', act: () => setOpt('onlineCovers') },
     ...(ON_ANDROID ? [] : [{ kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: acc.sgdb ? 'Connected' : 'Optional', sub: 'More artwork to choose from, animated covers and backgrounds', act: () => acc.sgdb ? toast('SteamGridDB is connected') : setView('sgdb') }]),
