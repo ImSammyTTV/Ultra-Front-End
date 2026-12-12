@@ -5366,10 +5366,10 @@ function renderPanel() {
   const helpNow = helpOf?.vhtml || (helpOf?.value ? esc(helpOf.value) : '');
   const helpIc = inSide || !helpOf ? (helpCat ? icon(helpCat.icon) : '') : helpOf.ic || icon(helpOf.kind === 'input' ? 'keyboard' : rowIcon(helpOf.label));
   const helpHTML = !page ? '' : inSide || !helpOf
-    ? (helpCat ? `${rowPreview(null, helpIc)}<b class="ph-t">${helpCat.label}</b><span class="ph-d">${esc(helpCat.about || '')}</span>` : '')
+    ? (helpCat ? `${rowPreview(null, helpIc, helpCat.id)}<b class="ph-t">${helpCat.label}</b><span class="ph-d">${esc(helpCat.about || '')}</span>` : '')
     : `${rowPreview(helpOf, helpIc)}<b class="ph-t">${esc(helpOf.label || '')}</b><span class="ph-d">${esc(helpOf.sub || '')}</span>` +
       (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : '');
-  if (help.innerHTML !== helpHTML || P.helpHTML !== helpHTML) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; }
+  if (P.helpHTML !== helpHTML || (helpHTML && !help.firstChild)) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; mountPreview(help.querySelector('.ph-stage')); }
   help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
   // on the page's own clock (startTime 0), so the bar slides on smoothly when the rows are drawn again
   document.querySelectorAll('#panel .pbar.busy i').forEach(i => { if (!i.getAnimations().length) i.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(334%)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' }).startTime = 0; });  // (once per bar: a bar kept between draws keeps its own)
@@ -5435,23 +5435,82 @@ function setUiScale(value) {
   S.uiScale = value;
   applyScale(); save(); tick(760, .08); renderPanel();
 }
-// Settings' box beside the list opens with a small moving picture of what the highlighted setting does: a little screen
-// drawn with shapes (no game's art, no words to translate), chosen from the row's English name. A row with no picture of
-// its own shows its icon.
-const ROW_SCENES = [[/start with windows|sign in to windows/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|what can wake/i, 'awake'], [/game sound/i, 'duck'],
-  [/do not disturb/i, 'dnd'], [/keep games on screen|own overlay|xbox button/i, 'menu'], [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'],
-  [/installed steam|rescan/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'], [/home layout/i, 'layout'], [/dim when idle/i, 'dim'], [/platform icons/i, 'tabs'],
-  [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds/i, 'eq'], [/performance overlay|show in games|show in ultra/i, 'perf'], [/video recording/i, 'rec']];
-function rowPreview(it, ic) {
-  const scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] : '';
-  const n = (k, c) => Array.from({ length: k }, () => `<i class="${c}"></i>`).join('');
-  const covers = `<span class="pv-row">${n(5, 'pv-cv')}</span>`, game = '<i class="pv-game"></i>', menu = `<span class="pv-menu">${n(4, 'pv-ln')}</span>`;
-  const body = { boot: `<i class="pv-desk"></i><span class="pv-app">${covers}</span>`, batt: `<span class="pv-batt"><i></i></span><span class="pv-card">${n(2, 'pv-ln')}</span>`,
-    awake: `<span class="pv-dl"><i></i></span><i class="pv-moon"></i>`, duck: `${game}<span class="pv-bars">${n(5, 'pv-b')}</span>${menu}`, dnd: `${game}<span class="pv-card pv-toast">${n(2, 'pv-ln')}</span>`,
-    menu: `${game}${menu}`, merge: covers, notinst: covers, lib: covers, scale: covers, accent: covers, layout: `${covers}<span class="pv-shelves">${n(3, 'pv-shelf')}</span>`,
-    dim: `${covers}<i class="pv-black"></i><i class="pv-clock"></i>`, tabs: `${covers}<span class="pv-tabs">${n(4, 'pv-tab')}</span>`, status: `${covers}<span class="pv-stat">${n(3, 'pv-dot')}<i class="pv-time"></i></span>`,
-    badge: covers, eq: `<span class="pv-bars pv-eq">${n(7, 'pv-b')}</span>`, perf: `${game}<span class="pv-fps">${n(3, 'pv-ln')}</span>`, rec: `${game}<i class="pv-rec"></i>` }[scene];
-  return `<span class="ph-stage${scene ? ' pv-' + scene : ' pv-icon'}">${body || `<span class="pv-big">${ic}</span>`}</span>`;
+// Settings' box beside the list opens with a small live picture of what the highlighted setting does. It is the real
+// interface in miniature, not a drawing of it: a copy of the home screen as it is now (the same covers, name, clock and
+// tabs), or of Quick Access over the game on the home row, placed in a shadow root with the app's own stylesheets and
+// scaled down. Each scene then shows the one thing its setting changes. The copy is inert: nothing in it can be pressed,
+// and nothing in it is read by the rest of the app. A row with no scene of its own shows its icon.
+const ROW_SCENES = [[/start with windows|sign in to windows|full-screen mode home app|^intro$/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|^downloads$/i, 'awake'], [/game sound/i, 'duck'],
+  [/do not disturb/i, 'dnd'], [/keep games on screen|own overlay|xbox button|quick-menu button|^quick access$|^game menu$/i, 'qa'], [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'],
+  [/installed steam|rescan|^connect |^\+ add|set up a roms|find installed emulators|^(ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'],
+  [/home layout/i, 'layout'], [/dim when idle|^outro$/i, 'dim'], [/platform icons|^(previous|next) tab$/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds|theme music/i, 'sound'],
+  [/^performance overlay|show in games/i, 'perf'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'], [/^your name$|^save name$|profile icon|profile pin/i, 'name'], [/time zone|^weather$/i, 'clock'],
+  [/^language$|what can wake|^(select|back|second action|page up|page down)$|swap select|full-screen game art/i, 'home']];
+const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'lib', pad: 'qa', artwork: 'badge' };
+const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt']);
+const PV = { css: null, timer: 0 };
+function rowPreview(it, ic, cat) {
+  let scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] : CAT_SCENES[cat];
+  if (scene === 'layout' && SH.on) scene = 'home';
+  return `<span class="ph-stage"${scene ? ` data-scene="${scene}"` : ''}><span class="pv-big">${ic}</span></span>`;
+}
+// The app's stylesheets, once, for the copies: "body" in a selector becomes the copy's own root, so the rules that hang
+// off the page's state (a layout, an open menu) work on the copy alone
+function pvSheets() {
+  return PV.css ||= Promise.all(['styles.css', 'quickaccess.css'].map(u => fetch(u).then(r => r.text()))).then(ts => ts.map(t => {
+    const s = new CSSStyleSheet(); s.replaceSync(t.replace(/(^|[\s,>+~(}])body(?=[.:\s,{>\[#])/g, '$1.pvs')); return s;
+  }));
+}
+const pvFit = () => { const h = $('#panel .pv-host'); if (h) h.style.transform = `scale(${h.parentNode.clientHeight / innerHeight})`; };
+addEventListener('resize', pvFit);
+async function mountPreview(st) {
+  clearInterval(PV.timer);
+  const scene = st?.dataset.scene;
+  if (!scene || !window.CSSStyleSheet || !st.attachShadow || !st.clientHeight) return;  // (no picture on a screen too narrow for the box)
+  let sheets; try { sheets = await pvSheets(); } catch { PV.css = null; return; }
+  if (!st.isConnected || st.querySelector('.pv-host')) return;
+  const host = document.createElement('div'); host.className = 'pv-host';
+  const sh = host.attachShadow({ mode: 'open' }); sh.adoptedStyleSheets = sheets;
+  const pvs = document.createElement('div'), cam = document.createElement('div');
+  pvs.className = `pvs pvs-${scene} ` + [...document.body.classList].filter(c => !/^(settings-page|ptr|touch|idle)$|-open$/.test(c)).join(' ');
+  pvs.style.fontSize = getComputedStyle(document.body).fontSize;
+  cam.className = 'pvc';
+  const at = idx(), g = S.list[at] || S.list[0] || LIB[0], ic = st.querySelector('.pv-big')?.innerHTML || '';
+  const n = (k, h = '<i></i>') => Array.from({ length: k }, () => h).join('');
+  if (PV_GAME.has(scene)) cam.innerHTML = `<div class="pvg" style="--cover:url(&quot;${esc(g?.cover || '')}&quot;)"><i></i></div>`;
+  else {
+    for (const sel of ['#world', 'header', 'main', 'footer']) { const el = $(sel); if (el) cam.appendChild(el.cloneNode(true)); }
+    const skies = [...document.querySelectorAll('#world canvas')];
+    cam.querySelectorAll('#world canvas').forEach((c, i) => { try { c.getContext('2d').drawImage(skies[i], 0, 0); } catch { /* a canvas that can't be copied stays clear */ } });
+    const strip = !!cam.querySelector('#strip .tile');
+    cam.querySelectorAll('.tile').forEach((t, i) => {  // (the home row keeps only the covers in view; each cover knows its place, for the scenes that bring them in one by one)
+      if (!strip) { t.style.setProperty('--i', i % 12); return; }
+      if (Math.abs(i - at) > 8) { t.innerHTML = ''; return; }
+      t.style.setProperty('--i', i - at + 3);
+      if (scene === 'badge' && !t.querySelector('.st-badge')) { const logo = S.list[i] && storeLogo(S.list[i]); if (logo) t.querySelector('.mirror')?.insertAdjacentHTML('beforebegin', `<i class="st-badge"><b style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo] || 1}"></b></i>`); }
+    });
+    cam.querySelectorAll('video, audio').forEach(v => v.remove());
+  }
+  pvs.appendChild(cam);
+  let extra = '';
+  if (scene === 'qa' || scene === 'duck') {
+    if (!$('#syspanel .sp-list').innerHTML) try { SP.rows = sysRows(); renderSys(); } catch { /* shown without its rows */ }
+    pvs.appendChild($('#syspanel').cloneNode(true));
+    let k = 0; PV.timer = setInterval(() => { pvs.classList.toggle('sys-open', ++k % 12 >= 2 && k % 12 < 9); if (!host.isConnected) clearInterval(PV.timer); }, 500);
+  }
+  if (scene === 'duck' || scene === 'sound') extra += `<div class="pvx-bars">${n(7)}</div>`;
+  if (scene === 'dnd') extra += `<div class="pvx-note"><b></b><i></i><i></i></div><div class="pvx-chip">${ic}</div>`;
+  if (scene === 'perf' || scene === 'perfhome') extra += `<div class="pvx-hud"><b>118</b><span>FPS</span><i></i><b>41%</b><span>CPU</span><i></i><b>63%</b><span>GPU</span></div>`;
+  if (scene === 'rec') extra += `<div class="pvx-rec"><i></i><b>0:12</b></div>`;
+  if (scene === 'batt') extra += `<div id="toast" class="on">${icon('battery') || ''} 15%</div>`;
+  if (scene === 'awake') extra += `<div class="pvx-dl">${ic}<span><i></i></span></div>`;
+  if (scene === 'dim') extra += '<div class="pvx-dim"></div>';
+  if (scene === 'boot') extra += '<div class="pvx-boot"><i></i></div>';
+  if (scene === 'layout') { const cv = LIB.filter(x => x.cover).slice(0, 27); extra += `<div class="pvx-shelves">${[0, 1, 2].map(r => `<div class="pvx-shelf">${cv.slice(r * 9, r * 9 + 9).map(x => `<img src="${esc(x.cover)}" alt="">`).join('')}</div>`).join('')}</div>`; }
+  pvs.insertAdjacentHTML('beforeend', extra);
+  sh.appendChild(pvs);
+  st.appendChild(host);
+  pvFit();
 }
 function catStep(d) {  // the shoulder buttons: the next Settings category, from anywhere on a category's own page
   if (!pageMode() || SUB_VIEW[P.view] || P.br || P.working || P.mapping) return;

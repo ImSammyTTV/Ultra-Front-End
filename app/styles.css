@@ -350,77 +350,86 @@ body.settings-page .phelp .ph-stage { display: none; }
   /* the little screen: everything in it is sized from its own width (cqw), so it is the same picture at any size */
   body.settings-page .phelp .ph-stage { display: block; position: relative; flex: 0 1 auto; min-height: 14vh; align-self: center; height: min(34vh, 46.4vw * .5625); aspect-ratio: 16 / 9; max-width: 100%; border-radius: 2.6vh; overflow: hidden; container-type: size;
     background: radial-gradient(120% 90% at 20% 0, rgb(var(--bd-b) / .5), transparent 60%), linear-gradient(160deg, var(--bd-2), var(--bd-1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 1.4vh 3.6vh rgba(0, 0, 0, .35); animation: pvIn .35s var(--ease); }
-  .ph-stage i, .ph-stage span { position: absolute; display: block; }
-  .pv-big { inset: 0; display: grid !important; place-items: center; color: var(--accent); animation: pvPulse 3s ease-in-out infinite; }
-  .pv-big svg, .pv-big .ticon { width: 22cqw; height: 22cqw; filter: drop-shadow(0 0 4cqw var(--accent-glow)); }
-  .pv-row { left: 0; right: 0; top: 30cqh; height: 44cqh; display: flex !important; justify-content: center; align-items: center; gap: 2.4cqw; }
-  .pv-cv { position: relative !important; width: 13cqw; height: 19cqw; border-radius: 1.6cqw; flex: none; background: linear-gradient(150deg, #3b6fd8, #7a3fc4); box-shadow: 0 1.5cqw 3cqw rgba(0, 0, 0, .4); }
-  .pv-cv:nth-child(2) { background: linear-gradient(150deg, #e0823a, #b8324f); } .pv-cv:nth-child(3) { background: linear-gradient(150deg, #2fae8c, #1f5fa8); transform: scale(1.14); box-shadow: 0 0 0 .7cqw var(--accent), 0 0 4cqw var(--accent-glow); }
-  .pv-cv:nth-child(4) { background: linear-gradient(150deg, #c9477f, #5a2e9c); } .pv-cv:nth-child(5) { background: linear-gradient(150deg, #d3b23a, #c2602c); }
-  .pv-game { inset: 0; background: radial-gradient(60% 80% at 70% 30%, #f0a04a, transparent 60%), radial-gradient(70% 90% at 20% 80%, #7a3fc4, transparent 60%), linear-gradient(140deg, #1c3f7c, #8a2d5c); animation: pvDrift 8s ease-in-out infinite alternate; }
-  .pv-menu { top: 6cqh; bottom: 6cqh; right: 3cqw; width: 34cqw; border-radius: 3cqw; background: rgba(10, 18, 36, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); backdrop-filter: blur(2cqw); animation: pvMenu 5s var(--ease) infinite; }
-  .pv-ln { position: relative !important; margin: 5cqw 4cqw 0; height: 2.6cqw; border-radius: 9cqw; background: rgba(255, 255, 255, .3); }
-  .pv-ln:first-child { background: var(--accent); box-shadow: 0 0 3cqw var(--accent-glow); }
-  .pv-bars { left: 6cqw; bottom: 8cqh; height: 34cqh; display: flex !important; align-items: flex-end; gap: 1.6cqw; }
-  .pv-b { position: relative !important; width: 3cqw; height: 100%; border-radius: 9cqw; background: #fff; transform-origin: bottom; animation: pvBar 1s ease-in-out infinite alternate; }
-  .pv-b:nth-child(2n) { animation-duration: .7s; } .pv-b:nth-child(3n) { animation-duration: 1.3s; }
-  .pv-duck .pv-bars { animation: pvDuck 5s var(--ease) infinite; transform-origin: bottom left; }
-  .pv-eq { left: 0; right: 0; justify-content: center; bottom: 28cqh; height: 44cqh; } .pv-eq .pv-b { background: var(--accent); box-shadow: 0 0 3cqw var(--accent-glow); width: 4cqw; }
-  .pv-card { top: 7cqh; right: 4cqw; width: 40cqw; padding-bottom: 5cqw; border-radius: 3cqw; background: rgba(10, 18, 36, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); animation: pvCard 5s var(--ease) infinite; }
-  .pv-toast { animation-name: pvBlocked; }
-  .pv-batt { left: 12cqw; top: 36cqh; width: 26cqw; height: 13cqw; border-radius: 3cqw; box-shadow: inset 0 0 0 .8cqw #fff; }
-  .pv-batt::after { content: ""; position: absolute; right: -2.6cqw; top: 3.6cqw; width: 1.8cqw; height: 5.8cqw; border-radius: 0 1cqw 1cqw 0; background: #fff; }
-  .pv-batt i { left: 2cqw; top: 2cqw; bottom: 2cqw; width: 22cqw; border-radius: 1.4cqw; background: var(--accent); transform-origin: left; animation: pvDrain 5s ease-in-out infinite; }
-  .pv-dl { left: 14cqw; right: 14cqw; top: 58cqh; height: 3cqw; border-radius: 9cqw; background: rgba(255, 255, 255, .2); overflow: hidden; }
-  .pv-dl i { inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; animation: pvFill 5s linear infinite; }
-  .pv-moon { left: 43cqw; top: 20cqh; width: 14cqw; height: 14cqw; border-radius: 50%; box-shadow: inset -3.4cqw -1.6cqw 0 0 #fff; opacity: .9; animation: pvPulse 3s ease-in-out infinite; }
-  .pv-desk { inset: 0; background: linear-gradient(160deg, #2a4a86, #16264a); } .pv-desk::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9cqh; background: rgba(255, 255, 255, .12); }
-  .pv-app { inset: 0; background: linear-gradient(160deg, var(--bd-3), var(--bd-1)); animation: pvBoot 5s var(--ease) infinite; }
-  .pv-merge .pv-cv:nth-child(2) { animation: pvMerge 4s var(--ease) infinite; } .pv-merge .pv-cv:nth-child(2) { background: linear-gradient(150deg, #3b6fd8, #7a3fc4); }
-  .pv-notinst .pv-cv:nth-child(2n) { animation: pvGhost 4s var(--ease) infinite; }
-  .pv-lib .pv-cv { animation: pvPop 4s var(--ease) infinite; } .pv-lib .pv-cv:nth-child(2) { animation-delay: .15s; } .pv-lib .pv-cv:nth-child(3) { animation-delay: .3s; } .pv-lib .pv-cv:nth-child(4) { animation-delay: .45s; } .pv-lib .pv-cv:nth-child(5) { animation-delay: .6s; }
-  .pv-scale .pv-row { animation: pvScale 4s ease-in-out infinite; }
-  .pv-accent .pv-cv:nth-child(3) { animation: pvAccent 6s linear infinite; }
-  .pv-layout .pv-row { animation: pvSwapA 6s var(--ease) infinite; }
-  .pv-shelves { inset: 10cqh 8cqw; animation: pvSwapB 6s var(--ease) infinite; }
-  .pv-shelf { position: relative !important; height: 20cqh; margin-bottom: 7cqh; border-radius: 1.6cqw; background: repeating-linear-gradient(90deg, #3b6fd8 0 9cqw, transparent 9cqw 11cqw); opacity: .9; }
-  .pv-shelf:nth-child(2) { background: repeating-linear-gradient(90deg, #c9477f 0 9cqw, transparent 9cqw 11cqw); } .pv-shelf:nth-child(3) { background: repeating-linear-gradient(90deg, #2fae8c 0 9cqw, transparent 9cqw 11cqw); }
-  .pv-black { inset: 0; background: #000; animation: pvDim 6s ease-in-out infinite; } .pv-clock { left: 20cqw; top: 30cqh; width: 14cqw; height: 3cqw; border-radius: 9cqw; background: #fff; animation: pvDimClock 6s ease-in-out infinite; }
-  .pv-tabs { left: 0; right: 0; bottom: 7cqh; display: flex !important; justify-content: center; gap: 5cqw; }
-  .pv-tab { position: relative !important; width: 12cqw; height: 2.6cqw; border-radius: 9cqw; background: rgba(255, 255, 255, .45); }
-  .pv-tab::before { content: ""; position: absolute; left: -4.4cqw; top: -.5cqw; width: 3.6cqw; height: 3.6cqw; border-radius: 1cqw; background: var(--accent); animation: pvPopIn 4s var(--ease) infinite; }
-  .pv-stat { right: 5cqw; top: 8cqh; display: flex !important; align-items: center; gap: 2cqw; }
-  .pv-dot { position: relative !important; width: 3.6cqw; height: 3.6cqw; border-radius: 50%; background: var(--accent); animation: pvPopIn 4s var(--ease) infinite; } .pv-dot:nth-child(2) { animation-delay: .2s; } .pv-dot:nth-child(3) { animation-delay: .4s; }
-  .pv-time { position: relative !important; width: 13cqw; height: 3cqw; border-radius: 9cqw; background: #fff; }
-  .pv-badge .pv-cv::after { content: ""; position: absolute; right: 1cqw; bottom: 1cqw; width: 4cqw; height: 4cqw; border-radius: 50%; background: #fff; box-shadow: 0 .6cqw 1.4cqw rgba(0, 0, 0, .5); animation: pvPopIn 4s var(--ease) infinite; }
-  .pv-fps { left: 4cqw; top: 7cqh; width: 16cqw; padding-bottom: 3cqw; border-radius: 2.4cqw; background: rgba(6, 12, 26, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); animation: pvFps 6s var(--ease) infinite; overflow: hidden; }
-  .pv-fps .pv-ln { margin: 3cqw 2.6cqw 0; height: 2cqw; }
-  .pv-rec { right: 5cqw; top: 8cqh; width: 5cqw; height: 5cqw; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 3cqw #ff4d4d; animation: pvBlink 1.2s ease-in-out infinite; }
+  .pv-big { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); animation: pvPulse 3s ease-in-out infinite; }
+  .pv-big svg, .pv-big .ticon, .pv-big .plogo { width: 22cqw; height: 22cqw; filter: drop-shadow(0 0 4cqw var(--accent-glow)); }
+  .ph-stage:has(.pv-host) .pv-big { display: none; }
+  .pv-host { position: absolute; left: 0; top: 0; width: calc(100vh * 16 / 9); height: 100vh; transform-origin: 0 0; contain: strict; pointer-events: none; animation: pvIn .4s var(--ease); }
 }
-@keyframes pvIn { from { opacity: 0; transform: scale(.96); } }
+/* Inside a preview (a shadow root, where "body" rules land on .pvs): the copy of the interface, its camera, and what each scene shows */
+.pvs { position: absolute; inset: 0; overflow: hidden; text-align: start; line-height: normal; white-space: normal; font-weight: 400; letter-spacing: normal; color: var(--text); }
+.pvc { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.pvs :is(#world, header, main, footer) { opacity: 1; visibility: visible; filter: none; }
+.pvg { position: absolute; inset: 0; overflow: hidden; background: #0a0f1e; }
+.pvg::before { content: ""; position: absolute; inset: -8%; background: var(--cover) center / cover; filter: blur(3vh) saturate(1.3) brightness(.7); animation: pvDrift 9s ease-in-out infinite alternate; }
+.pvg i { position: absolute; left: 50%; top: 50%; height: 76vh; aspect-ratio: 2 / 3; transform: translate(-50%, -50%); border-radius: 2vh; background: var(--cover) center / cover; box-shadow: 0 3vh 8vh rgba(0, 0, 0, .55); }
+.pvs-tabs .pvc { transform-origin: 50% 100%; transform: scale(2.4); }
+.pvs-tabs footer :is(.ticon, .tsvg) { animation: pvPopIn 4s var(--ease) infinite; }
+.pvs-status .pvc, .pvs-clock .pvc { transform-origin: 100% 0; transform: scale(2.8); }
+.pvs-status #sticons { animation: pvSwapA 4s var(--ease) infinite; }
+.pvs-clock #clock, .pvs-name .user { animation: pvGlow 1.6s ease-in-out infinite alternate; }
+.pvs-name .pvc { transform-origin: 0 0; transform: scale(2.8); }
+.pvs-badge .pvc { transform-origin: 50% 44%; transform: scale(1.5); }
+.pvs-badge .st-badge { animation: pvPopIn 4s var(--ease) infinite; }
+.pvs-lib .tile { animation: pvTile 6s var(--ease) infinite backwards !important; animation-delay: calc(var(--i, 0) * .2s) !important; }
+.pvs-notinst .tile:nth-child(even) { animation: pvGhost 5s var(--ease) infinite !important; }
+.pvs-merge .tile.sel + .tile { animation: pvMerge 5s var(--ease) infinite !important; }
+.pvs-scale .pvc { animation: pvScale 5s ease-in-out infinite; }
+.pvs-accent { animation: pvAccent 10s steps(1) infinite; }
+.pvs-layout :is(#row, #title) { animation: pvSwapA 7s var(--ease) infinite; }
+.pvx-shelves { position: absolute; left: 8vh; right: 0; top: 16vh; animation: pvSwapB 7s var(--ease) infinite; }
+.pvx-shelf { display: flex; gap: 1.6vh; margin-bottom: 3vh; }
+.pvx-shelf img { flex: none; height: 19vh; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 1.2vh; box-shadow: 0 1vh 3vh rgba(0, 0, 0, .4); }
+.pvx-dim { position: absolute; inset: 0; background: #000; animation: pvDim 6s ease-in-out infinite; }
+.pvx-boot { position: absolute; inset: 0; background: #000; animation: pvBoot 6s var(--ease) infinite; }
+.pvx-boot i { position: absolute; left: 50%; top: 50%; width: 9vh; height: 9vh; margin: -4.5vh; border-radius: 50%; border: .8vh solid rgba(255, 255, 255, .18); border-top-color: #fff; animation: pvSpin 1s linear infinite; }
+.pvx-bars { position: absolute; left: 6vh; bottom: 8vh; height: 24vh; display: flex; align-items: flex-end; gap: 1.5vh; transform-origin: 0 100%; transition: transform .5s var(--ease), opacity .5s; }
+.pvx-bars i { width: 2.6vh; height: 100%; border-radius: 99px; background: #fff; transform-origin: bottom; animation: pvBar 1s ease-in-out infinite alternate; }
+.pvx-bars i:nth-child(2n) { animation-duration: .7s; } .pvx-bars i:nth-child(3n) { animation-duration: 1.3s; }
+.pvs.sys-open .pvx-bars { transform: scale(.4); opacity: .55; }
+.pvs-sound .pvx-bars { left: 50%; bottom: 12vh; margin-left: -13.5vh; } .pvs-sound .pvx-bars i { background: var(--accent); box-shadow: 0 0 2vh var(--accent-glow); }
+.pvx-note { position: absolute; right: 3vh; bottom: 4vh; width: 46vh; padding: 2.4vh 2.6vh 3vh; border-radius: 1.6vh; background: rgba(34, 36, 42, .94); box-shadow: 0 2vh 5vh rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .12); animation: pvBlocked 5s var(--ease) infinite; }
+.pvx-note :is(b, i) { display: block; height: 1.6vh; border-radius: 99px; background: rgba(255, 255, 255, .8); width: 40%; }
+.pvx-note i { margin-top: 1.8vh; width: 90%; background: rgba(255, 255, 255, .3); }
+.pvx-chip { position: absolute; right: 5vh; top: 5vh; width: 11vh; height: 11vh; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge); }
+.pvx-chip svg { width: 5.4vh; height: 5.4vh; }
+.pvx-hud { position: absolute; left: 3vh; top: 3vh; display: flex; align-items: baseline; gap: 1vh; padding: 1.6vh 3.2vh; border-radius: 99px; font-size: 4.6vh; color: #fff; font-variant-numeric: tabular-nums;
+  background: linear-gradient(160deg, #2c2f38, #17191e 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 1px rgba(255, 255, 255, .1), 0 1vh 3vh rgba(0, 0, 0, .4); animation: pvHud 6s var(--ease) infinite; }
+.pvx-hud b { font-weight: 700; } .pvx-hud span { font-size: 2.8vh; opacity: .65; } .pvx-hud i { width: 1px; height: 3vh; margin: 0 1vh; align-self: center; background: rgba(255, 255, 255, .2); }
+.pvx-rec { position: absolute; right: 4vh; top: 4vh; display: flex; align-items: center; gap: 1.6vh; padding: 1.4vh 2.8vh; border-radius: 99px; font-size: 3vh; font-weight: 600; color: #fff; background: rgba(12, 14, 20, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); font-variant-numeric: tabular-nums; }
+.pvx-rec i { width: 2.4vh; height: 2.4vh; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 2vh #ff4d4d; animation: pvBlink 1.2s ease-in-out infinite; }
+.pvx-dl { position: absolute; left: 50%; bottom: 7vh; width: 70vh; margin-left: -35vh; box-sizing: border-box; display: flex; align-items: center; gap: 2.4vh; padding: 2.2vh 3.4vh; border-radius: 99px; color: #fff; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge), 0 1.4vh 4vh rgba(0, 0, 0, .35); }
+.pvx-dl svg { flex: none; width: 4vh; height: 4vh; }
+.pvx-dl span { flex: 1; height: 1vh; border-radius: 99px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.pvx-dl span i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: left; animation: pvFill 5s linear infinite; }
+.pvs-batt #toast { top: 12vh; font-size: 3vh; display: flex; align-items: center; gap: 1.4vh; animation: pvHud 5s var(--ease) infinite; }
+.pvs-batt #toast svg { width: 4vh; height: 4vh; }
+@keyframes pvIn { from { opacity: 0; } }
 @keyframes pvPulse { 50% { transform: scale(1.06); opacity: .8; } }
-@keyframes pvDrift { to { transform: scale(1.12) translate(-2%, 2%); } }
-@keyframes pvMenu { 0%, 12% { transform: translateX(120%); } 28%, 72% { transform: none; } 88%, 100% { transform: translateX(120%); } }
+@keyframes pvDrift { to { transform: scale(1.1) translate(-2%, 2%); } }
 @keyframes pvBar { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
-@keyframes pvDuck { 0%, 14% { transform: scale(1); opacity: 1; } 30%, 70% { transform: scale(.4); opacity: .6; } 88%, 100% { transform: scale(1); opacity: 1; } }
-@keyframes pvCard { 0%, 30% { transform: translateY(-140%); opacity: 0; } 42%, 82% { transform: none; opacity: 1; } 94%, 100% { transform: translateY(-140%); opacity: 0; } }
-@keyframes pvBlocked { 0%, 10% { transform: translateX(120%); opacity: 0; } 24%, 34% { transform: translateX(46%); opacity: .5; } 48%, 100% { transform: translateX(120%); opacity: 0; } }
-@keyframes pvDrain { 0% { transform: scaleX(1); } 40%, 85% { transform: scaleX(.18); background: #ff6b5a; } 100% { transform: scaleX(1); } }
+@keyframes pvSpin { to { transform: rotate(360deg); } }
+@keyframes pvGlow { from { filter: none; } to { filter: drop-shadow(0 0 1.2vh var(--accent)) brightness(1.25); } }
+@keyframes pvBlocked { 0%, 10% { transform: translateX(120%); opacity: 0; } 24%, 36% { transform: translateX(40%); opacity: .55; } 50%, 100% { transform: translateX(120%); opacity: 0; } }
 @keyframes pvFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes pvBoot { 0%, 22% { opacity: 0; transform: scale(1.06); } 40%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@keyframes pvMerge { 0%, 20% { transform: none; opacity: 1; } 45%, 80% { transform: translateX(-15.4cqw); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes pvGhost { 0%, 20% { opacity: 0; transform: scale(.8); } 40%, 80% { opacity: .55; transform: none; } 100% { opacity: 0; transform: scale(.8); } }
-@keyframes pvPop { 0% { opacity: 0; translate: 0 4cqw; } 18%, 82% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
-@keyframes pvScale { 0%, 100% { transform: scale(.78); } 50% { transform: scale(1.12); } }
-@keyframes pvAccent { 0%, 100% { box-shadow: 0 0 0 .7cqw #38bdf8, 0 0 4cqw #38bdf8; } 20% { box-shadow: 0 0 0 .7cqw #a78bfa, 0 0 4cqw #a78bfa; } 40% { box-shadow: 0 0 0 .7cqw #34d399, 0 0 4cqw #34d399; } 60% { box-shadow: 0 0 0 .7cqw #fbbf24, 0 0 4cqw #fbbf24; } 80% { box-shadow: 0 0 0 .7cqw #fb7185, 0 0 4cqw #fb7185; } }
+@keyframes pvBoot { 0%, 30% { opacity: 1; } 48%, 90% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pvMerge { 0%, 20% { translate: 0 0; opacity: 1; } 45%, 80% { translate: -100% 0; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+@keyframes pvGhost { 0%, 18% { opacity: 0; scale: .8; } 38%, 82% { opacity: .5; scale: 1; filter: saturate(.3); } 100% { opacity: 0; scale: .8; } }
+@keyframes pvTile { 0% { opacity: 0; translate: 0 6vh; } 12%, 86% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes pvScale { 0%, 100% { transform: scale(.84); } 50% { transform: scale(1.16); } }
+@keyframes pvAccent {
+  0% { --accent-rgb: 56 189 248; --accent: rgb(56 189 248); --accent-glow: rgb(56 189 248 / .55); --accent-soft: #bfe6ff; }
+  20% { --accent-rgb: 167 139 250; --accent: rgb(167 139 250); --accent-glow: rgb(167 139 250 / .55); --accent-soft: #ddd6fe; }
+  40% { --accent-rgb: 52 211 153; --accent: rgb(52 211 153); --accent-glow: rgb(52 211 153 / .55); --accent-soft: #c0f5e0; }
+  60% { --accent-rgb: 251 191 36; --accent: rgb(251 191 36); --accent-glow: rgb(251 191 36 / .55); --accent-soft: #fde9b0; }
+  80% { --accent-rgb: 251 113 133; --accent: rgb(251 113 133); --accent-glow: rgb(251 113 133 / .55); --accent-soft: #fecdd6; }
+}
 @keyframes pvSwapA { 0%, 38% { opacity: 1; } 50%, 88% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes pvSwapB { 0%, 38% { opacity: 0; transform: translateY(4cqh); } 50%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes pvSwapB { 0%, 38% { opacity: 0; transform: translateY(4vh); } 50%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes pvDim { 0%, 25% { opacity: 0; } 45%, 75% { opacity: 1; } 85%, 100% { opacity: 0; } }
-@keyframes pvDimClock { 0%, 35% { opacity: 0; } 48%, 72% { opacity: .5; transform: translate(26cqw, 20cqh); } 80%, 100% { opacity: 0; } }
-@keyframes pvPopIn { 0%, 18% { transform: scale(0); } 30%, 84% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
-@keyframes pvFps { 0%, 28% { width: 16cqw; height: 6cqw; } 36%, 60% { width: 80cqw; height: 6cqw; } 68%, 92% { width: 26cqw; height: 40cqh; } 100% { width: 16cqw; height: 6cqw; } }
+@keyframes pvPopIn { 0%, 18% { scale: 0; } 30%, 84% { scale: 1; } 96%, 100% { scale: 0; } }
+@keyframes pvHud { 0%, 12% { opacity: 0; translate: 0 -2vh; } 24%, 82% { opacity: 1; translate: 0 0; } 94%, 100% { opacity: 0; translate: 0 -2vh; } }
 @keyframes pvBlink { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .ph-stage, .ph-stage * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ph-stage, .ph-stage *, .pvs, .pvs * { animation: none !important; } }
 body.settings-page .pgroup { background: none; box-shadow: none; padding: 0; margin: 0; }
 body.settings-page .pgroup > .prow + .prow::before { content: none; }
 body.settings-page .prow, body.settings-page .pgroup > .prow:is(:first-child, :last-child, :only-child) { border-radius: 4.4vh; }  /* fully round ends on a one-line row, and still soft on one with several lines */
@@ -429,7 +438,9 @@ body.settings-page .prow .pl { font-size: 2.5vh; }
 body.settings-page .prow .ps { display: none; }
 body.settings-page .prow:is(.info, .warn) .ps { display: block; font-size: 1.7vh; }
 body.settings-page .prow .pv { padding: 0; background: none; font-size: 2.1vh; color: var(--accent-soft); opacity: .85; max-width: 46%; }
-body.settings-page .prow.sel, body.settings-page .pgroup > .prow.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .14); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); transform: scale(1.03); }
+body.settings-page .prow.sel, body.settings-page .pgroup > .prow.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .14); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); transform: scale(1.015); }
+/* the highlight hugs its row: narrower than the column, so it doesn't run off towards the edges */
+body.settings-page .plist .prow { margin-inline: 3.4vh; }
 body.settings-page .prow.sel .pv { color: #fff; opacity: 1; background: none; }
 body.settings-page .pgroup > .prow.pinput { border-radius: 3vh; }
 body.settings-page .pinput input { border-radius: 99px; padding: 1.2vh 2.2vh; }
