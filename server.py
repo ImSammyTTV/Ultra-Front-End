@@ -5528,6 +5528,17 @@ def whats_new_unseen():
     return version_key(saved["seen"]) < version_key(VERSION)
 
 
+def whats_new_count():
+    """How many versions' notes are still to be read, for the number on the News button: the releases after the one last
+    read, up to this one, from the list already kept (no network). One when that list doesn't say."""
+    saved = load("whatsnew.json", {})
+    try:
+        seen, mine = version_key(str(saved.get("seen") or VERSION)), version_key(VERSION)
+        return max(1, sum(1 for x in saved.get("releases") or [] if isinstance(x, dict) and seen < version_key(str(x.get("version") or "0")) <= mine))
+    except (TypeError, ValueError):
+        return 1
+
+
 def game_news(g, failed=None):
     """A game's news, kept half an hour. A failed ask isn't kept; `failed` (a list) is told, so "couldn't reach Steam" can be told from "no news"."""
     hit = NEWS.get(g["id"])
@@ -11202,7 +11213,7 @@ def ingame_block(g):
     if re.search(r"riot games|riotclient", " ".join(str(x or "") for x in (L.get("exe"), L.get("uri"), g.get("folder"), game_dir(g.get("id")))), re.I):
         return "store", "Riot Games"
     features = (STORE_GAMES.get(appid) or (0, {}))[1].get("features") or []
-    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or any("anti-cheat" in str(f).lower() for f in features):
+    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or any(re.search(r"anti[-_ ]?cheat", str(f), re.I) for f in features):
         return "anticheat", ""
     folder = game_dir(g["id"])
     if not folder:
@@ -16560,7 +16571,8 @@ class Handler(SimpleHTTPRequestHandler):
             items, error = whats_new()
             return self.reply({"items": items, "error": error, "version": VERSION, "unseen": whats_new_unseen()})
         if path == "/api/whatsnew/unseen":  # for the News button's dot: no network
-            return self.reply({"unseen": whats_new_unseen(), "version": VERSION})
+            unseen = whats_new_unseen()
+            return self.reply({"unseen": unseen, "count": whats_new_count() if unseen else 0, "version": VERSION})
         if path == "/api/game/achievements":
             g = STATE["byId"].get((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0])
             return self.reply({"achievements": quiet(POOL.submit(achievements, g), None) if g else None})

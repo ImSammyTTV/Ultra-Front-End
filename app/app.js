@@ -49,8 +49,8 @@ const raf2 = f => requestAnimationFrame(() => requestAnimationFrame(f));
 const API = location.protocol.startsWith('http');
 let LIB = [];
 let TABS = [{ name: 'All Games', label: T('All Games'), has: () => true }];
-let STORE_DOT = false;  // a wishlist game has a new or bigger discount: a dot on the Store button
-let NEWS_DOT = false;  // a new version's notes not seen yet: a dot on the News button
+let STORE_DOT = 0;  // how many wishlist games have a new or bigger discount: a count on the Store button's corner
+let NEWS_DOT = 0;  // how many versions' notes are not seen yet: a count on the News button's corner
 // Steam's key page, step by step: the first time, Steam shows a Register form asking for a domain name
 const STEAM_KEY_STEPS = [T('1. Choose “Open Steam’s API key page” below and sign in to Steam there.'),
   T('2. The first time, Steam shows “Register Steam Web API Key” and asks for a Domain Name: type localhost (any name works, it isn’t used).'),
@@ -142,17 +142,26 @@ async function saveProfile(patch) {
 }
 // ---------- profiles: the name at the top left (Up from the row, or a click) ----------
 // Each profile has its own accounts, favourites, collections, hidden games and play time; the settings are everyone's.
+// The pill only moves between them: adding and removing one are rows in Settings › Profile.
 // Choosing another reloads the page, so nothing of the last person's stays on screen.
 async function openProfiles() {
   if (!API) return;
   let r;
   try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
-  const face = p => `<span class="avatar">${avatarHTML(p)}</span>`, others = r.profiles.filter(p => p.id && !p.active);
+  const face = p => `<span class="avatar">${avatarHTML(p)}</span>`;
   sysMenu(T('Profiles'), [
     ...r.profiles.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => p.active || profileSwitch(p) })),
-    { label: '', ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX }) },
-    ...(others.length ? [{ label: T('Remove a profile'), ic: icon('close'), warn: true, run: () => sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => removeProfile(p) }))) }] : []),
   ], '', true);
+}
+// Settings › Profile › Add a profile: its name, then the app moves over to it
+const addProfile = () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX });
+// Settings › Profile › Remove a profile: which one, then the question below. The first profile and the one in use stay.
+async function removeProfilePick() {
+  let r;
+  try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
+  const others = r.profiles.filter(p => p.id && !p.active);
+  if (!others.length) return toast(T('There’s no other profile to remove'), 3200);
+  sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: `<span class="avatar">${avatarHTML(p)}</span>`, run: () => removeProfile(p) })));
 }
 async function profileChange(url, body) {
   try { await api(url, body); } catch (e) { return toast(e.message, body.pin ? 4000 : 2200); }
@@ -312,8 +321,11 @@ async function loadLibrary() {
   decodeCoversIdle();
 }
 // The round buttons, always in this order: Library, Emulators, Album, Search, Store, News, Browser (Windows), Settings
+// A store sometimes sends a label's own code name in place of its words ("#category_playable_at_your_own_pace"): read as words
+const tagName = t => /^#/.test(t) ? String(t).replace(/^#(category|genre|tag)?_*/i, '').replace(/_+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) : t;
+const btnCount = n => n > 0 ? `<i class="btn-dot">${n > 99 ? '99+' : n}</i>` : '';
 function drawButtons() {
-  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${(b.name === 'News' && NEWS_DOT) || (b.name === 'Store' && STORE_DOT) ? '<i class="btn-dot"></i>' : ''}</div><span>${Tv(b.name)}</span></div>`).join('');
+  $('#buttons').innerHTML = BUTTONS.map((b, i) => `<div class="btn${S.zone === 1 && i === S.btn ? ' sel' : ''}" data-i="${i}"><div class="ring">${icon(b.icon)}${btnCount(b.name === 'News' ? NEWS_DOT : b.name === 'Store' ? STORE_DOT : 0)}</div><span>${Tv(b.name)}</span></div>`).join('');
 }
 // Every cover decoded in idle time, a few at a time, so a fast scroll through games not seen yet still shows each
 // one's art (the browser keeps the bitmaps in its own cache; this only makes sure they're fetched once).
@@ -2111,7 +2123,7 @@ let HAS_WISH = false;
 try { HAS_WISH = localStorage.getItem('fe-wish') === 'on'; } catch {}
 const pageTabs = () => NP.store ? STORE_TABS.filter(t => t[0] !== 'wish' || HAS_WISH) : NEWS_TABS;
 const checkWishlist = () => api('/api/wishlist/deals').then(r => {
-  if (r.new && !STORE_DOT) { STORE_DOT = true; drawButtons(); }
+  if (r.new && r.new !== STORE_DOT) { STORE_DOT = r.new; drawButtons(); }
   if (r.has === HAS_WISH) return;
   HAS_WISH = r.has;
   try { localStorage.setItem('fe-wish', r.has ? 'on' : 'off'); } catch {}
@@ -2152,7 +2164,7 @@ function openPage(store, tab) {
 async function loadNewsTab() {
   const tab = NP.tab;
   if (tab === 'wish') {
-    try { NP.wish = await api('/api/wishlist'); if (STORE_DOT) { STORE_DOT = false; drawButtons(); } } catch (e) { NP.wish = { items: [], error: e.message, connected: true }; }
+    try { NP.wish = await api('/api/wishlist'); if (STORE_DOT) { STORE_DOT = 0; drawButtons(); } } catch (e) { NP.wish = { items: [], error: e.message, connected: true }; }
   } else if (tab === 'disc') {
     try { NP.disc = await api('/api/discover'); } catch (e) { NP.disc = { items: [], error: e.message }; }
   } else if (tab === 'price') {
@@ -2166,7 +2178,7 @@ async function loadNewsTab() {
       NP.updates = r.items; NP.upErr = r.error || ''; NP.version = r.version || '';
       if (!r.items?.length) whatsReq = null;  // nothing to show (offline, say): asked again next time
       // the dot goes once the notes are actually on screen, not when they couldn't load
-      if (NEWS_DOT && r.items?.length && NP.open && NP.tab === 'new') { NEWS_DOT = false; drawButtons(); api('/api/whatsnew', {}).catch(() => {}); }
+      if (NEWS_DOT && r.items?.length && NP.open && NP.tab === 'new') { NEWS_DOT = 0; drawButtons(); api('/api/whatsnew', {}).catch(() => {}); }
     } catch (e) { NP.upErr = e.message; NP.updates ??= []; whatsReq = null; }
   } else {
     try {
@@ -2506,7 +2518,7 @@ function priceFacts(info) {
   rows.push(...more);
   return `${shots}${scores ? `<div class="gs-row">${scores}</div>` : ''}${shops}${info.description ? `<p class="pl-desc">${esc(info.description)}</p>` : ''}
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${info.tags?.length ? `<div class="pl-tags">${info.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${info.features?.length ? `<h3>${T('Features')}</h3><div class="pl-tags">${info.features.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${info.tags?.length ? `<div class="pl-tags">${info.tags.map(t => `<span>${esc(tagName(t))}</span>`).join('')}</div>` : ''}${info.features?.length ? `<h3>${T('Features')}</h3><div class="pl-tags">${info.features.map(t => `<span>${esc(tagName(t))}</span>`).join('')}</div>` : ''}
     ${block(T('About this game'), info.about)}${block(T('Minimum PC requirements'), (info.requirements || '').replace(/^Minimum:\s*/i, ''))}${block(T('Languages'), info.languages)}${info.error ? `<p>${esc(info.error)}</p>` : ''}`;
 }
 const infoMedia = info => [...(info?.trailers || []).map(t => ({ kind: 'video', thumb: t.thumb, src: t.hls || t.mp4, alt: t.mp4, label: t.name || T('Trailer') })),
@@ -3871,7 +3883,7 @@ const warmStore = () => api('/api/discover').then(d => {
   spotPreload([n?.hero, ...d.items.map(i => i.image), ...spotItems(d.items).slice(1, 8).map(i => i.hero)]);
 }).catch(() => {});
 if (API) setTimeout(() => afterSetup(warmStore), 2500);
-if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = true; drawButtons(); } }).catch(() => {});
+if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = r.count || 1; drawButtons(); } }).catch(() => {});
 // An update that arrives while the frontend is open waits for it to close (never mid-game): say so once, with the way to install it now
 // and left alone for three minutes with no game running, it updates by itself and opens again (a handheld is rarely closed)
 let readyShown = '', lastActive = Date.now();
@@ -3992,6 +4004,8 @@ function panelItems() {
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
     { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
     ...(API ? pinRows(prof) : []),
+    ...(API ? [{ kind: 'row', key: 'prof-add', ic: icon('user'), label: T('Add a profile'), sub: T('For someone else: their own accounts, favourites and play time'), act: () => { closePanel(); addProfile(); } }] : []),
+    ...(API ? [{ kind: 'row', key: 'prof-remove', ic: icon('close'), label: T('Remove a profile'), sub: T('Another profile, with its emulator saves'), act: () => { closePanel(); removeProfilePick(); } }] : []),
     { kind: 'row', key: 'prof-saves', ic: icon('info'), label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
     { kind: 'row', key: 'prof-emu', ic: icon('info'), label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
     { kind: 'row', key: 'prof-pcsaves', ic: icon('info'), label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
