@@ -3916,7 +3916,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general', wake: 'general' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -4110,7 +4110,7 @@ function panelItems() {
   const acc = d.accounts;
   const prof = d.profile || PROFILE;
   const scoresOn = ['showScore', 'scoreSteam', 'scoreUsers', 'scoreOpenCritic'].filter(k => d.options[k]).length;
-  const typeName = { pc: T('PC games folder'), roms: T('ROM folder'), game: T('Single game'), folder: T('Folder') };
+  const typeName = { pc: T('PC games folder'), roms: T('ROM folder'), game: T('Single game'), link: T('Game link'), folder: T('Folder') };
   const removable = (key, label, sub, url, body, done = T('Removed {name}', { name: label }), again = T('Press {button} again to remove', { button: btn('a', 1) })) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
   // An account's row says how its last use went instead of "Connected": an expired sign-in or refused key connects again when selected
@@ -4143,9 +4143,12 @@ function panelItems() {
     { kind: 'note', label: T('Choose where you are. The clock follows this time zone.') },
     ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setView(subReturn()); })),
   ];
+  if (P.view === 'downloads') return downloadRows(d);
+  if (P.view === 'shortcuts') return shortcutRows();
   if (P.view === 'systems') {
     const mine = d.platforms.filter(p => p.chosen && p.group !== 'Other'), odd = d.platforms.filter(p => p.chosen && p.group === 'Other');
     return [
+      downloadsRow(d),
       ...emuUpdateRows(d),  // first, where it's seen: below a long list of systems it was missed
       { kind: 'head', label: T('Your systems') },
       ...(mine.length ? mine.map(p => ({ kind: 'row', key: 'sys-' + p.name, ...sysLogo(p.name), label: p.name,
@@ -4383,12 +4386,13 @@ function panelItems() {
     })()] : []),
     ...(d.romRoot ? [{ kind: 'row', label: T('Open ROMs folder'), sub: T('Opens it in File Explorer so you can add games'), act: () => api('/api/romroot/open', {}).then(() => toast(T('Opened in File Explorer'))) }] : []),
     { kind: 'head', label: T('Other libraries') },
-    ...d.libraries.map(l => removable(l.id, l.type === 'folder' ? T('Folder: {name}', { name: l.path.split(/[\\/]/).filter(Boolean).pop() || l.path }) : l.name,
+    ...d.libraries.map(l => removable(l.id, l.type === 'folder' ? T('Folder: {name}', { name: l.path.split(/[\\/]/).filter(Boolean).pop() || l.path }) : l.title || l.name,  // (a game or a link by its title: many can be added at once)
       l.type === 'folder' ? l.path : `${typeName[l.type]} · ${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`, '/api/libraries/remove', { id: l.id })),
     ...(d.libraries.length ? [{ kind: 'note', label: T('Select a library twice to remove it (your files are not touched).') }] : []),
     { kind: 'row', label: T('+ Add a folder of PC games'), sub: T('Each subfolder becomes a game, e.g. decompiled ports or DRM-free games'), act: () => addLib('pc') },
     { kind: 'row', label: T('+ Add a ROM folder and emulator'), sub: T('Pick the ROM folder, then the emulator’s .exe'), act: () => addLib('roms') },
     { kind: 'row', label: T('+ Add a single game'), sub: T('Pick any game’s .exe'), act: () => addLib('game') },
+    { kind: 'row', label: T('+ Add games from a folder of shortcuts'), sub: T('Pick a folder, then tick which of its .lnk and .url shortcuts to add'), act: addShortcuts },
     { kind: 'row', label: T('+ Add a folder'), sub: T('A tile that opens a folder in File Explorer, for apps, movies or anything you open often'), act: () => addLib('folder') },
   ];
   if (P.view === 'scores') return [
@@ -4449,7 +4453,7 @@ function panelItems() {
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
     { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
     ...saveSettingRows(),
-    ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d)] : []),
+    ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d), ...((d.queue?.jobs || []).some(j => j.state !== 'ready') ? [downloadsRow(d)] : [])] : []),
     { kind: 'head', label: T('Experimental') },
     { kind: 'row', key: 'homeapp', ic: icon('wide'), label: T('Windows full-screen mode home app'), value: HA.s?.registered ? T('Added') : '',
       sub: T('Offer Ultra Front End as the home app of Windows’ full-screen gaming mode. Not supported by Microsoft; needs Developer Mode'), act: () => { HA.s = null; HA.error = ''; setView('homeapp'); } },
@@ -4631,7 +4635,7 @@ function groupRows(list, row) {
 }
 // While emulators install, the open system pages follow along
 let queueTimer = 0;
-const QUEUE_VIEWS = ['systems', 'system', 'add-system', 'setup-systems', 'general', 'setup-extras', 'accounts', 'setup-accounts'];
+const QUEUE_VIEWS = ['systems', 'system', 'add-system', 'downloads', 'setup-systems', 'general', 'setup-extras', 'accounts', 'setup-accounts'];
 const followQueue = () => { if (QUEUE_VIEWS.includes(P.view) && P.data?.queue?.busy) watchQueue(); };  // however the page was reached
 const queueStates = q => (q?.jobs || []).map(j => `${j.id}:${j.state}`).join();
 function watchQueue() {
@@ -5263,6 +5267,85 @@ function emuUpdateRows(d) {
       act: () => work(api('/api/emulators/update', { check: true })).then(r => r && toast(r.emuUpdates?.list?.length ? Tn(r.emuUpdates.list.length, '{n} update found', '{n} updates found') : T('Your emulators are up to date'), 3000)) },
   ];
 }
+// Settings › Systems › Downloads: everything the install queue is doing (emulators, their updates, cores, optional tools,
+// launchers, ports): downloading now, waiting in order, done this session, failed. A download can be cancelled but not
+// paused: the helper's downloads don't resume (no partial files are kept), so a stopped one would start again from nothing.
+const DL_KIND = { update: T('Update'), extra: T('Optional tool'), launcher: T('Game launcher'), emulator: T('Emulator') };
+function downloadsRow(d) {
+  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length, failed = downloadsFailed(jobs).length;
+  return { kind: 'row', key: 'sys-downloads', ic: icon('download'), label: T('Downloads'), value: active + failed ? String(active + failed) : '',
+    sub: [active && Tn(active, '{n} downloading or waiting', '{n} downloading or waiting'), failed && Tn(failed, '{n} failed', '{n} failed')].filter(Boolean).join(' · ') || T('What is installing or updating, and what went wrong'),
+    act: () => setView('downloads') };
+}
+// a failure still shown: not one that has been tried again since (from here or from the system's page)
+const downloadsFailed = jobs => jobs.filter(j => j.state === 'failed' && !jobs.some(k => k.id > j.id && k.kind === j.kind && k.emulator === j.emulator));
+function downloadRows(d) {
+  const jobs = d.queue?.jobs || [], running = jobs.filter(j => j.state === 'installing'), waiting = jobs.filter(j => j.state === 'waiting');
+  const done = jobs.filter(j => j.state === 'ready').sort((a, b) => b.finished - a.finished).slice(0, 20), failed = downloadsFailed(jobs);
+  const ups = (d.emuUpdates?.list || []).filter(u => !jobs.some(j => j.update === u.name && (j.state === 'waiting' || j.state === 'installing')));
+  const cancel = async j => {  // a second A, like every removal
+    if (P.confirm !== 'dl-' + j.id) { P.confirm = 'dl-' + j.id; return renderPanel(); }
+    const r = await work(api('/api/downloads/cancel', { job: j.id }), null, null, true);
+    if (r) { toast(r.result === 'stopping' ? T('Stopping {name}…', { name: j.emulator }) : T('Cancelled {name}', { name: j.emulator }), 3000); watchQueue(); }
+  };
+  const retry = async j => {
+    const r = await work(api('/api/downloads/retry', { job: j.id }), null, null, true);
+    if (r) { toast(T('Trying {name} again…', { name: j.emulator }), 3000); watchQueue(); }
+  };
+  const sure = j => P.confirm === 'dl-' + j.id, again = T('Press {button} again to cancel it. What was downloaded is deleted', { button: btn('a', 1) });
+  const row = (j, sub, value) => ({ kind: j.cancellable ? 'row' : 'info', key: 'dl-' + j.id, ic: icon('download'), label: j.emulator, warn: sure(j), value,
+    sub: sure(j) ? again : sub, hint: T('Cancel'), act: () => cancel(j) });
+  const none = !running.length && !waiting.length && !done.length && !failed.length && !ups.length;
+  return [
+    { kind: 'note', label: none ? T('Nothing is downloading, waiting or failed right now.') : T('A download can be cancelled but not paused: one that is stopped starts again from the beginning.') },
+    ...(ups.length ? [{ kind: 'head', label: T('Updates available') }, { kind: 'row', key: 'dl-update-all', ic: icon('download'), label: T('Update all'), value: String(ups.length), hint: T('Update'),
+      sub: ups.map(u => u.name).join(', '), act: () => api('/api/emulators/update', {}).then(r => { P.data = r; renderPanel(); watchQueue(); toast(T('Updating your emulators…'), 3000); }, e => toast(e.message)) }] : []),
+    ...(running.length ? [{ kind: 'head', label: T('Downloading now') }, ...running.map(j => ({ ...row(j, [DL_KIND[j.kind], j.cancelling ? T('Stopping…') : j.stage ? progressText(j) : T('Starting…'),
+      !j.cancellable && !j.cancelling && T('Can’t be stopped just now')].filter(Boolean).join(' · '), j.progress != null ? `${Math.floor(j.progress)}%` : ''), bar: j.progress ?? 'busy' }))] : []),
+    ...(waiting.length ? [{ kind: 'head', label: T('Waiting') }, ...waiting.map((j, i) => row(j, [DL_KIND[j.kind], T('Number {n} in line', { n: i + 1 })].join(' · '), T('Waiting')))] : []),
+    ...(done.length ? [{ kind: 'head', label: T('Finished this session') }, ...done.map(j => ({ kind: 'info', key: 'dl-' + j.id, ic: icon('star'), label: j.emulator, value: T('Done'),
+      sub: j.kind === 'update' ? j.version ? T('Updated to {version}', { version: j.version }) : T('Updated') : T('Installed') }))] : []),
+    ...(failed.length ? [{ kind: 'head', label: T('Failed') }, ...failed.map(j => ({ kind: 'row', key: 'dl-' + j.id, ic: icon('close'), label: j.emulator, value: T('Try again'), hint: T('Try again'),
+      sub: T('Didn’t finish: {error}', { error: j.error }), act: () => retry(j) }))] : []),
+    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
+  ];
+}
+// Settings › Libraries › Add games from a folder of shortcuts: the helper lists the .lnk and .url files directly in the chosen
+// folder, each with its target (or why it can't be added); the ticked ones are added as if each had been added on its own.
+async function addShortcuts() {
+  const path = await pickPath('dir', T('Choose a folder of shortcuts'), null, null, T('Only the shortcuts directly in it are listed'));
+  if (path === null) return;
+  const r = await work(api('/api/shortcuts/list', { path }), null, null, true);
+  if (!r || r.cancelled) return;
+  P.sc = { ...r, ticked: new Set(r.items.filter(i => i.ok).map(i => i.file)) };
+  setView('shortcuts');
+}
+function shortcutRows() {
+  const sc = P.sc, back = { kind: 'row', label: T('Back'), act: () => setView(subReturn()) };
+  if (!sc) return [back];
+  const n = sc.ticked.size, left = [sc.more && Tn(sc.more, '{n} more shortcut was left out: only the first 300 are listed', '{n} more shortcuts were left out: only the first 300 are listed'),
+    sc.web && Tn(sc.web, '{n} web link was left out', '{n} web links were left out')].filter(Boolean);
+  const add = async () => {
+    if (!n) return toast(T('Tick at least one game first'), 2500);
+    const r = await work(api('/api/shortcuts/add', { path: sc.folder, files: [...sc.ticked] }));
+    if (!r) return;
+    toast(r.added ? Tn(r.added, 'Added {n} game', 'Added {n} games') : T('Nothing was added'), 3000);
+    P.sc = null; setView('libraries');
+  };
+  return [
+    { kind: 'note', label: sc.items.length ? T('Shortcuts in {folder}. Press {button} on one to tick or untick it. Nothing is started.', { folder: sc.folder, button: btn('a') }) : T('No .lnk or .url shortcuts directly in {folder}.', { folder: sc.folder }) },
+    ...(left.length ? [{ kind: 'note', label: left.join('. ') }] : []),
+    ...(sc.items.length ? [
+      { kind: 'row', key: 'sc-add', primary: true, ic: icon('library'), label: n ? Tn(n, 'Add {n} game', 'Add {n} games') : T('Add games'), sub: n ? T('To your library, like adding each one on its own') : T('Nothing is ticked'), hint: T('Add'), act: add },
+      { kind: 'row', key: 'sc-all', label: n ? T('Untick all') : T('Tick all'), hint: n ? T('Untick all') : T('Tick all'),
+        act: () => { sc.ticked = n ? new Set() : new Set(sc.items.filter(i => i.ok).map(i => i.file)); renderPanel(); } },
+    ] : []),
+    ...sc.items.map(i => ({ kind: 'row', key: 'sc-' + i.file, ic: icon(i.ok ? 'pad' : 'close'), label: i.name, value: sc.ticked.has(i.file) ? '✓' : '',
+      sub: i.ok ? i.target : [i.reason, i.target].filter(Boolean).join(' · '), hint: i.ok ? (sc.ticked.has(i.file) ? T('Untick') : T('Tick')) : T('Why not'),
+      act: () => { if (!i.ok) return toast(i.reason, 3500); sc.ticked.has(i.file) ? sc.ticked.delete(i.file) : sc.ticked.add(i.file); renderPanel(); } })),
+    back,
+  ];
+}
 async function addLib(kind) {
   const paths = await libPaths(kind); if (!paths) return;
   const r = await work(api('/api/libraries/add', { kind, ...paths }));
@@ -5305,7 +5388,7 @@ function renderPanel() {
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
   let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
-    service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
+    downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
@@ -5682,7 +5765,7 @@ function hintsFor() {
   if (SP.open) return [];  // Quick Access fills that corner: no bar over its rows
   if (SR.entry) return kb();
   if (LOCK.on) return Q.open ? [ok(T('Select')), ...(LOCK.sub ? [back()] : [])] : [];  // (as lockInput)
-  if (P.open && !Q.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : P.items[P.focusIdx?.[P.focus]]?.choices ? T('Choose') : T('Select')), back()];
+  if (P.open && !Q.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : P.items[P.focusIdx?.[P.focus]]?.hint || (P.items[P.focusIdx?.[P.focus]]?.choices ? T('Choose') : T('Select'))), back()];
   if (Q.open) return [ok(T('Select')), back(T('Close'))];
   if (TR.open) return [ok(T('Play')), y(T('Export')), tabs(T('Skip 5 s')), back()];
   if (V.open) return document.body.classList.contains('video-playing') ? [] : [tabs(T('Browse')), ...(V.items[V.i]?.capture ? [y(T('More'))] : []), back(T('Close'))];
