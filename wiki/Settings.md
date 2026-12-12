@@ -28,3 +28,4 @@ Open **Settings** from the home screen's round buttons.
 - **UI scale**, **Platform icons**, **Sounds** and **UI sounds volume**
 - **Fullscreen**
 - **Rescan everything**
+- **Windows full-screen mode home app** (*Experimental*): offer Ultra Front End as the home app of Windows' full-screen gaming mode. Not supported by Microsoft, and needs Developer Mode. See [Full-screen mode home app](Full-screen-mode.md).
