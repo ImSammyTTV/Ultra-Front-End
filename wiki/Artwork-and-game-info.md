@@ -4,13 +4,17 @@
 
 | What | From |
 |---|---|
-| Covers | Steam for Steam games; libretro's box art for emulated games; SteamGridDB for the rest, if connected |
-| Backgrounds and logos | Steam, Epic, SteamGridDB |
+| Covers | Steam for Steam games; Epic's own for Epic games; libretro's box art for emulated games; SteamGridDB for the rest, if connected, then the Steam game with exactly the same name |
+| Backgrounds and logos | Steam (also for a game from another shop with exactly the same name), Epic, SteamGridDB |
 | Description, genre, developer, year | Steam's store page; Wikipedia and Wikidata for games not on Steam |
 | Screenshots and trailers | Steam's store page; otherwise an official trailer found on YouTube, with frames from it |
 | News | Steam, for Steam games |
 
 Turn it all off with **Settings › General › Find artwork & info online**.
+
+For a game from another shop (GOG, EA, Ubisoft and so on) with no cover, the app searches Steam's store for its name, once, and
+uses the Steam game's art only when the name is exactly the same (a trailing "Deluxe Edition" and the like is ignored; "Game 2" is
+not "Game"). Only the game's name is sent. A game with no match is searched again after 14 days.
 
 A game with no cover is looked up again every few days, since new games often have no art for their first weeks. If
 Wikipedia is busy, the app waits and asks again rather than leaving the description blank.
