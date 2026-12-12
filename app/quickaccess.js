@@ -60,6 +60,12 @@ const ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  next: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+  battery: '<rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/>',  // (its level is a bar drawn inside, by the status icons)
+  wifi1: '<path d="M8.7 16a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19.3" r="1"/>',
+  wifi2: '<path d="M5.5 12.5a9.5 9.5 0 0 1 13 0"/><path d="M8.7 16a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19.3" r="1"/>',
+  wifiOff: '<path d="M2.5 9a14 14 0 0 1 4.6-3"/><path d="M12 5.5a14 14 0 0 1 9.5 3.5"/><path d="M5.5 12.5a9.5 9.5 0 0 1 3.2-2"/><path d="M15 11a9.5 9.5 0 0 1 3.5 1.5"/><path d="M8.7 16a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19.3" r="1"/><path d="M4 4l16 16"/>',
+  padLow: '<rect x="2" y="8" width="20" height="11" rx="5.5"/><path d="M7 11.5v4M5 13.5h4"/><circle cx="15.5" cy="12.5" r=".9" fill="currentColor"/><circle cx="18" cy="14.8" r=".9" fill="currentColor"/><circle cx="19.5" cy="4.5" r="1.7" fill="currentColor" stroke="none"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   flame: '<path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1 2-2 3-3 3 0-2-1-4-3-6 0 4-4 6-4 12a7 7 0 0 0 7 7z"/>',
