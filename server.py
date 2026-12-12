@@ -7915,6 +7915,20 @@ DUCK_BEFORE = "duck-before.json"  # {program id: volume}: the game's volume as i
 DUCK_LOCK = threading.Lock()
 
 
+DUCK_TO = 0.35  # how much of its volume the game keeps under the menu
+
+
+def duck_fade(start, end, at_once=False):
+    """Each program's volume glides from start to end ({program id: volume}) in under half a second; at_once: set straight away."""
+    steps = 1 if at_once else 8
+    for n in range(1, steps + 1):
+        levels = {p: round(start.get(p, v) + (v - start.get(p, v)) * n / steps) for p, v in end.items()}
+        for level in set(levels.values()):
+            audio_sessions({int(p) for p, v in levels.items() if v == level}, level)
+        if n < steps:
+            time.sleep(0.05)
+
+
 def menu_duck(shown):
     """The game plays more quietly while the in-game menu is up (if it keeps its sound: see menuSound), and as loud as it was
     once the menu goes. What it was is kept in a file, so a crash can't leave a game quiet: the next start puts it back."""
@@ -7922,8 +7936,7 @@ def menu_duck(shown):
         try:
             before = load(DUCK_BEFORE, {})
             if before:  # put back first, whatever is asked: lowering twice would remember the lowered volume
-                for level in set(before.values()):
-                    audio_sessions({int(p) for p, v in before.items() if v == level}, level)
+                duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown)
                 store(DUCK_BEFORE, None)
             pids = set(OVERLAY["pids"])
             if not shown or not pids or not config().get("menuSound", True):
@@ -7931,8 +7944,7 @@ def menu_duck(shown):
             now = {str(x["pid"]): x["volume"] for x in audio_sessions() if x["pid"] in pids and not x["muted"]}
             if now:
                 store(DUCK_BEFORE, now)
-                for level in set(now.values()):
-                    audio_sessions({int(p) for p, v in now.items() if v == level}, round(level * 0.35))
+                duck_fade(now, {p: round(v * DUCK_TO) for p, v in now.items()})
         except Exception:
             log_error()
 
