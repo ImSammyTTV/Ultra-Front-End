@@ -1142,7 +1142,17 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 .dl-badge { position: absolute; right: 1vh; bottom: 1vh; z-index: 3; width: 3.2vh; height: 3.2vh; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 12, 22, .78); color: #fff;
   box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); backdrop-filter: blur(6px); }
 .dl-badge svg { width: 1.9vh; height: 1.9vh; stroke-width: 2; }
-.sr-hit.dl .sr-cover { position: relative; }
+.sr-hit .sr-cover { position: relative; }
+/* The store (or console) logo in a cover's bottom-left corner, the same dark glass as the download badge in the other corner;
+   a wordmark is cut to a width that leaves the download badge room on the narrowest tile */
+.st-badge { position: absolute; left: 1vh; bottom: 1vh; z-index: 3; display: grid; place-items: center; box-sizing: border-box; height: 3.2vh; min-width: 3.2vh; padding: 0 .7vh; border-radius: 1.6vh; background: rgba(8, 12, 22, .78);
+  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); backdrop-filter: blur(6px); pointer-events: none; }
+.st-badge b { display: block; height: 1.8vh; width: min(7vh, calc(1.8vh * var(--r))); background: #fff; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
+.sr-hit .st-badge { left: .8vh; bottom: .8vh; height: 2.8vh; min-width: 2.8vh; padding: 0 .6vh; }
+.sr-hit .st-badge b { height: 1.5vh; width: min(6vh, calc(1.5vh * var(--r))); }
+/* the Library's filter in words under the page title */
+.lp-filt { opacity: .9; color: var(--accent); }
+.lp-clear { cursor: pointer; text-underline-offset: .3vh; }
 .sr-hit .dl-badge { right: .8vh; bottom: .8vh; width: 2.8vh; height: 2.8vh; }
 .sr-hit .dl-badge svg { width: 1.6vh; height: 1.6vh; }
 /* ---------- startup intro: a glowing blue wave (app.js introWave), then a fade to the home screen ---------- */
