@@ -688,6 +688,25 @@ body.settings-page .padlive b { color: #fff; }
 body.settings-page .ptitle { font-size: 2.35vh; font-weight: 600; letter-spacing: .28em; text-indent: .28em; text-transform: uppercase; color: var(--accent-soft); text-align: center; }
 body.settings-page .plist { min-height: 0; }
 body.settings-page .plist { animation: pageIn .4s var(--ease); }
+/* a game's own dialog (Launch options, Artwork...): the Settings page's rows and title, on a card that still lets the screen behind show through */
+body:not(.settings-page):not(.setup-mode) .pbox { border-radius: 3.6vh; padding: 3.8vh 3vh 2.6vh; background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)), rgba(6, 14, 32, .42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 4vh 10vh rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(34px) saturate(1.45); backdrop-filter: blur(34px) saturate(1.45); }
+body:not(.settings-page):not(.setup-mode) .ptop { justify-content: center; margin: 0 0 1.4vh; }
+body:not(.settings-page):not(.setup-mode) .ptitle { font-size: 2.1vh; font-weight: 600; letter-spacing: .26em; text-indent: .26em; text-transform: uppercase; color: var(--accent-soft); text-align: center; }
+body:not(.settings-page):not(.setup-mode) .plist { padding: 2vh 2.2vh; margin: 0 -1.6vh; scrollbar-width: none; }
+body:not(.settings-page):not(.setup-mode) .pgroup { background: none; box-shadow: none; padding: 0; margin: 0 0 .4vh; }
+body:not(.settings-page):not(.setup-mode) .pgroup > .prow + .prow::before { content: none; }
+body:not(.settings-page):not(.setup-mode) .prow, body:not(.settings-page):not(.setup-mode) .pgroup > .prow:is(:first-child, :last-child, :only-child) { border-radius: 4.4vh; }
+body:not(.settings-page):not(.setup-mode) .prow { gap: 2.4vh; padding: 1.5vh 3vh 1.5vh 2.4vh; margin: 0 0 .3vh; }
+body:not(.settings-page):not(.setup-mode) .prow .pl { font-size: 2.3vh; }
+body:not(.settings-page):not(.setup-mode) .prow .pv { padding: 0; background: none; font-size: 2vh; color: var(--accent-soft); opacity: .85; max-width: 44%; }
+body:not(.settings-page):not(.setup-mode) .prow.sel, body:not(.settings-page):not(.setup-mode) .pgroup > .prow.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .14); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); transform: scale(1.012); }
+body:not(.settings-page):not(.setup-mode) .prow.sel .pv { color: #fff; opacity: 1; background: none; }
+body:not(.settings-page):not(.setup-mode) .pgroup > .prow.pinput { border-radius: 3vh; }
+body:not(.settings-page):not(.setup-mode) .pinput input { border-radius: 99px; padding: 1.2vh 2.2vh; }
+body:not(.settings-page):not(.setup-mode) .phead { margin: 2.6vh 2.6vh .8vh; color: var(--accent-soft); opacity: .8; }
+body:not(.settings-page):not(.setup-mode) .phead:first-child { margin-top: .4vh; }
+body:not(.settings-page):not(.setup-mode) .pnote { margin: .2vh 2.6vh 1.4vh; }
 @keyframes pageIn { from { opacity: 0; transform: translateX(2vh); } }
 .pcat { display: flex; align-items: center; gap: .5em; padding: .62em .9em; border-radius: 99px; font-size: min(2.2vh, 1.22vw); flex: none; color: rgba(238, 244, 255, .6); cursor: pointer; white-space: nowrap;
   transition: background .2s, color .2s, box-shadow .2s; }
@@ -1666,6 +1685,11 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 #quick.sys .q-inner { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
 /* the game menu is a Quick Access panel for one game: the same spacing, title and line under it */
 #quick.sys .q-list { gap: .4vh; }
+/* a long menu fades out at the edge its rows carry on past, and the highlighted row stays clear of the fade */
+#quick:not(.pill) .q-list { scroll-padding-block: 8vh; }
+#quick:not(.pill) .q-list.more-down { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 9vh), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 9vh), transparent); }
+#quick:not(.pill) .q-list.more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9vh); mask-image: linear-gradient(to bottom, transparent, #000 9vh); }
+#quick:not(.pill) .q-list.more-up.more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9vh, #000 calc(100% - 9vh), transparent); mask-image: linear-gradient(to bottom, transparent, #000 9vh, #000 calc(100% - 9vh), transparent); }
 #quick.sys .q-list .q-item { min-height: 6.6vh; }
 #quick.sys .q-title { margin-bottom: 1vh; }
 #quick.sys .q-meta { margin: 0 3.6vh 2vh; }
@@ -1739,6 +1763,8 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 .addon-weather b { font-weight: 400; font-size: 1em; }
 .addon-weather small { opacity: .65; font-size: 1em; }
 .pic:has(.paddon) { width: 4.4vh; height: 4.4vh; }
+.pic:has(.pglobe) { width: 4.6vh; height: 4.6vh; margin-inline: -.6vh; }  /* a language's globe: big enough to make out its country */
+.prow .pic svg.pglobe { width: 4.6vh; height: 4.6vh; opacity: 1; }
 /* an add-on's picture sits in a glass tile, like an app's icon; without a picture the tile carries a star */
 .pic:has(.paddon-t) { width: 5.2vh; height: 5.2vh; margin-inline: -.9vh; }
 .paddon-t { position: relative; display: grid; place-items: center; width: 5.2vh; height: 5.2vh; border-radius: 1.5vh; overflow: hidden; background: linear-gradient(150deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .04)), rgb(var(--accent-rgb) / .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 .6vh 1.6vh rgba(0, 0, 0, .3); }

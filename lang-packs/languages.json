@@ -1,0 +1,44 @@
+{
+ "languages": [
+  {
+   "code": "nl",
+   "name": "Nederlands",
+   "english": "Dutch",
+   "size": 199406,
+   "sha256": "923b3478ebd5f3d5c21874d09e8f4505394c8dbcf7714dedcfc8a5a60c15707c",
+   "texts": 2275
+  },
+  {
+   "code": "it",
+   "name": "Italiano",
+   "english": "Italian",
+   "size": 201388,
+   "sha256": "153c07a9fdaa41a76f56f298dc5df9fd58e7b6e12d4cfb1ca033f1bad26cb091",
+   "texts": 2275
+  },
+  {
+   "code": "ja",
+   "name": "日本語",
+   "english": "Japanese",
+   "size": 236507,
+   "sha256": "3e0a72cbea748c36cc235bd3f7a25c88c05fce672a6494d9572f47e2336f797d",
+   "texts": 2275
+  },
+  {
+   "code": "pl",
+   "name": "Polski",
+   "english": "Polish",
+   "size": 198105,
+   "sha256": "be1e0e850bfef4d6831dc5218222b5f1b9397e964aebfc24ab9613482befd57c",
+   "texts": 2275
+  },
+  {
+   "code": "ru",
+   "name": "Русский",
+   "english": "Russian",
+   "size": 255449,
+   "sha256": "cdf788a0949dc373cbfd7d571448e14aafa0c8865d3d9cb559d2a82ba9e5a043",
+   "texts": 2275
+  }
+ ]
+}

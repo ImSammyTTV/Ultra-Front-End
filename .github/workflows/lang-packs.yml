@@ -1,0 +1,24 @@
+# Language packs: checks every downloadable language in lang-packs/ against the rules, and that languages.json (the list
+# the app reads, with each file's size and SHA-256) matches the files, whenever a pull request or a push touches them.
+name: Language packs
+
+on:
+  pull_request:
+    paths: ["lang-packs/**", "tools/lang_packs.py", "app/lang/de.json", ".github/workflows/lang-packs.yml"]
+  push:
+    branches: [main]
+    paths: ["lang-packs/**", "tools/lang_packs.py", "app/lang/de.json", ".github/workflows/lang-packs.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the languages and the list
+        run: python tools/lang_packs.py --check

@@ -5,7 +5,9 @@
 // tools/lang_check.py keeps the dictionaries in step with the T(), Tn() and N() calls here, in index.html and in server.py.
 const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {};
 // The choices in Settings › General, each in its own language ('xx', from ?lang=xx only, accents every text to show what isn't translated)
-const LANGS = [['en', 'English'], ['es', 'Español'], ['pt-BR', 'Português (Brasil)'], ['fr', 'Français'], ['de', 'Deutsch']];
+// Those five are inside the app; the helper adds the ones downloaded in Settings › General › More languages
+const LANGS = [['en', 'English'], ['es', 'Español'], ['pt-BR', 'Português (Brasil)'], ['fr', 'Français'], ['de', 'Deutsch'],
+  ...(Array.isArray(window.L10N?.more) ? window.L10N.more.filter(l => Array.isArray(l) && typeof l[0] === 'string' && typeof l[1] === 'string') : [])];
 const PSEUDO = { a: 'å', c: 'ç', d: 'ď', e: 'é', g: 'ğ', i: 'ï', l: 'ľ', n: 'ñ', o: 'ö', r: 'ŕ', s: 'š', t: 'ţ', u: 'ü', y: 'ý', z: 'ž', A: 'Å', C: 'Ç', E: 'É', I: 'Ï', N: 'Ñ', O: 'Ö', S: 'Š', U: 'Ü' };
 // (placeholders, tags and entities are left as they are)
 const pseudo = s => '[' + s.split(/(\{\w+\}|<[^>]*>|&#?\w+;)/).map((p, i) => i % 2 ? p : p.replace(/[a-zA-Z]/g, c => PSEUDO[c] || c)).join('') + ']';
@@ -207,6 +209,61 @@ function lockInput(action) {
 async function lockUnlock(pin) {
   try { await api('/api/profiles/unlock', { pin }); } catch (e) { return toast(e.message, 4000); }
   location.reload();
+}
+// ---------- more languages (Settings › General › More languages) ----------
+// The languages that aren't inside the app are downloaded one at a time. The helper reads the list (from the app's own
+// GitHub project, nowhere else), downloads and checks; the page only ever names a language by its code.
+const LGP = { list: null, busy: '' };
+// Each language's row has a globe turned to where it is spoken, with that country lit up: app/assets/globes/<code>.png,
+// drawn by tools/lang_globes.py (a language without one has a plain globe)
+const LANG_GLOBES = new Set(['ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'ms', 'nb', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ro', 'ru', 'sk', 'sv', 'th', 'tr', 'uk', 'vi', 'zh-CN', 'zh-TW']);
+const globeIcon = code => LANG_GLOBES.has(code) ? `<svg class="pglobe" viewBox="0 0 24 24"><image href="assets/globes/${esc(code)}.png" width="24" height="24"/></svg>` : icon('globe');
+function langPacksLoad(fresh) {
+  const first = !LGP.list;  // nothing to show yet: only "Loading…" and Back are on the page
+  api('/api/languages' + (fresh ? '?fresh=1' : '')).then(r => { LGP.list = r; }, e => { if (first) LGP.list = { error: e.message, languages: [] }; })
+    .finally(() => {
+      if (!P.open || P.view !== 'languages') return;
+      if (first) P.focusKey = LGP.list.languages?.[0] ? 'lp-' + LGP.list.languages[0].code : LGP.list.error ? 'lp-again' : '';
+      renderPanel();
+    });
+}
+function langPacksOpen() { P.lastFocus = { ...P.lastFocus, languages: 0 }; setView('languages'); langPacksLoad(); }
+// use: the page starts again in it once it's here (a newer dictionary for the language on screen starts it again too)
+async function langPackGet(l, use) {
+  if (LGP.busy) return;
+  LGP.busy = l.code; renderPanel();
+  try {
+    await api('/api/languages/install', { code: l.code });
+    if (use) return setLang(l.code);
+    l.installed = true; l.update = false;
+    toast(T('{name} updated', { name: l.name }), 2500);
+  } catch (e) { toast(e.message, 5000); }
+  LGP.busy = ''; renderPanel(); langPacksLoad();
+}
+function langPackRemove(l) {
+  api('/api/languages/remove', { code: l.code }).then(() => {
+    P.confirm = ''; toast(T('Removed {name}', { name: l.name }));
+    const at = LANGS.findIndex(x => x[0] === l.code); if (at >= 0) LANGS.splice(at, 1);  // (and out of the Language row's choices)
+    l.installed = false; l.update = false; P.focusKey = 'lp-' + l.code;
+    renderPanel(); langPacksLoad();
+  }, e => toast(e.message, 4000));
+}
+function langPackRows() {
+  const s = LGP.list, back = { kind: 'row', label: T('Back'), act: () => setView('general') };
+  if (!s) return [{ kind: 'note', label: T('Loading…') }, back];
+  const all = s.languages || [], here = all.filter(l => l.installed && l.code !== LANG);
+  const rows = all.filter(l => l.size || l.installed).map(l => ({ kind: 'row', key: 'lp-' + l.code, ic: globeIcon(l.code), label: l.name,
+    sub: [l.english, l.code === LANG ? T('In use') : '', l.update ? T('A newer translation is ready') : l.code === LANG ? '' : l.installed ? T('Select to use it') : T('Select to download and use it')].filter(Boolean).join(' · '),
+    value: LGP.busy === l.code ? T('Downloading…') : l.update ? T('Update') : l.code === LANG ? '✓' : l.installed ? T('Use') : T('Download'),
+    act: () => l.update ? langPackGet(l, l.code === LANG) : l.code === LANG ? toast(T('In use')) : l.installed ? setLang(l.code) : langPackGet(l, true) }));
+  return [
+    { kind: 'note', label: T('These translations were made by machine and haven’t been checked by a native speaker yet. Corrections are welcome on the project’s GitHub page.') },
+    ...(s.error ? [{ kind: 'note', label: s.error }, { kind: 'row', key: 'lp-again', ic: icon('reset'), label: T('Check again'), act: () => { LGP.list = null; renderPanel(); langPacksLoad(true); } }] : []),
+    ...(rows.length ? rows : s.error ? [] : [{ kind: 'note', label: T('No other languages yet.') }]),
+    ...(here.length ? [{ kind: 'head', label: T('Downloaded') }, ...here.map(l => { const k = 'lprm-' + l.code; return { kind: 'row', key: k, ic: globeIcon(l.code), label: T('Remove {name}', { name: l.name }), warn: P.confirm === k,
+      sub: P.confirm === k ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Takes it off this PC; download it again any time'), act: () => P.confirm === k ? langPackRemove(l) : (P.confirm = k, renderPanel()) }; })] : []),
+    back,
+  ];
 }
 // Another profile is in use: the page starts again. The last person's selected games and wishlist tab aren't kept for the
 // next one; sound, volume, size and hints stay with this screen.
@@ -1495,7 +1552,7 @@ function detailActions() {
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
   ];  // no Back button: B (or Esc) goes back
 }
-const moreItems = () => gameItems(D.game);  // the ⋯ menu on the details page: the same list as the Y menu
+const moreItems = () => gameItems(D.game, true);  // the ⋯ menu on the details page: the same list as the Y menu, and Status
 // A game owned on several stores shows once: which store's copy Play and Install act on (the choice is kept)
 function playFromMenu(g) {
   sysMenu(T('Play from'), g.copies.map(c => ({ label: `${c.source}${c.installed ? ' · ' + T('Installed') : ''}${c.id === g.id ? '  ✓' : ''}`, ic: icon('pad'), run: () => setPlayFrom(g, c) })));
@@ -3523,13 +3580,14 @@ function quickItems(g) {
   ];
 }
 // What both game menus offer for a game, in the same words: Y (a side menu, with icons) and ⋯ on the details page (a
-// small list that uses the labels). Each adds its own rows around these (Pause, Close game, Game details).
-function gameItems(g) {
+// small list that uses the labels). Each adds its own rows around these (Pause, Close game, Game details). Status is
+// set on the game's own page only (page).
+function gameItems(g, page) {
   const svg = icon;
   return [
     { label: g.favorite ? T('Remove from Favourites') : T('Add to Favourites'), ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
     { label: T('Collections'), ic: svg('library'), run: () => openCollections(g) },
-    { label: T('Status'), ic: svg('target'), run: () => openStatusMenu(g) },
+    ...(page ? [{ label: T('Status'), ic: svg('target'), run: () => openStatusMenu(g) }] : []),
     ...(g.copies?.length > 1 ? [{ label: T('Play from'), ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
     // a PC port added from its program: it can keep itself up to date from its own GitHub project
     ...(g.port ? [{ label: T('Updates from GitHub'), ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
@@ -3592,7 +3650,15 @@ function closeQuick() { Q.open = false; document.body.classList.remove('quick-op
 function quickFocus() {
   document.querySelectorAll('#quick .q-item').forEach((e, j) => e.classList.toggle('sel', j === Q.i));
   $('#quick .q-item.sel')?.scrollIntoView({ block: 'nearest' });
+  quickFade();
 }
+// The list fades out at an edge where rows carry on past it (not the row of choices beside the profile picture)
+function quickFade() {
+  const l = $('#quick .q-list'), on = l && !$('#quick').classList.contains('pill');
+  if (!l) return;
+  l.classList.toggle('more-up', on && l.scrollTop > 2); l.classList.toggle('more-down', on && l.scrollTop + l.clientHeight < l.scrollHeight - 2);
+}
+document.addEventListener('scroll', e => { if (e.target?.classList?.contains('q-list')) quickFade(); }, true);
 function quickMove(dy) { const n = clamp(Q.i + dy, 0, Q.items.length - 1); if (n !== Q.i) { Q.i = n; tick(640, .04); quickFocus(); } }
 function quickActivate() { const it = Q.items[Q.i]; tick(880, .08); if (it?.stay) return it.run(); closeQuick(); it?.run(); }  // stay: the menu stays open
 // The game's menu again with fresh labels (Close game asking for a second press), in place
@@ -3786,7 +3852,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general', 'addon-store': 'addons' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general', 'addon-store': 'addons', languages: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -4092,6 +4158,7 @@ function panelItems() {
   if (P.view?.startsWith('setup-')) return setupItems(d, prof);
   if (P.view === 'addons') return addonRows();
   if (P.view === 'addon-store') return addonStoreRows();
+  if (P.view === 'languages') return langPackRows();
   if (P.view === 'hidden') {
     const hidden = LIB.filter(g => g.hidden).sort((a, b) => a.title.localeCompare(b.title));
     return [
@@ -4330,6 +4397,7 @@ function panelItems() {
     // the language: left and right pick one (shown in the row), A lists them, and choosing from the list switches to it (the page starts again in it); kept with this screen's settings
     { kind: 'row', key: 'lang', ic: icon('globe'), label: T('Language'), value: LANGS.find(l => l[0] === (P.lang || LANG))?.[1] || LANG, sub: T('Press left or right, or {button}, to choose', { button: btn('a') }),
       wrap: true, choices: LANGS.map(([value, label]) => ({ value, label })), cur: P.lang || LANG, peek: v => { P.lang = v; tick(760, .05); renderPanel(); }, set: v => v === LANG ? (P.lang = null, renderPanel()) : setLang(v) },
+    ...(API ? [{ kind: 'row', key: 'lang-more', ic: icon('download'), label: T('More languages'), sub: T('Download the app in another language'), act: langPacksOpen }] : []),
     { kind: 'row', label: T('UI scale'), value: `${Math.round(uiScale() * 100)}%`, sub: T('Press left or right to make everything bigger or smaller'), bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       choices: UI_SCALES.map(v => ({ value: v, label: `${Math.round(v * 100)}%` })), cur: Math.round(uiScale() * 100) / 100, set: setUiScale },
     { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
@@ -5361,7 +5429,7 @@ function renderPanel() {
     $('#panel .pbox').dataset.word = T('Settings');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // on a narrow screen or at a large UI scale the row scrolls
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), 'addon-store': T('Add-on store'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), 'addon-store': T('Add-on store'), languages: T('More languages'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
     downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
@@ -5484,7 +5552,7 @@ function setUiScale(value) {
 // and nothing in it is read by the rest of the app. A row with no scene of its own shows its icon.
 // What each Settings row shows in the box beside the list: every row has a picture of its own. A row is known by its key
 // first, then by its (English) name; one with neither shows its page's picture, and failing that its category's.
-const KEY_SCENES = { autologon: 'signin', homeapp: 'homeapp', lang: 'lang', pin: 'pin', rec: 'rec', pm: 'perf', 'pm-mode': 'perfmode', 'pm-app': 'perfhome',
+const KEY_SCENES = { autologon: 'signin', homeapp: 'homeapp', lang: 'lang', 'lang-more': 'lang', pin: 'pin', rec: 'rec', pm: 'perf', 'pm-mode': 'perfmode', 'pm-app': 'perfhome',
   'sv-on': 'saves', 'sv-keep': 'keep', 'sv-find': 'findsave', 'sv-open': 'savefolder', 'sys-downloads': 'dlqueue', 'emu-up-check': 'emuup', 'sys-add': 'addsys',
   'pm-ok': 'b-ok', 'pm-back': 'b-back', 'pm-options': 'b-menu', 'pm-alt': 'b-alt', 'pm-prevTab': 'b-prev', 'pm-nextTab': 'b-next', 'pm-pageUp': 'b-up', 'pm-pageDown': 'b-down',
   'pm-system': 'b-qa', 'pm-swap': 'b-swap', 'pm-reset': 'b-reset', 'addon-weather': 'weather', 'addon-bambu': 'printer', 'addon-themes': 'music',
@@ -5511,7 +5579,7 @@ const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows/i, 'boot'], [/si
   [/^weather$/i, 'weather'], [/^bambu lab$/i, 'printer'], [/add-ons folder/i, 'addonfolder'], [/check for emulator updates|^update all$/i, 'emuup'], [/^version /i, 'update'],
   [/windows and drivers/i, 'windrv'], [/setup guide/i, 'setup'], [/what can wake/i, 'wake'], [/device manager/i, 'devmgr'], [/trademarks/i, 'marks'], [/licences/i, 'doc'], [/^language$/i, 'lang']];
 const VIEW_SCENES = { steam: 'connect', epic: 'connect', ra: 'connect', itad: 'connect', gog: 'connect', sgdb: 'connect', avatar: 'avatarpick', timezone: 'tz', scores: 'detail', 'add-system': 'sysadd',
-  wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts', 'addon-store': 'store' };
+  wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts', 'addon-store': 'store', languages: 'lang' };
 const CAT_ROWS = { accounts: 'lib', libraries: 'folderlib', systems: 'system', hidden: 'hidden', addons: 'addon' };  // a row with nothing of its own, by its category (else its icon in a ring)
 const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'folderlib', systems: 'tabs', pad: 'padtest', artwork: 'art', hidden: 'notinst', addons: 'addon', about: 'about' };  // a category itself
 const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt', 'qaguide', 'b-qa', 'steamov', 'perfmode']);  // shown over a game

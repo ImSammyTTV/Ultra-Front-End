@@ -69,7 +69,11 @@ APP = shipped("app")
 # helper words for it (errors, notes, statuses) comes from the page's own dictionaries, app/lang/<code>.json, written in
 # English as T("...") and staying English where a dictionary has no entry. Text that is kept or compared (a cache on disk,
 # a name the page checks) stays English, marked N("..."), and is translated where it's shown. Log text stays English.
-LANGS = ("en", "es", "pt-BR", "fr", "de")
+LANGS = ("en", "es", "pt-BR", "fr", "de")  # the ones inside the app; more are downloaded (the language packs, further down)
+LANG_PACK_CODE = re.compile(r"[a-z]{2,3}(-[A-Z]{2})?", re.A)
+LANG_PACK_NAME = re.compile(r"[^<>&\"'\\\x00-\x1f]{1,40}")
+_LANG_MARKS = (re.compile(r"\{\w+\}"), re.compile(r"<[^>]*>|&#?\w+;"))
+_PACK_NAMES = [None]
 UI_LANG = ["en"]  # the language the page last reported ("xx": every text accented and in brackets, to test with)
 _DICTS = {}
 _PSEUDO = str.maketrans("acdegilnorstuyzACEINOSU", "åçďéğïľñöŕšţüýžÅÇÉÏÑÖŠÜ")
@@ -88,9 +92,49 @@ def windows_language():
 _NOTED_LANG = [""]
 
 
+def lang_pack_dir():
+    return os.path.join(DATA, "lang")
+
+
+def _lang_pack_notes():
+    """data/lang/packs.json: {code: {name, sha256, at}} for each downloaded language."""
+    try:
+        with open(os.path.join(lang_pack_dir(), "packs.json"), encoding="utf-8") as f:
+            noted = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return noted if isinstance(noted, dict) else {}
+
+
+def lang_packs_installed():
+    """The downloaded languages whose dictionary is there: {code: {name, sha256}}. Read once, and again after a change."""
+    if _PACK_NAMES[0] is None:
+        have = {}
+        for code, info in _lang_pack_notes().items():
+            if (isinstance(code, str) and LANG_PACK_CODE.fullmatch(code) and code not in LANGS + ("xx", "con", "prn", "aux", "nul") and isinstance(info, dict)
+                    and LANG_PACK_NAME.fullmatch(str(info.get("name") or "")) and os.path.isfile(os.path.join(lang_pack_dir(), code + ".json"))):
+                have[code] = {"name": str(info["name"]), "sha256": str(info.get("sha256") or "")}
+        _PACK_NAMES[0] = have
+    return _PACK_NAMES[0]
+
+
+def lang_ok(code):
+    """A language the app can show: one of its own, or a downloaded one."""
+    return code in LANGS or code in lang_packs_installed()
+
+
+def lang_pack_words(raw):
+    """A downloaded dictionary's entries that may be shown. Its text ends up in the page's HTML, so an entry is only taken
+    when it has exactly the {placeholders}, tags and entities of its English: a translation can't bring in markup of its own."""
+    if not isinstance(raw, dict):
+        return {}
+    marks = lambda t: tuple(sorted(r.findall(t)) for r in _LANG_MARKS)
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and v and len(v) <= 4000 and marks(k) == marks(v)}
+
+
 def note_lang(code):
     """Keeps the language the page shows in data/lang.txt, for Setup: it can't ask the page, and speaks it when it updates or removes the app."""
-    if code in LANGS and code != _NOTED_LANG[0]:
+    if lang_ok(code) and code != _NOTED_LANG[0]:
         _NOTED_LANG[0] = code
         try:
             with open(os.path.join(DATA, "lang.txt"), "w", encoding="utf-8") as f:
@@ -100,11 +144,15 @@ def note_lang(code):
 
 
 def lang_dict(code):
-    """A language's translations (the filled-in entries of app/lang/<code>.json), read once."""
+    """A language's translations (the filled-in entries of app/lang/<code>.json, or of a downloaded data/lang/<code>.json), read once."""
     if code not in _DICTS:
         try:
-            with open(os.path.join(APP, "lang", code + ".json"), encoding="utf-8") as f:
-                _DICTS[code] = {k: v for k, v in json.load(f).items() if isinstance(k, str) and isinstance(v, str) and v}
+            if code in LANGS:
+                with open(os.path.join(APP, "lang", code + ".json"), encoding="utf-8") as f:
+                    _DICTS[code] = {k: v for k, v in json.load(f).items() if isinstance(k, str) and isinstance(v, str) and v}
+            else:
+                with open(os.path.join(lang_pack_dir(), code + ".json"), encoding="utf-8-sig") as f:
+                    _DICTS[code] = lang_pack_words(json.load(f)) if code in lang_packs_installed() else {}
         except (OSError, ValueError):
             _DICTS[code] = {}
     return _DICTS[code]
@@ -6736,6 +6784,144 @@ def addon_store_view(fresh=False):
         "id": a["id"], "title": a["title"], "description": a["description"], "author": a["author"], "version": a["version"], "size": a["size"],
         "icon": ADDON_STORE_BASE + f"{a['id']}/{q(a['icon'])}" if a["icon"] else "",
         "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken} for a in entries]}
+
+
+# ---------- more languages ----------
+# Five languages are inside the app. The others are language packs: one dictionary each, kept in the app's own GitHub
+# project (lang-packs/) and downloaded when someone picks the language in Settings. The same care as the add-on store:
+# only from that one place, only by a code from its list, only with the size and SHA-256 the list gives; and what a
+# dictionary may say is narrowed again when it is read (lang_pack_words).
+LANG_PACK_BASE = f"https://raw.githubusercontent.com/{UPDATE_REPO}/main/lang-packs/"
+LANG_PACK_MAX = 2 * 1024 * 1024
+LANG_PACKS = {"at": 0, "list": []}
+LANG_PACK_LOCK = threading.Lock()
+
+
+def _lang_pack_get(name, limit):
+    """One file of the language list, by its place in it; at most limit bytes are taken."""
+    req = urllib.request.Request(LANG_PACK_BASE + urllib.parse.quote(name), headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            where = urllib.parse.urlparse(r.geturl())
+            if where.scheme != "https" or where.hostname != "raw.githubusercontent.com":  # (sent somewhere else: not the list)
+                raise ValueError(T("The language list sent something unexpected"))
+            data = r.read(limit + 1)
+    except (http.client.HTTPException, ConnectionError, TimeoutError) as e:
+        raise urllib.error.URLError(e) from e
+    if len(data) > limit:
+        raise ValueError(T("The language list sent something unexpected"))
+    return data
+
+
+def _lang_pack_entry(e):
+    """One language of the list, checked. Anything odd about it and it isn't listed at all."""
+    if not isinstance(e, dict):
+        return None
+    code, name, sha, size = str(e.get("code") or ""), str(e.get("name") or ""), str(e.get("sha256") or "").lower(), e.get("size")
+    if (not LANG_PACK_CODE.fullmatch(code) or code in LANGS + ("xx", "con", "prn", "aux", "nul") or not LANG_PACK_NAME.fullmatch(name)
+            or not re.fullmatch(r"[0-9a-f]{64}", sha) or type(size) is not int or not 0 < size <= LANG_PACK_MAX):
+        return None
+    english = str(e.get("english") or "")
+    return {"code": code, "name": name, "english": english if LANG_PACK_NAME.fullmatch(english) else "", "sha256": sha, "size": size}
+
+
+def lang_pack_list(fresh=False):
+    """The list of languages, read at most every ten minutes."""
+    with LANG_PACK_LOCK:
+        if fresh or not LANG_PACKS["at"] or time.time() - LANG_PACKS["at"] > 600:
+            raw = json.loads(_lang_pack_get("languages.json", 256 * 1024).decode("utf-8-sig"))
+            entries = raw.get("languages") if isinstance(raw, dict) else raw
+            out = {}
+            for e in (entries if isinstance(entries, list) else [])[:300]:
+                e = _lang_pack_entry(e)
+                if e:
+                    out.setdefault(e["code"], e)
+            LANG_PACKS.update(at=time.time(), list=list(out.values()))
+        return LANG_PACKS["list"]
+
+
+def lang_pack_view(fresh=False):
+    error = ""
+    try:
+        entries = lang_pack_list(fresh)
+    except NET_ERRORS as e:
+        entries, error = LANG_PACKS["list"], T("Couldn’t reach the language list. Check the internet connection") if offline(e) else T("The language list isn’t answering right now")
+    except ValueError as e:
+        entries, error = LANG_PACKS["list"], str(e) or T("The language list sent something unexpected")
+    have, listed = lang_packs_installed(), {e["code"] for e in entries}
+    return {"error": error, "inUse": UI_LANG[0], "languages": [
+        {"code": e["code"], "name": e["name"], "english": e["english"], "size": e["size"], "installed": e["code"] in have,
+         "update": e["code"] in have and have[e["code"]]["sha256"] != e["sha256"]} for e in entries]
+        + [{"code": code, "name": info["name"], "english": "", "size": 0, "installed": True, "update": False}  # downloaded, and not in the list just now
+           for code, info in have.items() if code not in listed]}
+
+
+def lang_pack_install(code):
+    """Download one language of the list (or its newer dictionary over the one here)."""
+    code = str(code or "")
+    entry = next((e for e in lang_pack_list() if e["code"] == code), None)
+    if not entry:
+        raise ValueError(T("That language isn’t in the list"))
+    data = _lang_pack_get(code + ".json", entry["size"])
+    wrong = T("The download didn’t match the list, so nothing was installed")
+    if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise ValueError(wrong)
+    try:
+        usable = lang_pack_words(json.loads(data.decode("utf-8-sig")))
+    except ValueError:
+        usable = {}
+    if not usable:
+        raise ValueError(wrong)
+    with LANG_PACK_LOCK:
+        folder = lang_pack_dir()
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, code + ".json.tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, os.path.join(folder, code + ".json"))
+        noted = {k: v for k, v in _lang_pack_notes().items() if k != code}
+        noted[code] = {"name": entry["name"], "sha256": entry["sha256"], "at": int(time.time())}
+        with open(os.path.join(folder, "packs.json"), "w", encoding="utf-8") as f:
+            json.dump(noted, f, ensure_ascii=False)
+        _PACK_NAMES[0] = None
+        _DICTS.pop(code, None)
+    return {"ok": True, "code": code, "name": entry["name"]}
+
+
+def lang_pack_remove(code):
+    """Take a downloaded language off this PC. Not the one on screen: the page moves to another first."""
+    code = str(code or "")
+    if code not in lang_packs_installed():
+        raise ValueError(T("That language isn’t downloaded"))
+    if UI_LANG[0] == code:
+        raise ValueError(T("That language is in use. Choose another one first"))
+    with LANG_PACK_LOCK:
+        folder = lang_pack_dir()
+        noted = {k: v for k, v in _lang_pack_notes().items() if k != code}
+        with open(os.path.join(folder, "packs.json"), "w", encoding="utf-8") as f:
+            json.dump(noted, f, ensure_ascii=False)
+        try:
+            os.remove(os.path.join(folder, code + ".json"))
+        except OSError:
+            pass
+        _PACK_NAMES[0] = None
+        _DICTS.pop(code, None)
+    return {"ok": True}
+
+
+def lang_pack_refresh():
+    """A while after the app starts: the downloaded languages are brought up to date with the list, since each version of
+    the app brings new texts. Nothing is asked of the network when no language was downloaded."""
+    time.sleep(90)
+    try:
+        have = lang_packs_installed()
+        if not have:
+            return
+        for e in lang_pack_list():
+            if e["code"] in have and have[e["code"]]["sha256"] != e["sha256"]:
+                lang_pack_install(e["code"])
+    except Exception:  # (offline, or the list was odd: the dictionary here carries on)
+        log_error()
 
 
 def addon_store_install(aid):
@@ -16295,10 +16481,11 @@ class Handler(SimpleHTTPRequestHandler):
         """The page's dictionary as a script it loads before its own (index.html): window.L10N = {lang, dict}. The language asked
         for, else Windows' display language; "ui" (the in-game menu) is the one the page shows."""
         want = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("l") or [""])[0]
-        lang = UI_LANG[0] if want == "ui" else want if want in LANGS + ("xx",) else windows_language()
+        lang = UI_LANG[0] if want == "ui" else want if want == "xx" or lang_ok(want) else windows_language()
         UI_LANG[0] = lang
         note_lang(lang)
-        body = ("window.L10N = " + json.dumps({"lang": lang, "dict": lang_dict(lang) if lang in LANGS else {}}).replace("</", "<\\/") + ";\n").encode()
+        more = [[code, info["name"]] for code, info in sorted(lang_packs_installed().items(), key=lambda kv: kv[1]["name"].casefold())]  # the downloaded languages, for the list in Settings
+        body = ("window.L10N = " + json.dumps({"lang": lang, "dict": lang_dict(lang) if lang_ok(lang) else {}, "more": more}).replace("</", "<\\/") + ";\n").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/javascript; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -16372,7 +16559,7 @@ class Handler(SimpleHTTPRequestHandler):
         if cross and path.startswith("/api/") and path != "/api/ping":
             return self.send_error(403)
         lang = self.headers.get("X-Lang", "")
-        if lang in LANGS or lang == "xx":  # the page's language, for what the helper words for it
+        if lang == "xx" or lang_ok(lang):  # the page's language, for what the helper words for it
             UI_LANG[0] = lang
             note_lang(lang)
         if path == "/api/lang.js":
@@ -16611,6 +16798,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({"addons": user_addons(), "folder": USER_ADDONS})
         if path == "/api/addons/store":  # the add-on store's list (?fresh=1 reads it again now)
             return self.reply(addon_store_view("fresh=1" in urllib.parse.urlparse(self.path).query))
+        if path == "/api/languages":  # the languages that can be downloaded (?fresh=1 reads the list again now)
+            return self.reply(lang_pack_view("fresh=1" in urllib.parse.urlparse(self.path).query))
         if path == "/api/addons/files":  # ?dir=: the files in one of your add-ons' folders (its own songs, pictures)
             d = os.path.basename((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("dir") or [""])[0])
             folder = os.path.join(USER_ADDONS, d)
@@ -16666,7 +16855,7 @@ class Handler(SimpleHTTPRequestHandler):
         # The custom header can't be sent cross-site without a CORS preflight, which we never approve.
         if not self.local_host() or self.headers.get("X-Frontend") != "1":
             return self.send_error(403)
-        if self.headers.get("X-Lang", "") in LANGS + ("xx",):
+        if self.headers.get("X-Lang", "") == "xx" or lang_ok(self.headers.get("X-Lang", "")):
             UI_LANG[0] = self.headers["X-Lang"]
             note_lang(UI_LANG[0])
         try:
@@ -16938,6 +17127,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(addon_store_install(body.get("id")))
             if path == "/api/addons/store/remove":  # {id}: the files the store put there
                 return self.reply(addon_store_remove(body.get("id")))
+            if path == "/api/languages/install":  # {code}: one of the list's languages, by its code only
+                return self.reply(lang_pack_install(body.get("code")))
+            if path == "/api/languages/remove":  # {code}: a downloaded language
+                return self.reply(lang_pack_remove(body.get("code")))
             if path == "/api/addons/store/guide":  # how to offer an add-on: always this one page
                 open_link(ADDON_STORE_GUIDE)
                 return self.reply({"ok": True})
@@ -19764,6 +19957,7 @@ def main():
         return
     print(f"Game frontend on http://127.0.0.1:{PORT}")
     threading.Thread(target=watch_updates, daemon=True).start()  # once this copy really has the port
+    threading.Thread(target=lang_pack_refresh, daemon=True).start()
     server.serve_forever()
 
 
