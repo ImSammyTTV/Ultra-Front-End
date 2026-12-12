@@ -314,11 +314,11 @@ body.settings-page .pbox { width: calc(100vw / var(--scale, 1)); height: calc(10
    one in view), the current one's rows in big text with no boxes, and one explanation at a time under them */
 body.settings-page .pbox { flex-direction: column; }
 body.settings-page .pbox::before { content: attr(data-word); align-self: center; flex: none; margin-top: 4vh; font-size: 1.7vh; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; opacity: .5; }
-body.settings-page .pside { display: flex; align-items: center; gap: .2vh; align-self: center; flex: none; max-width: calc(100% - 8vh); margin-top: 2.6vh; padding: 1.4vh 2vh; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 8vh; }
+body.settings-page .pside { display: flex; align-items: center; gap: .2vh; align-self: center; flex: none; max-width: calc(100% - 4vh); margin: .2vh 0 -2.4vh; padding: 3.8vh 4.2vh; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 10vh; }  /* (the padding is room for the highlight's glow, which a scrolling box would otherwise cut off square) */
 body.settings-page .pmain { padding: 0 4vw; align-items: center; }
-body.settings-page .ptop { width: min(112vh, 100%); flex: none; margin: 0; justify-content: center; min-height: 3vh; }
-body.settings-page .plist { width: min(112vh, 100%); margin: 0; padding: 1.4vh 4vh 5vh; scroll-padding-block: 6vh; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.4vh, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(to bottom, transparent, #000 1.4vh, #000 calc(100% - 5vh), transparent); }
+body.settings-page .ptop { width: min(104vh, 100%); flex: none; margin: 0; justify-content: center; min-height: 1vh; }
+body.settings-page .plist { width: min(116vh, 100%); margin: 0; padding: 3.6vh 6vh 6vh; scroll-padding-block: 7vh; scrollbar-width: none;  /* room on every side for the highlight's glow */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.2vh, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(to bottom, transparent, #000 1.2vh, #000 calc(100% - 5vh), transparent); }
 body.settings-page .pbox:not(.sub) .ptitle { display: none; }
 body.settings-page .pbox.sub .ptop { margin: 1.6vh 0 1vh; }
 body.settings-page .pbusy { position: absolute; right: 4vw; top: 4vh; }
