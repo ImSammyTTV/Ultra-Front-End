@@ -73,7 +73,7 @@ function addonApi(id) {
     openSettings: () => { closeSys?.(); openPanel(); },
     // its own saved things: settings (shown in its Settings page) and a small store for anything else
     settings: (aid = id) => addonState()[aid]?.settings || {},
-    saveSettings(aid, patch) { if (typeof aid === 'object') { patch = aid; aid = id; } const st = addonState(); st[aid] = { ...(st[aid] || {}), settings: { ...(st[aid]?.settings || {}), ...patch } }; addonSave(st); addonRefresh(aid); },
+    saveSettings(aid, patch) { if (typeof aid === 'object') { patch = aid; aid = id; } const st = addonState(); st[aid] = { ...(st[aid] || {}), settings: { ...(st[aid]?.settings || {}), ...patch } }; addonSave(st); addonRefresh(aid); if (typeof P !== 'undefined' && P.open && P.view === 'addons') renderPanel(); },  // (its row shows the new value at once)
     store: {
       get: (key, fallback = null) => { try { const v = localStorage.getItem(`fe-addon-${id}-${key}`); return v == null ? fallback : JSON.parse(v); } catch { return fallback; } },
       set: (key, value) => { try { localStorage.setItem(`fe-addon-${id}-${key}`, JSON.stringify(value)); } catch {} },

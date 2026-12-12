@@ -4,7 +4,7 @@ UFE.addon({
   id: 'break-reminder',
   translations: {
     de: { 'Break reminder': 'Pausen-Erinnerung', 'Playing for': 'Spielzeit', 'Nothing running': 'Nichts läuft', 'Remind me to take a break': 'An eine Pause erinnern',
-      'Every {time}': 'Alle {time}', '{n} min': '{n} Min.', '{h} h {m} min': '{h} Std. {m} Min.', 'Time for a break?': 'Zeit für eine Pause?', 'You’ve been playing for {time}': 'Du spielst seit {time}',
+      'Every {time}': 'Alle {time}', '{n} min': '{n} Min.', '{h} h {m} min': '{h} Std. {m} Min.', '{h} h': '{h} Std.', 'Time for a break?': 'Zeit für eine Pause?', 'You’ve been playing for {time}': 'Du spielst seit {time}',
       'A card over your game, and a sound, each time that much play time has passed': 'Eine Karte über deinem Spiel und ein Ton, jedes Mal wenn so viel Spielzeit vergangen ist' },
     es: { 'Break reminder': 'Recordatorio de descanso', 'Playing for': 'Tiempo de juego', 'Nothing running': 'Nada en marcha', 'Remind me to take a break': 'Recordarme hacer un descanso',
       'Every {time}': 'Cada {time}', '{n} min': '{n} min', '{h} h {m} min': '{h} h {m} min', 'Time for a break?': '¿Hora de un descanso?', 'You’ve been playing for {time}': 'Llevas jugando {time}',
@@ -17,7 +17,7 @@ UFE.addon({
       'A card over your game, and a sound, each time that much play time has passed': 'Um cartão sobre o jogo e um som, cada vez que esse tempo de jogo passar' },
   },
   CHOICES: [0, 30, 60, 90, 120],  // minutes between reminders; 0 is off
-  span(api, m) { return m < 60 ? api.T('{n} min', { n: m }) : api.T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }); },
+  span(api, m) { return m < 60 ? api.T('{n} min', { n: m }) : m % 60 ? api.T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : api.T('{h} h', { h: m / 60 }); },
   mount(api) {
     const every = () => +api.settings().every || 0;
     let since = +api.store.get('since', 0) || 0;

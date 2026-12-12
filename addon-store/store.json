@@ -11,8 +11,8 @@
       "files": [
         {
           "name": "addon.js",
-          "sha256": "1a17b3ab9b2592098bbc06233874d53c0de5c1f41367436c72ba3f12fdbb5a2d",
-          "size": 4683
+          "sha256": "90706e057bcc33e97a3a2c387add33b768eaa0153fd982da76ad29c9db60ccfc",
+          "size": 4745
         },
         {
           "name": "addon.json",
