@@ -1808,6 +1808,5 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 #quick.sys.pill .q-item span:empty { display: none; }  /* a choice that is its picture alone (a new profile) */
 #quick.sys.pill .q-list .q-item:has(> span:empty) { padding: .5vh 1.4vh; }
 #quick.sys.pill .q-item:has(> span:empty) svg { margin: 0; }
-/* the platform tabs end before the button hints in the corner (--hintbar is the hints' width, kept by the page) */
-#tabs { max-width: min(calc(96vw / var(--scale, 1)), calc(100vw / var(--scale, 1) - 2 * (var(--hintbar, 0px) + 4.8vh))); }
-#tabs.side { left: 2vw; transform: none; max-width: calc(100vw / var(--scale, 1) - var(--hintbar, 0px) - 2vw - 4.8vh); }
+/* while the platform tabs are showing along the bottom of Home, the button hints stay out of their way */
+body.ready.zone-2:not([class*="-open"]) #hintbar.on, body.ready.tabs-peek:not([class*="-open"]) #hintbar.on { opacity: 0; visibility: hidden; }
