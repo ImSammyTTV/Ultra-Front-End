@@ -10338,6 +10338,7 @@ def profile(pid=None):
     p = {"name": "", "avatar": "", "timezone": "auto", **own, "setupDone": bool(first.get("setupDone")), "id": pid}
     pic = glob.glob(os.path.join(profile_folder(pid), "avatar.*"))
     p["picture"] = f"/api/avatar?id={pid}&v={int(os.path.getmtime(pic[0]))}" if pic else ""
+    p["saves"] = os.path.join(profile_folder(pid), "saves") if pid else ""  # its own emulator saves (see profile_saves)
     return p
 
 
@@ -11525,16 +11526,26 @@ def scummvm_id(folder):
     return "--auto-detect"
 
 
-def retroarch_cfg(system, bios):
-    """A config RetroArch adds for this launch only: the BIOS folder, and never saving it into its own settings."""
-    path = os.path.join(DATA, f"retroarch-{safe_name(system)}.cfg")
-    write_text(path, f'system_directory = "{bios}"\nconfig_save_on_exit = "false"\n')
+def retroarch_cfg(system, bios, pid=""):
+    """A config RetroArch adds for this launch only: the BIOS folder, and never saving it into its own settings. For a
+    profile other than the first (pid) it is that profile's own, in its folder, and also names its save and save state
+    folders (bios None: those alone). Saves are then never put beside the game, where the first profile's are, even when
+    RetroArch is set to; its options that sort them into a folder per core or per game still work, inside these."""
+    if not pid:
+        path = os.path.join(DATA, f"retroarch-{safe_name(system)}.cfg")
+        write_text(path, f'system_directory = "{bios}"\nconfig_save_on_exit = "false"\n')
+        return path
+    saves, states = profile_saves(pid, "retroarch", "saves"), profile_saves(pid, "retroarch", "states")
+    path = os.path.join(profile_folder(pid), f"retroarch-{safe_name(system)}.cfg")
+    write_text(path, (f'system_directory = "{bios}"\n' if bios is not None else "") + 'config_save_on_exit = "false"\n'
+               f'savefile_directory = "{saves}"\nsavestate_directory = "{states}"\n'
+               'savefiles_in_content_dir = "false"\nsavestates_in_content_dir = "false"\n')
     return path
 
 
 def launch_args(game, L, rom):
     w, h = screen_size()
-    system = game.get("system")
+    system, pid = game.get("system"), PROFILE["id"]
     romdir = L.get("romdir") or os.path.dirname(rom)
     bios = os.path.join(romdir, "BIOS")
     values = {"{rom}": rom, "{screenw}": str(w), "{screenh}": str(h), "{bios}": bios, "{romdir}": romdir, "{romfolder}": os.path.dirname(rom),
@@ -11548,7 +11559,7 @@ def launch_args(game, L, rom):
             out.append(scummvm_id(rom))
             continue
         if "{bioscfg}" in a:
-            a = a.replace("{bioscfg}", retroarch_cfg(system, bios))
+            a = a.replace("{bioscfg}", retroarch_cfg(system, bios, pid))
         folders = "{romfolder}" in a
         for k, v in values.items():
             a = a.replace(k, v)
@@ -11560,8 +11571,179 @@ def launch_args(game, L, rom):
     if ("retroarch" in os.path.basename(L.get("emu") or "").lower() and "--appendconfig" not in out and rom in out
             and os.path.isdir(bios) and any(not n.lower().startswith("readme") for n in os.listdir(bios))):
         i = out.index(rom)
-        out[i:i] = ["--appendconfig", retroarch_cfg(system, bios)]
-    return out
+        out[i:i] = ["--appendconfig", retroarch_cfg(system, bios, pid)]
+    return profile_save_args(L, out, system, rom, pid) if pid else out  # (the first profile: as it always was)
+
+
+# --- each profile's own emulator saves
+# The first profile keeps every emulator's saves where they always were: its launches don't change at all. Each other
+# profile has its own, in profiles/<id>/saves/<emulator>: its launch points the emulator there for that one launch through
+# an option the emulator documents (RetroArch: the config added for the launch; the others: a command-line option), never
+# by changing the emulator's own settings files. An emulator with no such option keeps one set of saves for everyone.
+# Nothing here moves, changes or deletes a file: it makes folders and, for Dolphin and PCSX2, whose option moves their
+# settings along with their saves, copies those settings into the profile once (never their saves). A folder that can't
+# be made stops the launch: the emulator would otherwise use the first profile's saves.
+def profile_saves(pid, *parts):
+    """A profile's own save folder (or one inside it), made if it isn't there. Raises when it can't be made."""
+    folder = os.path.join(profile_folder(pid), "saves", *parts)
+    try:
+        os.makedirs(folder, exist_ok=True)  # (a file of that name raises too)
+    except OSError as e:
+        raise ValueError(f"Couldn't make this profile's save folder ({e.strerror or e}), so the game wasn't started: "
+                         "it would have used the first profile's saves")
+    return folder
+
+
+def linked(path):
+    """A symbolic link or a junction: a folder that is really somewhere else."""
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
+
+
+def copy_settings(emu, src, dest, folders, change=None):
+    """Once per profile, for an emulator whose option moves its settings as well as its saves: its settings (these folders
+    of src, which hold no saves) are copied into the profile's folder for it (dest), so its controls and options come along.
+    The originals are only read. A file already in dest stays as it is: each copy is written under another name, then
+    renamed, which never replaces a file. change(path inside src, bytes) adjusts one on the way (a save folder named in
+    it would be the first profile's). A note in dest says it's done; until then a failed copy stops the launch and the next
+    one carries on from where it got to."""
+    done = os.path.join(dest, "settings-copied.txt")
+    if os.path.exists(done):
+        return
+    try:
+        for top in folders:
+            for d, dirs, files in os.walk(os.path.join(src, top)):
+                dirs[:] = [x for x in dirs if not linked(os.path.join(d, x))]
+                for f in files:
+                    s = os.path.join(d, f)
+                    rel = os.path.relpath(s, src)
+                    t = os.path.join(dest, rel)
+                    if os.path.lexists(t) or linked(s) or os.path.getsize(s) > 16 << 20:  # (settings files are small)
+                        continue
+                    with open(s, "rb") as fi:
+                        data = fi.read()
+                    os.makedirs(os.path.dirname(t), exist_ok=True)
+                    with open(t + ".part", "wb") as fo:
+                        fo.write(change(rel, data) if change else data)
+                    try:
+                        os.rename(t + ".part", t)  # (refuses, rather than replacing, a file that appeared meanwhile)
+                    except FileExistsError:
+                        pass
+        with open(done, "w", encoding="utf-8") as fo:
+            fo.write(f"{emu}'s settings were copied here from {src} on {time.strftime('%Y-%m-%d %H:%M')}. Its saves were not.\n")
+    except OSError as e:
+        raise ValueError(f"Couldn't copy {emu}'s settings into this profile ({e.strerror or e}), so the game wasn't started")
+
+
+# Dolphin.ini's settings that name where saves go (memory cards, the Wii NAND and SD card, GBA saves, Skylanders): left
+# out of a profile's copy, so Dolphin uses its own folders inside the profile's
+DOLPHIN_SAVE_KEYS = {"memcardapath", "memcardbpath", "agpcartapath", "agpcartbpath", "gcifolderapath", "gcifolderbpath",
+                     "gcifolderapathoverride", "gcifolderbpathoverride", "nandrootpath", "wiisdcardpath", "wiisdcardsyncfolder",
+                     "wfspath", "savespath", "skylanderscollectionpath"}
+
+
+def dolphin_settings(rel, data):
+    if os.path.normcase(rel) != os.path.normcase(os.path.join("Config", "Dolphin.ini")):
+        return data
+    text = data.decode("utf-8", "surrogateescape")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    keep = [l for l in text.splitlines() if "=" not in l or l.split("=", 1)[0].strip().lower() not in DOLPHIN_SAVE_KEYS]
+    return (nl.join(keep) + nl).encode("utf-8", "surrogateescape")
+
+
+def pcsx2_settings(shared):
+    """PCSX2.ini for a profile: its memory cards and save states in the profile's own folders (PCSX2's defaults, inside
+    the folder it's given), and every other folder it names (BIOS, cheats, game settings...) still the shared one."""
+    def change(rel, data):
+        if os.path.normcase(rel) != os.path.normcase(os.path.join("inis", "PCSX2.ini")):
+            return data
+        text = data.decode("utf-8", "surrogateescape")
+        nl, lines, inside, folders = "\r\n" if "\r\n" in text else "\n", text.splitlines(), False, {}
+        for l in lines:
+            if l.strip().startswith("["):
+                inside = l.strip() == "[Folders]"
+            elif inside and "=" in l:
+                folders[l.split("=", 1)[0].strip()] = l.split("=", 1)[1].strip()
+        values = {k: v if not v or os.path.isabs(v) else os.path.join(shared, v) for k, v in folders.items()
+                  if k not in ("MemoryCards", "Savestates") and not k.startswith("Debugger")}  # (those two are read from inis)
+        for k, default in (("GameSettings", "gamesettings"), ("Covers", "covers")):  # (not written until changed)
+            values.setdefault(k, os.path.join(shared, default))
+        values.update(MemoryCards="memcards", Savestates="sstates")
+        return (nl.join(set_keys(lines, "Folders", values)) + nl).encode("utf-8", "surrogateescape")
+    return change
+
+
+def retroarch_profile(exe, args, system, rom, pid):
+    mine = os.path.join(profile_folder(pid), f"retroarch-{safe_name(system)}.cfg")
+    if mine in args:  # already added, with the BIOS folder
+        return args
+    cfg = retroarch_cfg(system, None, pid)
+    at = next((i for i, a in enumerate(args) if a == "--appendconfig" or a.startswith("--appendconfig=")), None)
+    if at is None:
+        i = args.index(rom) if rom in args else 0
+        return args[:i] + ["--appendconfig", cfg] + args[i:]
+    # a config of the user's own: RetroArch reads several, split by |, each over the last, so the profile's folders win
+    if args[at] == "--appendconfig" and at + 1 < len(args):
+        at += 1
+    elif args[at] == "--appendconfig":
+        return args + [cfg]
+    args[at] += "|" + cfg
+    return args
+
+
+def dolphin_profile(exe, args, system, rom, pid):
+    folder = profile_saves(pid, "dolphin")  # its whole user folder: memory cards, Wii saves, save states
+    copy_settings("Dolphin", dolphin_user(exe), folder, ("Config", "GameSettings"), dolphin_settings)
+    return ["-u", folder, *args]
+
+
+def pcsx2_profile(exe, args, system, rom, pid):
+    d = real_dir(exe)
+    if any(os.path.isfile(os.path.join(d, n)) for n in ("portable.ini", "portable.txt")):  # (portable mode wins over -datapath)
+        raise ValueError("PCSX2 is set up as portable on this PC, so it can't keep this profile's saves apart from the "
+                         "first profile's. Play PS2 games from the first profile")
+    folder = profile_saves(pid, "pcsx2")  # PCSX2 keeps its data in a PCSX2 folder inside the one it's given
+    shared = os.path.join(documents(), "PCSX2")
+    copy_settings("PCSX2", shared, profile_saves(pid, "pcsx2", "PCSX2"), ("inis",), pcsx2_settings(shared))
+    return ["-datapath", folder, *args]
+
+
+def mgba_profile(exe, args, system, rom, pid):  # -C: for this launch only, never written into its config.ini
+    return ["-C", "savegamePath=" + profile_saves(pid, "mgba", "saves"), "-C", "savestatePath=" + profile_saves(pid, "mgba", "states"), *args]
+
+
+def mame_profile(exe, args, system, rom, pid):
+    return [*args, "-nvram_directory", profile_saves(pid, "mame", "nvram"), "-state_directory", profile_saves(pid, "mame", "sta"),
+            "-diff_directory", profile_saves(pid, "mame", "diff")]
+
+
+def scummvm_profile(exe, args, system, rom, pid):  # (for this session only, never written into scummvm.ini)
+    return ["--savepath=" + profile_saves(pid, "scummvm"), *args]
+
+
+# The emulators whose saves each profile has its own of: (program pattern, emulator, its options that choose where it
+# saves, so a launch with one of them is refused: it could be the first profile's folder, what a profile's launch adds)
+PROFILE_SAVES = [
+    (r"retroarch", "RetroArch", ("-s", "-S", "--save", "--savestate"), retroarch_profile),
+    (r"dolphin", "Dolphin", ("-u", "--user"), dolphin_profile),
+    (r"pcsx2", "PCSX2", ("-datapath", "-portable"), pcsx2_profile),
+    (r"mgba", "mGBA", ("savegamePath", "savestatePath"), mgba_profile),
+    (r"^mame", "MAME", ("-nvram_directory", "-state_directory", "-diff_directory"), mame_profile),
+    (r"scummvm", "ScummVM", ("--savepath",), scummvm_profile),
+]
+
+
+def profile_save_args(L, args, system, rom, pid):
+    """A launch for a profile other than the first: its emulator pointed at the profile's own saves, or as it is when the
+    emulator has no option for that (its saves are everyone's)."""
+    exe = L.get("emu") or ""
+    name = os.path.basename(exe).lower()
+    for pattern, emu, own, add in PROFILE_SAVES:
+        if re.search(pattern, name):
+            if any(a == o or a.startswith(o + "=") for a in args for o in own):
+                raise ValueError(f"{emu}'s launch options for {system or 'this console'} choose where it saves, so this profile "
+                                 "can't have its own saves in it. Play it from the first profile")
+            return add(exe, list(args), system, rom, pid)
+    return args
 
 
 # --- which systems are chosen
@@ -13327,6 +13509,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if not zipped.lower().endswith(".zip"):
                     raise ValueError("Choose a backup file (.zip)")
                 return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped))
+            if path == "/api/profiles/saves":  # the profile in use's own emulator saves, in File Explorer (made if missing)
+                if not PROFILE["id"]:
+                    raise ValueError("The first profile's saves are where each emulator keeps them")
+                open_target(profile_saves(PROFILE["id"]))
+                return self.reply({"ok": True})
             if path == "/api/browse":  # the page's folder and file picker: one folder's names, nothing written, no file read
                 return self.reply(browse(body.get("path"), body.get("exts")))
             if path == "/api/profile/picture":
@@ -13849,8 +14036,9 @@ def create_profile(name, switch=False):
 
 
 def remove_profile(pid):
-    """Deletes one of the other profiles with its own files and artwork: never the first (the data folder itself), nor
-    the one in use. Only a listed id, whose folder really is the one inside profiles/, is deleted."""
+    """Deletes one of the other profiles with its own files, artwork and emulator saves (saves/ in its folder): never the
+    first (the data folder itself), nor the one in use. Only a listed id, whose folder really is the one inside profiles/
+    and holds no link to a folder somewhere else (a save folder linked to the first profile's, say), is deleted."""
     with PROFILE_LOCK:
         if not pid:
             raise ValueError("The first profile can't be removed")
@@ -13861,6 +14049,9 @@ def remove_profile(pid):
         folder = profile_folder(pid)
         if os.path.normcase(os.path.realpath(folder)) != os.path.normcase(os.path.join(os.path.realpath(DATA), "profiles", pid)):
             raise ValueError("That profile's folder is a link to somewhere else, so it's left alone")
+        for d, dirs, files in os.walk(folder):  # (links aren't followed: one is found, not gone into)
+            if any(linked(os.path.join(d, n)) for n in dirs + files):
+                raise ValueError("That profile's folder holds a link to a folder somewhere else, so it's left alone")
         listed = load("profiles.json", {})
         store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [p for p in profile_ids() if p != pid]})
         shutil.rmtree(folder, ignore_errors=True)
