@@ -85,6 +85,20 @@ def windows_language():
     return {0x0A: "es", 0x16: "pt-BR", 0x0C: "fr", 0x07: "de"}.get(primary, "en")
 
 
+_NOTED_LANG = [""]
+
+
+def note_lang(code):
+    """Keeps the language the page shows in data/lang.txt, for Setup: it can't ask the page, and speaks it when it updates or removes the app."""
+    if code in LANGS and code != _NOTED_LANG[0]:
+        _NOTED_LANG[0] = code
+        try:
+            with open(os.path.join(DATA, "lang.txt"), "w", encoding="utf-8") as f:
+                f.write(code)
+        except OSError:
+            pass
+
+
 def lang_dict(code):
     """A language's translations (the filled-in entries of app/lang/<code>.json), read once."""
     if code not in _DICTS:
@@ -6370,7 +6384,8 @@ def user_addons():
         icon = os.path.basename(str(e.get("icon") or ""))
         q = urllib.parse.quote
         out.append({"id": str(e.get("id") or name), "title": str(e.get("title") or name), "description": str(e.get("description") or ""),
-                    "author": str(e.get("author") or "You"), "version": str(e.get("version") or ""), "own": True, "dir": name,  # (its folder: the name can differ from its id)
+                    "author": str(e.get("author") or "You"), "version": str(e.get("version") or ""), "own": True, "dir": name,
+                    "translations": e["translations"] if isinstance(e.get("translations"), dict) else {},  # its title and description in other languages  # (its folder: the name can differ from its id)
                     "script": f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
                     "icon": f"/api/addons/file?dir={q(name)}&f={q(icon)}" if icon else "icon.png", "stamp": int(stamp)})
     return out
@@ -15137,6 +15152,7 @@ class Handler(SimpleHTTPRequestHandler):
         want = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("l") or [""])[0]
         lang = UI_LANG[0] if want == "ui" else want if want in LANGS + ("xx",) else windows_language()
         UI_LANG[0] = lang
+        note_lang(lang)
         body = ("window.L10N = " + json.dumps({"lang": lang, "dict": lang_dict(lang) if lang in LANGS else {}}).replace("</", "<\\/") + ";\n").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/javascript; charset=utf-8")
@@ -15213,6 +15229,7 @@ class Handler(SimpleHTTPRequestHandler):
         lang = self.headers.get("X-Lang", "")
         if lang in LANGS or lang == "xx":  # the page's language, for what the helper words for it
             UI_LANG[0] = lang
+            note_lang(lang)
         if path == "/api/lang.js":
             return self.send_lang()
         LAST_PING[0] = time.time()
@@ -15501,6 +15518,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         if self.headers.get("X-Lang", "") in LANGS + ("xx",):
             UI_LANG[0] = self.headers["X-Lang"]
+            note_lang(UI_LANG[0])
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 <= size <= 1_000_000:

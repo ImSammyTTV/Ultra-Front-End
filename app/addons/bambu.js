@@ -6,13 +6,13 @@ UFE.addon({
   id: 'bambu',
   mount(api) {
     let p = null, was = '';
-    const left = m => m == null ? '' : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+    const left = m => m == null ? '' : m >= 60 ? T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : T('{m} min', { m });
     const active = s => ['RUNNING', 'PREPARE', 'PAUSE', 'SLICING'].includes(s);
     const check = async () => {
       try { p = await api.request('/api/bambu'); } catch { return; }
       // a message when a print ends, whichever way
-      if (active(was) && p.state === 'FINISH') { api.toast(`Print finished${p.name ? `: ${p.name}` : ''}`, 6000); api.sound(880, .08); }
-      if (active(was) && p.state === 'FAILED') api.toast(`Print stopped${p.name ? `: ${p.name}` : ''}`, 6000);
+      if (active(was) && p.state === 'FINISH') { api.toast(p.name ? T('Print finished: {name}', { name: p.name }) : T('Print finished'), 6000); api.sound(880, .08); }
+      if (active(was) && p.state === 'FAILED') api.toast(p.name ? T('Print stopped: {name}', { name: p.name }) : T('Print stopped'), 6000);
       card();
       was = p.state;
     };
@@ -30,7 +30,7 @@ UFE.addon({
     };
     // the file name as a title: no underscores or .3mf, only Latin letters and numbers ("X2D_&_P2S_全覆盖外排气接口" -> "X2D & P2S")
     const nice = n => (n || '').replace(/\.(gcode\.)?3mf$|\.gcode$/i, '').replace(/[_]+/g, ' ').replace(/[^\p{Script=Latin}\d\s&+\-().,']/gu, ' ')
-      .replace(/\s+/g, ' ').replace(/^[\s&+\-.,]+|[\s&+\-.,]+$/g, '').trim() || '3D print';
+      .replace(/\s+/g, ' ').replace(/^[\s&+\-.,]+|[\s&+\-.,]+$/g, '').trim() || T('3D print');
     // Only while it prints, and only at the moments that matter: as it starts (0%), at 25%, 50% and 75%, and when it
     // finishes, stops or pauses. Each time the card shows for 10 seconds, then goes again.
     let seen = { key: '', step: -1, state: '' }, showUntil = 0;
@@ -50,25 +50,25 @@ UFE.addon({
       if (show) showUntil = Date.now() + 10000;
       if (Date.now() > showUntil) return api.hud(null);
       const name = nice(p.name), image = await picture(), place = api.settings().place || 'top-left';
-      if (p.state === 'FINISH' || p.state === 'FAILED') return api.hud({ place, icon: 'printer', image, text: name, sub: p.state === 'FINISH' ? 'Print finished' : 'Print stopped', progress: p.state === 'FINISH' ? 100 : null });
+      if (p.state === 'FINISH' || p.state === 'FAILED') return api.hud({ place, icon: 'printer', image, text: name, sub: p.state === 'FINISH' ? T('Print finished') : T('Print stopped'), progress: p.state === 'FINISH' ? 100 : null });
       api.hud({ place, icon: 'printer', image, text: name, progress: p.percent,
-        sub: [p.state === 'PAUSE' ? 'Paused' : p.state === 'PREPARE' ? 'Getting ready' : `${p.percent ?? 0}%`, p.remaining ? `${left(p.remaining)} left` : ''].filter(Boolean).join(' · ') });
+        sub: [p.state === 'PAUSE' ? T('Paused') : p.state === 'PREPARE' ? T('Getting ready') : `${p.percent ?? 0}%`, p.remaining ? T('{time} left', { time: left(p.remaining) }) : ''].filter(Boolean).join(' · ') });
     };
     api.every(2000, card);
   },
   options(api) {
-    const set = patch => api.request('/api/bambu', patch).then(() => { api.toast('Saved'); renderPanel(); }).catch(e => api.toast(e.message));
-    const PLACES = [['top-left', 'Top left'], ['top', 'Top middle'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom', 'Bottom middle'], ['bottom-right', 'Bottom right']];
+    const set = patch => api.request('/api/bambu', patch).then(() => { api.toast(T('Saved')); renderPanel(); }).catch(e => api.toast(e.message));
+    const PLACES = [['top-left', T('Top left')], ['top', T('Top middle')], ['top-right', T('Top right')], ['bottom-left', T('Bottom left')], ['bottom', T('Bottom middle')], ['bottom-right', T('Bottom right')]];
     const at = Math.max(0, PLACES.findIndex(([k]) => k === (api.settings().place || 'top-left')));
     return [
-      { kind: 'row', label: 'Card over the game', value: PLACES[at][1], sub: 'Where it sits on the screen while you play',
+      { kind: 'row', label: T('Card over the game'), value: PLACES[at][1], sub: T('Where it sits on the screen while you play'),
         act: () => { api.saveSettings({ place: PLACES[(at + 1) % PLACES.length][0] }); renderPanel(); } },
-      { kind: 'row', label: 'Printer IP address', value: api.store.get('ip', '') || 'Not set', sub: "On the printer: Settings › Network (it's best to give it a fixed address in your router)",
-        act: () => api.ask('Printer IP address', ip => { api.store.set('ip', ip); set({ ip }); }, 40) },
-      { kind: 'row', label: 'Serial number', value: api.store.get('serial', '') || 'Not set', sub: 'On the printer: Settings › Device, or on the label on the back',
-        act: () => api.ask('Printer serial number', serial => { api.store.set('serial', serial.toUpperCase()); set({ serial: serial.toUpperCase() }); }, 30) },
-      { kind: 'row', label: 'Access code', value: api.store.get('hasCode', false) ? 'Saved' : 'Not set', sub: 'On the printer: Settings › Network (WLAN), the 8-character code. Kept on this PC only',
-        act: () => api.ask('Printer access code', code => { api.store.set('hasCode', !!code); set({ code }); }, 20) },
+      { kind: 'row', label: T('Printer IP address'), value: api.store.get('ip', '') || T('Not set'), sub: T("On the printer: Settings › Network (it's best to give it a fixed address in your router)"),
+        act: () => api.ask(T('Printer IP address'), ip => { api.store.set('ip', ip); set({ ip }); }, 40) },
+      { kind: 'row', label: T('Serial number'), value: api.store.get('serial', '') || T('Not set'), sub: T('On the printer: Settings › Device, or on the label on the back'),
+        act: () => api.ask(T('Printer serial number'), serial => { api.store.set('serial', serial.toUpperCase()); set({ serial: serial.toUpperCase() }); }, 30) },
+      { kind: 'row', label: T('Access code'), value: api.store.get('hasCode', false) ? T('Saved') : T('Not set'), sub: T('On the printer: Settings › Network (WLAN), the 8-character code. Kept on this PC only'),
+        act: () => api.ask(T('Printer access code'), code => { api.store.set('hasCode', !!code); set({ code }); }, 20) },
     ];
   },
 });
