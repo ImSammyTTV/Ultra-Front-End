@@ -4884,6 +4884,13 @@ def achievements(g):
         result = ra_progress(g)
         ACH[g["id"]] = (time.time(), result)
         return result
+    if g.get("source") == "GOG":  # read from what GOG GALAXY has already saved on this PC, never asked online
+        hit = ACH.get(g["id"])
+        if hit and time.time() - hit[0] < (600 if hit[1] is not GOG_FAILED else 60):
+            return None if hit[1] is GOG_FAILED else hit[1]
+        result = gog_achievements(g)
+        ACH[g["id"]] = (time.time(), result)
+        return None if result is GOG_FAILED else result
     acc = load("accounts.json", {}).get("steam")
     if not acc or not acc.get("key") or not g.get("appid"):
         return None
@@ -4935,6 +4942,199 @@ def steam_ach_items(appid, key, player):
                       "earned": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(a["unlocktime"])) if got and a.get("unlocktime") else ("unlocked" if got else ""),
                       "badge": steam_icon((s.get("icon") if got else s.get("gray")) or s.get("icon", ""))})
     return items
+
+
+# ---------------------------------------------------------------- GOG achievements (what GOG GALAXY has saved on this PC)
+# GOG GALAXY keeps what it knows about your games, achievements and unlock times included, in a SQLite database under
+# ProgramData. A GOG game's achievements are read from there and from nowhere else: no GOG sign-in, nothing asked online.
+# The file is opened read-only (mode=ro, and query_only on top), only tables whose name says "achievement" are looked at,
+# only the rows of that one game are read, and the whole read has a time limit. Nothing is copied out of it except the
+# result kept in memory like Steam's (ACH). GOG doesn't publish its layout, so the tables' own column names are matched
+# each time; a layout that isn't recognised, or rows from more than one GOG account, show no achievements at all.
+GALAXY_DB = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "GOG.com", "Galaxy", "storage", "galaxy-2.0.db")
+GALAXY_ROOT = os.path.dirname(os.path.dirname(GALAXY_DB))  # ...\GOG.com\Galaxy: the only folder a local icon may come from
+GOG_FAILED = object()  # the database is there but couldn't be read just now (GALAXY writing to it): asked again in a minute
+GOG_ACH_MAX = 2000     # rows read for one game, at most
+GOG_DB_SECONDS = 2.0   # the whole read, at most (a huge or slow database is given up on, not waited for)
+GOG_DB_LOCK = threading.Lock()  # one read at a time
+GOG_COLS = {  # role -> the column names it may go by (lower case, without _ and spaces); the first one a table has is used
+    "product": ("productid", "gameid", "releasekey"),
+    "name": ("name", "title", "displayname", "achievementname"),
+    "desc": ("description", "desc", "achievementdescription"),
+    "time": ("unlocktime", "unlockedat", "unlockdate", "dateunlocked", "timeunlocked", "unlockedtime"),
+    "flag": ("unlocked", "isunlocked", "achieved"),
+    "img": ("imageurlunlocked", "imageunlocked", "iconunlocked", "unlockedimage", "iconurlunlocked", "imageurl", "iconurl", "image", "icon"),
+    "imgoff": ("imageurllocked", "imagelocked", "iconlocked", "lockedimage", "iconurllocked"),
+    "visible": ("visible", "isvisible"),
+    "hidden": ("hidden", "ishidden"),
+    "key": ("achievementkey", "apikey", "key"),
+    "ref": ("achievementid",),
+    "id": ("id",),
+    "user": ("userid",),
+}
+
+
+def gog_product_id(g):
+    """A GOG game's product id: noted when it was found (scan_gog), else read from its GALAXY start command."""
+    pid = str(g.get("gogId") or "")
+    if not pid:
+        args = (g.get("launch") or {}).get("args") or []
+        pid = next((a.split("=", 1)[1] for a in args if isinstance(a, str) and a.lower().startswith("/gameid=")), "")
+    return pid if re.fullmatch(r"\d{1,18}", pid) else ""
+
+
+def gog_cdn_ok(url):
+    """An achievement icon address the page may show: https on GOG's own image servers, nothing else."""
+    try:
+        u = urllib.parse.urlparse(url)
+        host = (u.hostname or "").lower()
+        plain = u.scheme == "https" and u.port in (None, 443) and not u.username and not u.password
+    except ValueError:
+        return False
+    return plain and bool(re.fullmatch(r"images(?:-\d+)?\.gog(?:-statics)?\.com", host))
+
+
+def gog_badge(v):
+    """The icon for one achievement: an https address on GOG's image servers as it is (the page loads it, as Steam's), or a
+    picture file inside GALAXY's own folder, handed out through /api/art. Anything else: no icon."""
+    if not isinstance(v, str) or not v.strip() or len(v) > 2000:
+        return ""
+    v = v.strip()
+    if v.lower().startswith("https://"):
+        return v if gog_cdn_ok(v) else ""
+    path = urllib.parse.unquote(v[8:]).replace("/", "\\") if v.lower().startswith("file:///") else v
+    if not re.fullmatch(r"[A-Za-z]:\\[^\x00-\x1f\"*?<>|]+", path) or any(p in (".", "..") for p in re.split(r"[\\/]", path)):
+        return ""  # (never a \\server path or a relative one)
+    try:
+        path, root = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(GALAXY_ROOT))
+        if (os.path.commonpath([path, root]) == root and path.endswith(IMG_EXT) and os.path.isfile(path)
+                and os.path.getsize(path) <= 4 * 1024 * 1024):
+            return detail_art("gogach-" + hashlib.sha1(path.encode("utf-8")).hexdigest()[:16], path)
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def gog_time(v):
+    """An unlock time as GALAXY may store it (seconds or milliseconds since 1970, or ISO text) -> "YYYY-MM-DD HH:MM:SS" in
+    UTC, like Steam's; "" for none or one that can't be right (before 2000, or in the future)."""
+    if v is None or isinstance(v, (bool, bytes)):
+        return ""
+    if isinstance(v, str):
+        s = v.strip()
+        if re.fullmatch(r"\d{1,16}(?:\.\d+)?", s):
+            v = float(s)
+        else:
+            try:
+                d = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+            except ValueError:
+                return ""
+            v = (d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)).timestamp()
+    if not isinstance(v, (int, float)):
+        return ""
+    sec = float(v) / (1000 if v > 1e11 else 1)
+    if not 946684800 <= sec <= time.time() + 2 * 86400:
+        return ""
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(sec))
+
+
+def gog_yes(v):
+    return v not in (None, 0, False, "", b"") and str(v).strip().lower() not in ("0", "false", "no")
+
+
+def gog_ident(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
+def gog_schema(con):
+    """{table: {role: column}} for the database's tables whose name says achievement (eight at most)."""
+    out = {}
+    for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%achiev%' LIMIT 8").fetchall():
+        if not isinstance(table, str):
+            continue
+        flat = {re.sub(r"[\s_]", "", r[1].lower()): r[1] for r in con.execute(f"PRAGMA table_info({gog_ident(table)})").fetchall()
+                if isinstance(r[1], str)}
+        out[table] = {role: next(flat[o] for o in names if o in flat) for role, names in GOG_COLS.items() if any(o in flat for o in names)}
+    return out
+
+
+def gog_plan(schema):
+    """How the achievements are laid out: (definitions table, unlocks table or None, [(unlocks column, definitions column)])
+    — one table with the game, the name and the unlock, or names in one and unlocks in another — else None."""
+    unlocks = lambda r: "time" in r or "flag" in r
+    one = [t for t, r in schema.items() if "product" in r and "name" in r and unlocks(r)]
+    if one:
+        return (one[0], None, []) if len(one) == 1 else None  # (two such tables: no telling which is right)
+    defs = [t for t, r in schema.items() if "product" in r and "name" in r]
+    ups = [t for t, r in schema.items() if unlocks(r) and "name" not in r]
+    if len(defs) != 1 or len(ups) != 1:
+        return None
+    d, u = schema[defs[0]], schema[ups[0]]
+    if "ref" in u and ("id" in d or "ref" in d):
+        join = [(u["ref"], d.get("id") or d["ref"])]
+    elif "key" in u and "key" in d and "product" in u:
+        join = [(u["key"], d["key"]), (u["product"], d["product"])]
+    else:
+        return None
+    return (defs[0], ups[0], join)
+
+
+def gog_read(con, schema, plan, pid):
+    """The game's achievements in the shape steam_ach_items gives, or None."""
+    dt, ut, join = plan
+    d, u, ua = schema[dt], schema[ut] if ut else schema[dt], "u" if ut else "d"
+    col = lambda alias, src, role: f"{alias}.{gog_ident(src[role])}" if role in src else "NULL"
+    sel = [col("d", d, r) for r in ("name", "desc", "img", "imgoff", "visible", "hidden")] + [col(ua, u, r) for r in ("time", "flag", "user")]
+    frm = gog_ident(dt) + " AS d" + (f" LEFT JOIN {gog_ident(ut)} AS u ON " + " AND ".join(f"u.{gog_ident(a)} = d.{gog_ident(b)}" for a, b in join) if ut else "")
+    rows = con.execute(f"SELECT {', '.join(sel)} FROM {frm} WHERE d.{gog_ident(d['product'])} IN (?, ?, ?) LIMIT {GOG_ACH_MAX}",
+                       (int(pid), pid, "gog_" + pid)).fetchall()
+    if len({r[8] for r in rows if r[8] is not None}) > 1:
+        return None  # unlocks of more than one GOG account: whose they are isn't read, so none are shown
+    items = []
+    for name, desc, img, imgoff, visible, hidden, when, flag, _user in rows:
+        if not isinstance(name, str) or not name.strip():
+            continue
+        earned = gog_time(when)
+        got = bool(earned) or gog_yes(flag)
+        secret = (visible is not None and not gog_yes(visible)) or gog_yes(hidden)
+        desc = desc.strip() if isinstance(desc, str) else ""
+        items.append({"title": name.strip()[:200], "points": 0, "hardcore": False, "rarity": None,
+                      "desc": desc[:500] or ("Hidden achievement" if secret and not got else ""),
+                      "earned": earned or ("unlocked" if got else ""), "badge": gog_badge(img if got else imgoff or img)})
+    return {"done": sum(1 for a in items if a["earned"]), "total": len(items), "source": "GOG", "items": items} if items else None
+
+
+def gog_achievements(g):
+    """A GOG game's achievements from GOG GALAXY's database: None when GALAXY or its database isn't there, the game isn't
+    in it or its layout isn't recognised; GOG_FAILED when it couldn't be read just now (locked, too slow)."""
+    import sqlite3
+    pid = gog_product_id(g)
+    if not pid or not os.path.isfile(GALAXY_DB):
+        return None
+    try:
+        with open(GALAXY_DB, "rb") as f:
+            head = f.read(100)
+        if not head.startswith(b"SQLite format 3\0"):
+            return None
+        # A database in WAL mode (header bytes 18 and 19 are 2) would get -wal and -shm files made or written beside it by
+        # even a read-only connection, so it's read as immutable: the main file only, no locks, nothing beside it touched
+        # (what GALAXY hasn't moved out of its -wal yet shows at a later read). The older journal mode is read normally,
+        # waiting a moment for GALAXY's lock, which writes nothing.
+        immutable = "&immutable=1" if head[18:20] == b"\x02\x02" else ""
+        with GOG_DB_LOCK:
+            con = sqlite3.connect("file:" + urllib.request.pathname2url(os.path.abspath(GALAXY_DB)) + "?mode=ro" + immutable, uri=True,
+                                  timeout=1.0, isolation_level=None, check_same_thread=False)
+            try:
+                deadline = time.monotonic() + GOG_DB_SECONDS
+                con.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 2000)  # (non-zero stops the query)
+                con.execute("PRAGMA query_only = ON")
+                schema = gog_schema(con)
+                plan = gog_plan(schema)
+                return gog_read(con, schema, plan, pid) if plan else None
+            finally:
+                con.close()
+    except (sqlite3.Error, OSError, ValueError, OverflowError):
+        return GOG_FAILED
 
 
 # ---------------------------------------------------------------- RetroAchievements (emulated games)
@@ -5885,6 +6085,7 @@ def session_start(game_id):
     dnd_for_game(True)
     game_display_start(game_id)
     game_hdr_start(game_id)  # (after the display mode; put back before it)
+    game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -5913,6 +6114,7 @@ def session_end(game_id=None, min_age=0):
         record_play(s["game"], s["end"] - s["start"])
     if ended and not open_session():
         dnd_for_game(False)
+        game_fps_end()
         game_hdr_end()
         game_display_end()
     save_after_session([s["game"] for s in ended])  # a PC game's saves, backed up in the background when they changed
@@ -9912,6 +10114,319 @@ def game_hdr_end():
         log_error()
 
 
+# ---------------------------------------------------------------- frame-rate cap for one game (NVIDIA only, experimental)
+# A game's launch options can cap its frame rate through NVIDIA's driver settings (DRS), the same per-program settings the
+# NVIDIA app and Control Panel change, called through nvapi64.dll as NVIDIA's public NVAPI SDK describes it (MIT-licensed
+# headers on NVIDIA's GitHub; each value below names the file and the entry it comes from). As the game starts, the
+# frame-rate limiter is set in the driver profile for its program (a profile of this app's own is made when the program has
+# none), and what was there is saved first (FPS_BEFORE); when its session ends that is put back exactly: the setting back
+# to its old value or removed, and the profile deleted only when this app made it. A cap left by a crash is put back at
+# the next start-up or game. Any error, refusal or unexpected structure size means no change at all (nothing is saved to
+# the driver until every step has worked), a note on launch, and the game starts anyway. Never elevated: settings the
+# driver refuses for this user stay as they are. Never yet run against a real NVIDIA driver: Experimental in its row.
+FPS_BEFORE = "fps-before.json"  # {"exe", "fps", "profile", "created", "had", "prev"}: what to put back when the game ends
+FPS_CHOICES = (30, 40, 60, 90, 120)
+FPS_PROFILE = "Ultra Front End frame-rate cap: {exe}"  # the name of a profile this app makes (for a program that had none)
+NV_DLL = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "nvapi64.dll")
+NV_LOAD = [None]  # tests: a function giving the library in place of nvapi64.dll
+NV_LOCK = threading.RLock()  # one use of the driver's settings at a time
+NV_SEEN = {}  # "present": (when, whether an NVIDIA driver answered), asked again after 10 minutes
+# nvapi_interface.h, nvapi_interface_table: the id nvapi_QueryInterface takes for each function, by its entry's name
+NV_IDS = {"NvAPI_Initialize": 0x0150E828, "NvAPI_Unload": 0xD22BDD7E,
+          "NvAPI_DRS_CreateSession": 0x0694D52E, "NvAPI_DRS_DestroySession": 0xDAD9CFF8,
+          "NvAPI_DRS_LoadSettings": 0x375DBD6B, "NvAPI_DRS_SaveSettings": 0xFCBC7E14,
+          "NvAPI_DRS_FindApplicationByName": 0xEEE566B2, "NvAPI_DRS_FindProfileByName": 0x7E4A9A0B,
+          "NvAPI_DRS_GetProfileInfo": 0x61CD6FD6, "NvAPI_DRS_CreateProfile": 0xCC176068,
+          "NvAPI_DRS_DeleteProfile": 0x17093206, "NvAPI_DRS_CreateApplication": 0x4347A9DE,
+          "NvAPI_DRS_GetSetting": 0x73BF8338, "NvAPI_DRS_SetSetting": 0x577DD202,
+          "NvAPI_DRS_DeleteProfileSetting": 0xE4A26362}
+# nvapi_lite_common.h, NvAPI_Status: NVAPI_OK, NVAPI_SETTING_NOT_FOUND, NVAPI_PROFILE_NOT_FOUND, NVAPI_EXECUTABLE_NOT_FOUND
+NV_OK, NV_SETTING_NOT_FOUND, NV_PROFILE_NOT_FOUND, NV_EXE_NOT_FOUND = 0, -160, -163, -166
+# NvApiDriverSettings.h: FRL_FPS_ID ("Frame Rate Limiter"), a DWORD of frames per second, FRL_FPS_DISABLED 0, FRL_FPS_MAX 0x3ff
+NV_FRL_FPS_ID = 0x10835002
+# nvapi.h: NVDRS_SETTING_TYPE (NVDRS_DWORD_TYPE first) and NVDRS_SETTING_LOCATION (NVDRS_CURRENT_PROFILE_LOCATION first)
+NV_DWORD_TYPE, NV_CURRENT_PROFILE = 0, 0
+# nvapi.h, MAKE_NVAPI_VERSION(type, ver) = sizeof(type) | ver << 16, for the structures below: NVDRS_SETTING_VER1,
+# NVDRS_APPLICATION_VER_V4, NVDRS_PROFILE_VER1. The sizes are worked out from the headers and checked against ctypes'.
+NV_SIZES = {"setting": 12320, "application": 20492, "profile": 4116}
+NV_VERSIONS = {"setting": 12320 | 1 << 16, "application": 20492 | 4 << 16, "profile": 4116 | 1 << 16}
+
+
+class NvError(Exception):
+    def __init__(self, name, status):
+        super().__init__(f"{name} answered {status}")
+        self.status = status
+
+
+@functools.lru_cache(maxsize=1)
+def nv_types():
+    """The NVAPI structures as nvapi.h lays them out; OSError when ctypes doesn't give exactly the sizes the headers do."""
+    import ctypes
+    u32, text = ctypes.c_uint32, ctypes.c_uint16 * 2048  # NvAPI_UnicodeString: NvU16[NVAPI_UNICODE_STRING_MAX], 2048
+
+    class Binary(ctypes.Structure):  # NVDRS_BINARY_SETTING: valueLength, valueData[NVAPI_BINARY_DATA_MAX] (4096)
+        _pack_, _layout_ = 4, "ms"
+        _fields_ = [("valueLength", u32), ("valueData", ctypes.c_uint8 * 4096)]
+
+    class Value(ctypes.Union):  # the two unnamed unions of NVDRS_SETTING_V1 (#pragma pack(push, 4) around it)
+        _pack_, _layout_ = 4, "ms"
+        _fields_ = [("u32", u32), ("binary", Binary), ("wsz", text), ("u64", ctypes.c_uint64), ("f32", ctypes.c_float)]
+
+    class Setting(ctypes.Structure):  # NVDRS_SETTING_V1
+        _pack_, _layout_ = 4, "ms"
+        _fields_ = [("version", u32), ("settingName", text), ("settingId", u32), ("settingType", u32), ("settingLocation", u32),
+                    ("isCurrentPredefined", u32), ("isPredefinedValid", u32), ("predefined", Value), ("current", Value)]
+
+    class Application(ctypes.Structure):  # NVDRS_APPLICATION_V4 (isMetro:1, isCommandLine:1, reserved:30 share one NvU32)
+        _fields_ = [("version", u32), ("isPredefined", u32), ("appName", text), ("userFriendlyName", text), ("launcher", text),
+                    ("fileInFolder", text), ("flags", u32), ("commandLine", text)]
+
+    class Profile(ctypes.Structure):  # NVDRS_PROFILE_V1 (NVDRS_GPU_SUPPORT: 32 one-bit NvU32 fields, one NvU32)
+        _fields_ = [("version", u32), ("profileName", text), ("gpuSupport", u32), ("isPredefined", u32), ("numOfApps", u32),
+                    ("numOfSettings", u32)]
+
+    types = {"setting": Setting, "application": Application, "profile": Profile}
+    if any(ctypes.sizeof(t) != NV_SIZES[k] or (ctypes.sizeof(t) | NV_VERSIONS[k] & ~0xFFFF) != NV_VERSIONS[k] for k, t in types.items()) \
+            or ctypes.sizeof(ctypes.c_void_p) != 8:
+        raise OSError("NVAPI structure sizes don't match the headers")
+    return types
+
+
+def nv_text(s):
+    """A string as NvAPI_UnicodeString (UTF-16, ends with a 0, 2047 characters at most)."""
+    import ctypes
+    data = s.encode("utf-16-le")
+    if len(data) >= 4096 or "\0" in s:
+        raise ValueError("too long for NVAPI")
+    buf = (ctypes.c_uint16 * 2048)()
+    ctypes.memmove(buf, data, len(data))
+    return buf
+
+
+def nv_read_text(buf):
+    import ctypes
+    return ctypes.wstring_at(ctypes.addressof(buf), 2048).split("\0", 1)[0]
+
+
+class NvApi:
+    """nvapi64.dll's functions, each found through nvapi_QueryInterface by its id (NV_IDS)."""
+    def __init__(self, dll):
+        import ctypes
+        self.ct, self.qi = ctypes, dll.nvapi_QueryInterface
+        self.qi.restype, self.qi.argtypes = ctypes.c_void_p, [ctypes.c_uint32]
+
+    def __call__(self, name, argtypes, *args, ok=(NV_OK,)):
+        ptr = self.qi(NV_IDS[name])
+        if not ptr:
+            raise NvError(name, "nothing (not offered by this driver)")
+        status = self.ct.CFUNCTYPE(self.ct.c_int, *argtypes)(ptr)(*args)
+        if status not in ok:
+            raise NvError(name, status)
+        return status
+
+    def quietly(self, name, argtypes, *args):
+        """A clean-up call (destroying the session, unloading): never raises over what went wrong before it."""
+        try:
+            self(name, argtypes, *args, ok=(NV_OK,))
+        except Exception:
+            pass
+
+
+def nv_library():
+    import ctypes
+    return NV_LOAD[0]() if NV_LOAD[0] else ctypes.WinDLL(NV_DLL)
+
+
+def nv_present():
+    """Whether this PC has an NVIDIA graphics card whose driver answers (nvapi64.dll in System32, NvAPI_Initialize OK)."""
+    hit = NV_SEEN.get("present")
+    if hit and time.monotonic() - hit[0] < 600:
+        return hit[1]
+    ok = False
+    if NV_LOAD[0] or os.path.isfile(NV_DLL):  # (a PC without NVIDIA's driver stops here: nothing is loaded)
+        try:
+            nv_types()
+            with NV_LOCK:
+                api = NvApi(nv_library())
+                api("NvAPI_Initialize", [])
+                api.quietly("NvAPI_Unload", [])
+            ok = True
+        except Exception:
+            ok = False
+    NV_SEEN["present"] = (time.monotonic(), ok)
+    return ok
+
+
+def nv_session(work):
+    """work(api, session, types) inside one driver-settings session: NvAPI_Initialize, a session with the settings loaded,
+    then always the session destroyed and NVAPI unloaded. Nothing reaches the driver unless work saves it."""
+    import ctypes
+    types = nv_types()
+    with NV_LOCK:
+        api = NvApi(nv_library())
+        api("NvAPI_Initialize", [])
+        session = ctypes.c_void_p()
+        try:
+            api("NvAPI_DRS_CreateSession", [ctypes.POINTER(ctypes.c_void_p)], ctypes.byref(session))
+            try:
+                api("NvAPI_DRS_LoadSettings", [ctypes.c_void_p], session)
+                return work(api, session, types)
+            finally:
+                if session.value:
+                    api.quietly("NvAPI_DRS_DestroySession", [ctypes.c_void_p], session)
+        finally:
+            api.quietly("NvAPI_Unload", [])
+
+
+def nv_argtypes(types):
+    import ctypes
+    P, H, S = ctypes.POINTER, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint16)
+    return {"find_app": [H, S, P(H), P(types["application"])], "find_profile": [H, S, P(H)], "info": [H, H, P(types["profile"])],
+            "create_profile": [H, P(types["profile"]), P(H)], "create_app": [H, H, P(types["application"])], "delete_profile": [H, H],
+            "get": [H, H, ctypes.c_uint32, P(types["setting"])], "set": [H, H, P(types["setting"])],
+            "delete_setting": [H, H, ctypes.c_uint32], "save": [H]}
+
+
+def nv_app_name(exe):
+    """The program as FindApplicationByName wants it: a full path (nvapi.h: "c:/Folder1/Folder2/App.exe")."""
+    return os.path.abspath(exe).replace("\\", "/")
+
+
+def nv_find_app(api, session, types, A, exe):
+    """(profile handle, profile name) of the profile the driver uses for this program, or (None, "") when it has none."""
+    import ctypes
+    profile, app = ctypes.c_void_p(), types["application"](version=NV_VERSIONS["application"])
+    if api("NvAPI_DRS_FindApplicationByName", A["find_app"], session, nv_text(nv_app_name(exe)), ctypes.byref(profile),
+           ctypes.byref(app), ok=(NV_OK, NV_EXE_NOT_FOUND)) != NV_OK:
+        return None, ""
+    info = types["profile"](version=NV_VERSIONS["profile"])
+    api("NvAPI_DRS_GetProfileInfo", A["info"], session, profile, ctypes.byref(info))
+    return profile, nv_read_text(info.profileName)
+
+
+def nv_frame_limit(api, session, types, A, profile):
+    """The frame-rate limiter as set in this profile itself: (status, setting)."""
+    import ctypes
+    cur = types["setting"](version=NV_VERSIONS["setting"])
+    status = api("NvAPI_DRS_GetSetting", A["get"], session, profile, NV_FRL_FPS_ID, ctypes.byref(cur), ok=(NV_OK, NV_SETTING_NOT_FOUND))
+    if status == NV_OK and cur.settingType != NV_DWORD_TYPE:
+        raise NvError("NvAPI_DRS_GetSetting", "a setting that isn't a DWORD")
+    return status, cur
+
+
+def fps_set(exe, fps):
+    """Caps this program's frame rate in the driver; what to put back is in FPS_BEFORE before anything is saved."""
+    import ctypes
+    if fps not in FPS_CHOICES:
+        raise ValueError("not one of the choices")
+
+    def work(api, session, types):
+        A = nv_argtypes(types)
+        profile, name = nv_find_app(api, session, types, A, exe)
+        if profile is not None:  # the program has a profile (NVIDIA's own or the person's): only this setting changes
+            status, cur = nv_frame_limit(api, session, types, A, profile)
+            had = status == NV_OK and cur.settingLocation == NV_CURRENT_PROFILE and not cur.isCurrentPredefined
+            before = {"created": False, "profile": name, "had": had, "prev": int(cur.current.u32) if had else None}
+        else:  # none: a profile of this app's own with just this program in it
+            name, other = FPS_PROFILE.format(exe=os.path.basename(exe)), ctypes.c_void_p()
+            if api("NvAPI_DRS_FindProfileByName", A["find_profile"], session, nv_text(name), ctypes.byref(other),
+                   ok=(NV_OK, NV_PROFILE_NOT_FOUND)) == NV_OK:
+                raise NvError("NvAPI_DRS_FindProfileByName", "a profile by that name already there")
+            info, profile = types["profile"](version=NV_VERSIONS["profile"]), ctypes.c_void_p()
+            info.profileName = nv_text(name)
+            api("NvAPI_DRS_CreateProfile", A["create_profile"], session, ctypes.byref(info), ctypes.byref(profile))
+            app = types["application"](version=NV_VERSIONS["application"])
+            app.appName = nv_text(os.path.basename(exe))
+            api("NvAPI_DRS_CreateApplication", A["create_app"], session, profile, ctypes.byref(app))
+            before = {"created": True, "profile": name, "had": False, "prev": None}
+        new = types["setting"](version=NV_VERSIONS["setting"], settingId=NV_FRL_FPS_ID, settingType=NV_DWORD_TYPE)
+        new.current.u32 = fps
+        api("NvAPI_DRS_SetSetting", A["set"], session, profile, ctypes.byref(new))
+        store(FPS_BEFORE, {**before, "exe": os.path.abspath(exe), "fps": fps})  # (kept if saving fails: putting back checks first)
+        api("NvAPI_DRS_SaveSettings", A["save"], session)
+    nv_session(work)
+
+
+def fps_restore(rec):
+    """Puts back what FPS_BEFORE says, only where the driver still holds this app's cap; True when something was saved."""
+    import ctypes
+
+    def work(api, session, types):
+        A = nv_argtypes(types)
+        if rec["created"]:  # this app's own profile: deleted whole, if it's still there
+            profile = ctypes.c_void_p()
+            if api("NvAPI_DRS_FindProfileByName", A["find_profile"], session, nv_text(rec["profile"]), ctypes.byref(profile),
+                   ok=(NV_OK, NV_PROFILE_NOT_FOUND)) != NV_OK:
+                return False
+            api("NvAPI_DRS_DeleteProfile", A["delete_profile"], session, profile)
+        else:
+            profile, name = nv_find_app(api, session, types, A, rec["exe"])
+            if profile is None or name != rec["profile"]:
+                return False  # the program has moved to another profile since: nothing of ours to put back
+            status, cur = nv_frame_limit(api, session, types, A, profile)
+            if (status != NV_OK or cur.settingLocation != NV_CURRENT_PROFILE or cur.isCurrentPredefined
+                    or int(cur.current.u32) != rec["fps"]):
+                return False  # gone, or changed by someone else since: left as it is now
+            if rec["had"]:
+                new = types["setting"](version=NV_VERSIONS["setting"], settingId=NV_FRL_FPS_ID, settingType=NV_DWORD_TYPE)
+                new.current.u32 = rec["prev"]
+                api("NvAPI_DRS_SetSetting", A["set"], session, profile, ctypes.byref(new))
+            else:
+                api("NvAPI_DRS_DeleteProfileSetting", A["delete_setting"], session, profile, NV_FRL_FPS_ID)
+        api("NvAPI_DRS_SaveSettings", A["save"], session)
+        return True
+    return nv_session(work)
+
+
+def fps_record_ok(rec):
+    """A FPS_BEFORE record as this app writes it (a profile is only ever deleted by the name this app gives its own)."""
+    return (isinstance(rec, dict) and isinstance(rec.get("exe"), str) and rec.get("fps") in FPS_CHOICES and isinstance(rec.get("profile"), str)
+            and isinstance(rec.get("created"), bool) and isinstance(rec.get("had"), bool)
+            and (not rec["had"] or (type(rec.get("prev")) is int and 0 <= rec["prev"] <= 0xFFFFFFFF))
+            and (not rec["created"] or rec["profile"] == FPS_PROFILE.format(exe=os.path.basename(rec["exe"]))))
+
+
+def fps_exe(g):
+    """The program a frame-rate cap is set for: a PC game this app starts as its own .exe (not through a store or Windows)."""
+    L = (g or {}).get("launch") or {}
+    exe = L.get("exe") or ""
+    return os.path.abspath(exe) if L.get("type") == "exe" and not L.get("handoff") and exe.lower().endswith(".exe") and os.path.isfile(exe) else ""
+
+
+def game_fps_start(game_id):
+    """A game with a frame-rate cap (its launch options): set just before it starts. Anything that goes wrong leaves the
+    driver as it was and adds a note to the launch reply; the game starts either way."""
+    if load(FPS_BEFORE, None) is not None:
+        game_fps_end()  # an earlier game's cap still waiting to be put back: that first
+    want = launch_opts(game_id).get("fps")
+    if not want:
+        return
+    try:
+        if load(FPS_BEFORE, None) is not None:
+            raise OSError("an earlier frame-rate cap couldn't be put back yet")
+        exe = fps_exe(STATE["byId"].get(game_id))
+        if not exe or not nv_present():
+            raise OSError("no NVIDIA driver, or no program of its own")
+        fps_set(exe, want)
+    except Exception:
+        log_error()
+        DISPLAY_NOTE[0] = " ".join(n for n in (DISPLAY_NOTE[0], T("Couldn't set the frame-rate cap, so the game starts without one")) if n)
+
+
+def game_fps_end():
+    """Puts back what a game's frame-rate cap changed, if that is waiting to be done (also at start-up, after a crash)."""
+    rec = load(FPS_BEFORE, None)
+    if rec is None:
+        return
+    if not fps_record_ok(rec):
+        return store(FPS_BEFORE, None)  # not one this app wrote: nothing is done with it
+    try:
+        fps_restore(rec)
+        store(FPS_BEFORE, None)
+    except Exception:
+        log_error()  # kept: the next game's end, start or start-up tries again
+
+
 # A game's own launch options (its menu › Launch options): extra arguments for a game this app starts as a program, a
 # program to run before it and one after it, and the in-game menu with Select and Back swapped. One file for the PC,
 # shared by every profile. It makes this app start programs, so all of it is checked when it's saved and again each time
@@ -9991,6 +10506,8 @@ def launch_opts_clean(v):
         out["buttons"] = "swap"
     if v.get("hdr") in ("on", "off"):
         out["hdr"] = v["hdr"]
+    if type(v.get("fps")) is int and v["fps"] in FPS_CHOICES:
+        out["fps"] = v["fps"]
     return out
 
 
@@ -10027,7 +10544,8 @@ def launch_opts_view(game_id):
         return h and {**h, "name": os.path.basename(h["path"]), "ps1": h["path"].lower().endswith(".ps1"),
                       "problem": hook_problem(h["path"]) or HOOK_PROBLEM.get((game_id, which), "")}
     return {"direct": not via, "via": via, "args": o.get("args", ""), "before": hook("before"), "after": hook("after"),
-            "buttons": o.get("buttons", "app"), "hdr": o.get("hdr", ""), "hdrSupported": bool((hdr_state() or {}).get("supported")), "count": len(o)}
+            "buttons": o.get("buttons", "app"), "hdr": o.get("hdr", ""), "hdrSupported": bool((hdr_state() or {}).get("supported")),
+            "fps": o.get("fps", 0), "fpsSupported": nv_present(), "fpsProgram": bool(fps_exe(g)), "count": len(o)}
 
 
 def launch_opts_save(body):
@@ -10080,6 +10598,14 @@ def launch_opts_save(body):
             o.pop("hdr", None)
             if value:
                 o["hdr"] = value
+        elif field == "fps":  # 0: no cap
+            if type(value) is not int or value not in (0, *FPS_CHOICES):
+                raise ValueError(T("Choose one of the choices shown"))
+            if value and not (nv_present() and fps_exe(STATE["byId"][game_id])):
+                raise ValueError(T("Couldn't set the frame-rate cap"))
+            o.pop("fps", None)
+            if value:
+                o["fps"] = value
         elif field != "reset":
             raise ValueError(T("Choose one of the choices shown"))
         o = {} if field == "reset" else launch_opts_clean(o)
@@ -12306,7 +12832,7 @@ def scan_gog(programs, cfg):
                     if not found:
                         continue
                     launch = {"type": "exe", "exe": found, "args": []}
-                games.append(service_game("gog", game_id, clean_title(title), folder, launch, cfg))
+                games.append({**service_game("gog", game_id, clean_title(title), folder, launch, cfg), "gogId": game_id})  # (its achievements: gog_achievements)
     return games
 
 
@@ -18478,7 +19004,7 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
-        threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_hdr_end(), game_display_end())), daemon=True).start()  # a game's HDR and display mode left by a crash
+        threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
         keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)

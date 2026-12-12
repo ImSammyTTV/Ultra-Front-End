@@ -4642,6 +4642,12 @@ function launchOptRows() {
       choices: [{ value: '', label: T('Leave as it is') }, { value: 'on', label: T('On for this game') }, { value: 'off', label: T('Off for this game') }],
       sub: !d.hdrSupported ? T('This screen doesn’t report HDR') : d.hdr ? T('Switched as the game starts, and back when it ends') : T('Windows’ HDR setting stays as it is') }
       : { kind: 'info', label: T('HDR'), sub: T('This screen doesn’t report HDR') },
+    // NVIDIA's frame-rate limiter for this game's program: set in the driver as it starts, put back when it ends. Only on a PC
+    // with an NVIDIA graphics card and driver; experimental (never yet tried against a real driver)
+    ...(d.fpsSupported ? [d.fpsProgram || d.fps ? { kind: 'row', key: 'lo-fps', ic: icon('bolt'), label: T('Frame-rate cap (NVIDIA)'), cur: d.fps || 0, set: v => loSet({ field: 'fps', value: v }),
+      choices: [0, 30, 40, 60, 90, 120].map(v => ({ value: v, label: v ? T('{n} fps', { n: v }) : T('Off') })),
+      sub: !d.fpsProgram ? T('Experimental · only for a game this app starts as its own program') : d.fps ? T('Experimental · set in NVIDIA’s driver as the game starts, and put back when it ends') : T('Experimental · the game runs as fast as NVIDIA’s settings let it') }
+      : { kind: 'info', label: T('Frame-rate cap (NVIDIA)'), sub: T('Experimental · only for a game this app starts as its own program') }] : []),
     ...(d.count ? [{ kind: 'row', key: 'lo-reset', ic: icon('reset'), label: T('Reset launch options'), warn: c === 'lo-reset',
       sub: c === 'lo-reset' ? T('Press {button} again to clear them all', { button: btn('a') }) : T('Clears everything on this page'),
       act: () => c === 'lo-reset' ? (P.confirm = null, loSet({ field: 'reset' }, T('{title}: launch options cleared', { title: g.title }))) : (P.confirm = 'lo-reset', renderPanel()) }] : []),
