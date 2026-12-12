@@ -14443,11 +14443,12 @@ def launch_args(game, L, rom):
 # --- each profile's own emulator saves
 # The first profile keeps every emulator's saves where they always were: its launches don't change at all. Each other
 # profile has its own, in profiles/<id>/saves/<emulator>: its launch points the emulator there for that one launch through
-# an option the emulator documents (RetroArch: the config added for the launch; the others: a command-line option), never
-# by changing the emulator's own settings files. An emulator with no such option keeps one set of saves for everyone.
-# Nothing here moves, changes or deletes a file: it makes folders and, for Dolphin and PCSX2, whose option moves their
-# settings along with their saves, copies those settings into the profile once (never their saves). A folder that can't
-# be made stops the launch: the emulator would otherwise use the first profile's saves.
+# an option the emulator documents (RetroArch: the config added for the launch; Mednafen: an override file it only reads;
+# the others: a command-line option), never by changing the emulator's own settings files. An emulator with no such option
+# keeps one set of saves for everyone. Nothing here moves, changes or deletes a file: it makes folders and, for Dolphin,
+# PCSX2, PPSSPP and ares, whose option moves their settings along with their saves, copies those settings into the
+# profile once (never their saves). A folder that can't be made stops the launch: the emulator would otherwise use the
+# first profile's saves.
 def profile_saves(pid, *parts):
     """A profile's own save folder (or one inside it), made if it isn't there. Raises when it can't be made."""
     folder = os.path.join(profile_folder(pid), "saves", *parts)
@@ -14463,13 +14464,13 @@ def linked(path):
     return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
 
 
-def copy_settings(emu, src, dest, folders, change=None):
+def copy_settings(emu, src, dest, folders, change=None, keep=None):
     """Once per profile, for an emulator whose option moves its settings as well as its saves: its settings (these folders
     of src, which hold no saves) are copied into the profile's folder for it (dest), so its controls and options come along.
     The originals are only read. A file already in dest stays as it is: each copy is written under another name, then
     renamed, which never replaces a file. change(path inside src, bytes) adjusts one on the way (a save folder named in
-    it would be the first profile's). A note in dest says it's done; until then a failed copy stops the launch and the next
-    one carries on from where it got to."""
+    it would be the first profile's); keep(path inside src), when given, picks the files copied (the others aren't). A note
+    in dest says it's done; until then a failed copy stops the launch and the next one carries on from where it got to."""
     done = os.path.join(dest, "settings-copied.txt")
     if os.path.exists(done):
         return
@@ -14481,6 +14482,8 @@ def copy_settings(emu, src, dest, folders, change=None):
                     s = os.path.join(d, f)
                     rel = os.path.relpath(s, src)
                     t = os.path.join(dest, rel)
+                    if keep and not keep(rel):
+                        continue
                     if os.path.lexists(t) or linked(s) or os.path.getsize(s) > 16 << 20:  # (settings files are small)
                         continue
                     with open(s, "rb") as fi:
@@ -14583,6 +14586,116 @@ def scummvm_profile(exe, args, system, rom, pid):  # (for this session only, nev
     return ["--savepath=" + profile_saves(pid, "scummvm"), *args]
 
 
+def version_at_least(exe, emu, need, pattern, least):
+    """An emulator whose option for a profile's saves only its newer versions know (an older one would quietly use the
+    first profile's saves, or not start): its program's version, read from the program, must be at least least, else
+    the launch is refused. pattern finds the number in that version."""
+    version = (exe_version(exe) or "").strip()
+    m = re.match(pattern, version)
+    if not m or tuple(int(n) for n in m.groups()) < least:
+        raise ValueError(T("{emu} can't keep this profile's saves apart from the first profile's: that needs {need} or newer. Play it from the first profile until it's updated",
+                           emu=f"{emu} {version}" if version else emu, need=need))
+
+
+def ppsspp_memstick(exe):
+    """PPSSPP's own memory stick when it isn't given one (as its Windows/main.cpp finds it): the folder named on the first
+    line of installed.txt beside it (Documents\\PPSSPP when that's empty), else the memstick folder beside it."""
+    d = real_dir(exe)
+    try:
+        with open(os.path.join(d, "installed.txt"), "rb") as f:
+            line = f.readline(2047).decode("utf-8", "replace")
+    except OSError:
+        return os.path.join(d, "memstick")
+    return line.removeprefix("﻿").rstrip("\r\n") or os.path.join(documents(), "PPSSPP")
+
+
+def ppsspp_profile(exe, args, system, rom, pid):  # --memstick (PPSSPP 2.0): for this launch only, never written into its settings
+    version_at_least(exe, "PPSSPP", "PPSSPP 2.0", r"v?(\d+)\.(\d+)", (2, 0))
+    folder = profile_saves(pid, "ppsspp")  # a whole memory stick of its own: saves, save states, and its settings in PSP\SYSTEM
+    copy_settings("PPSSPP", ppsspp_memstick(exe), folder, (os.path.join("PSP", "SYSTEM"),),
+                  keep=lambda rel: os.path.dirname(rel) == os.path.join("PSP", "SYSTEM") and rel.lower().endswith(".ini"))
+    return ["--memstick=" + folder, *args]
+
+
+# The settings that choose where Mednafen saves (save games, their backups, save states) and how those files are named:
+# a profile's override file sets them all, so each is the profile's own whatever its main settings say
+MEDNAFEN_SAVE_KEYS = ("filesys.path_sav", "filesys.path_savbackup", "filesys.path_state", "filesys.fname_sav", "filesys.fname_savbackup",
+                      "filesys.fname_state", "path_sav", "path_state")
+
+
+def mednafen_bases(exe):
+    """The folders Mednafen may use as its base folder: MEDNAFEN_HOME, else HOME\\.mednafen, else its program's folder."""
+    if os.environ.get("MEDNAFEN_HOME"):
+        return [os.environ["MEDNAFEN_HOME"]]
+    if "HOME" in os.environ:
+        return [os.path.join(os.environ["HOME"], ".mednafen")]
+    return list(dict.fromkeys([os.path.dirname(exe), real_dir(exe)]))
+
+
+def mednafen_overrides(exe):
+    """Mednafen's own per-system and per-game override files (<system>.cfg in its base folder, and those in its pgconfig
+    folder) that name where it saves: those win over the override file a profile's launch gives it. Only read."""
+    found = []
+    for base in mednafen_bases(exe):
+        pg = "pgconfig"
+        try:
+            with open(os.path.join(base, "mednafen.cfg"), encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.split(" ", 1)[0].strip().lower() == "filesys.path_pgconfig" and " " in line.strip():
+                        pg = line.split(" ", 1)[1].strip()
+        except OSError:
+            pass
+        files = [p for p in glob.glob(os.path.join(base, "*.cfg")) if os.path.basename(p).lower() not in ("mednafen.cfg", "mednafen-09x.cfg")]
+        files += glob.glob(os.path.join(pg if os.path.isabs(pg) else os.path.join(base, pg), "*.cfg"))
+        for p in files:
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    if any(line.split(" ", 1)[0].strip().lower() in MEDNAFEN_SAVE_KEYS for line in f):
+                        found.append(os.path.basename(p))
+            except OSError:
+                pass
+    return found
+
+
+def mednafen_profile(exe, args, system, rom, pid):
+    """-ovconfig: Mednafen reads the profile's own save folders from an override file it never writes to or saves into
+    its own settings (settings given on its command line, by contrast, it keeps in mednafen.cfg)."""
+    found = mednafen_overrides(exe)
+    if found:
+        raise ValueError(T("Mednafen's own override settings ({file}) choose where it saves, so this profile can't have its own saves in it. Play it from the first profile", file=", ".join(found)))
+    keys = {"filesys.path_sav": profile_saves(pid, "mednafen", "sav"), "filesys.path_savbackup": profile_saves(pid, "mednafen", "b"),
+            "filesys.path_state": profile_saves(pid, "mednafen", "mcs"),
+            "filesys.fname_sav": "%f.%M%x", "filesys.fname_savbackup": "%f.%m%z%p.%x", "filesys.fname_state": "%f.%M%X"}  # (Mednafen's own)
+    cfg = os.path.join(profile_folder(pid), "mednafen-saves.cfg")
+    write_text(cfg, "".join(f"{k} {v}\n" for k, v in keys.items()))
+    return ["-ovconfig", cfg, *args]
+
+
+def ares_settings_folder(exe):
+    """Where ares reads settings.bml from (as its desktop-ui finds it): its program's folder, then its folders in local
+    AppData and ProgramData; its program's folder when there's none yet."""
+    d = os.path.dirname(exe)
+    shared = [os.path.join(os.environ["ProgramData"], "ares")] if os.environ.get("ProgramData") else []
+    for folder in [*dict.fromkeys([d, real_dir(exe)]), os.path.join(appdata(local=True), "ares"), *shared]:  # (through WinGet's links too)
+        if os.path.isfile(os.path.join(folder, "settings.bml")):
+            return folder
+    return d
+
+
+def ares_profile(exe, args, system, rom, pid):
+    """--settings-file (ares v148): a settings file of the profile's own, copied once from the first profile's so its
+    controls come along, and --setting Paths/Saves for its saves and save states (otherwise beside the game)."""
+    version_at_least(exe, "ares", "ares v148", r"v(\d+)", (148,))
+    folder = profile_saves(pid, "ares")
+    copy_settings("ares", ares_settings_folder(exe), folder, ("",), keep=lambda rel: rel == "settings.bml")
+    saves = profile_saves(pid, "ares", "saves").replace("\\", "/") + "/"
+    return ["--settings-file", os.path.join(folder, "settings.bml"), "--setting", "Paths/Saves=" + saves, *args]
+
+
+def ruffle_profile(exe, args, system, rom, pid):  # --save-directory: for this launch only, never written into its settings
+    return ["--save-directory=" + profile_saves(pid, "ruffle"), *args]
+
+
 # The emulators whose saves each profile has its own of: (program pattern, emulator, its options that choose where it
 # saves, so a launch with one of them is refused: it could be the first profile's folder, what a profile's launch adds)
 PROFILE_SAVES = [
@@ -14592,6 +14705,10 @@ PROFILE_SAVES = [
     (r"mgba", "mGBA", ("savegamePath", "savestatePath"), mgba_profile),
     (r"^mame", "MAME", ("-nvram_directory", "-state_directory", "-diff_directory"), mame_profile),
     (r"scummvm", "ScummVM", ("--savepath",), scummvm_profile),
+    (r"ppsspp", "PPSSPP", ("--memstick",), ppsspp_profile),
+    (r"mednafen", "Mednafen", tuple(p + k for p in ("-", "--") for k in ("ovconfig",) + MEDNAFEN_SAVE_KEYS), mednafen_profile),
+    (r"^ares", "ares", ("--settings-file", "Paths/Saves"), ares_profile),
+    (r"ruffle", "Ruffle", ("--save-directory",), ruffle_profile),
 ]
 
 
