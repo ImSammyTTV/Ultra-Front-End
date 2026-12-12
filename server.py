@@ -18,6 +18,7 @@ import math
 import os
 import re
 import calendar
+import datetime
 import shutil
 import struct
 import subprocess
@@ -9712,6 +9713,105 @@ def record_play(game_id, seconds=0):
         g["minutes"] = max(g["minutes"], p["minutes"])
 
 
+YEAR_RANGE = (2000, 2100)  # the years /api/stats/year answers for
+
+
+def year_stats(year, sessions, lookup, zone, now):
+    """The "Your year" numbers for `year` from this app's own play sessions. Days, months, weekdays and hours are the ones on
+    the person's clock (`zone`, None for this PC's own), and a session that crosses midnight (or New Year) is cut there.
+    `lookup` maps a game id to {id, title, cover, source, added} for games still in the library; others count in the totals only."""
+    hour = datetime.timedelta(hours=1)
+    months, weekdays, parts, days, per_game, sources, years = [0.0] * 12, [0.0] * 7, [0.0] * 4, set(), {}, {}, set()
+    first_ever, longest, first = {}, (0, None), None
+    for s in sessions if isinstance(sessions, list) else []:
+        try:
+            a, e = s["start"], s.get("end")
+            b = now if e is None else e  # a session still open counts up to now
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (a, b)):
+                continue
+            b = min(b, now, a + 8 * 3600)  # as in played_seconds: one session never counts more than 8 hours
+            gid = s["game"]
+            if not isinstance(gid, str) or not 0 < a < b < 4e9:
+                continue
+            src = (lookup.get(gid) or {}).get("source")  # (the store of the copy played)
+            gid = (lookup.get(gid) or {}).get("id", gid)  # a copy of a game owned on several stores is that game
+            first_ever[gid] = min(first_ever.get(gid, a), a)
+            start, end = datetime.datetime.fromtimestamp(a, zone), datetime.datetime.fromtimestamp(b - 0.001, zone)
+            years.update((start.year, end.year))
+            if year not in (start.year, end.year):
+                continue
+            t, mine, began = a, 0, None
+            while t < b:  # cut at every local hour: that includes midnight
+                dt = datetime.datetime.fromtimestamp(t, zone)
+                nxt = (dt.replace(minute=0, second=0, microsecond=0) + hour).timestamp()
+                nxt = min(b, nxt if nxt > t else t + 3600)
+                if dt.year == year:
+                    sec = nxt - t
+                    mine += sec
+                    began = began or t
+                    months[dt.month - 1] += sec
+                    weekdays[dt.weekday()] += sec
+                    parts[0 if 5 <= dt.hour < 12 else 1 if 12 <= dt.hour < 17 else 2 if 17 <= dt.hour < 22 else 3] += sec
+                    days.add(dt.date())
+                t = nxt
+            if mine:
+                per_game[gid] = per_game.get(gid, 0) + mine
+                if src:
+                    sources[src] = sources.get(src, 0) + mine
+                if mine > longest[0]:
+                    longest = (mine, gid)
+                if first is None or began < first[0]:
+                    first = (began, gid)
+        except (KeyError, TypeError, ValueError, OverflowError, OSError, AttributeError):
+            continue  # a damaged entry
+    total = sum(per_game.values())
+    cfg = config()
+
+    def game(gid):
+        g = lookup.get(gid) or {}
+        return {"id": g.get("id", gid), "title": g.get("title"), "cover": web_art(g.get("cover") or "", cfg) if g else ""}
+
+    streak = run = 0
+    last = None
+    for d in sorted(days):
+        run = run + 1 if last is not None and d.toordinal() == last + 1 else 1
+        streak, last = max(streak, run), d.toordinal()
+    known = [g for g in per_game if g in lookup]
+    top = sorted(known, key=lambda g: (-per_game[g], lookup[g].get("title") or ""))[:5]
+    # the newest to the library among what was played: when a game's file arrived, else when it was first played
+    newest = max(known, key=lambda g: (lookup[g].get("added") or first_ever.get(g, 0), lookup[g].get("title") or ""), default=None)
+    return {"year": year, "years": sorted(years), "total": round(total), "games": len(per_game), "days": len(days), "streak": streak,
+            "longest": longest[1] and {**game(longest[1]), "seconds": round(longest[0])},
+            "top": [{**game(g), "seconds": round(per_game[g]), "share": per_game[g] / total} for g in top],
+            "months": [round(m) for m in months], "weekdays": [round(m) for m in weekdays], "parts": [round(m) for m in parts],
+            "sources": [{"name": n, "seconds": round(v), "share": v / total} for n, v in sorted(sources.items(), key=lambda kv: (-kv[1], kv[0]))],
+            "first": first and game(first[1]), "newest": newest and game(newest)}
+
+
+def year_view(year=None):
+    """/api/stats/year: year_stats for the profile in use, on the profile's own time zone."""
+    zone = None
+    tz = profile().get("timezone")
+    if tz and tz != "auto":
+        try:
+            from zoneinfo import ZoneInfo
+            zone = ZoneInfo(tz)
+        except Exception:
+            zone = None  # no time zone data on this PC: the PC's own clock
+    now = time.time()
+    this = datetime.datetime.fromtimestamp(now, zone).year
+    if year is None:
+        year = this
+    lookup = {}
+    for g in STATE["games"]:
+        lookup[g["id"]] = info = {"id": g["id"], "title": g.get("title"), "cover": g.get("cover"), "source": g.get("source"), "added": g.get("added")}
+        for c in g.get("copies") or []:
+            lookup.setdefault(c["id"], {**info, "source": c.get("source") or info["source"]})
+    out = year_stats(year, load("sessions.json", []), lookup, zone, now)
+    out["years"] = sorted({*out["years"], this})
+    return out
+
+
 UNPACK_ERRORS, UNPACKING = {}, set()  # read by the page through /api/unpack while it waits for a zipped game
 
 
@@ -13170,6 +13270,11 @@ class Handler(SimpleHTTPRequestHandler):
             paused = paused_games()
             return self.reply({"games": list(dict.fromkeys([*RUN_NOW, *paused])), "folders": len(RUN_DIRS[1]), "paused": list(paused),
                                "quick": load(QUICK_GAMES, [])})
+        if path == "/api/stats/year":  # ?y=2026: the Play Stats "Your year" view (no y: this year)
+            y = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("y") or [""])[0]
+            if y and not (y.isascii() and y.isdigit() and YEAR_RANGE[0] <= int(y) <= YEAR_RANGE[1]):
+                return self.reply({"error": T("Not a year this can show")}, 400)
+            return self.reply(year_view(int(y) if y else None))
         if path == "/api/downloads":
             return self.reply({"items": steam_downloads()})
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
