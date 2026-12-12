@@ -393,6 +393,9 @@ body.settings-page .phelp .ph-stage { display: none; }
 .pvx-note i { margin-top: 1.8vh; width: 90%; background: rgba(255, 255, 255, .3); }
 .pvx-chip { position: absolute; right: 5vh; top: 5vh; width: 11vh; height: 11vh; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge); }
 .pvx-chip svg { width: 5.4vh; height: 5.4vh; }
+.pvx-store { right: auto; left: 50%; top: 6vh; width: 15vh; height: 15vh; margin-left: -7.5vh; box-shadow: var(--glass-edge), 0 0 0 .3vh var(--accent), 0 0 5vh var(--accent-glow); animation: pvPulse 3s ease-in-out infinite; }
+.pvx-store :is(svg, .ticon, .plogo, img) { width: 8vh; height: 8vh; }
+.pvs-lib :is(#title, .user, .status) { opacity: 0; }
 .pvx-hud { position: absolute; left: 3vh; top: 3vh; display: flex; align-items: baseline; gap: 1vh; padding: 1.6vh 3.2vh; border-radius: 99px; font-size: 4.6vh; color: #fff; font-variant-numeric: tabular-nums;
   background: linear-gradient(160deg, #2c2f38, #17191e 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 1px rgba(255, 255, 255, .1), 0 1vh 3vh rgba(0, 0, 0, .4); animation: pvHud 6s var(--ease) infinite; }
 .pvx-hud b { font-weight: 700; } .pvx-hud span { font-size: 2.8vh; opacity: .65; } .pvx-hud i { width: 1px; height: 3vh; margin: 0 1vh; align-self: center; background: rgba(255, 255, 255, .2); }
@@ -1190,9 +1193,9 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 #hubpage h1 { font-size: 5vh; font-weight: 600; }
 #hubpage .np-sub { font-size: 1.9vh; color: var(--quiet); opacity: 1; }
-.hub-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: .8vh 3.2vh; align-content: start; scrollbar-width: none; }
-@media (max-aspect-ratio: 1/1) { .hub-grid { grid-template-columns: 1fr; } }  /* hubMove reads the column count from the layout */
-@media (min-aspect-ratio: 3/1) { .hub-grid { grid-template-columns: repeat(3, 1fr); } }
+.hub-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8vh 3.2vh; align-content: start; scrollbar-width: none; }
+@media (max-aspect-ratio: 1/1) { .hub-grid { grid-template-columns: minmax(0, 1fr); } }  /* hubMove reads the column count from the layout */
+@media (min-aspect-ratio: 3/1) { .hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .hub-grid > .d-empty { grid-column: 1 / -1; max-width: 90vh; }
 .hub-row { display: flex; align-items: center; gap: 2.4vh; min-height: 10.4vh; box-sizing: border-box; padding: 1.2vh 3.2vh 1.2vh 1.6vh; border-radius: 5.2vh; cursor: pointer; }
 .hub-row.sel { background: #fff; color: var(--menu-ink); }
@@ -1244,6 +1247,25 @@ body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 .yr-game .hub-art { width: 5.2vh; height: 7.4vh; }
 .yr-game .hub-name { font-size: 2.6vh; }
 .yr-game .hub-sub { margin-top: .2vh; font-size: 2vh; }
+/* The hub pages (Play Stats, Friends, Downloads) in the Settings look: the blurred home behind, the page's name as a spaced
+   word at the top, its summary as the headline, and rows whose highlight is glass with the accent ring */
+#hubpage { padding: 4vh max(4vw, 5vh) 3vh; gap: 2vh; background: rgba(4, 9, 22, .5); backdrop-filter: blur(34px) saturate(1.45); }
+#hubpage .np-head { text-align: center; }
+#hubpage h1 { font-size: 1.7vh; font-weight: 400; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; opacity: .5; }
+#hubpage .np-sub { margin-top: 3vh; font-size: 3.2vh; font-weight: 600; color: var(--text); }
+.hub-grid { width: min(200vh, 100%); align-self: center; box-sizing: border-box; padding: 2.6vh 3.4vh 6vh; gap: .6vh 3.4vh; scroll-padding-block: 7vh;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.6vh, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(to bottom, transparent, #000 1.6vh, #000 calc(100% - 5vh), transparent); }
+.hub-row { border-radius: 99px; padding: 1.2vh 4vh 1.2vh 2vh; transition: transform .22s var(--ease), background .2s, box-shadow .2s; }
+.hub-row.sel { color: var(--text); background: var(--glass-strong), rgb(var(--accent-rgb) / .14); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); transform: scale(1.015); }
+.hub-row.sel .hub-sub { color: var(--accent-soft); }
+.hub-row.sel .hub-dot { background: rgba(255, 255, 255, .85); }
+.hub-name { font-weight: 600; }
+.hub-art { box-shadow: 0 .8vh 2vh rgba(0, 0, 0, .4); }
+.hub-face { box-shadow: 0 0 0 .2vh rgba(255, 255, 255, .14); }
+.hub-row .hub-bar { margin-top: 1vh; height: .5vh; border-radius: 99px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.hub-row .hub-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: 0 0 1.2vh var(--accent-glow); }
+.hub-row .hub-bar.share i { opacity: .75; } .hub-row.sel .hub-bar.share i { opacity: 1; }
+.yr-card, .yr-box { background: var(--glass), rgba(8, 16, 34, .3); box-shadow: var(--glass-edge); }
 .yr-months { display: flex; gap: .9vh; height: 13vh; }
 .yr-m { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .6vh; font-size: 1.7vh; color: var(--quiet); }
 .yr-bar { flex: 1; width: 100%; display: flex; align-items: flex-end; }

@@ -3577,8 +3577,8 @@ $('#quick').addEventListener('click', e => {
 const HUB = { open: false, kind: '', i: 0, items: [], error: '', timer: 0, loading: false, yr: null };  // yr: Play Stats' Your year view
 const gb = n => fixed(n / 1073741824, n > 10737418240 ? 0 : 1) + ' GB';
 function statsItems() {
-  return LIB.filter(g => !g.hidden && g.minutes).sort((a, b) => b.minutes - a.minutes).slice(0, 40)
-    .map(g => ({ id: g.id, title: g.title, cover: g.cover, done: 0, total: 0, status: `${fmtTime(g.minutes)} · ${platformOf(g)}${g.lastPlayed ? ' · ' + fmtDate(g.lastPlayed) : ''}` }));
+  const top = LIB.filter(g => !g.hidden && g.minutes).sort((a, b) => b.minutes - a.minutes).slice(0, 40), most = top[0]?.minutes || 1;  // (share: its play time beside the most played game's, for its bar)
+  return top.map(g => ({ id: g.id, title: g.title, cover: g.cover, done: 0, total: 0, share: g.minutes / most, status: `${fmtTime(g.minutes)} · ${platformOf(g)}${g.lastPlayed ? ' · ' + fmtDate(g.lastPlayed) : ''}` }));
 }
 async function openHub(kind) {
   clearTimeout(HUB.timer);  // a Friends or Downloads refresh still pending would otherwise run as 'stats'
@@ -3610,7 +3610,7 @@ function hubRow(it, i) {
   const pct = it.total ? Math.round(it.done / it.total * 100) : 0;
   return `<div class="hub-row" data-i="${i}"><div class="hub-art">${it.cover ? `<img src="${esc(it.cover)}" alt="">` : icon('download')}</div>
     <div class="hub-text"><div class="hub-name">${esc(it.title)}</div><div class="hub-sub">${esc(Tv(it.status))}${it.total ? ' · ' + T('{done} of {total}', { done: gb(it.done), total: gb(it.total) }) : ''}</div>
-    ${it.total ? `<div class="hub-bar"><i style="width:${pct}%"></i></div>` : ''}</div></div>`;
+    ${it.total ? `<div class="hub-bar"><i style="width:${pct}%"></i></div>` : it.share ? `<div class="hub-bar share"><i style="width:${Math.max(2, Math.round(it.share * 100))}%"></i></div>` : ''}</div></div>`;
 }
 function renderHub() {
   const friends = HUB.kind === 'friends', stats = HUB.kind === 'stats', on = HUB.items.filter(f => f.online).length;
@@ -5440,13 +5440,13 @@ function setUiScale(value) {
 // tabs), or of Quick Access over the game on the home row, placed in a shadow root with the app's own stylesheets and
 // scaled down. Each scene then shows the one thing its setting changes. The copy is inert: nothing in it can be pressed,
 // and nothing in it is read by the rest of the app. A row with no scene of its own shows its icon.
-const ROW_SCENES = [[/start with windows|sign in to windows|full-screen mode home app|^intro$/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|^downloads$/i, 'awake'], [/game sound/i, 'duck'],
+const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows|sign in to windows|full-screen mode home app/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|^downloads$/i, 'awake'], [/game sound/i, 'duck'],
   [/do not disturb/i, 'dnd'], [/keep games on screen|own overlay|xbox button|quick-menu button|^quick access$|^game menu$/i, 'qa'], [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'],
-  [/installed steam|rescan|^connect |^\+ add|set up a roms|find installed emulators|^(ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'],
+  [/installed steam|rescan|^connect |^\+ add|set up a roms|find installed emulators|^(steam|epic games|steamgriddb|isthereanydeal|retroachievements|ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'],
   [/home layout/i, 'layout'], [/dim when idle|^outro$/i, 'dim'], [/platform icons|^(previous|next) tab$/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds|theme music/i, 'sound'],
   [/^performance overlay|show in games/i, 'perf'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'], [/^your name$|^save name$|profile icon|profile pin/i, 'name'], [/time zone|^weather$/i, 'clock'],
   [/back up pc game saves|backups kept|find save folders|backups folder|^game saves$|^pc game saves$|emulator settings|back up settings|restore settings|include account sign-ins|^your data$/i, 'saves'],
-  [/^play stats$/i, 'stats'], [/^(steam|epic games launcher|gog galaxy|rockstar games launcher|geforce now|xbox cloud gaming|ps remote play)$/i, 'launch'], [/check for emulator updates|^version /i, 'awake'],
+  [/^play stats$/i, 'stats'], [/^(epic games launcher|gog galaxy|rockstar games launcher|geforce now|xbox cloud gaming|ps remote play)$/i, 'launch'], [/check for emulator updates|^version /i, 'awake'],
   [/controller tester|reset buttons/i, 'padtest'], [/review scores|score$|^steam reviews$/i, 'detail'], [/find artwork|^steamgriddb$|^artwork and info$|full-screen game art/i, 'art'], [/^bambu lab$/i, 'clock'], [/setup guide/i, 'boot'],
   [/^language$|what can wake|^(select|back|second action|page up|page down)$|swap select|add-ons folder|trademarks|licences|^helper$|windows and drivers|device manager/i, 'home']];
 // a row with no scene of its own shows its page's, and failing that its category's
@@ -5477,7 +5477,7 @@ async function mountPreview(st) {
   const host = document.createElement('div'); host.className = 'pv-host';
   const sh = host.attachShadow({ mode: 'open' }); sh.adoptedStyleSheets = sheets;
   const pvs = document.createElement('div'), cam = document.createElement('div');
-  pvs.className = `pvs pvs-${scene} ` + [...document.body.classList].filter(c => !/^(settings-page|ptr|touch|idle)$|-open$/.test(c)).join(' ');
+  pvs.className = `pvs pvs-${scene} ` + [...document.body.classList].filter(c => !/^(settings-page|ptr|touch|idle)$|-open$|^zone-/.test(c)).join(' ') + ' zone-0';  // (the home screen as it is with the covers in focus, wherever the focus was left)
   pvs.style.fontSize = getComputedStyle(document.body).fontSize;
   cam.className = 'pvc';
   const at = idx(), g = S.list[at] || S.list[0] || LIB[0], ic = st.querySelector('.pv-big')?.innerHTML || '';
@@ -5495,6 +5495,10 @@ async function mountPreview(st) {
       if (scene === 'badge' && !t.querySelector('.st-badge')) { const logo = S.list[i] && storeLogo(S.list[i]); if (logo) t.querySelector('.mirror')?.insertAdjacentHTML('beforebegin', `<i class="st-badge"><b style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo] || 1}"></b></i>`); }
     });
     cam.querySelectorAll('video, audio').forEach(v => v.remove());
+    cam.querySelectorAll('#buttons .sel').forEach(b => b.classList.remove('sel'));
+    const cs = cam.querySelector('#strip'), cx = /translateX\((-?[\d.]+)px\)/.exec(cs?.style.transform || '');  // the row was placed for the real screen's width: the copy is 16:9, so it moves across by half the difference
+    if (cx) cs.style.transform = `translateX(${+cx[1] - (innerWidth - innerHeight * 16 / 9) / 2}px)`;
+    const title = cam.querySelector('#title'); if (title && g) title.innerHTML = `<span>${esc(g.title)}</span>`;
   }
   pvs.appendChild(cam);
   let extra = '';
@@ -5536,6 +5540,12 @@ async function mountPreview(st) {
     extra += `<div class="pvx-saves">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<div>${[0, 1, 2].map(k => `<div class="pvx-save" style="--i:${k + 1}">${ic}<span>${esc(day(k))}</span></div>`).join('')}</div></div>`;
   }
   if (scene === 'padtest') extra += `<div class="pvx-pad">${icon('pad')}<div class="pvx-keys">${['a', 'b', 'x', 'y'].map((b, i) => `<b style="--i:${i}">${btn(b)}</b>`).join('')}</div></div>`;
+  if (scene === 'intro') {  // the app's own intro (its still form: the logo's bars flying in over the wave), played again and again over the home screen
+    const play = () => { pvs.querySelector('#intro')?.remove();
+      pvs.insertAdjacentHTML('beforeend', '<div id="intro" class="flat"><div id="intrologo"><s class="t1"></s><s class="t2"></s><s class="t3"></s><img class="b1" src="assets/logo-bar1.png" alt=""><img class="b2" src="assets/logo-bar2.png" alt=""><img class="b3" src="assets/logo-bar3.png" alt=""><b></b><i></i></div></div>'); };
+    let k = 0; play(); PV.timer = setInterval(() => { k = (k + 1) % 12; if (!k) play(); else if (k === 7) pvs.querySelector('#intro')?.classList.add('out'); if (!host.isConnected) clearInterval(PV.timer); }, 500);
+  }
+  if (scene === 'lib' && ic) extra += `<div class="pvx-chip pvx-store">${ic}</div>`;  // whose games are arriving
   if (scene === 'duck' || scene === 'sound') extra += `<div class="pvx-bars">${n(7)}</div>`;
   if (scene === 'dnd') extra += `<div class="pvx-note"><b></b><i></i><i></i></div><div class="pvx-chip">${ic}</div>`;
   if (scene === 'perf' || scene === 'perfhome') extra += `<div class="pvx-hud"><b>118</b><span>FPS</span><i></i><b>41%</b><span>CPU</span><i></i><b>63%</b><span>GPU</span></div>`;
