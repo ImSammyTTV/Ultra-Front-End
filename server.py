@@ -213,7 +213,7 @@ KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessi
 # Profiles: the first one is the data folder itself, as it always was (its files, config.json's "profile", avatar.*). Each
 # other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
 # its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
-PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json",  # accounts, favourites and the rest, play time
+PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json", "filters.json", "first-seen.json",  # accounts, favourites and the rest, play time, saved filters, when each game first showed up
                  "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
 PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
 PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
@@ -5354,7 +5354,84 @@ def copy_key(title):
     return re.sub(r"[\W_]", "", re.sub(r"[™®©]", "", title.lower()))
 
 
-COPY_FIELDS = ("favorite", "hidden", "collections", "cover", "hero", "logo")  # what a game's overrides keep for all its copies
+COPY_FIELDS = ("favorite", "hidden", "collections", "status", "cover", "hero", "logo")  # what a game's overrides keep for all its copies
+STATUSES = ("want", "playing", "finished", "dropped")  # a game's completion status: Want to play, Playing, Finished, Dropped. Only ever set by the person
+FILTERS_LOCK = threading.Lock()
+FILTER_NAME_MAX, FILTERS_MAX = 40, 30
+FILTER_ONE = {"installed": ("yes", "no"), "played": ("yes", "never")}  # a choice of two (Installed only / Not installed, Played / Never played)
+FILTER_MANY = {"status": 4, "source": 24, "collection": 24}  # a list of values (any of them matches), and the most each may hold
+
+
+def clean_filters(raw):
+    """The Library's saved filters, checked: a list of at most 30, each {name (1 to 40 characters, no two alike), then at
+    least one of installed, played, favourites, status[], source[], collection[]}. Anything else is refused with a plain
+    sentence, so a filters.json (or a request, or a backup) can never hold a key or value the page doesn't know."""
+    if not isinstance(raw, list):
+        raise ValueError(T("That saved filter isn't valid"))
+    if len(raw) > FILTERS_MAX:
+        raise ValueError(T("Saved filters: at most {n}", n=FILTERS_MAX))
+    out, names = [], set()
+    for f in raw:
+        if not isinstance(f, dict) or not isinstance(f.get("name"), str):
+            raise ValueError(T("That saved filter isn't valid"))
+        name = " ".join(f["name"].split())
+        if not name or len(name) > FILTER_NAME_MAX:
+            raise ValueError(T("A filter's name takes 1 to {n} characters", n=FILTER_NAME_MAX))
+        if name.lower() in names:
+            raise ValueError(T("There is already a filter called {name}", name=name))
+        names.add(name.lower())
+        one = {"name": name}
+        for k, v in f.items():
+            if k == "name":
+                continue
+            if k in FILTER_ONE and v in FILTER_ONE[k]:
+                one[k] = v
+            elif k == "favourites" and v is True:
+                one[k] = True
+            elif k in FILTER_MANY and isinstance(v, list) and 1 <= len(v) <= FILTER_MANY[k] \
+                    and all(isinstance(x, str) and 1 <= len(x) <= (40 if k == "collection" else 60) for x in v) and len(set(v)) == len(v) \
+                    and (k != "status" or all(x in STATUSES for x in v)):
+                one[k] = list(v)
+            else:
+                raise ValueError(T("That saved filter isn't valid"))
+        if len(one) < 2:
+            raise ValueError(T("That saved filter isn't valid"))
+        out.append(one)
+    return out
+
+
+def saved_filters():
+    try:
+        return clean_filters(load("filters.json", []))
+    except ValueError:
+        return []  # (a damaged file reads as none; the next save writes a good one)
+
+
+FIRST_SEEN_LOCK = threading.Lock()
+
+
+def note_first_seen(games):
+    """When each game first showed up in this profile's library, kept in first-seen.json as {game id: time}, for the
+    Library's "Recently added" order. The first scan (no file yet) can't know: a game already there gets the time its file
+    arrived when that is known (ROMs), else 0, which sorts after every game seen from then on. A game that is new on a
+    later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"]."""
+    try:
+        with FIRST_SEEN_LOCK:
+            seen = load("first-seen.json", None)
+            first = not isinstance(seen, dict)
+            seen = {} if first else seen
+            now, changed = int(time.time()), first
+            for g in games.values():
+                ids = [c["id"] for c in g.get("copies") or ()] or [g["id"]]
+                for i in ids:
+                    if i not in seen:
+                        seen[i] = int(g.get("added") or 0) if first else int(g.get("added") or now)
+                        changed = True
+                g["firstSeen"] = min([seen[i] for i in ids if seen.get(i)] or [0])
+            if changed:
+                store("first-seen.json", seen)
+    except (OSError, ValueError, TypeError):
+        pass
 
 
 def group_copies(games, cfg):
@@ -5536,6 +5613,8 @@ def scan_all():
             g["favorite"] = True
         if g and o.get("collections"):
             g["collections"] = o["collections"]
+        if g and o.get("status") in STATUSES:
+            g["status"] = o["status"]
     need = [g for g in games.values() if not g["cover"] and not g.get("isFolder")]
     SCAN_PROG.update(phase="covers", done=0, total=len(need) if cfg["onlineCovers"] and ("sgdb" in accounts or any(g.get("fallbackCover") for g in need)) else 0)
     if cfg["onlineCovers"] and "sgdb" in accounts:
@@ -5567,6 +5646,7 @@ def scan_all():
         ART.pop(k, None)
     if gen != PROFILE["gen"]:  # the profile changed while this ran: the scan the switch started tells the new one's library
         return
+    note_first_seen(games)
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     if cfg["onlineCovers"]:  # (never during setup: cfg says off then) asks Steam about what is still without a cover, in the background
         threading.Thread(target=steam_cover_pass, daemon=True).start()
@@ -13571,6 +13651,8 @@ class Handler(SimpleHTTPRequestHandler):
                 scan(only_if_never=True)
             return self.reply({"games": public_games(), "errors": STATE["errors"], "scanned": STATE["scanned"], "accountToasts": account_toasts(),
                                "accountErrors": [f"{l}: {p['text']}" for l, p in STATE["problems"].items() if l in ("Steam account", "Epic account")]})
+        if path == "/api/filters":
+            return self.reply({"filters": saved_filters()})
         if path == "/api/settings":
             return self.reply(settings_view())
         if path == "/api/systems/queue":
@@ -14026,6 +14108,30 @@ class Handler(SimpleHTTPRequestHandler):
                             overrides.pop(g["id"])
                     store("overrides.json", overrides)
                 return self.reply({"ok": True})
+            if path == "/api/game/status":  # {id, status}: Want to play / Playing / Finished / Dropped; an empty one clears it
+                g = STATE["byId"].get(body.get("id"))
+                if not g:
+                    raise ValueError(T("Game not found"))
+                status = body.get("status") or ""
+                if status and status not in STATUSES:
+                    raise ValueError(T("That isn't a status"))
+                with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
+                    overrides = load("overrides.json", {})
+                    o = overrides.setdefault(g["id"], {})
+                    if status:
+                        o["status"] = g["status"] = status
+                    else:
+                        o.pop("status", None)
+                        g.pop("status", None)
+                        if not o:
+                            overrides.pop(g["id"])
+                    store("overrides.json", overrides)
+                return self.reply({"ok": True})
+            if path == "/api/filters":  # {filters: [...]}: the Library's saved filters, all of them (checked by clean_filters)
+                with FILTERS_LOCK:
+                    filters = clean_filters(body.get("filters"))
+                    store("filters.json", filters)
+                return self.reply({"ok": True, "filters": filters})
             if path == "/api/friends/message":  # Steam's own chat window: its Web API can't send messages
                 sid = str(body.get("id") or "")
                 if not re.fullmatch(r"7656[0-9]{13}", sid):
@@ -15874,8 +15980,9 @@ BACKUP_FORMAT = 1
 BACKUP_SHARED = ("config.json", "profiles.json", "display-games.json", "quickresume.json", "hud.json", "hud-card.json")
 BACKUP_OPTIONAL = ("save-folders.json",)  # shared files an older backup lacks: a restore leaves the one here alone when the backup has none
 BACKUP_OWN = ("overrides.json", "playlog.json", "sessions.json")  # each profile's own (accounts.json: only when asked)
+BACKUP_OWN_OPTIONAL = ("filters.json",)  # a profile's own that an older backup lacks: a restore leaves the one here alone when the backup has none
 BACKUP_TYPES = {"config.json": dict, "profiles.json": dict, "display-games.json": dict, "quickresume.json": list, "hud.json": dict,
-                "hud-card.json": dict, "overrides.json": dict, "playlog.json": dict, "sessions.json": list, "accounts.json": dict,
+                "hud-card.json": dict, "overrides.json": dict, "playlog.json": dict, "sessions.json": list, "accounts.json": dict, "filters.json": list,
                 "profile.json": dict, "manifest.json": dict, "save-folders.json": dict}
 BACKUP_IMG = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 BACKUP_MAX_JSON, BACKUP_MAX_IMG, BACKUP_MAX_TOTAL, BACKUP_MAX_MEMBERS = 5 * 1024 ** 2, 20 * 1024 ** 2, 300 * 1024 ** 2, 5000
@@ -15883,7 +15990,7 @@ _HEX8 = r"[0-9a-f]{8}"
 # Every member a backup may hold, by pattern: anything else is refused, so a crafted zip can't put a file anywhere else
 BACKUP_MEMBER = re.compile(
     r"manifest\.json|(?:config|profiles|display-games|quickresume|hud|hud-card|save-folders)\.json"
-    rf"|profiles/(?:main|{_HEX8})/(?:overrides|playlog|sessions|accounts)\.json"
+    rf"|profiles/(?:main|{_HEX8})/(?:overrides|playlog|sessions|accounts|filters)\.json"
     rf"|profiles/{_HEX8}/profile\.json"
     rf"|profiles/(?:main|{_HEX8})/avatar\.(?:png|jpg|jpeg|webp|gif)"
     r"|art/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,150}\.(?:png|jpg|jpeg|webp|gif)", re.ASCII)
@@ -15944,7 +16051,7 @@ def make_backup(folder, accounts=False):
         for pid in ["", *profile_ids()]:
             base, tag = profile_folder(pid), pid or "main"
             profiles.append({"id": tag, "name": str(profile(pid).get("name") or "")[:32]})
-            for name in [*BACKUP_OWN, *(["accounts.json"] if accounts else []), *(["profile.json"] if pid else [])]:
+            for name in [*BACKUP_OWN, *BACKUP_OWN_OPTIONAL, *(["accounts.json"] if accounts else []), *(["profile.json"] if pid else [])]:
                 if os.path.isfile(os.path.join(base, name)):
                     add(f"profiles/{tag}/{name}", os.path.join(base, name), BACKUP_MAX_JSON)
             for pic in sorted(glob.glob(os.path.join(base, "avatar.*"))):
@@ -16080,6 +16187,11 @@ def backup_read(path, stage):
                     raise ValueError(T("{name} in that backup is damaged, so it wasn't used", name=os.path.basename(i.filename)))
                 if not isinstance(data, BACKUP_TYPES[os.path.basename(i.filename)]):
                     raise ValueError(T("{name} in that backup is damaged, so it wasn't used", name=os.path.basename(i.filename)))
+                if i.filename.endswith("/filters.json"):
+                    try:
+                        clean_filters(data)
+                    except ValueError:
+                        raise ValueError(T("{name} in that backup is damaged, so it wasn't used", name="filters.json"))
             else:
                 with open(out, "rb") as f:
                     head = f.read(12)
@@ -16193,11 +16305,13 @@ def restore_backup(path):
                 have = lambda rel: os.path.isfile(os.path.join(DATA, rel))
                 replace = {rel for rel in incoming if have(rel)}  # (written over)
                 gone = [p for p in profile_ids() if p not in info["ids"]]  # profiles that aren't in the backup: moved aside whole
-                ours = set(BACKUP_OWN) | ({"accounts.json"} if info["accounts"] else set())
-                caches = (PROFILE_FILES - ours - {"accounts.json"}) if info["accounts"] else set()  # (a cache of the accounts that were)
+                ours = set(BACKUP_OWN) | set(BACKUP_OWN_OPTIONAL) | ({"accounts.json"} if info["accounts"] else set())
+                caches = (PROFILE_FILES - ours - {"accounts.json", "first-seen.json"}) if info["accounts"] else set()  # (a cache of the accounts that were)
                 for tag in info["ids"]:
                     base = "" if tag == "main" else f"profiles/{tag}/"
                     for name in [*ours, *caches, *(["profile.json"] if base else [])]:
+                        if name in BACKUP_OWN_OPTIONAL and base + name not in incoming:
+                            continue  # (an older backup has none: the saved filters here stay)
                         for rel in (base + name, base + name + ".bak"):
                             if have(rel):
                                 replace.add(rel)
