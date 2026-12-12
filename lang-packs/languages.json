@@ -175,6 +175,14 @@
    "size": 255347,
    "sha256": "850c86684a426d211aea09482b9ddf95aaefdcca6abd4a183861e13cd2e6b725",
    "texts": 2275
+  },
+  {
+   "code": "vi",
+   "name": "Tiếng Việt",
+   "english": "Vietnamese",
+   "size": 216398,
+   "sha256": "f78f68e2c747e764db7c997251171c8b6c9c24cb8f28ff4fa93de8bc407c9a97",
+   "texts": 2275
   }
  ]
 }
