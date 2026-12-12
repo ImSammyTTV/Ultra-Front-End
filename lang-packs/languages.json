@@ -113,6 +113,14 @@
    "texts": 2275
   },
   {
+   "code": "ro",
+   "name": "Română",
+   "english": "Romanian",
+   "size": 202464,
+   "sha256": "7e6bc4630bf038203f659f942bc5fd8da124f1ab3b1f6c303208a97d87a89bfe",
+   "texts": 2275
+  },
+  {
    "code": "ru",
    "name": "Русский",
    "english": "Russian",
