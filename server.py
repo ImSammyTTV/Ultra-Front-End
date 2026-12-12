@@ -702,6 +702,7 @@ def steam_suggested_id():
 
 def scan_steam_local():
     sp = steam_path()
+    STEAM_PENDING.clear()
     if not sp:
         return []
     libs = [sp]
@@ -745,6 +746,7 @@ def scan_steam_local():
             folder = ci(st, "installdir") and os.path.join(lib, "steamapps", "common", ci(st, "installdir"))
             updating = flags & (2 | 256 | 512 | 1024) and bool(ci(st, "InstalledDepots"))
             if not (flags & 4 or updating) or not (folder and os.path.isdir(folder)):
+                STEAM_PENDING.add(appid)  # (a game Steam may be downloading: see adopt_steam_installs)
                 continue
             seen.add(appid)
             s = stats.get(appid, {})
@@ -5303,8 +5305,26 @@ def game_news(g, failed=None):
 
 
 # ---------- cloud and streaming services (Windows, each off until switched on in Settings) ----------
-# (setting, id, title, the official app's usual place or None, the website used without it)
+# Moonlight (the open game-streaming client, streams from another PC) isn't bundled or downloaded: it is found where its installer
+# puts it, else by its entry in Windows' installed-programs list. It starts with no arguments: it has no documented switch for
+# opening its own screen fullscreen, and it is never given a host (it keeps its own hosts and pairing).
+MOONLIGHT_DIRS = [os.path.join(os.environ.get(v, ""), p) for v, p in (("ProgramFiles", "Moonlight Game Streaming"), ("ProgramFiles(x86)", "Moonlight Game Streaming"),
+                                                                       ("LOCALAPPDATA", r"Programs\Moonlight Game Streaming"))]
+
+
+def moonlight_exe():
+    """Moonlight's program if it is installed on this PC, else None."""
+    dirs = list(MOONLIGHT_DIRS)
+    try:
+        dirs += [p["location"] for p in installed_programs() if p["location"] and re.match(r"moonlight\b", p["name"], re.I)]
+    except Exception:
+        pass
+    return next((exe for exe in (os.path.join(d, "Moonlight.exe") for d in dirs) if os.path.isabs(exe) and os.path.isfile(exe)), None)
+
+
+# (setting, id, title, the official app's usual place (or a function that finds it) or None, the website used without it or None)
 CLOUD = (
+    ("cloudMoonlight", "cloud-moonlight", "Moonlight", moonlight_exe, None),
     ("cloudGeforce", "cloud-geforcenow", "GeForce NOW", ("LOCALAPPDATA", r"NVIDIA Corporation\GeForceNOW\CEF\GeForceNOW.exe"), "https://play.geforcenow.com/"),
     ("cloudXbox", "cloud-xbox", "Xbox Cloud Gaming", None, "https://www.xbox.com/play"),
     ("cloudPs", "cloud-psremoteplay", "PS Remote Play", ("ProgramFiles(x86)", r"Sony\PS Remote Play\RemotePlay.exe"), "https://remoteplay.dl.playstation.net/remoteplay/"),
@@ -5318,7 +5338,9 @@ def scan_cloud(cfg):
     for option, game_id, title, app, site in CLOUD:
         if not cfg.get(option):
             continue
-        exe = os.path.join(os.environ.get(app[0], ""), app[1]) if app else ""
+        exe = (app() or "") if callable(app) else os.path.join(os.environ.get(app[0], ""), app[1]) if app else ""
+        if not site and not (os.path.isabs(exe) and os.path.isfile(exe)):  # (an app with no website: an entry only while it is installed)
+            continue
         launch = {"type": "exe", "exe": exe, "args": []} if os.path.isabs(exe) and os.path.isfile(exe) else {"type": "uri", "uri": site}
         found.append({"id": game_id, "title": title, "group": "Cloud", "source": "Cloud", "installed": True,
                       "minutes": 0, "lastPlayed": 0, "cover": "", "launch": launch})
@@ -5654,6 +5676,10 @@ def scan_all():
         return
     note_first_seen(games)
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
+    try:
+        adopt_steam_installs()
+    except Exception:
+        log_error()
     if cfg["onlineCovers"]:  # (never during setup: cfg says off then) asks Steam about what is still without a cover, in the background
         threading.Thread(target=steam_cover_pass, daemon=True).start()
     sync_systems(counts)
@@ -9781,6 +9807,249 @@ def steam_downloads():
     return sorted(out, key=lambda d: d["status"] != "Downloading")
 
 
+# ---------------------------------------------------------------- following an install handed to a store
+# Install on a game that isn't installed opens the store's own app (Steam's install link, or the store's launcher). Until the
+# game shows as installed it is followed here: for Steam from its app manifest on disk (read only: no Steam process, no
+# network), for the other stores only as "installing" (they keep no progress on disk that can be read without signing in).
+INSTALLS = {}  # game id -> {store, appid ("" unless Steam), title, since, scanned, seen (a manifest was found), state}
+INSTALLS_LOCK = threading.Lock()
+INSTALL_POLL = 3  # seconds between reads of the manifests (never more often)
+INSTALL_RESCAN = 90  # seconds between library scans while a game of another store is being installed (a scan is what finds it installed)
+INSTALL_GIVE_UP = {"steam": 900, "other": 7200}  # seconds a hand-off is followed with nothing to show for it (the person may have closed the store's dialog)
+INSTALL_WATCH = [False]
+STEAM_PENDING = set()  # appids Steam has a manifest for that isn't a finished install (filled by scan_steam_local)
+STEAM_BUSY = 2 | 256 | 512 | 1024 | 1048576 | 2097152 | 4194304 | 8388608  # update required, running, paused, started, downloading, staging, committing, stopping
+STEAM_STAGING = 2097152 | 4194304
+
+
+def big(v):
+    """A byte count from a value in a file that anyone could have edited; 0 for anything else."""
+    return int(v) if isinstance(v, str) and v.isdigit() and len(v) < 16 else 0
+
+
+def steam_libraries():
+    """Every Steam library folder on this PC (its own, then the ones added in libraryfolders.vdf)."""
+    sp = steam_path()
+    libs = [sp] if sp else []
+    if sp:
+        try:
+            for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"), STEAM_FILE_LIMIT)), "libraryfolders") or {}).values():
+                if isinstance(v, dict) and isinstance(v.get("path"), str):
+                    libs.append(v["path"])
+        except OSError:
+            pass
+    return list(dict.fromkeys(os.path.normcase(os.path.normpath(p)) for p in libs))
+
+
+def steam_install_state(st):
+    """How far Steam has got with a game, from its manifest's AppState: {state, pct (None when not known), done, total} with state
+    installed, downloading, staging (writing what was downloaded), paused, queued or unknown. Bytes are the current phase's."""
+    if not isinstance(st, dict) or not st:
+        return {"state": "unknown", "pct": None, "done": 0, "total": 0}
+    flags = whole(ci(st, "StateFlags"))
+    fetched, to_fetch, staged, to_stage = (big(ci(st, k)) for k in ("BytesDownloaded", "BytesToDownload", "BytesStaged", "BytesToStage"))
+    if flags & 4 and not flags & STEAM_BUSY:
+        return {"state": "installed", "pct": 100, "done": 0, "total": 0}
+    staging = bool(flags & STEAM_STAGING) or (to_fetch > 0 and fetched >= to_fetch and to_stage > 0 and staged < to_stage)
+    done, total = (staged, to_stage) if staging and to_stage else (fetched, to_fetch)
+    pct = min(100, done * 100 // total) if total else None
+    if flags & 512:
+        state = "paused"
+    elif staging and to_stage:
+        state = "staging"
+    elif to_fetch and (fetched or flags & (256 | 1048576)):
+        state = "downloading"
+    elif flags & STEAM_BUSY or to_fetch:
+        state, pct = "queued", None
+    else:
+        return {"state": "unknown", "pct": None, "done": 0, "total": 0}
+    return {"state": state, "pct": pct, "done": done, "total": total}
+
+
+def steam_read_state(appid, libs):
+    """steam_install_state for one game from the first library holding its manifest; state "missing" when none does."""
+    for lib in libs:
+        acf = os.path.join(lib, "steamapps", f"appmanifest_{appid}.acf")
+        if os.path.isfile(acf):
+            try:
+                return steam_install_state(ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState"))
+            except (OSError, ValueError):
+                return {"state": "unknown", "pct": None, "done": 0, "total": 0}
+    return {"state": "missing", "pct": None, "done": 0, "total": 0}
+
+
+def note_install(g):
+    """A game's Install was pressed: follow it until it is installed (or given up on)."""
+    appid = str(g.get("appid") or "") if g.get("source") == "Steam" else ""
+    with INSTALLS_LOCK:
+        INSTALLS[g["id"]] = {"store": g.get("source") or "", "appid": appid, "title": g["title"], "since": time.time(), "scanned": time.time(),
+                             "seen": False, "state": {"state": "unknown", "pct": None, "done": 0, "total": 0}}
+        if not INSTALL_WATCH[0]:
+            INSTALL_WATCH[0] = True
+            threading.Thread(target=watch_installs, daemon=True).start()
+
+
+def adopt_steam_installs():
+    """After a scan: a game Steam itself is downloading (started in Steam, not here) is followed too."""
+    for appid in list(STEAM_PENDING):
+        g = STATE["byId"].get(f"steam-{appid}")
+        if g and not g["installed"] and g["id"] not in INSTALLS and steam_read_state(appid, steam_libraries())["state"] in ("queued", "downloading", "staging", "paused"):
+            note_install(g)
+
+
+def install_tick(now=None):
+    """One look at every followed install (watch_installs calls this every INSTALL_POLL seconds). Returns the ids dropped."""
+    now = now or time.time()
+    with INSTALLS_LOCK:
+        items = list(INSTALLS.items())
+    libs = steam_libraries() if any(e["appid"] for _, e in items) else []
+    done, rescan = [], False
+    for gid, e in items:
+        g = STATE["byId"].get(gid)
+        if g and g["installed"]:
+            done.append(gid)
+        elif e["appid"]:
+            e["state"] = steam_read_state(e["appid"], libs)
+            e["seen"] = e["seen"] or e["state"]["state"] not in ("missing", "unknown")
+            if e["state"]["state"] == "installed":
+                rescan = True  # (it is dropped once the scan has listed it as installed, below)
+            elif not e["seen"] and now - e["since"] > INSTALL_GIVE_UP["steam"]:
+                done.append(gid)
+        elif now - e["since"] > INSTALL_GIVE_UP["other"]:
+            done.append(gid)
+        elif now - e["scanned"] > INSTALL_RESCAN:
+            rescan = True
+    if rescan:
+        try:
+            scan()
+        except Exception:
+            log_error()
+        for gid, e in items:
+            e["scanned"] = time.time()
+            if e["state"]["state"] == "installed" or (STATE["byId"].get(gid) or {}).get("installed"):
+                done.append(gid)
+    with INSTALLS_LOCK:
+        for gid in done:
+            INSTALLS.pop(gid, None)
+    return done
+
+
+def watch_installs():
+    """Runs only while something is being installed: reads the manifests every few seconds, then ends."""
+    while True:
+        time.sleep(INSTALL_POLL)
+        try:
+            install_tick()
+        except Exception:
+            log_error()
+        with INSTALLS_LOCK:
+            if not INSTALLS:
+                INSTALL_WATCH[0] = False
+                return
+
+
+def installs_view():
+    """For the page (in the ping): the installs followed, by game id."""
+    with INSTALLS_LOCK:
+        return {gid: {"store": e["store"], "title": e["title"], **({k: e["state"][k] for k in ("state", "pct", "done", "total")} if e["appid"] else {"state": "other"})}
+                for gid, e in INSTALLS.items()}
+
+
+# ---------------------------------------------------------------- Settings > About > Windows and drivers (read only)
+# What Windows says about itself and the graphics driver, and a way to open Windows Update or the driver's own app. Nothing is
+# looked up online, downloaded or installed here: updates are installed by Windows or by the driver's app.
+GPU_CACHE = [None]  # the graphics adapters, asked once per run (one PowerShell call)
+GPU_SCRIPT = ("Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; version = [string]$_.DriverVersion; "
+              "date = $(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { '' }) } } | ConvertTo-Json -Compress")
+DRIVER_APPS = (  # (graphics vendor in the adapter's name, the vendor's app and where its installer puts it)
+    ("NVIDIA", "NVIDIA app", [os.path.join(os.environ.get("ProgramFiles", ""), r"NVIDIA Corporation\NVIDIA app\CEF\NVIDIA app.exe")]),
+    ("AMD", "AMD Software", [os.path.join(os.environ.get("ProgramFiles", ""), r"AMD\CNext\CNext\RadeonSoftware.exe")]),
+)
+
+
+def parse_gpus(text):
+    """The adapters from the PowerShell call's JSON (one object or a list), defensively: [{name, version, date}], nothing for garbage."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return []
+    out = []
+    for a in data if isinstance(data, list) else [data]:
+        if isinstance(a, dict) and isinstance(a.get("name"), str) and a["name"].strip():
+            clean = lambda v, n: re.sub(r"[^\w .,:()/+-]", "", v if isinstance(v, str) else "")[:n].strip()
+            date = a.get("date") if isinstance(a.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["date"]) else ""
+            out.append({"name": clean(a["name"], 80), "version": clean(a.get("version"), 40), "date": date})
+    return out[:6]
+
+
+def gpu_list():
+    if GPU_CACHE[0] is None:
+        try:
+            r = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", GPU_SCRIPT], capture_output=True, text=True, timeout=25, creationflags=0x08000000)
+            GPU_CACHE[0] = parse_gpus(r.stdout)
+        except (OSError, subprocess.SubprocessError):
+            GPU_CACHE[0] = []
+    return GPU_CACHE[0]
+
+
+def windows_version():
+    """{name, version, build} from the registry (what winver shows), or empty strings."""
+    import winreg
+    out = {"name": "", "version": "", "build": ""}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as k:
+            def val(n):
+                try:
+                    return str(winreg.QueryValueEx(k, n)[0])
+                except OSError:
+                    return ""
+            build, ubr = val("CurrentBuildNumber"), val("UBR")
+            name = val("ProductName")
+            if build.isdigit() and int(build) >= 22000:
+                name = name.replace("Windows 10", "Windows 11")  # (the registry keeps saying 10)
+            out = {"name": name, "version": val("DisplayVersion") or val("ReleaseId"), "build": build + ("." + ubr if ubr.isdigit() else "")}
+    except OSError:
+        pass
+    return out
+
+
+def reboot_pending():
+    """True when Windows Update says a restart is needed: the RebootRequired key it documents (read only)."""
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired"))
+        return True
+    except OSError:
+        return False
+
+
+def driver_app(gpus=None):
+    """The graphics driver's own app, if one of the known ones is installed and matches an adapter: {name, exe}, else None."""
+    names = " ".join(g["name"] for g in (gpu_list() if gpus is None else gpus)).lower()
+    for vendor, app, paths in DRIVER_APPS:
+        exe = next((p for p in paths if os.path.isabs(p) and os.path.isfile(p)), None)
+        if exe and (vendor.lower() in names or (vendor == "AMD" and "radeon" in names)):
+            return {"name": app, "exe": exe}
+    return None
+
+
+def windows_view():
+    app = driver_app()
+    return {"windows": windows_version(), "gpus": gpu_list(), "restart": reboot_pending(), "driverApp": app["name"] if app else ""}
+
+
+def windows_open(what):
+    if what == "update":
+        open_target("ms-settings:windowsupdate")
+    elif what == "driver":
+        app = driver_app()
+        if not app:
+            raise ValueError(T("The graphics driver's app isn't installed"))
+        open_target(app["exe"])
+    else:
+        raise ValueError(T("Unknown action"))
+
+
 PLAYERS = {}
 
 
@@ -10620,10 +10889,10 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
-RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
+RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
 SERVICE_APPS = {
     "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
     "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
@@ -11092,7 +11361,7 @@ def settings_view():
                                                                    for k in ("github", "winget") for n, i in EMU_UPDATES[k].items()]},
             "homeMove": (lambda m: {"roms": bool(m["roms"]), "emus": [os.path.basename(a) for a, _ in m["emus"]], "why": m["why"], "home": UFE_HOME})(home_move_plan(cfg)),
             "queue": queue_view(), "profile": profile(), "update": update_view(), "extras": extras_view(),
-            "launchers": launchers_view(), "autologon": autologon_view()}
+            "launchers": launchers_view(), "autologon": autologon_view(), "moonlight": bool(moonlight_exe())}
 
 
 def profile(pid=None):
@@ -13767,6 +14036,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(year_view(int(y) if y else None))
         if path == "/api/downloads":
             return self.reply({"items": steam_downloads()})
+        if path == "/api/windows":  # Settings > About > Windows and drivers
+            return self.reply(windows_view())
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
             items, error = [], ""
             try:
@@ -14005,6 +14276,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/browser":
                 open_browser()
                 return self.reply({"ok": True})
+            if path == "/api/windows/open":  # {what: update | driver}: Windows Update, or the graphics driver's own app
+                windows_open(body.get("what"))
+                return self.reply({"ok": True})
             if path == "/api/whatsnew":  # this version's notes were read: the News button's dot goes
                 store("whatsnew.json", {**load("whatsnew.json", {}), "seen": VERSION})
                 return self.reply({"unseen": False})
@@ -14030,6 +14304,8 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(T("Game not found"))
                 result = launch(g)
                 note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(g["id"], [])] if n), ""
+                if not g["installed"]:
+                    note_install(g)  # (Settings: follows how far the store has got, see INSTALLS)
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})
             if path == "/api/game/playfrom":  # {id, copy}: which store's copy of a game owned on several is played and installed
                 g = STATE["byId"].get(body.get("id"))
@@ -14842,7 +15118,7 @@ def work_view():
     jobs = [j for j in QUEUE["jobs"] if j["state"] in ("installing", "waiting")]
     job = next((j for j in jobs if j["state"] == "installing"), jobs[0] if jobs else None)
     install = {"name": job["emulator"], "update": bool(job.get("update")), "progress": job.get("progress") if job["state"] == "installing" else None} if job else None
-    return {"art": art, "install": install, "saveList": SAVE_LIST_BUSY[0]}
+    return {"art": art, "install": install, "saveList": SAVE_LIST_BUSY[0], "installs": installs_view()}
 
 
 # ---------------------------------------------------------------- profiles (see PROFILE_FILES)
