@@ -4791,7 +4791,7 @@ function hintsFor() {
   if (INTRO.open || S.busy || PT.open || SC.shown && !SC.mini || R.open) return [];  // (the reader has its own Zoom chip, in the same corner)
   const ok = l => ['a', l], back = (l = 'Back') => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l], x = l => ['x', l];
   const kb = () => [ok(SR.zone === 'res' ? 'Open' : 'Type'), ...(SR.zone === 'res' ? [y('Menu')] : []), x('Delete'), back(SR.entry || SR.prompt ? 'Cancel' : 'Back')];
-  if (SP.open) return [ok('Select'), ...(SP.rows[SP.i]?.opt ? [y('Forget')] : [y('Do not disturb')]), back(SP.view || SP.fold ? 'Back' : 'Close')];
+  if (SP.open) return [];  // Quick Access fills that corner: no bar over its rows
   if (SR.entry) return kb();
   if (P.open) return P.mapping ? [back('Cancel')] : P.confirm ? [ok('Confirm'), back('Cancel')] : [ok(P.side ? 'Open' : 'Select'), back()];
   if (Q.open) return [ok('Select'), back('Close')];
