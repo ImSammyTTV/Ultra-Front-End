@@ -1737,3 +1737,33 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 #quick.sys.pill .q-item:has(> span:empty) svg { margin: 0; }
 /* while the platform tabs are showing along the bottom of Home, the button hints stay out of their way */
 body.ready.zone-2:not([class*="-open"]) #hintbar.on, body.ready.tabs-peek:not([class*="-open"]) #hintbar.on { opacity: 0; visibility: hidden; }
+
+/* ---------- Home layout: Shelves (Settings › General › Home layout; app.js buildShelves) ----------
+   The big row gives way to a stack of smaller rows between the title and the buttons. The covers are the row's own tiles at
+   a smaller --tile-h, so corners, glow, badges and the floating focus are the same. The box fades at its top and bottom
+   instead of cutting the covers off; the focused shelf is always well inside it, so its glow is never clipped. Shelves
+   start under the profile picture: the box is inside main, which is scaled about the middle, so --sh-x undoes that.
+   Two shelves and the top of a third fit; at a larger UI scale the box ends higher, where the buttons move up to. */
+#shelves { display: none; }
+body.shelves #row { display: none; }
+body.shelves #shelves { display: block; position: absolute; left: 0; right: 0; top: 19.4vh; height: calc(49.6vh + (1 - var(--scale, 1)) * 22vh);
+  --tile-h: 14.6vh; --tile-w: calc(var(--tile-h) * 2 / 3); --gap: 1.3vh; --sh-x: calc(50vw - 50vw / var(--scale, 1) + clamp(2.4vh, 2vw, 4.8vh));
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 1.4vh, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(180deg, transparent, #000 1.4vh, #000 calc(100% - 5vh), transparent); }
+.sh-stack { padding-top: 1.4vh; transition: transform .5s var(--ease); will-change: transform; }
+.shelf { height: calc(var(--tile-h) + 6.8vh); }  /* heading 2.2 + 2, covers, 2.6 under them (app.js shelvesPlace counts on the 2.6) */
+.sh-head { height: 2.2vh; margin-bottom: 2vh; padding: 0 var(--sh-x); font-size: 1.8vh; line-height: 2.2vh; font-weight: 400; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); transition: opacity .3s; }
+.shelf.on .sh-head { opacity: .9; }
+.sh-row { display: flex; gap: var(--gap); padding-left: var(--sh-x); transition: transform .5s var(--ease); }
+.sh-stack.still, .sh-stack.still .sh-row { transition: none; }
+#shelves .tile .mirror { display: none; }  /* no reflections: the shelf below sits there */
+#shelves .tile .art { -webkit-box-reflect: initial; }  /* (initial, not none: Chromium drops "none" for this property) */
+#shelves .tile .ph { padding: 1vh; }
+#shelves .tile .ph span { font-size: 1.4vh; overflow-wrap: anywhere; }  /* a cover's name card, at the smaller tile's size */
+#shelves, #shelves * { touch-action: none; }
+/* See all: the round buttons' frosted glass, in a cover's shape */
+.sh-more .art { display: grid; place-items: center; background: rgba(255, 255, 255, .13); box-shadow: inset 0 0 0 .1vh rgba(255, 255, 255, .28), inset 0 .1vh 0 rgba(255, 255, 255, .5); }
+.sh-all { display: flex; flex-direction: column; align-items: center; gap: .9vh; padding: 1vh; text-align: center; min-width: 0; }
+.sh-all svg { width: 3.6vh; height: 3.6vh; }
+.sh-all b { font-size: 1.8vh; font-weight: 600; }
+.sh-all span { max-width: 100%; font-size: 1.4vh; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
