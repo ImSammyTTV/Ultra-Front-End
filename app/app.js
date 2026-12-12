@@ -3645,7 +3645,6 @@ function sysRows() {
     // the controller's own things, folded under one row like the other categories
     ...group(N('Controller'), [
       ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: T('Controller mouse'), value: onOff(SP.qa.padmouse), sub: T('For launcher windows and sign-ins'), run: () => qaDo({ action: 'padmouse' }) }] : []),
-      { ic: 'info', label: T('Button hints'), value: onOff(S.hints === true), sub: T('What the buttons do, at the bottom right'), run: () => { S.hints = S.hints !== true; save(); hintsDraw(); renderSys(); } },
       ...(API ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); openPadTester(); } }] : []),
       { ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); closePages(); openPanel('pad'); } },
     ]),
@@ -4439,7 +4438,6 @@ function panelItems() {
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
     { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge === true), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge !== true; save(); buildRow(false); refreshPages(); renderPanel(); } },
-    { kind: 'row', label: T('Button hints'), value: onOff(S.hints === true), sub: T('What the buttons do, at the bottom right of every screen'), act: () => { S.hints = S.hints !== true; save(); renderPanel(); hintsDraw(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
       adjust: dx => setUiVolume(dx * 10), act: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderPanel(); } },
@@ -5821,16 +5819,8 @@ function glyph(k, raw) {  // raw, as for btn(): drawn as the pad's button even w
   return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${p}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[p]}</svg>` : esc(btn(k, 0, 0, raw))}</i>`;
 }
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
-let hintsHtml = '';
-function hintsDraw() {
-  safely(statusDraw);
-  const html = S.hints !== true ? '' : hintsFor().map(([k, label]) => `<span>${[].concat(k).map(glyph).join('')}<b>${esc(label)}</b></span>`).join('');
-  if (html === hintsHtml) return;
-  hintsHtml = html;
-  const bar = $('#hintbar');
-  bar.innerHTML = html;
-  bar.classList.toggle('on', !!html);
-}
+// The bar of button hints at the bottom right is no longer shown (hintsFor is kept: it still says what each button does).
+function hintsDraw() { safely(statusDraw); }
 // A page opening or closing shows in the body's classes (the launch screen in its own)
 let hintsBody = '';
 new MutationObserver(() => { if (document.body.className !== hintsBody) { hintsBody = document.body.className; safely(hintsDraw); } })
