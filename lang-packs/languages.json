@@ -9,6 +9,22 @@
    "texts": 2275
   },
   {
+   "code": "cs",
+   "name": "Čeština",
+   "english": "Czech",
+   "size": 197483,
+   "sha256": "95d725322e2a501cc24643111fda20878037edb1815e2a7d9129a7bf50cbdc7c",
+   "texts": 2275
+  },
+  {
+   "code": "da",
+   "name": "Dansk",
+   "english": "Danish",
+   "size": 195056,
+   "sha256": "2dd5c0ea95caca2e210fff5548f25be61fd3b09bdb610e3dee1a8a12e542b02c",
+   "texts": 2275
+  },
+  {
    "code": "nl",
    "name": "Nederlands",
    "english": "Dutch",
@@ -41,6 +57,14 @@
    "texts": 2275
   },
   {
+   "code": "nb",
+   "name": "Norsk bokmål",
+   "english": "Norwegian",
+   "size": 196057,
+   "sha256": "cb533e5a64c286921a88cf8f33a8ca05b9a83dbbbf32b6159c0ceb94f412e98f",
+   "texts": 2275
+  },
+  {
    "code": "pl",
    "name": "Polski",
    "english": "Polish",
@@ -54,6 +78,14 @@
    "english": "Russian",
    "size": 255449,
    "sha256": "cdf788a0949dc373cbfd7d571448e14aafa0c8865d3d9cb559d2a82ba9e5a043",
+   "texts": 2275
+  },
+  {
+   "code": "sv",
+   "name": "Svenska",
+   "english": "Swedish",
+   "size": 198636,
+   "sha256": "78ffcbb19428f0031a818b1e2b62b3de5c5fe993b8095cc1ca3b0c373a4cd120",
    "texts": 2275
   },
   {

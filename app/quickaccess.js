@@ -87,6 +87,56 @@ const ICONS = {
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 
+// ---------- a country's globe (beside each language in Settings): turned to the country, which is lit up; the rest of the land fainter, the sea fainter still ----------
+// Drawn here from one flat map (assets/globes/world.png: each country is its own grey, numbered in world.json; made by
+// tools/lang_globes.py). The picture is only how much shows, so the globe takes the colour of the text round it, as an
+// icon does. Until the map is here, and for a country it doesn't know, it's the plain globe icon.
+const GLOBES = { map: null, places: null, done: {}, wait: null, ready: [] };
+function globesLoad() {
+  if (GLOBES.wait) return;
+  GLOBES.wait = Promise.all([fetch('assets/globes/world.json').then(r => r.json()),
+    fetch('assets/globes/world.png').then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))])
+    .then(([places, bmp]) => {
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+      GLOBES.map = { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data }; GLOBES.places = places;
+      GLOBES.ready.splice(0).forEach(f => { try { f(); } catch {} });
+    }).catch(() => {});
+}
+function globePicture(code) {
+  if (GLOBES.done[code]) return GLOBES.done[code];
+  const place = GLOBES.places[code], { w, h, px } = GLOBES.map, n = 128, r = n / 2 - 2, rad = Math.PI / 180;
+  const [id, lon0, lat0] = place, p0 = lat0 * rad, sin0 = Math.sin(p0), cos0 = Math.cos(p0);
+  const c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data;
+  let mine = 0, sx = 0, sy = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = (x - n / 2 + .5) / r, v = -(y - n / 2 + .5) / r, rho = Math.hypot(u, v), o = (y * n + x) * 4;
+    d[o] = d[o + 1] = d[o + 2] = 255;
+    if (rho > 1 + 1 / r) continue;
+    if (rho > 1 - 1.6 / r) { d[o + 3] = 150; continue; }  // the rim
+    const cc = Math.asin(rho), sc = Math.sin(cc), ccos = Math.cos(cc);
+    const lat = Math.asin(ccos * sin0 + (rho ? v * sc * cos0 / rho : 0)), lon = lon0 * rad + Math.atan2(u * sc, rho * ccos * cos0 - v * sc * sin0);
+    const mx = Math.min(w - 1, Math.floor(((((lon / rad + 180) % 360) + 360) % 360) / 360 * w)), my = Math.min(h - 1, Math.max(0, Math.floor((90 - lat / rad) / 180 * h)));
+    const k = px[(my * w + mx) * 4];
+    if (k === id) { d[o + 3] = 255; mine++; sx += x; sy += y; }
+    else d[o + 3] = k ? 125 * (1 - .3 * rho ** 6) : 34;
+  }
+  g.putImageData(img, 0, 0);
+  if (mine && mine < 110) {  // a small country gets a ring round it, so it can be found at the size of an icon
+    g.strokeStyle = '#fff'; g.lineWidth = 2.6; g.beginPath(); g.arc(sx / mine, sy / mine, 11, 0, 2 * Math.PI); g.stroke();
+  }
+  return (GLOBES.done[code] = c.toDataURL());
+}
+// The globe as an icon (an svg, so it's sized as the others are). again: run when the map arrives, to draw it then.
+function countryGlobe(code, again) {
+  code = String(code || '').toUpperCase();
+  if (!GLOBES.map) { globesLoad(); if (again && !GLOBES.ready.includes(again)) GLOBES.ready.push(again); return icon('globe'); }
+  if (!GLOBES.places[code]) return icon('globe');
+  return `<svg class="cglobe" viewBox="0 0 24 24"><defs><mask id="cg-${code}" style="mask-type:alpha"><image href="${globePicture(code)}" width="24" height="24"/></mask></defs>`
+    + `<rect width="24" height="24" fill="currentColor" mask="url(#cg-${code})"/></svg>`;
+}
+
 // ---------- Quick Access: the Steam button (double-press or hold) or View, on the frontend; View + Start over a game ----------
 // Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
 // (Made when first asked for: this file loads before the page's T() is there.)
@@ -150,7 +200,7 @@ function sysRows() {
   // grouped like a console's quick menu: a heading over each set, skipped when moving
   // each kind of setting folds under one row (A opens or closes it); all start closed
   SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'pad', Controller: 'pad', Network: 'globe', 'Network and display': 'globe', More: 'settings', Power: 'power' };
+  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'pad', Controller: 'pad', Network: 'webglobe', 'Network and display': 'webglobe', More: 'settings', Power: 'power' };
   const group = (head, rows, more) => !rows.length ? [] : head === 'Games' ? rows : [
     { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: Tv(head), value: SP.cats[head] ? '▴' : '▾', ...more,
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },

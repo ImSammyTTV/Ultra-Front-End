@@ -214,10 +214,11 @@ async function lockUnlock(pin) {
 // The languages that aren't inside the app are downloaded one at a time. The helper reads the list (from the app's own
 // GitHub project, nowhere else), downloads and checks; the page only ever names a language by its code.
 const LGP = { list: null, busy: '' };
-// Each language's row has a globe turned to where it is spoken, with that country lit up: app/assets/globes/<code>.png,
-// drawn by tools/lang_globes.py (a language without one has a plain globe)
-const LANG_GLOBES = new Set(['ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'ms', 'nb', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ro', 'ru', 'sk', 'sv', 'th', 'tr', 'uk', 'vi', 'zh-CN', 'zh-TW']);
-const globeIcon = code => LANG_GLOBES.has(code) ? `<svg class="pglobe" viewBox="0 0 24 24"><image href="assets/globes/${esc(code)}.png" width="24" height="24"/></svg>` : icon('globe');
+// Each language's row has a globe turned to the country it's from, lit up (countryGlobe, in quickaccess.js)
+const LANG_COUNTRY = { it: 'IT', ja: 'JP', ru: 'RU', nl: 'NL', pl: 'PL', uk: 'UA', tr: 'TR', cs: 'CZ', sv: 'SE', da: 'DK', nb: 'NO', fi: 'FI', hu: 'HU', ro: 'RO',
+  bg: 'BG', el: 'GR', 'pt-PT': 'PT', 'zh-CN': 'CN', 'zh-TW': 'TW', ko: 'KR', th: 'TH', vi: 'VN', id: 'ID', sk: 'SK', hr: 'HR', ca: 'ES', hi: 'IN', ms: 'MY',
+  ar: 'SA', he: 'IL', es: 'ES', 'pt-BR': 'BR', fr: 'FR', de: 'DE', en: 'GB' };
+const globeIcon = code => countryGlobe(LANG_COUNTRY[code], () => { if (P.open && P.view === 'languages') renderPanel(); });
 function langPacksLoad(fresh) {
   const first = !LGP.list;  // nothing to show yet: only "Loading…" and Back are on the page
   api('/api/languages' + (fresh ? '?fresh=1' : '')).then(r => { LGP.list = r; }, e => { if (first) LGP.list = { error: e.message, languages: [] }; })
