@@ -1,6 +1,14 @@
 {
  "languages": [
   {
+   "code": "bg",
+   "name": "Български",
+   "english": "Bulgarian",
+   "size": 257144,
+   "sha256": "3c14d088746fa0c34246217fb4ccc6b33af099918b92dfa84f6e466353f48047",
+   "texts": 2275
+  },
+  {
    "code": "zh-CN",
    "name": "简体中文",
    "english": "Chinese (Simplified)",
