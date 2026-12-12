@@ -183,9 +183,12 @@ function profileReload() {
   try { localStorage.removeItem('fe-wish'); } catch {}
   location.reload();
 }
+// Its emulator saves are in its folder and go with it: said before the choice that removes it
 function removeProfile(p) {
-  sysMenu(`Remove ${p.name || 'Player'}?`, [{ label: 'Cancel', ic: icon('back'), run: () => {} }, { label: 'Remove profile', ic: icon('close'), warn: true,
-    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(`Removed ${p.name || 'Player'}`), e => toast(e.message)) }]);
+  const who = p.name || 'Player';
+  sysMenu(`Remove ${who}?`, [{ label: 'Cancel', ic: icon('back'), run: () => {} }, { label: 'Remove profile', ic: icon('close'), warn: true,
+    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(`Removed ${who}`), e => toast(e.message)) }],
+    `This also deletes ${who}’s emulator saves and save states. It can’t be undone.`);
 }
 
 // Everything that runs on Windows (Steam, Epic, folders, ports) is "PC"; emulated games use their console's name.
@@ -890,11 +893,11 @@ async function powerAction(action, message) {
 // Beside the choices: the time, the song playing, friends online and the controller's battery. Anything missing is left out.
 const infoRow = (label, value, sub) => `<div class="si"><small>${esc(label)}</small><div>${esc(value)}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 // The side menu with no game cover beside it
-function sysMenu(title, items) {
+function sysMenu(title, items, meta = '') {  // meta: a line under the title
   $('#quick .sys-info').innerHTML = ''; $('#quick .sys-time').innerHTML = '';
   openQuick({ title, cover: 'icon.png', group: '' });
   Q.items = items;
-  $('#quick .q-meta').textContent = '';
+  $('#quick .q-meta').textContent = meta;
   $('#quick').classList.add('sys');  // no game here: no cover, just the choices
   $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
   quickFocus();
@@ -3675,6 +3678,8 @@ function panelItems() {
     { kind: 'row', label: 'Save name', act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast('Name saved'); renderPanel(); }) },
     { kind: 'row', label: 'Profile icon', sub: 'Pick an icon or your own picture', value: 'Change', act: () => setView('avatar') },
     { kind: 'row', label: 'Time zone', sub: 'Used for the clock', value: zoneName(prof.timezone), act: () => setView('timezone') },
+    { kind: 'info', label: 'Game saves', sub: 'Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.' },
+    ...(prof.saves ? [{ kind: 'row', label: 'Open this profile’s saves folder', sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast('Opened in File Explorer'), e => toast(e.message)) }] : []),
   ];
   if (P.view === 'avatar') return [
     { kind: 'note', label: 'Choose an icon, or use a picture from your PC.' },
