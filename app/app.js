@@ -229,15 +229,20 @@ function tabIcon(name) {
   if (logo in WORDMARK) return `<span class="ticon wm ${logo}" style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo]}"></span>`;
   return logo ? `<span class="ticon ${logo}" style="--logo:url(assets/platforms/${logo}.svg)"></span>` : `<span class="tsvg">${icon('pad')}</span>`;
 }
-let LIB_ERRORS = new Set();
+let LIB_ERRORS = new Set(), ACC_TOASTED = new Set();
 async function loadLibrary() {
   if (API) {
     // (the tile for a game that's nearly out goes once it's been out two days, even with the app left open)
     try {
       const r = await api('/api/library'); LIB = r.games; libStamp = r.scanned; window.addonEmit?.('library', LIB.length);
-      // one toast for what's newly wrong, not one for every scan that still has the same problem
-      const fresh = (r.errors || []).filter(e => !LIB_ERRORS.has(e)); LIB_ERRORS = new Set(r.errors || []);
-      if (fresh.length) toast(fresh[0] + (fresh.length > 1 ? ` (and ${fresh.length - 1} more in Settings)` : ''));
+      // one toast for what's newly wrong, not one for every scan that still has the same problem; an account's failing is said
+      // once (again only if it worked in between), in its own words
+      const own = new Set(r.accountErrors || []), notes = r.accountToasts || {};
+      const fresh = (r.errors || []).filter(e => !LIB_ERRORS.has(e) && !own.has(e)); LIB_ERRORS = new Set(r.errors || []);
+      for (const k of [...ACC_TOASTED]) if (!notes[k]) ACC_TOASTED.delete(k);
+      const told = Object.keys(notes).filter(k => !ACC_TOASTED.has(k)); told.forEach(k => ACC_TOASTED.add(k));
+      const lines = [...told.map(k => notes[k]), ...fresh];
+      if (lines.length) toast(lines[0] + (lines.length > 1 ? ` (and ${lines.length - 1} more in Settings)` : ''));
     } catch (e) { toast(e.message); }
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
@@ -2201,7 +2206,7 @@ function renderPrices() {
   if (!p) grid.innerHTML = '<div class="d-empty">Comparing prices…</div>';
   else if (off) grid.innerHTML = `<div class="d-empty">Compare prices across shops with a free IsThereAnyDeal key. Press ${btn('a')} to add it.</div>`;
   else if (d) grid.innerHTML = `<div class="pl-list"><div class="pr-head">${d.image ? `<div class="pr-art" style="background-image:url(&quot;${esc(d.image)}&quot;)"></div>` : ''}
-      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.failed ? 'Couldn’t load the shops. Press B and try again' : d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
+      <div><h2>${esc(d.name)}</h2><p>${esc([ownedGame(d) && `You own this: ${ownedGame(d).source}`, d.failed ? `Couldn’t load the shops. Press ${btn('a')} to try again` : d.deals ? `${d.deals.length} ${d.deals.length === 1 ? 'shop' : 'shops'}` : 'Loading shops…', d.low && `Lowest ever ${money(d.low)}`].filter(Boolean).join(' · '))}</p></div></div>`
     + NP.items.map((n, i) => priceRow(i, i ? '' : 'pr-best', `${shopLogo(n.shop)}
       <div class="pr-name"><b>${esc(n.shop)}</b><small>${esc([usedShop(n.shop) && 'In your launchers', n.drm && `Activates on ${n.drm}`, n.voucher && `Use code ${n.voucher}`].filter(Boolean).join(' · '))}</small></div>
       ${i ? '' : '<span class="pr-flag">Best price</span>'}<span class="pr-open">Open shop</span>${cutBadge(n)}<div class="pr-price">${priceTag(n)}</div>`)).join('') + '</div><aside class="pl-side"></aside>';
@@ -2234,11 +2239,11 @@ async function moreDeals() {
   p.loading = false;
   const list0 = $('#newspage .pl-list');
   list0?.querySelector('.pl-moreerr')?.remove();
-  if (r.error) {  // not asked again for 20 seconds (scrolling at the end would ask on every tick); it says so, then tries again by itself
-    p.retryAt = Date.now() + 20000;
+  if (r.error) {  // not asked again for 30 seconds (scrolling at the end would ask on every tick); it says so, then tries again by itself
+    p.retryAt = Date.now() + 30000;
     if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) {
       list0?.insertAdjacentHTML('beforeend', `<div class="d-empty pl-moreerr">${esc(typeof r.error === 'string' ? r.error : 'Couldn’t load more deals.')}</div>`);
-      setTimeout(() => { if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) moreDeals(); }, 20000);
+      setTimeout(() => { if (NP.open && NP.tab === 'price' && !NP.deal && NP.price === p) moreDeals(); }, 30000);
     }
     return;
   }
@@ -2258,19 +2263,23 @@ async function moreDeals() {
 function priceOk() {
   const n = NP.items[NP.i], d = NP.deal;
   if (NP.price?.connected === false) return connectItad();
+  if (d?.failed) { d.failed = false; d.deals = null; renderPrices(); return loadShops(d); }
   if (!n) return;
   if (n.search) return openSearch(null, priceSearch, { label: 'Game to price', max: 80 });
   if (d) return api('/api/prices', { id: d.id, n: NP.i }).then(() => toast(`Opening ${n.shop} in your browser`), e => toast(e.message));
   const deal = NP.deal = { id: n.id, name: n.name, image: n.image, low: n.low, from: NP.i, deals: null };
   NP.i = 0; renderPrices();
-  api('/api/prices?game=' + encodeURIComponent(n.id)).then(r => {
+  loadShops(deal);
+}
+function loadShops(deal) {
+  api('/api/prices?game=' + encodeURIComponent(deal.id)).then(r => {
     if (NP.deal !== deal) return;
     deal.deals = r.deals;
     if (NP.open && NP.tab === 'price') renderPrices();
   }, e => {
     toast(e.message);
     if (NP.deal !== deal) return;
-    deal.deals = []; deal.failed = true;  // (so the panel says so, instead of "Loading shops…" for good)
+    deal.deals = []; deal.failed = true;  // (so the panel says so, and A asks again, instead of "Loading shops…" for good)
     if (NP.open && NP.tab === 'price') renderPrices();
   });
 }
@@ -2422,7 +2431,7 @@ function renderNewsPage() {
   else if (games) grid.innerHTML = list.length ? list.map((n, i) => `<div class="np-card" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni" style="background-image:url(&quot;${esc(n.image || n.cover)}&quot;)"></div>
       <div class="nb"><div class="ng">${esc(n.game)}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div></div></div>`).join('')
-    : NP.gamesDown ? '<div class="d-empty">Couldn’t reach Steam’s news. Check your connection, then open News again.</div>'
+    : NP.gamesDown ? '<div class="d-empty">Couldn’t reach Steam’s news just now. Check your connection, then open News again.</div>'
     : `<div class="d-empty">No news yet. Connect Steam or add Steam games to see their news here.${LIB.some(g => g.appid) ? '' : `<br>Press ${btn('a')} to connect Steam.`}</div>`;
   else grid.innerHTML = list.length ? list.map(relPicture).map((n, i) => `<div class="np-card np-rel${n.image ? ' own' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 16) * 40}ms">
       <div class="ni"${n.image ? ` style="background-image:linear-gradient(180deg, rgba(4, 8, 20, 0) 40%, rgba(4, 8, 20, .7)), url(&quot;${esc(n.image)}&quot;)"` : ''}>${n.image ? '' : `<span class="np-ver">${esc(n.version)}</span>`}${n.state ? `<span class="np-state ${n.state}">${RELEASE_STATE[n.state]}</span>` : ''}</div>
@@ -3669,10 +3678,13 @@ function panelItems() {
   const typeName = { pc: 'PC games folder', roms: 'ROM folder', game: 'Single game', folder: 'Folder' };
   const removable = (key, label, sub, url, body, done = `Removed ${label}`, again = `Press ${btn('a', 1)} again to remove`) => ({ kind: 'row', key, label, sub: P.confirm === key ? again : sub, warn: P.confirm === key,
     act: () => P.confirm === key ? work(api(url, body), done) : (P.confirm = key, renderPanel()) });
-  // An account's row says what its last scan found instead of "Connected": an expired sign-in connects again when selected
-  const accountRow = (a, key, label, view, sub, body) => a.problem?.kind === 'expired'
-    ? { kind: 'row', label, sub: 'Sign-in expired. Select to connect again', warn: true, act: () => setView(view) }
-    : removable(key, label, a.problem ? a.problem.text : sub, '/api/accounts/remove', body);
+  // An account's row says how its last use went instead of "Connected": an expired sign-in or refused key connects again when selected
+  const accountRow = (a, key, label, view, sub, body) => {
+    const s = a.status;
+    if (s?.kind === 'expired') return { kind: 'row', label, sub: `${s.text} · select to reconnect`, warn: true, act: () => setView(view) };
+    const at = new Date(s?.at * 1000), when = Date.now() - at < 120000 ? 'just now' : `at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    return removable(key, label, s ? `${s.text}${s.kind === 'offline' ? ` ${when}` : ''}${s.stale ? ' · showing the last list' : ''}` : sub, '/api/accounts/remove', body);
+  };
   const disconnect = (name, label) => acc[name] ? [removable('drop-' + name, `Disconnect ${label}`, `Removes this ${label} account from Ultra Front End`, '/api/accounts/remove', { name }, `Removed ${label}`)] : [];
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || 'Player')}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
@@ -3765,8 +3777,13 @@ function panelItems() {
       ...hidden.map(g => ({ kind: 'row', label: g.title, sub: g.group, value: 'Unhide', act: () => unhideFromList(g) })),
     ];
   }
-  if (P.view === 'steam') return [  // in the order they're done: get the key, fill in both, check privacy, connect
-    { kind: 'note', label: 'Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.' },
+  if (P.view === 'steam') return [  // the Steam on this PC first, no key; then in the order they're done: get the key, fill in both, check privacy, connect
+    ...(d.steamSuggestedId && !(acc.steam && !acc.steam.local) ? [
+      { kind: 'row', label: 'Use the Steam on this PC', sub: `Signed in as ${d.steamUser || 'this account'}. Reads what Steam already holds here: no key, no sign-in`, value: acc.steam?.local ? '✓ In use' : '', primary: !acc.steam?.local,
+        act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), 'Steam connected', subReturn()) },
+      { kind: 'note', label: 'This shows the games installed on this PC with their play time. Games you own but haven’t installed need a Steam Web API key.' },
+      { kind: 'head', label: 'Also show games that aren’t installed' }]
+      : [{ kind: 'note', label: 'Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.' }]),
     { kind: 'note', label: STEAM_KEY_STEPS },
     { kind: 'row', label: 'Open Steam’s API key page', sub: 'Opens steamcommunity.com/dev/apikey in your web browser', act: () => api('/api/accounts/steam/open', {}).then(() => toast('Opened in your browser')) },
     { kind: 'input', id: 'profile', label: 'Steam profile link or ID', value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
@@ -3855,17 +3872,18 @@ function panelItems() {
   ];
   if (P.view === 'accounts') return [
     ...(ON_MAC && !d.steamDetected ? [{ kind: 'note', label: 'Steam games play through the Steam app, which isn’t included. Install Steam for Mac from steampowered.com to play them.' }] : []),
-    { logo: 'steam', ...(acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
+    { logo: 'steam', ...(acc.steam?.local ? { kind: 'row', label: 'Steam', sub: `Steam on this PC · ${acc.steam.label}`, act: () => setView('steam') }  // (its page has Disconnect, and the key for the rest)
+      : acc.steam ? accountRow(acc.steam, 'acc-steam', 'Steam', 'steam', `Connected · ${acc.steam.label} · ${acc.steam.count} games`, { name: 'steam' })
       : { kind: 'row', label: 'Connect Steam', sub: 'Show every game you own on Steam, installed or not', act: () => setView('steam') }) },
     { logo: 'epicgames', ...(acc.epic ? accountRow(acc.epic, 'acc-epic', 'Epic Games', 'epic', `Connected · ${acc.epic.label} · ${acc.epic.count} games`, { name: 'epic' })
       : { kind: 'row', label: 'Connect Epic Games', sub: 'Show every game you own on Epic', act: () => setView('epic') }) },
     { logo: 'gogdotcom', ...(acc.gog ? accountRow(acc.gog, 'acc-gog', 'GOG wishlist', 'gog', 'Connected · shows in the Store', { name: 'gog' })
       : { kind: 'row', label: 'Connect GOG wishlist', sub: 'Show your GOG wishlist in the Store', act: () => setView('gog') }) },
-    { img: SGDB_LOGO, ...(acc.sgdb ? removable('acc-sgdb', 'SteamGridDB', 'Connected · used for covers, backgrounds and logos', '/api/accounts/remove', { name: 'sgdb' })
+    { img: SGDB_LOGO, ...(acc.sgdb ? accountRow(acc.sgdb, 'acc-sgdb', 'SteamGridDB', 'sgdb', 'Connected · used for covers, backgrounds and logos', { name: 'sgdb' })
       : { kind: 'row', label: 'Connect SteamGridDB (optional)', sub: 'Choose any game’s artwork, animated covers and backgrounds, Switch covers', act: () => setView('sgdb') }) },
-    { ic: icon('bag'), ...(acc.itad ? removable('acc-itad', 'IsThereAnyDeal', 'Connected · used for Store › Prices', '/api/accounts/remove', { name: 'itad' })
+    { ic: icon('bag'), ...(acc.itad ? accountRow(acc.itad, 'acc-itad', 'IsThereAnyDeal', 'itad', 'Connected · used for Store › Prices', { name: 'itad' })
       : { kind: 'row', label: 'Connect IsThereAnyDeal (optional)', sub: 'Compare game prices across shops', act: () => setView('itad') }) },
-    { ic: icon('crown'), ...(acc.ra ? removable('acc-ra', 'RetroAchievements', `Connected · ${acc.ra.label} · ${acc.ra.points} points`, '/api/accounts/remove', { name: 'ra' })
+    { ic: icon('crown'), ...(acc.ra ? accountRow(acc.ra, 'acc-ra', 'RetroAchievements', 'ra', `Connected · ${acc.ra.label} · ${acc.ra.points} points`, { name: 'ra' })
       : { kind: 'row', label: 'Connect RetroAchievements', sub: 'Achievements for your ROMs and emulated games', act: () => setView('ra') }) },
     ...GAME_SERVICES.map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
@@ -4294,7 +4312,7 @@ function setupItems(d, prof) {
       { kind: 'note', label: `${d.steamDetected ? 'Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. ' : 'Connect the stores you use to see every game you own. '}`
         + 'Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.'
         + (ON_MAC && !d.steamDetected ? ' Steam games play through the Steam app, which isn’t included: install Steam for Mac from steampowered.com to play them.' : '') },
-      acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: '✓ Connected', sub: `${acc.steam.count} games`, act: () => {} } : { kind: 'row', logo: 'steam', label: 'Connect Steam', sub: 'Every game you own on Steam', act: () => setView('steam') },
+      acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: '✓ Connected', sub: acc.steam.local ? `Steam on this PC · ${acc.steam.label}` : `${acc.steam.count} games`, act: () => {} } : { kind: 'row', logo: 'steam', label: 'Connect Steam', sub: 'Every game you own on Steam', act: () => setView('steam') },
       acc.epic ? { kind: 'row', logo: 'epicgames', label: 'Epic Games', value: '✓ Connected', sub: `${acc.epic.count} games`, act: () => {} } : { kind: 'row', logo: 'epicgames', label: 'Connect Epic Games', sub: 'Every game you own on Epic', act: () => setView('epic') },
       { kind: 'note', label: 'Optional: more artwork. Your games already get covers without it.' },
       acc.sgdb ? { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB', value: '✓ Connected', sub: 'Choose artwork, animated covers', act: () => {} } : { kind: 'row', img: SGDB_LOGO, label: 'SteamGridDB (optional)', sub: 'Choose covers and backgrounds, animated ones too, and Switch covers. Free account', act: () => setView('sgdb') },
