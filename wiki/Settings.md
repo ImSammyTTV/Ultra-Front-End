@@ -4,7 +4,7 @@ Open **Settings** from the home screen's round buttons.
 
 | Page | What's there |
 |---|---|
-| **Profile** | Your name, profile icon (or a picture of your own) and time zone. The clock follows the time zone. |
+| **Profile** | Your name, profile icon (or a picture of your own), time zone and **Profile PIN** (below). The clock follows the time zone. |
 | **Accounts** | Steam, Epic Games, SteamGridDB and RetroAchievements; the store launchers found on this PC. See [Your games](Your-games.md). |
 | **Libraries** | Your ROMs folder, and your own folders of PC games, ROMs, single games and folders. See [Your games](Your-games.md). |
 | **Systems** | The consoles you play: their emulators and BIOS files. See [Emulators and ROMs](Emulators-and-ROMs.md). |
@@ -28,3 +28,7 @@ Open **Settings** from the home screen's round buttons.
 - **UI scale**, **Platform icons**, **Sounds** and **UI sounds volume**
 - **Fullscreen**
 - **Rescan everything**
+
+## Profile PIN
+
+A PIN set in **Settings › Profile** keeps other people in your home out of that profile inside the app; it doesn't encrypt anything, and anyone who can open the PC's files can still read them. If you forget it, there's no way round it in the app: delete `pin.json` in the profile's folder (the data folder itself for the first profile, `profiles\<id>` inside it for the others) and the PIN is gone. **Open this profile's folder**, under the PIN in Settings, shows where that is while you're in the profile.
