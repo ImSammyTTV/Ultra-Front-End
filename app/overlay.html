@@ -66,7 +66,7 @@ function tick(f, dur = .05, vol = .03) {
 let PROFILE = { timezone: 'auto' };
 const zoneOpt = z => { if (!z || z === 'auto') return {}; try { Intl.DateTimeFormat('en-US', { timeZone: z }); return { timeZone: z }; } catch { return {}; } };
 const timeIn = z => new Date().toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit', ...H12, ...zoneOpt(z) });
-const dateIn = z => new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', ...zoneOpt(z) });
+const dateIn = (z, short) => new Date().toLocaleDateString(LOC, { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', ...zoneOpt(z) });  // short: where room is tight
 api('/api/profile').then(p => { PROFILE = p; if (SP.open) sysClock(); }).catch(() => {});
 // The backdrop: a frosted frame of the game, several a second. Each is decoded before it's shown, so it never flickers.
 function frost(url) {

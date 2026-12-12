@@ -124,7 +124,7 @@ const zoneName = z => z === 'auto' ? T('Automatic ({zone})', { zone: localZone()
 const timeIn = z => { try { return new Date().toLocaleTimeString(LOC('en-US'), { hour: 'numeric', minute: '2-digit', ...H12, ...(z && z !== 'auto' && { timeZone: z }) }); } catch { return timeIn('auto'); } };
 // The profile's time zone as a date option; one this browser doesn't know (an old or hand-edited config) means this PC's
 const zoneOpt = (z = PROFILE.timezone) => { if (!z || z === 'auto') return {}; try { Intl.DateTimeFormat('en-US', { timeZone: z }); return { timeZone: z }; } catch { return {}; } };
-const dateIn = z => new Date().toLocaleDateString(LOC('en-US'), { weekday: 'long', day: 'numeric', month: 'long', ...zoneOpt(z) });
+const dateIn = (z, short) => new Date().toLocaleDateString(LOC('en-US'), { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', ...zoneOpt(z) });  // short: where room is tight
 function avatarHTML(p = PROFILE) {
   if (p.avatar === 'picture' && p.picture) return `<img src="${esc(p.picture)}" alt="">`;
   const a = AVATARS.find(x => x[0] === p.avatar);

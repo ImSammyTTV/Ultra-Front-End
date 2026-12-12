@@ -111,4 +111,4 @@ body.sys-open .sp-box { transform: none; }
 #syspanel .sp-time > b, #syspanel .sp-time > span { white-space: nowrap; }
 #syspanel .sp-time > b + span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #syspanel .sp-time .sp-batt { position: relative; padding-left: 1.2vh; }
-#syspanel .sp-time .sp-batt .sp-left { position: absolute; right: 0; top: 100%; font-size: 1.5vh; color: var(--quiet); }
+#syspanel .sp-time .sp-batt .sp-left { color: var(--quiet); }
