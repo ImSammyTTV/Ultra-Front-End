@@ -1778,3 +1778,6 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 #quick.sys.pill .q-item svg { width: 2.8vh; height: 2.8vh; margin-left: 1vh; }
 #quick.sys.pill .q-item .avatar { width: 4.4vh; height: 4.4vh; }
 #quick.sys.pill .q-item .avatar svg { margin: 0; }
+#quick.sys.pill .q-item span:empty { display: none; }  /* a choice that is its picture alone (a new profile) */
+#quick.sys.pill .q-list .q-item:has(> span:empty) { padding: .5vh 1.4vh; }
+#quick.sys.pill .q-item:has(> span:empty) svg { margin: 0; }
