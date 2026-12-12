@@ -230,8 +230,7 @@ Every game in the Store has its own page, with screenshots, trailers and its pri
 
 ## The small things, included
 
-They all come with the app. Video recording and the performance overlay are optional downloads, added in the setup
-guide or in Settings.
+They all come with the app. Video recording is an optional download, added in the setup guide or in Settings.
 
 | | | |
 |---|---|---|
