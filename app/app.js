@@ -209,7 +209,7 @@ async function openProfiles() {
     ...r.profiles.map(p => ({ label: (p.name || T('Player')) + (p.active ? '  ✓' : ''), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
     { label: T('New profile'), ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX }) },
     ...(others.length ? [{ label: T('Remove a profile'), ic: icon('close'), warn: true, run: () => sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => removeProfile(p) }))) }] : []),
-  ]);
+  ], '', true);
 }
 async function profileChange(url, body) {
   try { await api(url, body); } catch (e) { return toast(e.message); }
@@ -938,12 +938,14 @@ async function powerAction(action, message) {
 // Beside the choices: the time, the song playing, friends online and the controller's battery. Anything missing is left out.
 const infoRow = (label, value, sub) => `<div class="si"><small>${esc(label)}</small><div>${esc(value)}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 // The side menu with no game cover beside it
-function sysMenu(title, items, meta = '') {  // meta: a line under the title
+function sysMenu(title, items, meta = '', pill = false) {  // meta: a line under the title; pill: a row of choices beside the profile picture
   $('#quick .sys-info').innerHTML = ''; $('#quick .sys-time').innerHTML = '';
   openQuick({ title, cover: 'icon.png', group: '' });
   Q.items = items;
   $('#quick .q-meta').textContent = meta;
   $('#quick').classList.add('sys');  // no game here: no cover, just the choices
+  $('#quick').classList.toggle('pill', pill);
+  if (pill) { const r = $('.user .avatar').getBoundingClientRect(), z = innerWidth / document.documentElement.clientWidth || 1, q = $('#quick .q-inner').style; q.setProperty('--px', (r.right / z + r.width * .25) + 'px'); q.setProperty('--py', ((r.top + r.bottom) / 2 / z) + 'px'); }
   $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
   quickFocus();
 }
@@ -3141,6 +3143,7 @@ function openQuick(g) {
   $('#quick .q-title').textContent = g.title;
   $('#quick .q-list').innerHTML = Q.items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}" style="animation-delay:${60 + j * 35}ms">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
   $('#quick').classList.add('sys');  // every menu here is the same side panel
+  $('#quick').classList.remove('pill');
   $('#quick .sys-info').innerHTML = ''; $('#quick .sys-time').innerHTML = '';
   quickFocus();
   document.body.classList.add('quick-open');
@@ -5145,7 +5148,7 @@ function input(action) {
     : P.open
     ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack }
     : Q.open
-      ? { up: () => quickMove(-1), down: () => quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
+      ? { up: () => quickMove(-1), down: () => quickMove(1), left: () => $('#quick.pill') && quickMove(-1), right: () => $('#quick.pill') && quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
     : TR.open
       ? { left: () => trimMove(-.5), right: () => trimMove(.5), up: () => trimWhich('start'), down: () => trimWhich('end'), prevTab: () => trimMove(-5), nextTab: () => trimMove(5),
           ok: trimPlay, options: trimExport, back: closeTrim }
