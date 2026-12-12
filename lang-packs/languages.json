@@ -97,6 +97,14 @@
    "texts": 2275
   },
   {
+   "code": "ms",
+   "name": "Bahasa Melayu",
+   "english": "Malay",
+   "size": 199008,
+   "sha256": "7e9dbd81960bd44ab411ea7a2c78fa7b5e8c469b1f59a4a530735116de6de1da",
+   "texts": 2275
+  },
+  {
    "code": "nb",
    "name": "Norsk bokmål",
    "english": "Norwegian",
