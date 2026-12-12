@@ -41,7 +41,6 @@ const ICONS = {
   speakerbox: '<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/>',
   bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
   target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
-  cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5 3.75 3.75 0 0 1 17.5 18z"/>',
   mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -3846,7 +3845,7 @@ function panelItems() {
     }),
     ...launcherRows(d, false),
     // game streaming services: a tile on the home screen for each one switched on
-    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW', { ic: icon('cloud') }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
+    ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'head', label: 'Cloud gaming' }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
       { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: 'On your home screen: opens its app, or its website', act: () => setOpt(k) }))] : []),
     { kind: 'note', label: 'Select a connected account twice to disconnect it.' },
   ];
