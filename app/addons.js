@@ -188,7 +188,13 @@ function addonRows() {
         // each row its own key, so the highlight stays put as they redraw (a row named like the add-on would pull it back up)
         ...(ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
         { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: addonWord(a, 'title') }), warn: true, sub: a.store ? T('Takes it off this PC; install it again from the store any time') : T('Takes it off; install it again any time'),
-          act: () => { ADDONS.open = ''; addonSet(a, false); if (a.store) api('/api/addons/store/remove', { id: a.id }).then(() => addonScan(false), e => toast(e.message, 4000)); } },
+          act: () => {
+            ADDONS.open = '';
+            if (a.store) ADDONS.catalog = ADDONS.catalog.filter(x => x.id !== a.id);  // its files go with it, so it leaves this list at once (it's in the store to install again)
+            P.focusKey = a.store ? 'addon-store' : 'addon-' + a.id;
+            addonSet(a, false);
+            if (a.store) api('/api/addons/store/remove', { id: a.id }).catch(e => toast(e.message, 4000)).finally(() => { ADDONS.store = null; addonScan(false); });
+          } },
       ] : []),
     ];
   }), ...folder];
@@ -197,10 +203,19 @@ function addonRows() {
 // Add-ons other people made, each one read and approved before it is listed. The helper reads the list (from the app's own
 // GitHub project, nowhere else) and does the downloading and checking; the page only ever names an add-on by its id.
 function addonStoreLoad(fresh) {
-  api('/api/addons/store' + (fresh ? '?fresh=1' : '')).then(r => { ADDONS.store = r; }, e => { ADDONS.store = { error: e.message, addons: [] }; })
-    .finally(() => { if (typeof P !== 'undefined' && P.open && P.view === 'addon-store') renderPanel(); });
+  const first = !ADDONS.store;  // nothing to show yet: only "Loading…" and Back are on the page
+  api('/api/addons/store' + (fresh ? '?fresh=1' : '')).then(r => { ADDONS.store = r; }, e => { if (first) ADDONS.store = { error: e.message, addons: [] }; })
+    .finally(() => {
+      if (typeof P === 'undefined' || !P.open || P.view !== 'addon-store') return;
+      const s = ADDONS.store;  // the highlight goes to the first thing in the list, not to Back, where it was waiting
+      if (first) P.focusKey = s.addons?.[0] ? 'store-' + s.addons[0].id : s.error ? 'store-again' : 'store-guide';
+      renderPanel();
+    });
 }
-function addonStoreOpen() { ADDONS.store = null; setView('addon-store'); addonStoreLoad(); }
+// (the list read last time shows at once, and is read again behind it)
+function addonStoreOpen() { P.lastFocus = { ...P.lastFocus, 'addon-store': 0 }; setView('addon-store'); addonStoreLoad(); }
+// An add-on's own rows in Settings › Add-ons: its settings and Remove
+function addonStoreShow(a) { ADDONS.open = a.id; P.focusKey = 'addon-' + a.id; setView('addons'); }
 async function addonStoreInstall(a) {
   if (ADDONS.busy) return;
   ADDONS.busy = a.id; renderPanel();
@@ -210,16 +225,19 @@ async function addonStoreInstall(a) {
     const entry = ADDONS.catalog.find(x => x.id === a.id);
     if (entry && !addonState()[a.id]?.installed) addonSet(entry, true);  // (and switched on)
     else toast(T('{name} updated', { name: a.title }), 2500);
+    const row = ADDONS.store?.addons?.find(x => x.id === a.id);
+    if (row) { row.installed = true; row.update = false; }  // (shown as installed at once; the list is read again behind it)
   } catch (e) { toast(e.message, 5000); }
-  ADDONS.busy = ''; addonStoreLoad();
+  ADDONS.busy = ''; renderPanel(); addonStoreLoad();
 }
 function addonStoreRows() {
   const s = ADDONS.store, back = { kind: 'row', label: T('Back'), act: () => setView('addons') };
   if (!s) return [{ kind: 'note', label: T('Loading…') }, back];
   const rows = (s.addons || []).map(a => ({ kind: 'row', key: 'store-' + a.id, ic: `<span class="paddon-t">${icon('star')}${a.icon ? `<img class="paddon" src="${esc(a.icon)}" alt="">` : ''}</span>`, label: a.title,
-    sub: [a.description, a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name')].filter(Boolean).join(' · '),
+    sub: [a.description, a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name'),
+      a.installed && !a.update && T('Select to open its settings')].filter(Boolean).join(' · '),
     value: ADDONS.busy === a.id ? T('Installing…') : a.taken ? '' : a.update ? T('Update') : a.installed ? '✓ ' + T('Installed') : T('Install'),
-    act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : a.installed && !a.update ? toast(T('{name} is installed. Its settings are in Add-ons', { name: a.title }), 3500) : addonStoreInstall(a) }));
+    act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : a.installed && !a.update ? addonStoreShow(a) : addonStoreInstall(a) }));
   return [
     { kind: 'note', label: T('Add-ons made by other people. Each one is read and approved before it is listed') },
     ...(s.error ? [{ kind: 'note', label: s.error }, { kind: 'row', key: 'store-again', ic: icon('reset'), label: T('Check again'), act: () => { ADDONS.store = null; renderPanel(); addonStoreLoad(true); } }] : []),

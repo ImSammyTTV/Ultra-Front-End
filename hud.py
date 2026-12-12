@@ -26,7 +26,7 @@ LOOK = [lambda: {}]  # the helper's: {"size": the HUD's scale, "place": where it
 BATTERY = [lambda: None]  # the helper's: this PC's battery when it should be shown, or None
 # The page's accent colour (Settings > General): the helper is told its name, and the panel's highlights use it. These are the
 # same colours as --accent-rgb in app/styles.css; blue, the default, is also what an unknown or missing name gives.
-ACCENTS = {"blue": (56, 189, 248), "violet": (167, 139, 250), "emerald": (52, 211, 153), "amber": (251, 191, 36), "rose": (251, 113, 133), "ice": (226, 236, 255)}
+ACCENTS = {"blue": (56, 189, 248), "violet": (167, 139, 250), "emerald": (52, 211, 153), "amber": (251, 191, 36), "rose": (251, 113, 133), "ice": (226, 236, 255), "graphite": (148, 160, 178)}
 ACCENT = ["blue"]
 
 

@@ -77,7 +77,7 @@ const uiScale = () => S.uiScale ?? 1;
 const applyScale = () => document.documentElement.style.setProperty('--scale', uiScale());
 applyScale();
 // Settings › General › Accent colour: the highlight and the home backdrop's tints are set by styles.css for each name, under :root[data-accent]
-const ACCENTS = [['blue', T('Blue')], ['violet', T('Violet')], ['emerald', T('Emerald')], ['amber', T('Amber')], ['rose', T('Rose')], ['ice', T('Ice white')]];
+const ACCENTS = [['blue', T('Blue')], ['violet', T('Violet')], ['emerald', T('Emerald')], ['amber', T('Amber')], ['rose', T('Rose')], ['ice', T('Ice white')], ['graphite', T('Graphite')]];
 const accentId = () => ACCENTS.some(a => a[0] === S.accent) ? S.accent : 'blue';
 const applyAccent = () => document.documentElement.dataset.accent = accentId();
 applyAccent();  // here, before the first paint
@@ -232,12 +232,13 @@ async function pinSave(body, done) {
   if (r) PROFILE = r;
 }
 function pinRows(prof) {
+  const more = T('A PIN keeps other people in your home out of this profile inside Ultra Front End. It doesn’t encrypt anything: anyone who can open this PC’s files can still read them. Forgot it? Delete pin.json in this profile’s folder to remove the PIN.');  // said in the box beside the list, for each of the PIN's rows
   return [
-    { kind: 'row', key: 'pin', label: T('Profile PIN'), value: onOff(prof.pin), act: prof.pin ? pinChange : () => pinNew(),
+    { kind: 'row', key: 'pin', more, label: T('Profile PIN'), value: onOff(prof.pin), act: prof.pin ? pinChange : () => pinNew(),
       sub: prof.pin ? T('Asked for when someone switches to this profile or the app starts on it. Select to change it') : T('Ask for a PIN before this profile can be used') },
-    ...(prof.pin ? [{ kind: 'row', key: 'pin-off', label: T('Remove PIN'), act: pinRemove },
-      { kind: 'row', key: 'pin-folder', ic: icon('folder'), label: T('Open this profile’s folder'), sub: T('Where its pin.json is'), act: () => api('/api/profiles/folder', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
-    { kind: 'note', label: T('A PIN keeps other people in your home out of this profile inside Ultra Front End. It doesn’t encrypt anything: anyone who can open this PC’s files can still read them. Forgot it? Delete pin.json in this profile’s folder to remove the PIN.') },
+    ...(prof.pin ? [{ kind: 'row', key: 'pin-off', more, label: T('Remove PIN'), act: pinRemove },
+      { kind: 'row', key: 'pin-folder', more, ic: icon('folder'), label: T('Open this profile’s folder'), sub: T('Where its pin.json is'), act: () => api('/api/profiles/folder', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
+    { kind: 'note', narrow: true, label: more },
   ];
 }
 
@@ -1095,10 +1096,9 @@ function move(dx, dy) {
   save(); update();
 }
 // ---------- startup intro: once each time the frontend opens, never on a page refresh ----------
-// The intro (opening) and the outro (closing), each on or off in Settings › General. The outro follows the old shared
-// switch until it's set on its own.
+// The intro (opening) and the outro (closing): one switch for both, Settings › Artwork & info › Intro.
 function introOn() { try { return localStorage.getItem('fe-intro') !== 'off'; } catch { return true; } }
-function outroEnabled() { try { return (localStorage.getItem('fe-outro') ?? localStorage.getItem('fe-intro')) !== 'off'; } catch { return true; } }
+const outroEnabled = introOn;
 function runIntro() {
   const el = $('#intro');
   let seen = false;
@@ -1210,7 +1210,7 @@ function quitFrontend() {
   });
 }
 // The closing animation: the screen goes dark and the intro's wave plays backwards, folding into a line of light that
-// closes to the middle, with the closing sound; then the window goes. Off in Settings › General › Outro.
+// closes to the middle, with the closing sound; then the window goes. Off with the Intro switch.
 let outroOn = false;
 function playOutro(done = () => {}) {
   if (outroOn) return;
@@ -1765,7 +1765,7 @@ function detailsFocus() {
   document.querySelectorAll('#details .d-btn').forEach((e, i) => e.classList.toggle('sel', left && D.row === 0 && i === D.a));
   $('#details .d-stat.ach')?.classList.toggle('sel', left && D.row === -1);
   document.querySelectorAll('#details .d-btn.more').forEach(e => e.classList.toggle('open', D.menu));
-  document.querySelectorAll('#details .d-mi').forEach((e, i) => e.classList.toggle('sel', D.menu && i === D.mi));
+  document.querySelectorAll('#details .d-mi').forEach((e, i) => e.classList.toggle('sel', !!D.menu && i === D.mi));
   const mi = $('#details .d-mi.sel'), menu = mi?.parentElement;  // a menu too tall for the column scrolls inside itself
   if (mi && menu.scrollHeight > menu.clientHeight) menu.scrollTop = clamp(menu.scrollTop, mi.offsetTop + mi.offsetHeight - menu.clientHeight + 8, mi.offsetTop - 8);
   document.querySelectorAll('#details .d-media').forEach((e, i) => e.classList.toggle('sel', left && D.row === 1 && i === D.m));
@@ -3727,7 +3727,7 @@ Object.assign(QA_HOST, {
 
 // ---------- libraries & accounts panel ----------
 // A focus list driven by the same arrows / A / B as the home screen.
-const P = { open: false, view: 'main', focus: 0, items: [], data: null, confirm: null, working: false };
+const P = { open: false, view: 'main', focus: 0, items: [], data: null, confirm: null, working: false, setup: false };
 // Settings is a full page: categories down the left, that category's options on the right.
 // The same panel also shows the artwork picker as a dialog when opened for a game (P.game set).
 // In the order people reach for them: how the app behaves first, then who is playing, where the games come from, how
@@ -3876,15 +3876,19 @@ if (API) setInterval(async () => {
 async function openPanel(view = P.cat || SETTINGS[0].id) {  // the category used last this session, or the first
   if (view === 'main') view = P.cat || SETTINGS[0].id;
   P.open = true; P.view = view; P.focus = 0; P.confirm = null; P.game = null; P.side = true;
+  clearTimeout(P.pageOff);
+  document.body.classList.toggle('settings-page', pageMode());  // the page's own look from the first frame, not the small dialog's until the settings arrive
   document.body.classList.add('panel-open');
   if (!API) { P.data = null; renderPanel(); return; }
+  if (P.data) renderPanel();  // what was read last time, straight away (never the rows of whatever was open before)
   try { P.data = await api('/api/settings'); } catch (e) { toast(e.message); }
   renderPanel(); followQueue();
 }
 function closePanel() {
   if (BK.done) { BK.done = null; return profileReload(); }  // a restore's note was open: the page starts again with the restored settings
   P.br?.resolve(null); P.br = null; P.open = false; P.game = null; P.mapping = false; P.setup = false; P.returnTo = null; P.lastFocus = {}; P.pick = null; P.listPlain = null;
-  document.body.classList.remove('panel-open', 'settings-page', 'setup-mode'); document.activeElement?.blur?.();
+  document.body.classList.remove('panel-open', 'setup-mode'); document.activeElement?.blur?.();
+  clearTimeout(P.pageOff); P.pageOff = setTimeout(() => { if (!P.open) document.body.classList.remove('settings-page'); }, 340);  // (after the fade: the page doesn't turn into the small dialog on its way out)
   // what was typed belongs to this visit: kept, the next game's artwork search opened with this one's name in the box
   document.querySelectorAll('#panel input').forEach(i => i.remove());
 }
@@ -3966,9 +3970,9 @@ function panelItems() {
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
     { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
     ...(API ? pinRows(prof) : []),
-    { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
-    { kind: 'info', label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
-    { kind: 'info', label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
+    { kind: 'row', key: 'prof-saves', ic: icon('info'), label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
+    { kind: 'row', key: 'prof-emu', ic: icon('info'), label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
+    { kind: 'row', key: 'prof-pcsaves', ic: icon('info'), label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
     ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
   if (P.view === 'avatar') return [
@@ -4242,9 +4246,8 @@ function panelItems() {
     { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'artwork') return [
-    { kind: 'row', ic: icon('bolt'), label: T('Intro'), value: onOff(introOn()), sub: T('The short animation and sound when the frontend opens'),
-      act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
-    { kind: 'row', ic: icon('bolt'), label: T('Outro'), value: onOff(outroEnabled()), sub: T('The short animation and sound when the frontend closes'), act: () => { try { localStorage.setItem('fe-outro', outroEnabled() ? 'off' : 'on'); } catch {} renderPanel(); } },
+    { kind: 'row', ic: icon('bolt'), label: T('Intro'), value: onOff(introOn()), sub: T('The short animation and sound when the frontend opens and closes'),
+      act: () => { try { localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
     { kind: 'row', ic: icon('wide'), label: T('Full-screen game art'), value: onOff(d.options.artBackground), sub: T('The selected game’s art fills the home screen behind the row, instead of the soft backdrop'), act: () => setOpt('artBackground').then(() => { S.artBg = P.data.options.artBackground; applyBackgroundMode(); }) },
     { kind: 'row', label: T('Review scores'), value: scoresOn === 4 ? T('All') : scoresOn ? T('{n} of {total}', { n: scoresOn, total: 4 }) : T('Off'), sub: T('Which scores show beside a game: Metacritic, Steam reviews, user score, OpenCritic'), act: () => setView('scores') },
     { kind: 'row', label: T('Find artwork & info online'), value: onOff(d.options.onlineCovers), sub: T('Covers, logos, backgrounds and descriptions for games that don’t have them'), act: () => setOpt('onlineCovers') },
@@ -5322,7 +5325,7 @@ function renderPanel() {
     $('#panel .pbox').dataset.word = T('Settings');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // on a narrow screen or at a large UI scale the row scrolls
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), 'addon-store': T('Add-on store'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
     downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
@@ -5331,7 +5334,7 @@ function renderPanel() {
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
   $('#panel .pbox').classList.toggle('sub', !!(page && (SUB_VIEW[P.view] || P.br)));  // a page under a category has its own title
-  $('#panel .pbox').classList.toggle('hero', P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));  // (the card keeps its size; these two sit in the middle of it)
+  $('#panel .pbox').classList.toggle('hero', !!P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));  // (the card keeps its size; these two sit in the middle of it)
   // Moving the highlight only moves the highlight: rewriting the list restarted every animated preview and redrew every
   // picture, which flickered. The list is written again only when what it shows has changed.
   const selI = inSide ? -1 : focusable[P.focus], list = $('#panel .plist');
@@ -5370,6 +5373,7 @@ function renderPanel() {
     ? (helpCat ? `${rowPreview(null, helpIc, helpCat.id)}<b class="ph-t">${helpCat.label}</b><span class="ph-d">${esc(helpCat.about || '')}</span>` : '')
     : `${rowPreview(helpOf, helpIc)}<b class="ph-t">${esc(helpOf.label || '')}</b><span class="ph-d">${esc(helpOf.sub || '')}</span>` +
       (P.view === 'pad' && !P.br ? (/^pm-/.test(helpOf.key || '') ? `<span class="ph-x">${esc(T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.'))}</span>` : `<span class="ph-x padlive">${T('Checking…')}</span>`) : '') +
+      (helpOf.more ? `<span class="ph-x">${esc(helpOf.more)}</span>` : '') +
       (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : ''));
   if (P.helpHTML !== helpHTML || (helpHTML && !help.firstChild)) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; mountPreview(help.querySelector('.ph-stage')); }
   help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
@@ -5449,9 +5453,9 @@ const KEY_SCENES = { autologon: 'signin', homeapp: 'homeapp', lang: 'lang', pin:
   'pm-ok': 'b-ok', 'pm-back': 'b-back', 'pm-options': 'b-menu', 'pm-alt': 'b-alt', 'pm-prevTab': 'b-prev', 'pm-nextTab': 'b-next', 'pm-pageUp': 'b-up', 'pm-pageDown': 'b-down',
   'pm-system': 'b-qa', 'pm-swap': 'b-swap', 'pm-reset': 'b-reset', 'addon-weather': 'weather', 'addon-bambu': 'printer', 'addon-themes': 'music',
   'bk-acc': 'bkacc', 'bk-make': 'bkmake', 'bk-choose': 'bkrestore', 'tz-auto': 'clock', 'tz-regions': 'back', 'ha-back': 'back',
-  'addon-store': 'store', 'store-guide': 'storeguide', 'store-again': 'icon' };
+  'addon-store': 'store', 'store-guide': 'storeguide', 'store-again': 'icon', 'prof-saves': 'profsaves', 'prof-emu': 'profemu', 'prof-pcsaves': 'pcsaves' };
 const KEY_PREFIX = [[/^launcher-/, 'launcher'], [/^add-/, 'sysadd'], [/^tz-/, 'tz'], [/^store-/, 'storeitem'], [/^addon-.+-(\d+|remove)$/, 'icon'], [/^addon-/, 'addon']];  // (an add-on's own rows show their icons)
-const ROW_SCENES = [[/^intro$/i, 'intro'], [/^outro$/i, 'outro'], [/start with windows/i, 'boot'], [/sign in to windows|stop signing in/i, 'signin'], [/full-screen mode home app|developer settings|full-screen settings/i, 'homeapp'],
+const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows/i, 'boot'], [/sign in to windows|stop signing in/i, 'signin'], [/full-screen mode home app|developer settings|full-screen settings/i, 'homeapp'],
   [/low battery/i, 'batt'], [/stay awake/i, 'awake'], [/^downloads$/i, 'dlqueue'], [/game sound|sound and no input/i, 'duck'], [/do not disturb/i, 'dnd'],
   [/keep games on screen/i, 'qa'], [/xbox button/i, 'qaguide'], [/own overlay/i, 'steamov'], [/quick-menu button/i, 'mapbtn'],
   [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'], [/installed steam/i, 'steaminst'], [/rescan/i, 'rescan'],
@@ -5477,7 +5481,7 @@ const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', librarie
 const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt', 'qaguide', 'b-qa', 'steamov', 'perfmode']);  // shown over a game
 // The scenes that show the interface itself (the home screen, Quick Access, the game page, what sits over a game). Every other
 // one is a single focused picture in front of the home screen, which sits blurred and dark behind it.
-const PV_REAL = new Set([...PV_GAME, 'home', 'perfhome', 'launch', 'detail', 'art', 'intro', 'outro', 'layout', 'dim', 'boot', 'awake', 'tabs', 'status', 'clock', 'name']);
+const PV_REAL = new Set([...PV_GAME, 'home', 'perfhome', 'launch', 'detail', 'art', 'intro', 'layout', 'dim', 'boot', 'awake', 'tabs', 'status', 'clock', 'name']);
 const PV = { css: null, timer: 0, row: null };
 function rowPreview(it, ic, cat) {
   const en = it ? enOf(it.label || '') : '', k = it?.key || '';
@@ -5657,6 +5661,9 @@ async function mountPreview(st) {
     savename: () => F(field(icon('user'), esc(PROFILE.name || T('Player')), okr)),
     avatar: () => F(`<div class="pvx-grid4 six">${AVATARS.map((a, i) => `<div class="pvx-ch av pick2" style="--i:${i}"><span class="av-ico" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${icon(a[0])}</span></div>`).join('')}</div>`),
     pin: () => F(`${ch(icon('user'), 0, 'big')}<div class="pvx-pin">${n(4)}</div>`, 'col'),
+    profsaves: () => F(`${ch(avatarHTML(), 0, 'av big')}${link()}<div class="pvx-stack">${[0, 1, 2].map(k => `<div class="pvx-save">${icon('upload')}<span>${esc(day(k))}</span></div>`).join('')}</div>`),
+    profemu: () => F(`${ch(avatarHTML(), 0, 'av big')}${link()}${dsc(icon('pad') + bdg(icon('sliders'), 0, 'pop'), 'big')}`),
+    pcsaves: () => F(`${dsc(icon('monitor'), 'big')}${link()}<div class="pvx-doc">${icon('upload')}${us(70, 50)}</div>`),
     avatarpick: () => F(`<div class="pvx-ch av huge">${row.html || avatarHTML()}</div>`),
     picture: () => F(`${dsc(icon('image'), 'big')}${link()}${ch(avatarHTML(), 0, 'av big')}`),
     initial: () => F(`<div class="pvx-ch av huge letter">${esc((PROFILE.name || T('Player')).trim().charAt(0).toUpperCase())}</div>`),
@@ -5727,7 +5734,6 @@ async function mountPreview(st) {
   if (scene === 'batt') extra += `<div id="toast" class="on">${icon('battery') || ''} 15%</div>`;
   if (scene === 'awake') extra += `<div class="pvx-dl">${ic}<span><i></i></span></div>`;
   if (scene === 'dim') extra += '<div class="pvx-dim"></div>';
-  if (scene === 'outro') extra += '<div class="pvx-outro"><i></i></div>';  // the app's own outro in its still form: the wave drawing away into black
   if (scene === 'boot') extra += '<div class="pvx-boot"><i></i></div>';
   if (scene === 'layout') { const cv = LIB.filter(x => x.cover).slice(0, 27); extra += `<div class="pvx-shelves">${[0, 1, 2].map(r => `<div class="pvx-shelf">${cv.slice(r * 9, r * 9 + 9).map(x => `<img src="${esc(x.cover)}" alt="">`).join('')}</div>`).join('')}</div>`; }
   pvs.insertAdjacentHTML('beforeend', extra);
