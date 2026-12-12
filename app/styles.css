@@ -1295,7 +1295,7 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
   color: #fff; background: var(--glass), rgba(10, 20, 40, .45); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
 #backbtn svg { width: 3vh; height: 3vh; margin-left: -.2vh; }
 @media (hover: hover) { #backbtn:hover { background: #fff; color: var(--menu-ink); } }
-body.ptr:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
+body.ptr.touch:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
 /* the name opens the profiles, the clock Quick Access; Up from the row highlights the name like a selected button */
 .user, .status { cursor: pointer; }
 .user .avatar, .user .uname { transition: transform .18s ease-out, box-shadow .25s, color .25s; }

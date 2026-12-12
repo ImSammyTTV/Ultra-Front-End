@@ -5896,7 +5896,7 @@ const pointerUsed = on => document.body.classList.toggle('ptr', on);
 $('#backbtn').addEventListener('click', () => inputFrom('mouse', 'back'));  // exactly B: the page on top decides what that closes
 $('#launch').addEventListener('click', e => { if (S.busy && e.detail < 2) cancelLaunch(); });  // a tap hides the launch screen as B does (not the second click of the double-click that started the game)
 document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
-addEventListener('pointerdown', () => pointerUsed(true), { capture: true, passive: true });
+addEventListener('pointerdown', e => { pointerUsed(true); document.body.classList.toggle('touch', e.pointerType === 'touch'); }, { capture: true, passive: true });  // (the on-screen back button is for fingers only: a mouse has Esc and the keyboard beside it)
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch
 $('header').addEventListener('click', e => { if (e.target.closest('.user, .status')) inputFrom('mouse', e.target.closest('.user') ? 'profiles' : 'system'); });
 // The platform tabs fade when not in use and can't be tapped then: a touch or the mouse at the bottom brings them back
