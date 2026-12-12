@@ -1721,6 +1721,7 @@ async function openDetails(g, from = null) {  // from: the Library or Search pag
   if (!g) return;
   Object.assign(D, { open: true, game: g, data: null, col: 0, row: 0, a: 0, m: 0, n: 0, menu: false, mi: 0, from });
   window.addonEmit?.('game:details', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } });
+  clearTimeout(D.closing); document.body.classList.remove('details-closing');
   document.body.classList.add('details-open');
   tick(520, .09);
   const c = detailsFor(g);
@@ -1751,7 +1752,10 @@ async function openDetails(g, from = null) {  // from: the Library or Search pag
     renderNews();
   });
 }
-function closeDetails() { if (D.open) window.addonEmit?.('game:details:close', { game: D.game ? { id: D.game.id, title: D.game.title } : null }); D.open = false; document.body.classList.remove('details-open'); tick(420, .06); }
+function closeDetails() { if (D.open) window.addonEmit?.('game:details:close', { game: D.game ? { id: D.game.id, title: D.game.title } : null }); D.open = false; document.body.classList.remove('details-open'); tick(420, .06);
+  // the page fades out over the home screen, which is back at once underneath: a home screen fading in can't draw its
+  // buttons' blur until it's fully shown, so they flashed see-through
+  document.body.classList.add('details-closing'); clearTimeout(D.closing); D.closing = setTimeout(() => document.body.classList.remove('details-closing'), 450); }
 function renderDetails() {
   const g = D.game, d = D.data, root = $('#details');
   const logo = root.querySelector('.d-logo');
@@ -3589,7 +3593,7 @@ function gameItems(g, page) {
     ...(API ? [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
       { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) },
       { label: g.launchSet ? T('Launch options: {n} set', { n: g.launchSet }) : T('Launch options'), ic: svg('sliders'), run: () => openLaunchOpts(g) }] : []),
-    ...(API && g.sbs ? [{ label: T('Play side by side'), sub: T('Experimental'), ic: svg('wide'), run: () => openSbs(g) }] : []),  // PC games only (the helper says which)
+    ...(API && g.sbs ? [{ label: T('Play side by side'), sub: T('Experimental'), ic: svg('wide'), run: () => openSbs(g) }] : []),  // PC games, and emulated games RetroArch plays (the helper says which)
     ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? T('Unhide game') : T('Hide game'), ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -5051,19 +5055,21 @@ function sbsRows() {
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const args = (n, v) => ({ kind: 'row', key: 'sbs-args' + n, ic: icon('keyboard'), label: T('Copy {n} arguments', { n }), value: v ? '' : T('None'), sub: v || T('Added after the program’s own, for example -windowed'),
     act: () => sbsType('args' + n, v, T('Arguments for copy {n} of {title}', { n, title: g.title })) });
+  const emu = d.kind === 'emu';
   return [
-    { kind: 'note', label: T('Experimental. Two copies of the game, one on each half of the screen, to play together through the game’s own LAN or online menu. Nothing is added to the game: the app only starts it twice and places its windows.') },
-    d.kind === 'direct' ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Started twice, straight from {path}', { path: d.exe }) }
+    { kind: 'note', label: emu ? T('Experimental. The game twice in RetroArch, one on each half of the screen: player 1 on the first controller, player 2 on the second. Each plays a game of their own.')
+      : T('Experimental. Two copies of the game, one on each half of the screen, to play together through the game’s own LAN or online menu. Nothing is added to the game: the app only starts it twice and places its windows.') },
+    emu ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Copy 2 keeps its saves and save states in a folder of its own, so copy 1’s saves are never written over') }
+    : d.kind === 'direct' ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Started twice, straight from {path}', { path: d.exe }) }
       : { kind: 'row', key: 'sbs-exe', ic: icon('pad'), label: T('Program'), value: d.name || T('Choose'), warn: !!d.problem,
         sub: d.problem || (d.exe ? T('Both copies start straight from {path}, since a second copy can’t open through {store}', { path: d.exe, store: d.store })
           : T('{store} starts this game, and a second copy can’t open that way. Choose the game’s program once: both copies then start straight from it', { store: d.store })), act: sbsProgram },
-    args(1, d.args1),
-    args(2, d.args2),
+    ...(emu ? [] : [args(1, d.args1), args(2, d.args2)]),
     { kind: 'row', key: 'sbs-layout', ic: icon('wide'), label: T('Layout'), cur: d.layout, set: v => sbsSet({ field: 'layout', value: v }),
       choices: [{ value: 'lr', label: T('Left and right') }, { value: 'tb', label: T('Top and bottom') }], sub: d.layout === 'tb' ? T('Copy 1 at the top, copy 2 at the bottom') : T('Copy 1 on the left, copy 2 on the right') },
     { kind: 'row', key: 'sbs-bg', ic: icon('controllers'), label: T('Keep reading controllers in the background'), value: onOff(d.background),
       sub: T('Both copies get SDL’s setting for it, so a game made with SDL still reads its controller while the other copy has the focus'), act: () => sbsSet({ field: 'background', value: !d.background }) },
-    { kind: 'info', ic: icon('info'), label: T('How it works'), sub: T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
+    { kind: 'info', ic: icon('info'), label: T('How it works'), sub: emu ? T('RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.') : T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
     { kind: 'row', key: 'sbs-start', ic: ICON_PLAY, primary: true, label: d.step || (d.running ? T('Playing side by side') : T('Start side by side')), hint: d.step ? undefined : d.running ? T('Resume') : T('Start'),
       sub: d.step ? T('Each copy has up to {n} seconds to open its window', { n: 25 }) : d.running ? T('Brings copy 1 back to the front. Close the game as usual: both copies close') : T('Starts the first copy, then the second, and puts one on each half of this screen'),
       act: () => d.step ? null : d.running ? resumeGame(g) : sbsSet({}, '/api/sidebyside/start') },

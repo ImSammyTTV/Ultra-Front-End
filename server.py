@@ -11534,9 +11534,12 @@ def sbs_case_text(case):
 
 def sbs_kind(g):
     """"direct" for a PC game this app starts as its own program (.exe), "store" for one a store's launcher starts (a link,
-    or a launcher program that hands over): the person chooses its program once. "" where side by side isn't offered:
-    emulated and cloud entries, folders, web pages, files Windows opens, games not installed."""
+    or a launcher program that hands over): the person chooses its program once. "emu" for an emulated game RetroArch
+    plays: two RetroArch windows, each with a controller of its own (sbs_emu_cmds). "" where side by side isn't offered:
+    other emulators, cloud entries, folders, web pages, files Windows opens, games not installed."""
     L = g.get("launch") or {}
+    if g.get("source") == "Emulators" and L.get("type") == "emu":
+        return "emu" if "retroarch" in os.path.basename(L.get("emu") or "").lower() and L.get("rom") else ""
     if g.get("source") in ("Emulators", "Cloud") or g.get("group") == "Cloud" or g.get("isFolder") or not g.get("installed", True):
         return ""
     if L.get("type") == "exe" and not L.get("handoff"):
@@ -11601,12 +11604,61 @@ def sbs_program(g, o):
     return o["exe"], [], os.path.dirname(o["exe"])
 
 
+def sbs_emu_cfg(n):
+    """The config RetroArch adds for copy n (1 or 2) of a side by side start, over everything else it reads: windowed, still
+    running while the other window has the focus, and its own settings never saved. Copy 1 plays with the first controller
+    and the usual saves; copy 2 with the second controller, and saves and save states in a folder of its own (made here),
+    so it never writes over copy 1's. Nothing else is changed: these are RetroArch's own documented settings, for this start."""
+    folder = os.path.join(DATA, "sidebyside")
+    os.makedirs(folder, exist_ok=True)
+    text = ('video_fullscreen = "false"\npause_nonactive = "false"\nconfig_save_on_exit = "false"\n'
+            f'input_player1_joypad_index = "{n - 1}"\n')
+    if n == 2:
+        pid = PROFILE["id"] or "main"
+        saves, states = (os.path.join(folder, "copy2-" + safe_name(pid), k) for k in ("saves", "states"))
+        os.makedirs(saves, exist_ok=True)
+        os.makedirs(states, exist_ok=True)
+        text += (f'savefile_directory = "{saves}"\nsavestate_directory = "{states}"\n'
+                 'savefiles_in_content_dir = "false"\nsavestates_in_content_dir = "false"\n')
+    path = os.path.join(folder, f"retroarch-copy{n}.cfg")
+    write_text(path, text)
+    return path
+
+
+def sbs_emu_cmds(g):
+    """Both copies' commands for an emulated game: its usual RetroArch start (core, BIOS folder, the profile's saves, the
+    game's extra arguments) without full screen, each with its own config added last (sbs_emu_cfg). A game whose archive
+    has to be unpacked first is played once the usual way before."""
+    L, rom = g["launch"], g["launch"]["rom"]
+    if not os.path.exists(L.get("emu") or ""):
+        raise ValueError(T("The emulator for {system} is missing. Choose it again in Settings › Systems.", system=g.get("system") or T("this console")))
+    if not os.path.exists(rom):
+        raise ValueError(T("{name} isn't there any more", name=os.path.basename(rom)))
+    try:
+        apply_bios(g.get("system"), wait=False)
+    except Exception:
+        log_error()
+    base = [a for a in launch_args(g, L, rom) if a not in ("-f", "--fullscreen")]
+    base += launch_extra(g, [L["emu"], *base])
+    cmds = []
+    for n in (1, 2):
+        args, cfg = list(base), sbs_emu_cfg(n)
+        at = next((i for i, a in enumerate(args) if a == "--appendconfig" and i + 1 < len(args)), None)
+        if at is not None:  # RetroArch reads several, split by |, each over the last: this one wins
+            args[at + 1] += "|" + cfg
+        else:
+            i = args.index(rom) if rom in args else len(args)
+            args[i:i] = ["--appendconfig", cfg]
+        cmds.append([L["emu"], *args])
+    return cmds
+
+
 def sbs_view(game_id):
     g = STATE["byId"].get(game_id)
     if not g or not sbs_kind(g):
         raise ValueError(T("Game not found"))
     o, kind, entry = sbs_all().get(game_id, {}), sbs_kind(g), SBS.get(game_id) or {}
-    exe = g["launch"]["exe"] if kind == "direct" else o.get("exe", "")
+    exe = g["launch"]["exe"] if kind == "direct" else g["launch"]["emu"] if kind == "emu" else o.get("exe", "")
     problem = "" if not exe else sbs_problem(exe) if kind == "store" else "" if os.path.isfile(exe) else T("The selected program is missing. Change app location from the game menu.")
     last = o.get("last")
     return {"kind": kind, "store": (g.get("source") or g.get("group") or "") if kind == "store" else "", "exe": exe, "name": os.path.basename(exe), "problem": problem or "",
@@ -11864,8 +11916,12 @@ def sbs_start(game_id):
     if not g or not sbs_kind(g):
         raise ValueError(T("Game not found"))
     o = sbs_all().get(game_id, {})
-    exe, args, cwd = sbs_program(g, o)
-    cmds = [[exe, *args, *launch_arg_list(o.get(k, ""))] for k in ("args1", "args2")]  # separate items, never through a shell
+    if sbs_kind(g) == "emu":
+        cmds = sbs_emu_cmds(g)
+        cwd = os.path.dirname(cmds[0][0])
+    else:
+        exe, args, cwd = sbs_program(g, o)
+        cmds = [[exe, *args, *launch_arg_list(o.get(k, ""))] for k in ("args1", "args2")]  # separate items, never through a shell
     running = RUNNING.get(game_id)
     with SBS_LOCK:
         if game_id in SBS or game_id in RUN_NOW or game_id in LAUNCHING or (running and game_tree(running.pid)) or game_id in paused_games():

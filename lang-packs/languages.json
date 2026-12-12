@@ -76,17 +76,17 @@
    "code": "fr",
    "name": "Français",
    "english": "French",
-   "size": 209269,
-   "sha256": "d192b58d32c0f061af7acbe6d427c3960565e45496acc457b133c23f3dafeb97",
-   "texts": 2275
+   "size": 210237,
+   "sha256": "990ccb5871f5247605d7866cbc5638766f605527d9ec8b69da06184b87c13bef",
+   "texts": 2278
   },
   {
    "code": "de",
    "name": "Deutsch",
    "english": "German",
-   "size": 205513,
-   "sha256": "d3d62491d6c6a8e7f2b775fcdc2cb86b4387fe2ffdb05d35cf0a10012231c35d",
-   "texts": 2275
+   "size": 206468,
+   "sha256": "6df2f1010478ef2c491f7f2513cabe85f7014c400cd4af85f6ff4854e2f62930",
+   "texts": 2278
   },
   {
    "code": "el",
@@ -172,9 +172,9 @@
    "code": "pt-BR",
    "name": "Português (Brasil)",
    "english": "Portuguese (Brazil)",
-   "size": 201032,
-   "sha256": "6da97e2de32a1be358eb3f1942cd610f5075855fa8d2d59fb373f4081bd2d495",
-   "texts": 2275
+   "size": 201955,
+   "sha256": "021b6366217151b0f5e1997a91f389bda4dadea02f6339509ac475abc2f9fddf",
+   "texts": 2278
   },
   {
    "code": "pt-PT",
@@ -212,9 +212,9 @@
    "code": "es",
    "name": "Español",
    "english": "Spanish",
-   "size": 203182,
-   "sha256": "5344d482a1875fd946cf52d113f37897bdb123fa4ac3045b6c39e086ccf1cc44",
-   "texts": 2275
+   "size": 204110,
+   "sha256": "a67c815e64e0cdd56715b23104ecb0d067d1235625ec5a93f0a725f1c755f826",
+   "texts": 2278
   },
   {
    "code": "sv",

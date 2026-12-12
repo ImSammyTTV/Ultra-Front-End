@@ -1048,6 +1048,10 @@ body .tile.sel[data-float] {
    panels slide into place without changing transparency, so it looks the same from the first frame. */
 #details { opacity: 1; visibility: hidden; transition: none; }
 body.details-open #details { visibility: visible; }
+/* Closing: the page fades out on top, and the home screen is there at once beneath it (fading the home screen in instead
+   showed its buttons without their blur until it was fully shown) */
+body.details-closing #details { visibility: visible; opacity: 0; transition: opacity .4s ease; }
+body.details-closing :is(main, footer) { transition: none; }
 .d-left, .d-right { opacity: 1; }
 .d-left { transform: translateX(-2.4vw); transition: transform .7s var(--ease); }
 .d-right { transform: translateX(2.4vw); transition: transform .7s var(--ease); }
