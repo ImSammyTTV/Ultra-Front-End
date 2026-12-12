@@ -230,7 +230,7 @@ function gameRows() {
     ...(g.savestate ? [stay('savestate', 'download', T('Save state'), T('State saved')), stay('loadstate', 'upload', T('Load state'), T('State loaded'))] : []),
     leave('screenshot', 'image', T('Take screenshot')), leave('record', 'record', g.recording ? T('Stop recording') : T('Record video')),
     ...(g.pause ? [leave('pause', 'pause', T('Pause game'))] : []),
-    leave('frontend', 'home', T('Go to Ultra Front End')),
+    leave('frontend', 'home', T('Go to Home menu')),
     { id: 'game-close', ic: 'close', warn: true, label: SP.confirm === 'game-close' ? T('Select again to close') : T('Close game'), run: () => {
       if (SP.confirm === 'game-close') return QA_HOST.leave('close');
       SP.confirm = 'game-close'; renderSys();  // armed for 4 seconds, or until the highlight moves off it
