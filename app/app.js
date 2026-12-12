@@ -5445,12 +5445,17 @@ const ROW_SCENES = [[/start with windows|sign in to windows|full-screen mode hom
   [/installed steam|rescan|^connect |^\+ add|set up a roms|find installed emulators|^(ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'],
   [/home layout/i, 'layout'], [/dim when idle|^outro$/i, 'dim'], [/platform icons|^(previous|next) tab$/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds|theme music/i, 'sound'],
   [/^performance overlay|show in games/i, 'perf'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'], [/^your name$|^save name$|profile icon|profile pin/i, 'name'], [/time zone|^weather$/i, 'clock'],
-  [/^language$|what can wake|^(select|back|second action|page up|page down)$|swap select|full-screen game art/i, 'home']];
-const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'lib', pad: 'qa', artwork: 'badge' };
+  [/back up pc game saves|backups kept|find save folders|backups folder|^game saves$|^pc game saves$|emulator settings|back up settings|restore settings|include account sign-ins|^your data$/i, 'saves'],
+  [/^play stats$/i, 'stats'], [/^(steam|epic games launcher|gog galaxy|rockstar games launcher|geforce now|xbox cloud gaming|ps remote play)$/i, 'launch'], [/check for emulator updates|^version /i, 'awake'],
+  [/controller tester|reset buttons/i, 'padtest'], [/review scores|score$|^steam reviews$/i, 'detail'], [/find artwork|^steamgriddb$|^artwork and info$|full-screen game art/i, 'art'], [/^bambu lab$/i, 'clock'], [/setup guide/i, 'boot'],
+  [/^language$|what can wake|^(select|back|second action|page up|page down)$|swap select|add-ons folder|trademarks|licences|^helper$|windows and drivers|device manager/i, 'home']];
+// a row with no scene of its own shows its page's, and failing that its category's
+const VIEW_SCENES = { steam: 'lib', epic: 'lib', ra: 'lib', itad: 'lib', gog: 'lib', sgdb: 'art', avatar: 'name', timezone: 'clock', scores: 'detail', 'add-system': 'tabs', wake: 'home', downloads: 'awake', homeapp: 'boot' };
+const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'lib', systems: 'tabs', pad: 'qa', artwork: 'art', hidden: 'notinst', addons: 'clock', about: 'home' };
 const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt']);
 const PV = { css: null, timer: 0 };
 function rowPreview(it, ic, cat) {
-  let scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] : CAT_SCENES[cat];
+  let scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] || VIEW_SCENES[P.view] || CAT_SCENES[catOf(P.view)] : CAT_SCENES[cat];
   if (scene === 'layout' && SH.on) scene = 'home';
   return `<span class="ph-stage"${scene ? ` data-scene="${scene}"` : ''}><span class="pv-big">${ic}</span></span>`;
 }
@@ -5503,6 +5508,34 @@ async function mountPreview(st) {
     let k = 0; if (ts.length > 1) PV.timer = setInterval(() => { const w = Math.min(5, ts.length - from), j = from + (w - 1 - Math.abs(++k % (2 * w - 2 || 1) - (w - 1)));
       ts.forEach((t, i) => t.classList.toggle('sel', i === j)); if (!host.isConnected) clearInterval(PV.timer); }, 1100);
   }
+  if (scene === 'launch') {  // the real launching screen, for the game on the home row, coming up and going again
+    const L = $('#launch').cloneNode(true); L.classList.remove('on');
+    L.querySelector('.lbg').style.backgroundImage = g?.cover ? `url("${g.cover}")` : 'none';
+    const logo = L.querySelector('.llogo'); if (g?.cover) { logo.src = g.cover; logo.style.display = 'inline'; } else logo.remove();
+    L.querySelector('.lt').textContent = g?.title || ''; L.querySelector('.lh').textContent = ''; L.querySelector('.ln').textContent = '';
+    pvs.appendChild(L);
+    let k = 0; PV.timer = setInterval(() => { L.classList.toggle('on', ++k % 10 >= 2 && k % 10 < 8); if (!host.isConnected) clearInterval(PV.timer); }, 500);
+  }
+  if (scene === 'detail' || scene === 'art') {  // the real game page, filled in for the game on the home row
+    const D2 = $('#details').cloneNode(true), known = D.game?.id === g?.id ? D.data : null;
+    D2.querySelector('.d-hero').innerHTML = g?.cover ? `<div class="xf" style="position:absolute;inset:0;background:url(&quot;${esc(g.cover)}&quot;) center 30%/cover no-repeat"></div>` : '';
+    D2.querySelector('.d-logo').innerHTML = `<h1>${esc(g?.title || '')}</h1>`;
+    D2.querySelector('.d-meta').innerHTML = `<span class="d-mt">${esc([g?.system || g?.group, ...(g?.genres || []).slice(0, 3)].filter(Boolean).join('   ·   '))}</span><span class="d-mc good">${known?.metacritic || '··'}<small>Metacritic</small></span>`;
+    D2.querySelector('.d-desc').textContent = known?.description || '';
+    D2.querySelector('.d-stats').innerHTML = [[N('Playtime'), fmtTime(g?.minutes || 0)], [N('Last played'), fmtDate(g?.lastPlayed)]].map(([k, v]) => `<div class="d-stat"><b>${esc(v)}</b><span>${Tv(k)}</span></div>`).join('');
+    D2.querySelector('.d-actions').innerHTML = `<div class="d-btn primary sel"><span>${T('Play')}</span></div>`;
+    for (const c of ['.d-shots', '.d-news', '.d-dlnote']) { const e = D2.querySelector(c); if (e) e.innerHTML = ''; }
+    pvs.appendChild(D2); pvs.classList.add('details-open');
+  }
+  if (scene === 'stats') {  // the games played most, from the real play time
+    const top = LIB.filter(x => x.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 5), max = top[0]?.minutes || 1;
+    extra += `<div class="pvx-stats">${top.map((x, i) => `<div class="pvx-stat" style="--i:${i};--w:${Math.max(6, Math.round(x.minutes / max * 100))}%">${x.cover ? `<img src="${esc(x.cover)}" alt="">` : ''}<span><i></i></span><b>${esc(fmtTime(x.minutes))}</b></div>`).join('')}</div>`;
+  }
+  if (scene === 'saves') {
+    const day = k => new Date(Date.now() - k * 864e5).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'short' });
+    extra += `<div class="pvx-saves">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<div>${[0, 1, 2].map(k => `<div class="pvx-save" style="--i:${k + 1}">${ic}<span>${esc(day(k))}</span></div>`).join('')}</div></div>`;
+  }
+  if (scene === 'padtest') extra += `<div class="pvx-pad">${icon('pad')}<div class="pvx-keys">${['a', 'b', 'x', 'y'].map((b, i) => `<b style="--i:${i}">${btn(b)}</b>`).join('')}</div></div>`;
   if (scene === 'duck' || scene === 'sound') extra += `<div class="pvx-bars">${n(7)}</div>`;
   if (scene === 'dnd') extra += `<div class="pvx-note"><b></b><i></i><i></i></div><div class="pvx-chip">${ic}</div>`;
   if (scene === 'perf' || scene === 'perfhome') extra += `<div class="pvx-hud"><b>118</b><span>FPS</span><i></i><b>41%</b><span>CPU</span><i></i><b>63%</b><span>GPU</span></div>`;
