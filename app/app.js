@@ -3166,7 +3166,7 @@ $('#quick').addEventListener('click', e => {
 });
 
 // ---------- Downloads and Friends pages ----------
-const HUB = { open: false, kind: '', i: 0, items: [], error: '', timer: 0, loading: false };
+const HUB = { open: false, kind: '', i: 0, items: [], error: '', timer: 0, loading: false, yr: null };  // yr: Play Stats' Your year view
 const gb = n => fixed(n / 1073741824, n > 10737418240 ? 0 : 1) + ' GB';
 function statsItems() {
   return LIB.filter(g => !g.hidden && g.minutes).sort((a, b) => b.minutes - a.minutes).slice(0, 40)
@@ -3175,15 +3175,15 @@ function statsItems() {
 async function openHub(kind) {
   clearTimeout(HUB.timer);  // a Friends or Downloads refresh still pending would otherwise run as 'stats'
   if (kind === 'stats') {
-    Object.assign(HUB, { open: true, kind, i: 0, items: statsItems(), error: '', loading: false });
+    Object.assign(HUB, { open: true, kind, i: 0, items: statsItems(), error: '', loading: false, yr: null });
     document.body.classList.add('hub-open'); tick(600, .07);
     return renderHub();
   }
   if (!API) return toast(T('Start the frontend with Start Frontend.bat first'));
-  Object.assign(HUB, { open: true, kind, i: 0, items: [], error: '', loading: true });
+  Object.assign(HUB, { open: true, kind, i: 0, items: [], error: '', loading: true, yr: null });
   document.body.classList.add('hub-open'); tick(600, .07); renderHub(); refreshHub();
 }
-function closeHub() { HUB.open = false; clearTimeout(HUB.timer); document.body.classList.remove('hub-open'); tick(420, .06); }
+function closeHub() { HUB.open = false; HUB.yr = null; clearTimeout(HUB.timer); document.body.classList.remove('hub-open'); tick(420, .06); }
 async function refreshHub() {
   const kind = HUB.kind;
   let r, error = '';
@@ -3210,9 +3210,53 @@ function renderHub() {
   $('#hubpage h1').textContent = friends ? T('Friends') : stats ? T('Play Stats') : T('Downloads');
   $('#hubpage .np-sub').textContent = stats ? T('{hours} hours across {n} games', { hours: Math.round(total / 60).toLocaleString(LOC('en-US')), n: played.length })
     : friends ? (HUB.items.length ? T('{n} online of {total}', { n: on, total: HUB.items.length }) : T('Your Steam friends')) : HUB.items.length ? T('Press {button} to pause, resume or reorder them in Steam', { button: btn('a') }) : T('Steam downloads and games being unpacked');
-  $('#hubpage .hub-grid').innerHTML = HUB.items.map(hubRow).join('')
+  if (stats && HUB.yr) $('#hubpage .np-sub').innerHTML = yearHead(HUB.yr);
+  $('#hubpage .hub-grid').innerHTML = stats && HUB.yr ? yearHTML(HUB.yr) : HUB.items.map(hubRow).join('')
     || `<div class="d-empty">${esc(HUB.loading ? T('Loading…') : HUB.error || (friends ? T('No friends to show.') : stats ? T('Play a game and it will show up here.') : T('Nothing is downloading.')))}</div>`;
   hubFocus();
+}
+// Play Stats › Your year: Y opens it; LB/RB (or left and right) step through the years with play; B goes back to the list.
+// The helper does the counting (/api/stats/year, on the profile's time zone) and sends the numbers.
+async function openYear(y) {
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat first'));
+  const Y = HUB.yr = { y: y || 0, years: HUB.yr?.years || [], data: null, loading: true, error: '' };
+  renderHub();
+  try { Y.data = await api('/api/stats/year' + (y ? '?y=' + y : '')); Y.y = Y.data.year; Y.years = Y.data.years; }
+  catch (e) { Y.error = /404/.test(e.message) ? T('This needs the latest frontend update.') : e.message; }
+  Y.loading = false;
+  if (HUB.yr === Y) renderHub();
+}
+function yearStep(d) {
+  const Y = HUB.yr, n = Y?.years[Y.years.indexOf(Y.y) + d];
+  if (n && !Y.loading) { tick(700, .03); openYear(n); }
+}
+const hubBack = () => { if (!HUB.yr) return closeHub(); HUB.yr = null; tick(420, .06); renderHub(); };
+// "Your year  LB 2026 RB": the year being shown, with the buttons that step to the years either side
+function yearHead(Y) {
+  const i = Y.years.indexOf(Y.y), arrow = (k, on, n) => `<span class="yr-arrow${on ? '' : ' off'}" data-d="${n}">${btn(k)}</span>`;
+  return esc(T('Your year')) + (Y.y ? `<span class="yr-head">${arrow('lb', i > 0, -1)}<b>${Y.y}</b>${arrow('rb', i >= 0 && i < Y.years.length - 1, 1)}</span>` : '');
+}
+function yearHTML(Y) {
+  const d = Y.data;
+  if (!d) return `<div class="yr"><div class="d-empty">${esc(Y.loading ? T('Loading…') : Y.error)}</div></div>`;
+  const note = `<div class="d-empty">${esc(T('Only play time recorded by this app is counted. Steam’s own total play time has no dates, so it is not in here.'))}</div>`;
+  if (!d.total) return `<div class="yr"><div class="d-empty">${esc(T('Nothing played in {year} yet', { year: d.year }))}</div>${note}</div>`;
+  const dur = s => fmtTime(Math.max(1, Math.round(s / 60))), pct = f => T('{n}%', { n: Math.round(f * 100) }), best = a => a.indexOf(Math.max(...a));
+  const day = n => new Date(2024, 0, 1 + n).toLocaleDateString(LOC('en-US'), { weekday: 'long' }), mon = n => new Date(2024, n, 1).toLocaleDateString(LOC('en-US'), { month: 'short' });
+  const part = [T('Morning'), T('Afternoon'), T('Evening'), T('Night')], name = g => g.title || T('A game no longer in your library');
+  const card = (v, l, sub) => `<div class="yr-card"><b>${esc(v)}</b><span>${esc(l)}</span><small>${esc(sub || '')}</small></div>`;
+  const fact = (l, v) => v ? `<div class="yr-fact"><small>${esc(l)}</small><span>${esc(v)}</span></div>` : '';
+  const top = Math.max(...d.months), hot = best(d.months), ST = { Emulators: T('Emulators') };
+  return `<div class="yr">
+    <div class="yr-cards">${card(dur(d.total), T('Time played'))}${card(fixed(d.games), T('Games played'))}${card(fixed(d.days), T('Days played'))}
+      ${card(dur(d.longest?.seconds || 0), T('Longest session'), d.longest && name(d.longest))}${card(Tn(d.streak, '{n} day', '{n} days'), T('Longest streak'))}</div>
+    <div class="yr-cols"><div class="yr-box"><h3>${esc(T('Most played'))}</h3>${d.top.map(g => `<div class="yr-game"><div class="hub-art">${g.cover ? `<img src="${esc(g.cover)}" alt="">` : icon('pad')}</div>
+        <div class="hub-text"><div class="hub-name">${esc(name(g))}</div><div class="hub-sub">${esc(dur(g.seconds))} · ${esc(pct(g.share))}</div><div class="hub-bar"><i style="width:${Math.round(g.share * 100)}%"></i></div></div></div>`).join('')}</div>
+      <div class="yr-side"><div class="yr-box"><h3>${esc(T('Time per month'))}</h3><div class="yr-months">${d.months.map((m, k) => `<div class="yr-m${k === hot ? ' hot' : ''}"><div class="yr-bar"><i style="height:${top ? Math.round(m / top * 100) : 0}%"></i></div><span>${esc(mon(k))}</span></div>`).join('')}</div></div>
+        <div class="yr-box"><div class="yr-facts">${fact(T('Most played day'), day(best(d.weekdays)))}${fact(T('Most played time of day'), part[best(d.parts)])}${fact(T('First game of the year'), d.first && name(d.first))}${fact(T('Newest addition played'), d.newest && name(d.newest))}</div>
+          ${d.sources.length ? `<h3>${esc(T('Where you played'))}</h3><div class="yr-split">${d.sources.map(r => `<i style="flex:${r.seconds}"></i>`).join('')}</div>
+            <div class="yr-key">${d.sources.slice(0, 4).map(r => `<span>${esc(ST[r.name] || r.name)} ${esc(pct(r.share))}</span>`).join('')}</div>` : ''}</div></div></div>
+    ${note}</div>`;
 }
 const hubConnects = () => HUB.kind === 'friends' && !HUB.items.length && !HUB.loading;  // no friends to show: A goes to Steam's account page
 function hubFocus() {
@@ -3220,6 +3264,7 @@ function hubFocus() {
   $('#hubpage .hub-row.sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function hubMove(dx, dy) {
+  if (HUB.yr) return dx ? yearStep(dx) : $('#hubpage .hub-grid').scrollBy({ top: dy * innerHeight * .2, behavior: 'smooth' });  // (the year view has no rows)
   const rows = [...document.querySelectorAll('#hubpage .hub-row')], cols = rows.filter(e => e.offsetTop === rows[0]?.offsetTop).length || 1;  // 1-3 by screen shape
   const n = clamp(HUB.i + dx + dy * cols, 0, Math.max(0, HUB.items.length - 1));
   if (n !== HUB.i) { HUB.i = n; tick(700, .03); hubFocus(); }
@@ -3234,6 +3279,7 @@ async function messageFriend(f) {
   catch (e) { toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
 }
 function hubOpen() {
+  if (HUB.yr) return;
   if (hubConnects()) return connectSteam();
   if (HUB.kind === 'friends') { const f = HUB.items[HUB.i]; return f && openFriendMenu(f); }
   // Steam has no way for another app to pause or reorder one download: its own Downloads page does that
@@ -3242,7 +3288,7 @@ function hubOpen() {
   if (!g) return;
   closeHub(); openDetails(g);
 }
-$('#hubpage').addEventListener('click', e => { const r = e.target.closest('.hub-row'); if (r) { HUB.i = +r.dataset.i; hubFocus(); hubOpen(); } else if (e.target.closest('.d-empty') && hubConnects()) connectSteam(); });
+$('#hubpage').addEventListener('click', e => { const a = e.target.closest('.yr-arrow'); if (a) return yearStep(+a.dataset.d); const r = e.target.closest('.hub-row'); if (r) { HUB.i = +r.dataset.i; hubFocus(); hubOpen(); } else if (e.target.closest('.d-empty') && hubConnects()) connectSteam(); });
 
 // ---------- Quick Access: the Steam button (double-press or hold) or View, on the frontend ----------
 const SP = { open: false, i: 0, rows: [], volume: null, muted: false, song: null, active: 0, p: 0, m: 1, confirm: null, battery: null, friends: '' };
@@ -3752,6 +3798,7 @@ function panelItems() {
     { kind: 'row', label: T('Save name'), act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast(T('Name saved')); renderPanel(); }) },
     { kind: 'row', label: T('Profile icon'), sub: T('Pick an icon or your own picture'), value: T('Change'), act: () => setView('avatar') },
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
+    { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
     { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.') },
     ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
@@ -5107,7 +5154,8 @@ function input(action) {
     : SR.open
       ? kb
     : HUB.open
-      ? { up: () => hubMove(0, -1), down: () => hubMove(0, 1), left: () => hubMove(-1, 0), right: () => hubMove(1, 0), ok: hubOpen, back: closeHub }
+      ? { up: () => hubMove(0, -1), down: () => hubMove(0, 1), left: () => hubMove(-1, 0), right: () => hubMove(1, 0), ok: hubOpen, back: hubBack,
+          prevTab: () => HUB.yr && yearStep(-1), nextTab: () => HUB.yr && yearStep(1), options: () => HUB.kind === 'stats' && !HUB.yr && openYear() }
     : LP.open
       ? { up: () => lpMove(0, -1), down: () => lpMove(0, 1), left: () => lpMove(-1, 0), right: () => lpMove(1, 0), ok: lpOpen, back: closeLibraryPage,
           prevTab: () => lpCat(-1), nextTab: () => lpCat(1), options: lpMenu, alt: lpSort }
@@ -5144,7 +5192,8 @@ function hintsFor() {
     return [ok(a), ...(spotting() && n ? [['x', T('Compare')]] : []), ...(store ? [y(T('Search'))] : []), tabs(T('Tabs')), back()];
   }
   if (SR.open) return kb();
-  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), back()];
+  if (HUB.open && HUB.yr) return [tabs(T('Year')), back()];
+  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), ...(HUB.kind === 'stats' ? [y(T('Your year'))] : []), back()];
   if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? T('Sort') : T('Search')) : LP.zone === 'cats' ? T('Browse') : T('Open')), ...(LP.zone === 'grid' && lpGame() ? [y(T('Menu'))] : []), x(T('Sort')), tabs(T('Category')), back()];
   if (AL.open) return [...(albumItems().length ? [ok(T('Open')), y(T('More'))] : []), tabs(T('Views')), back()];
   if (D.open) {
