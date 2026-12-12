@@ -2107,8 +2107,14 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 .pl-art { width: 100%; height: auto; aspect-ratio: 460 / 215; }  /* (Steam's header shape: edge to edge, nothing cut) */
 .pr-art { width: 30vh; height: 14vh; }
 .pl-art::before, .pl-art::after, .pr-art::before, .pr-art::after { content: ""; position: absolute; inset: 0; background: inherit; }
-.pl-art::before, .pr-art::before { inset: -3vh; filter: blur(2.4vh) brightness(.55) saturate(1.3); }
-.pl-art::after, .pr-art::after { background-color: transparent; background-size: contain; }
+.pl-art, .pr-art { --fx: 100%; --fy: 100%; --fex: 0px; --fey: 0px; }  /* how much of the box the picture covers, and how far its edges fade (set by artFit) */
+.pl-art::before, .pr-art::before { inset: -3vh; filter: blur(2.4vh) brightness(.78) saturate(1.25); }
+.pl-art::after, .pr-art::after { background-color: transparent; background-size: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent calc(50% - var(--fx) / 2), #000 calc(50% - var(--fx) / 2 + var(--fex)), #000 calc(50% + var(--fx) / 2 - var(--fex)), transparent calc(50% + var(--fx) / 2)),
+    linear-gradient(180deg, transparent calc(50% - var(--fy) / 2), #000 calc(50% - var(--fy) / 2 + var(--fey)), #000 calc(50% + var(--fy) / 2 - var(--fey)), transparent calc(50% + var(--fy) / 2));
+  mask-image: linear-gradient(90deg, transparent calc(50% - var(--fx) / 2), #000 calc(50% - var(--fx) / 2 + var(--fex)), #000 calc(50% + var(--fx) / 2 - var(--fex)), transparent calc(50% + var(--fx) / 2)),
+    linear-gradient(180deg, transparent calc(50% - var(--fy) / 2), #000 calc(50% - var(--fy) / 2 + var(--fey)), #000 calc(50% + var(--fy) / 2 - var(--fey)), transparent calc(50% + var(--fy) / 2));
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
 .pr-head { margin-bottom: 1.2vh; }
 /* a shop's own icon covers its initials once it arrives */
 .shop-logo { position: relative; overflow: hidden; }

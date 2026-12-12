@@ -2413,6 +2413,25 @@ function getAhead(items) {
   while (AHEAD.busy < 3 && AHEAD.queue.length) { AHEAD.busy++; next(); }
 }
 let sideTimer = 0;
+// A picture that doesn't fill its box (a square or tall one in a wide box) sits on a blurred copy of itself, and its own
+// edges fade into that copy instead of ending in a straight line. The box is told how much of it the picture covers.
+const ART_SHAPE = new Map();  // picture -> its width / height, once it has loaded (0 if it can't be)
+function artFit() {
+  document.querySelectorAll('#newspage :is(.pl-art, .pr-art)').forEach(e => {
+    const url = (e.style.backgroundImage.match(/url\("?(.*?)"?\)/) || [])[1];
+    if (!url || url === 'undefined' || !e.clientHeight) return;
+    if (!ART_SHAPE.has(url)) {
+      ART_SHAPE.set(url, 0);
+      const im = new Image();
+      im.onload = () => { ART_SHAPE.set(url, im.naturalWidth / im.naturalHeight || 0); artFit(); };
+      im.src = url;
+    }
+    const k = ART_SHAPE.get(url) / (e.clientWidth / e.clientHeight);  // under 1: bands at the sides; over 1: above and below
+    const side = k && k < .98, top = k > 1.02;
+    e.style.setProperty('--fx', side ? k * 100 + '%' : '100%'); e.style.setProperty('--fex', side ? '3vh' : '0px');
+    e.style.setProperty('--fy', top ? 100 / k + '%' : '100%'); e.style.setProperty('--fey', top ? '3vh' : '0px');
+  });
+}
 // SteamGridDB's art for the games listed, a few at a time, swapped in as each arrives
 const PART = new Map(), PARTQ = { todo: new Set(), busy: 0 };  // name -> picture, '' when it has none
 function showArt(name, url) {
@@ -2423,6 +2442,7 @@ function showArt(name, url) {
     document.querySelectorAll('#newspage :is(.pl-thumb, .pr-art, .pl-art)').forEach(e => {
       if (was && e.style.backgroundImage.includes(was)) e.style.backgroundImage = `url("${url}")`;
     });
+    artFit();
     if (!was) document.querySelectorAll('#newspage .pr-line').forEach(r => { if (NP.items[+r.dataset.i] === n) r.querySelector('.pl-thumb').style.backgroundImage = `url("${url}")`; });
   }
 }
@@ -2551,6 +2571,7 @@ function drawPriceSide() {
     ${hist?.points?.length && hist.points.every(p => !p[1]) ? '' : `<small>${T('Cheapest price at any shop, month by month')}</small>`}
     ${!hist ? `<p>${T('Loading the graph…')}</p>` : hist.points?.length && hist.points.every(p => !p[1]) ? `<p>${T('Free to play.')}</p>` : hist.points?.length && currency ? priceChart(hist.points, currency) : `<p>${esc(hist.error || T('No price history for this game.'))}</p>`}
     ${priceFacts(info)}`;
+  artFit();
   sideShow();
   if (hist && info) return;
   clearTimeout(sideTimer);  // (not asked while scrolling past)
@@ -2587,6 +2608,7 @@ function renderPrices() {
       const head = n.row === last ? '' : `<h3 class="np-month">${esc(rowName(last = n.row))}</h3>`;
       return head + priceLine(n, i);
     }).join('') + '</div><aside class="pl-side"></aside>';
+  artFit();
   newsFocus();
   if (p && !off) { getAhead(NP.items); priceArt(); }
   if (p && !off && !d) {
