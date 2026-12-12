@@ -100,6 +100,7 @@ const ICONS = {
   eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3 3.6M6.6 7.6C4.2 9.2 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   eye: '<path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
@@ -131,6 +132,7 @@ try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { ta
 const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
+const UI_SCALES = Array.from({ length: Math.round((SCALE.max - SCALE.min) / SCALE.step) + 1 }, (_, i) => Math.round((SCALE.min + i * SCALE.step) * 100) / 100);
 const uiScale = () => S.uiScale ?? 1;
 const applyScale = () => document.documentElement.style.setProperty('--scale', uiScale());
 applyScale();
@@ -1171,12 +1173,14 @@ let sysStamp = 0;
 // small pill in the corner, to keep browsing; the library reloads once, when the scan is done.
 const SC = { polling: false, shown: false, mini: false };
 const SC_PHASE = { games: T('Reading your games'), covers: T('Finding covers') };
+const ACT = { scan: null, work: null, seen: {} };  // what the helper is busy with, for the status line (see statusDraw)
 function scanTick() {
   if (SC.polling) return;
   SC.polling = true;
   const step = async () => {
     let p;
     try { p = await api('/api/scan'); } catch { p = { active: false }; }
+    ACT.scan = p.active ? p : null;
     if (!p.active) { SC.polling = false; scanHide(); return watchLibrary(); }
     scanShow(p);
     setTimeout(step, 400);
@@ -1212,6 +1216,7 @@ async function watchLibrary() {
   try { r = await api('/api/ping'); } catch { return; }
   if (r.locked) return lockScreen();
   if (LOCK.on) return location.reload();  // unlocked, or another profile chosen, on another screen
+  setWork(r.work);
   if (r.profile != null && PROFILE.id != null && r.profile !== PROFILE.id) return profileReload();  // another screen chose another profile
   if (r.scan?.active) scanTick();
   // New page files: refresh by itself, but only on the plain home screen so nothing is interrupted
@@ -1228,6 +1233,41 @@ async function watchLibrary() {
   if (D.open) { D.game = LIB.find(x => x.id === D.game.id) || D.game; renderStats(); }
   const added = LIB.filter(g => !before.has(g.id) && !g.hidden);
   if (added.length) toast(added.length === 1 ? T('Added {title}', { title: added[0].title }) : T('Added {n} games', { n: added.length }), 3000);
+}
+
+// ---------- status line ----------
+// A quiet line at the bottom left, opposite the button hints, while the helper works in the background: a library scan (from the scan's
+// own quick poll), and from the ping every few seconds an emulator or launcher being installed or updated, artwork being fetched
+// ("120 / 340") and the list of save locations being downloaded. It isn't shown over a page, a menu, the keyboard, a launch or the
+// intro, and fades like the hints do. Work the ping saw once only isn't shown yet: a picture or two isn't worth a line.
+function setWork(w) {
+  ACT.work = w || null;
+  for (const k of ['install', 'art', 'saveList']) ACT.seen[k] = w?.[k] ? (ACT.seen[k] || 0) + 1 : 0;
+}
+const statusLine = (what, done, total, pct) => total ? T('{what} {done} / {total}', { what, done, total }) : pct != null ? T('{what} {pct}%', { what, pct }) : T('{what}…', { what });
+function statusText() {
+  const w = ACT.work, s = ACT.scan, seen = k => ACT.seen[k] >= 2;
+  if (s && !SC.shown) return statusLine(s.phase === 'covers' ? T('Finding covers') : T('Scanning libraries'), s.done, s.total);  // (the update window says it itself once it has come up)
+  if (w?.install && seen('install')) {
+    const i = w.install;
+    return statusLine(i.update ? T('Updating {name}', { name: i.name }) : T('Installing {name}', { name: i.name }), 0, 0, i.progress != null ? Math.floor(i.progress) : null);
+  }
+  if (w?.art && seen('art')) return statusLine(T('Getting artwork'), w.art.done, w.art.total);
+  if (w?.saveList && seen('saveList')) return T('Downloading the list of save locations…');
+  return '';
+}
+let statusHintW = -1;
+function statusDraw() {
+  const el = $('#status'), text = statusText();
+  const away = INTRO.open || S.busy || PT.open || SC.shown && !SC.mini || [...document.body.classList].some(c => /-open$/.test(c) && c !== 'lib-open');  // Home and the Library only
+  const on = !!text && !away;
+  if (on) {
+    if (text !== el.dataset.text) { el.dataset.text = text; el.lastChild.textContent = text; }
+    // the hints' width is kept free: the line is cut short with an ellipsis before it gets there
+    const bar = $('#hintbar'), w = bar.classList.contains('on') ? Math.ceil(bar.getBoundingClientRect().width / uiScale()) : 0;
+    if (w !== statusHintW) { statusHintW = w; document.documentElement.style.setProperty('--hintw', `${w}px`); }
+  }
+  el.classList.toggle('on', on);
 }
 
 // ---------- game details ----------
@@ -3921,6 +3961,20 @@ function closePanel() {
   document.querySelectorAll('#panel input').forEach(i => i.remove());
 }
 const onOff = v => v ? T('On') : T('Off');
+// A Settings row with several choices declares choices ([{ value, label }]), cur (the value in use) and set(value). Left and right
+// then step through them, stopping at the ends unless wrap is set, and A lists them in the side menu with a tick on cur. Optional:
+// peek(value), what stepping does instead of set (Language only shows its pick until one is chosen from the list); steps: false,
+// for a row that never used left and right (they take you back to the categories). The row's value is cur's label unless it gives its own.
+const withChoices = it => {
+  if (!it.choices) return it;
+  const n = it.choices.length, at = Math.max(0, it.choices.findIndex(c => c.value === it.cur));
+  return { ...it, value: it.value ?? it.choices[at].label, act: () => choiceMenu(it),
+    ...(it.steps === false ? {} : { adjust: dx => { const to = it.wrap ? (at + dx + n) % n : clamp(at + dx, 0, n - 1); if (to !== at) (it.peek || it.set)(it.choices[to].value); } }) };
+};
+function choiceMenu(it) {
+  sysMenu(it.label, it.choices.map(c => ({ label: c.label, ic: c.value === it.cur ? icon('check') : '<svg viewBox="0 0 24 24"></svg>', run: () => it.set(c.value) })));
+  Q.i = Math.max(0, it.choices.findIndex(c => c.value === it.cur)); quickFocus();
+}
 function panelItems() {
   if (P.br) return brItems();
   const d = P.data;
@@ -4259,7 +4313,7 @@ function panelItems() {
   ];
   return [  // general
     { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
-      sub: STARTUP.find(s => s.mode === startupMode(d)).sub, act: () => setStartup(STARTUP[(STARTUP.findIndex(s => s.mode === startupMode(d)) + 1) % STARTUP.length].mode) },
+      sub: STARTUP.find(s => s.mode === startupMode(d)).sub, steps: false, choices: STARTUP.map(s => ({ value: s.mode, label: s.label })), cur: startupMode(d), set: setStartup },
     ...autologonRows(d),
     { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
     { kind: 'row', ic: icon('pad'), label: T('Keep games on screen'), value: onOff(d.options.keepOnScreen),
@@ -4272,15 +4326,15 @@ function panelItems() {
       sub: acc.steam || acc.epic ? T('Owned games from your accounts') : T('Owned games from connected accounts (none connected)'), act: () => setOpt('showUninstalled') },
     { kind: 'row', label: T('Show a game once when you own it on several stores'), value: onOff(d.options.groupCopies),
       sub: T('A game from two stores (Steam and Epic, say) is one tile; its menu has Play from to choose the store'), act: () => setOpt('groupCopies') },
-    // the language: left and right choose, A switches to it (the page starts again in it); kept with this screen's settings
-    { kind: 'row', key: 'lang', ic: icon('globe'), label: T('Language'), value: LANGS.find(l => l[0] === (P.lang || LANG))?.[1] || LANG, sub: (P.lang || LANG) !== LANG ? T('Press {button} to switch to it', { button: btn('a') }) : T('Press left or right to choose'),
-      adjust: dx => { const i = LANGS.findIndex(l => l[0] === (P.lang || LANG)); P.lang = LANGS[(i + dx + LANGS.length) % LANGS.length][0]; tick(760, .05); renderPanel(); }, act: () => setLang(P.lang && P.lang !== LANG ? P.lang : LANGS[(LANGS.findIndex(l => l[0] === LANG) + 1) % LANGS.length][0]) },
+    // the language: left and right pick one (shown in the row), A lists them, and choosing from the list switches to it (the page starts again in it); kept with this screen's settings
+    { kind: 'row', key: 'lang', ic: icon('globe'), label: T('Language'), value: LANGS.find(l => l[0] === (P.lang || LANG))?.[1] || LANG, sub: T('Press left or right, or {button}, to choose', { button: btn('a') }),
+      wrap: true, choices: LANGS.map(([value, label]) => ({ value, label })), cur: P.lang || LANG, peek: v => { P.lang = v; tick(760, .05); renderPanel(); }, set: v => v === LANG ? (P.lang = null, renderPanel()) : setLang(v) },
     { kind: 'row', label: T('UI scale'), value: `${Math.round(uiScale() * 100)}%`, sub: T('Press left or right to make everything bigger or smaller'), bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
-      adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
-    { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), value: ACCENTS.find(a => a[0] === accentId())[1], sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
-      adjust: dx => setAccent(dx), act: () => setAccent(1) },
-    { kind: 'row', label: T('Dim when idle'), value: dimMinutes() ? Tn(dimMinutes(), '{n} minute', '{n} minutes') : T('Off'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
-      adjust: dx => setDim(dx), act: () => setDim(1, true) },
+      choices: UI_SCALES.map(v => ({ value: v, label: `${Math.round(v * 100)}%` })), cur: Math.round(uiScale() * 100) / 100, set: setUiScale },
+    { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
+      wrap: true, choices: ACCENTS.map(([value, label]) => ({ value, label })), cur: accentId(), set: setAccent },
+    { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
+      choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
     { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge !== false), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge === false; save(); buildRow(false); refreshPages(); renderPanel(); } },
     { kind: 'row', label: T('Button hints'), value: onOff(S.hints !== false), sub: T('What the buttons do, at the bottom right of every screen'), act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
@@ -4355,8 +4409,9 @@ function extraRows(d, setup) {
       sub: `PresentMon ${pm.version} · ${{ ready: T('Ready to show in games'), signout: T('Windows gives you the permission at your next sign-in'),
         needed: T('PresentMon needs permission to read frame times') }[pm.rights]}`, act: () => pm.rights === 'needed' ? allowPresentmon() : toast(PM_RIGHTS[pm.rights], 3000) },
     ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: T('Show in games'), value: { off: T('Off'), compact: T('Compact'), full: T('Full') }[pm.mode] || pm.mode[0].toUpperCase() + pm.mode.slice(1),
-      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }),
-      act: () => api('/api/hud', {}).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
+      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }), steps: false,
+      choices: [['off', T('Off')], ['compact', T('Compact')], ['full', T('Full')]].map(([value, label]) => ({ value, label })), cur: pm.mode,
+      set: v => api('/api/hud', { mode: v }).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
     ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: T('Give permission'), value: T('Allow'), act: allowPresentmon,
       sub: T('Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in') }] : []),
     ...(setup ? [] : [{ kind: 'row', key: 'pm-rm', warn: rm, label: T('Remove the performance overlay'), sub: rm ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Deletes PresentMon from the data folder'),
@@ -4726,13 +4781,12 @@ function saveSettingRows() {
     return [];
   }
   const set = body => api('/api/saves/settings', body).then(r => { SV.settings = r; SV.info = {}; renderPanel(); return r; }, e => toast(e.message));
-  const keep = (step, wrap) => { const i = SAVE_KEEP.indexOf(s.keep) + step; return SAVE_KEEP[wrap ? (i + SAVE_KEEP.length) % SAVE_KEEP.length : clamp(i, 0, SAVE_KEEP.length - 1)]; };
   return [
     { kind: 'head', label: T('Save backups') },
     { kind: 'row', key: 'sv-on', ic: icon('folder'), label: T('Back up PC game saves'), value: onOff(s.on), sub: T('After a PC game closes, its saves are copied into the frontend’s data folder when they changed. Nothing leaves this PC'),
       act: () => set({ on: !s.on }) },
     { kind: 'row', key: 'sv-keep', ic: icon('sliders'), label: T('Backups kept per game'), value: `${s.keep}`, sub: T('Press left or right, or {button}, to change it. The oldest go first', { button: btn('a') }),
-      adjust: dx => keep(dx) !== s.keep && set({ keep: keep(dx) }), act: () => set({ keep: keep(1, true) }) },
+      choices: SAVE_KEEP.map(v => ({ value: v, label: `${v}` })), cur: s.keep, set: v => set({ keep: v }) },
     { kind: 'row', key: 'sv-find', label: T('Find save folders automatically'), value: onOff(s.find), sub: T('Downloads a community list of save locations from GitHub. Nothing about your games is sent'),
       act: () => set({ find: !s.find }).then(r => r?.find && toast(T('Downloading the list of save locations…'), 3000)) },
     { kind: 'row', key: 'sv-open', ic: icon('folder'), label: T('Open the backups folder'), sub: s.folder, act: () => api('/api/saves/open', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) },
@@ -5052,7 +5106,7 @@ function renderPanel() {
   const rowKey = it => it && (it.key || it.id || (it.kind === 'thumb' && it.thumb) || it.label);
   const was = P.focusKey || (P.drawn === P.view ? rowKey(P.items?.[P.focusIdx?.[P.focus]]) : null);
   P.focusKey = null;
-  P.items = panelItems();
+  P.items = panelItems().map(withChoices);
   const focusable = P.items.map((it, i) => ['row', 'input', 'thumb'].includes(it.kind) ? i : -1).filter(i => i >= 0);
   const same = was ? focusable.findIndex(i => rowKey(P.items[i]) === was) : -1;  // the highlight stays on its row when rows come or go
   P.focus = clamp(same >= 0 ? same : P.focus, 0, focusable.length - 1);
@@ -5156,17 +5210,16 @@ function setUiVolume(change) {
   S.uiVolume = clamp((S.uiVolume ?? 60) + change, 0, 100); S.sound = true;  // changing the level while they're off switches them on
   save(); tick(760, .08); renderPanel();  // the tick lets you hear the new level
 }
-function setAccent(step) {
-  S.accent = ACCENTS[(ACCENTS.findIndex(a => a[0] === accentId()) + step + ACCENTS.length) % ACCENTS.length][0];
+function setAccent(id) {
+  S.accent = id;
   applyAccent(); save(); sendPadMap(); tick(760, .08); renderPanel();  // (sendPadMap also tells the helper the colour, for its on-screen display)
 }
-function setDim(step, wrap) {  // left and right stop at the ends, A goes round
-  const i = DIM_STEPS.indexOf(dimMinutes()) + step;
-  S.dimMin = DIM_STEPS[wrap ? (i + DIM_STEPS.length) % DIM_STEPS.length : clamp(i, 0, DIM_STEPS.length - 1)];
+function setDim(minutes) {
+  S.dimMin = minutes;
   save(); tick(760, .08); renderPanel();
 }
-function setUiScale(change) {
-  S.uiScale = Math.round(clamp(uiScale() + change, SCALE.min, SCALE.max) * 100) / 100;
+function setUiScale(value) {
+  S.uiScale = value;
   applyScale(); save(); tick(760, .08); renderPanel();
 }
 function panelMoveX(dx) {
@@ -5397,7 +5450,7 @@ function input(action) {
   const kb = { up: () => searchMove(0, -1), down: () => searchMove(0, 1), left: () => searchMove(-1, 0), right: () => searchMove(1, 0), ok: searchEnter, back: closeSearch,
     options: searchMenu, alt: () => searchType('Delete') };
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
-    : P.open
+    : P.open && !Q.open  // (a Settings row's list of choices is over the panel)
     ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack }
     : Q.open
       ? { up: () => quickMove(-1), down: () => quickMove(1), left: () => $('#quick.pill') && quickMove(-1), right: () => $('#quick.pill') && quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
@@ -5445,7 +5498,7 @@ function hintsFor() {
   if (SP.open) return [];  // Quick Access fills that corner: no bar over its rows
   if (SR.entry) return kb();
   if (LOCK.on) return Q.open ? [ok(T('Select')), ...(LOCK.sub ? [back()] : [])] : [];  // (as lockInput)
-  if (P.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : T('Select')), back()];
+  if (P.open && !Q.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : P.items[P.focusIdx?.[P.focus]]?.choices ? T('Choose') : T('Select')), back()];
   if (Q.open) return [ok(T('Select')), back(T('Close'))];
   if (TR.open) return [ok(T('Play')), y(T('Export')), tabs(T('Skip 5 s')), back()];
   if (V.open) return document.body.classList.contains('video-playing') ? [] : [tabs(T('Browse')), ...(V.items[V.i]?.capture ? [y(T('More'))] : []), back(T('Close'))];
@@ -5511,6 +5564,7 @@ function glyph(k, raw) {  // raw, as for btn(): drawn as the pad's button even w
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
 let hintsHtml = '';
 function hintsDraw() {
+  safely(statusDraw);
   const html = S.hints === false ? '' : hintsFor().map(([k, label]) => `<span>${[].concat(k).map(glyph).join('')}<b>${esc(label)}</b></span>`).join('');
   if (html === hintsHtml) return;
   hintsHtml = html;
