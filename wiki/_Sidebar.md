@@ -6,7 +6,6 @@
 - [Emulators and ROMs](Emulators-and-ROMs.md)
 - [Artwork and game info](Artwork-and-game-info.md)
 - [Album](Album.md)
-- [Wallpaper mode](Wallpaper-mode.md)
 - [Updates](Updates.md)
 - [Add-ons](Add-ons.md)
 - [Settings](Settings.md)

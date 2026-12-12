@@ -24,7 +24,7 @@ Your settings are in `C:\Ultra-Front-End\App\data`. Updating never removes them,
 ## Starting with Windows
 
 **Settings › General › Start with Windows** has three choices: open the frontend, start in the background (ready for the
-Xbox button), or don't start. [Wallpaper mode](Wallpaper-mode.md) needs it running, so pick one of the first two.
+Xbox button), or don't start.
 
 ## Removing it
 
