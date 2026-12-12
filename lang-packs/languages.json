@@ -33,6 +33,22 @@
    "texts": 2275
   },
   {
+   "code": "fi",
+   "name": "Suomi",
+   "english": "Finnish",
+   "size": 201469,
+   "sha256": "0423f5fc415d6dcc19eac6559431a00d13ca2f937ee631a569e7803d6ac73fe0",
+   "texts": 2275
+  },
+  {
+   "code": "hu",
+   "name": "Magyar",
+   "english": "Hungarian",
+   "size": 210270,
+   "sha256": "1a0b0727f4945b0d30fccfe8898f06b1ac143f0f5826b32a2e16c0dad6c2b4cb",
+   "texts": 2275
+  },
+  {
    "code": "it",
    "name": "Italiano",
    "english": "Italian",
