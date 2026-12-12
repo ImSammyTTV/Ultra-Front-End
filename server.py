@@ -7958,8 +7958,8 @@ def toggle_overlay():
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
     tree = game_tree(running.pid) if running else sbs_pids(session["game"]) if session else set()  # (side by side: both copies)
-    if session and not tree:  # a launcher that handed over, or a store game: only a window filling the screen counts
-        pid = fullscreen_process()
+    if session and not tree:  # a launcher that handed over, or a store game: its own window if watch_running knows it (also when the
+        pid = (RUN_NOW.get(session["game"]) or (None, 0))[1] or fullscreen_process()  # game runs in a window), else a window filling the screen
         tree = process_tree(pid) if pid else set()
     if not tree:
         return open_frontend()
