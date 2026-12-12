@@ -779,6 +779,8 @@
   "Device Manager opened": "Gestionnaire de périphériques ouvert",
   "Start with Windows": "Lancer avec Windows",
   "Don’t start with Windows": "Ne pas lancer avec Windows",
+  "Game sound in Quick Access": "Son du jeu dans Quick Access",
+  "On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent": "Activé : le jeu reste actif pendant que Quick Access est ouvert par-dessus, donc son audio continue, plus bas ; le jeu lit aussi toujours la manette. Désactivé : le jeu est mis de côté, donc il ignore la manette, mais beaucoup de jeux deviennent muets",
   "Do not disturb while playing": "Ne pas déranger en jeu",
   "Windows’ notification pop-ups stay hidden while a game is running, and come back after": "Les notifications de Windows restent masquées pendant qu’un jeu tourne, et reviennent après",
   "Stay awake while downloading": "Rester éveillé pendant les téléchargements",

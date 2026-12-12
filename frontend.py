@@ -208,6 +208,18 @@ def take_focus(overlay_hwnd, seconds=0.0, game_hwnd=None):
         time.sleep(0.02 if time.time() < until else 0.25)
 
 
+def keep_game_focus(overlay_hwnd, game_hwnd, seconds=1.5):
+    """The game keeps the focus as the menu appears (this program's own windows can take it as they're shown)."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    until = time.time() + seconds
+    while game_hwnd and time.time() < until and not OVL.get("closing"):
+        if user32.GetForegroundWindow() == overlay_hwnd:
+            server.take_foreground(game_hwnd)
+        time.sleep(0.05)
+
+
 def game_still(x, y, w, h):
     """The game's screen as it is now (a PIL image), for freeze_cover, or None."""
     try:
@@ -631,7 +643,10 @@ def reveal(window, raw, at, still, cover):
             window.show()
         # from now: the game stops taking the controls, and if it minimized it goes straight back behind the still
         focus_at = time.time()
-        threading.Thread(target=take_focus, args=[raw, 3, game], daemon=True).start()
+        if server.config().get("menuSound", True):  # the game keeps the focus, so one that goes silent without it plays on (more
+            threading.Thread(target=keep_game_focus, args=[raw, game], daemon=True).start()  # quietly: menu_duck); it also still reads the controller
+        else:
+            threading.Thread(target=take_focus, args=[raw, 3, game], daemon=True).start()
         window.evaluate_js("document.body.classList.add('on')")
         deadline = time.time() + 0.8  # drawn, frosted and faded in before any of it comes into view (else a dark block shows)
         while time.time() < deadline:

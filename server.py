@@ -7908,6 +7908,33 @@ def overlay_show(shown):
     with OVERLAY_COND:
         OVERLAY["shown"] = shown
         OVERLAY_COND.notify_all()
+    threading.Thread(target=menu_duck, args=[shown], daemon=True).start()
+
+
+DUCK_BEFORE = "duck-before.json"  # {program id: volume}: the game's volume as it was before the menu lowered it
+DUCK_LOCK = threading.Lock()
+
+
+def menu_duck(shown):
+    """The game plays more quietly while the in-game menu is up (if it keeps its sound: see menuSound), and as loud as it was
+    once the menu goes. What it was is kept in a file, so a crash can't leave a game quiet: the next start puts it back."""
+    with DUCK_LOCK:
+        try:
+            before = load(DUCK_BEFORE, {})
+            if before:  # put back first, whatever is asked: lowering twice would remember the lowered volume
+                for level in set(before.values()):
+                    audio_sessions({int(p) for p, v in before.items() if v == level}, level)
+                store(DUCK_BEFORE, None)
+            pids = set(OVERLAY["pids"])
+            if not shown or not pids or not config().get("menuSound", True):
+                return
+            now = {str(x["pid"]): x["volume"] for x in audio_sessions() if x["pid"] in pids and not x["muted"]}
+            if now:
+                store(DUCK_BEFORE, now)
+                for level in set(now.values()):
+                    audio_sessions({int(p) for p, v in now.items() if v == level}, round(level * 0.35))
+        except Exception:
+            log_error()
 
 
 def overlay_process(warm):
@@ -12048,7 +12075,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "menuSound", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
@@ -18534,6 +18561,7 @@ def main():
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
         threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_hdr_end(), game_display_end())), daemon=True).start()  # a game's HDR and display mode left by a crash
+        threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash
         keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)
