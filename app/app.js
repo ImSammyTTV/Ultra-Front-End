@@ -37,6 +37,7 @@ const ICONS = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>',
   bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   album: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
   mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -3186,7 +3187,7 @@ function sysRows() {
   // grouped like a console's quick menu: a heading over each set, skipped when moving
   // each kind of setting folds under one row (A opens or closes it); all start closed
   SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'volume', Batteries: 'pad', Controller: 'pad', Network: 'wifi', 'Network and display': 'wifi', More: 'settings', Power: 'power' };
+  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'volume', Batteries: 'pad', Controller: 'pad', Network: 'globe', 'Network and display': 'globe', More: 'settings', Power: 'power' };
   const group = (head, rows) => !rows.length ? [] : head === 'Games' ? rows : [
     { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: head, value: SP.cats[head] ? '▴' : '▾',
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
@@ -3406,7 +3407,7 @@ function displayRows() {
   const p = displayPick(), keep = d.keep > 0, changed = p.w !== d.current.w || p.h !== d.current.h || p.hz !== d.current.hz;
   const sub = keep ? `Press ${btn('a')} to keep it, or it changes back` : changed ? `Press ${btn('a')} to apply` : 'Left and right choose';
   const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast('Display mode kept')) : changed ? displayApply(p) : null;
-  return [{ id: 'res', ic: 'sun', label: 'Resolution', value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'bolt', label: 'Refresh rate', value: `${p.hz} Hz`, sub, run }];
+  return [{ id: 'res', ic: 'monitor', label: 'Resolution', value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'reset', label: 'Refresh rate', value: `${p.hz} Hz`, sub, run }];
 }
 function displayStep(row, dir) {
   const d = SP.qa?.display;
