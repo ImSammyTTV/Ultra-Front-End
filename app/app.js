@@ -3563,14 +3563,6 @@ $('#albumpage').addEventListener('click', e => {
 // ---------- quick menu (Y / O / right-click) ----------
 // A blurred overlay with the game's cover and a vertical list of big options.
 const Q = { open: false, game: null, i: 0, items: [] };
-// Updates from GitHub: the port's own project (owner/name). Only the project itself is used, and only releases its owner
-// made: never a copy, or a "fixed" build (those are often password stealers).
-function portUpdates(g) {
-  openSearch(null, async text => {
-    try { const r = await api('/api/ports/updates', { id: g.id, repo: text.trim() }); toast(r.repo ? T('{title} now updates from {repo}', { title: g.title, repo: r.repo }) : T('{title} no longer updates from GitHub', { title: g.title }), 4000); }
-    catch (e) { toast(e.message, 6000); }
-  }, { id: 'port-repo', label: T('{title}: its GitHub project, as owner/name (leave empty to stop)', { title: g.title }), max: 100 });
-}
 function quickItems(g) {
   const svg = n => n === 'play' ? ICON_PLAY : icon(n);
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
@@ -3590,8 +3582,6 @@ function gameItems(g, page) {
     { label: T('Collections'), ic: svg('library'), run: () => openCollections(g) },
     ...(page ? [{ label: T('Status'), ic: svg('target'), run: () => openStatusMenu(g) }] : []),
     ...(g.copies?.length > 1 ? [{ label: T('Play from'), ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
-    // a PC port added from its program: it can keep itself up to date from its own GitHub project
-    ...(g.port ? [{ label: T('Updates from GitHub'), ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
     { label: T('Artwork'), ic: svg('image'), run: () => openArtMenu(g) },
     { label: T('Rename'), ic: svg('keyboard'), run: () => renameGame(g) },
     ...(g.renamed ? [{ label: T('Restore original name'), ic: svg('reset'), run: () => setGameName(g, '') }] : []),
