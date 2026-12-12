@@ -444,9 +444,13 @@ body.settings-page .plist .prow { margin-inline: 3.4vh; }
 body.settings-page .prow.sel .pv { color: #fff; opacity: 1; background: none; }
 body.settings-page .pgroup > .prow.pinput { border-radius: 3vh; }
 body.settings-page .pinput input { border-radius: 99px; padding: 1.2vh 2.2vh; }
-body.settings-page .phead { margin: 3.4vh 3vh 1vh; color: var(--accent-soft); opacity: .8; }
+body.settings-page .phead { margin: 3.4vh 8.5vh 1vh; color: var(--accent-soft); opacity: .8; }
 body.settings-page .phead:first-child { margin-top: .6vh; }
-body.settings-page .pnote { margin: .6vh 3vh 1.4vh; }
+/* everything that isn't a row (a header, a note, the profile card, a block of its own) starts where the rows' icons start */
+body.settings-page .pnote { margin: .4vh 8.5vh 1.8vh; }
+body.settings-page .pprofile { margin: .6vh 8.5vh 2.4vh; }
+body.settings-page .plist .prow.pinput { padding-inline: 5.1vh; }
+body.settings-page .plist .prow.info { margin-inline: 3.4vh; }
 body.settings-page .padlive { border-radius: 2.6vh; padding: 2vh 2.6vh; }
 body.settings-page .ptitle { font-size: 2.35vh; font-weight: 600; letter-spacing: .28em; text-indent: .28em; text-transform: uppercase; color: var(--accent-soft); text-align: center; }
 body.settings-page .plist { min-height: 0; }

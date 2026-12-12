@@ -5498,6 +5498,11 @@ async function mountPreview(st) {
     pvs.appendChild($('#syspanel').cloneNode(true));
     let k = 0; PV.timer = setInterval(() => { pvs.classList.toggle('sys-open', ++k % 12 >= 2 && k % 12 < 9); if (!host.isConnected) clearInterval(PV.timer); }, 500);
   }
+  if (scene === 'home') {  // the plain home screen moves too: the highlight walks along the covers and back
+    const ts = [...cam.querySelectorAll('.tile')].filter(t => t.innerHTML), from = Math.max(0, ts.findIndex(t => t.classList.contains('sel')));
+    let k = 0; if (ts.length > 1) PV.timer = setInterval(() => { const w = Math.min(5, ts.length - from), j = from + (w - 1 - Math.abs(++k % (2 * w - 2 || 1) - (w - 1)));
+      ts.forEach((t, i) => t.classList.toggle('sel', i === j)); if (!host.isConnected) clearInterval(PV.timer); }, 1100);
+  }
   if (scene === 'duck' || scene === 'sound') extra += `<div class="pvx-bars">${n(7)}</div>`;
   if (scene === 'dnd') extra += `<div class="pvx-note"><b></b><i></i><i></i></div><div class="pvx-chip">${ic}</div>`;
   if (scene === 'perf' || scene === 'perfhome') extra += `<div class="pvx-hud"><b>118</b><span>FPS</span><i></i><b>41%</b><span>CPU</span><i></i><b>63%</b><span>GPU</span></div>`;
