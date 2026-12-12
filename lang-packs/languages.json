@@ -169,6 +169,14 @@
    "texts": 2275
   },
   {
+   "code": "sk",
+   "name": "Slovenčina",
+   "english": "Slovak",
+   "size": 199189,
+   "sha256": "3572ac1d879357daab17a8c674a3daeea0edbdd32153bc7eb667f3e110eaf10e",
+   "texts": 2275
+  },
+  {
    "code": "sv",
    "name": "Svenska",
    "english": "Swedish",
