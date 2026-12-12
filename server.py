@@ -9638,7 +9638,28 @@ def system_battery():
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)) or st.flag & 128 or st.pct > 100:
         return None  # 128: no battery
     charging = bool(st.flag & 8) or st.ac == 1
-    return {"level": st.pct, "charging": charging, "minutes": None if charging or st.life in (0, 0xFFFFFFFF) else st.life // 60}
+    return {"level": st.pct, "charging": charging, "minutes": None if charging or st.life in (0, 0xFFFFFFFF) else st.life // 60,
+            "toFull": battery_to_full() if charging and st.pct < 100 else None}
+
+
+def battery_to_full():
+    """Minutes until the battery is full at the rate it is charging now, or None if Windows doesn't say (no rate yet, or not
+    charging): what is still missing divided by the charge rate, both in milliwatt-hours and milliwatts."""
+    import ctypes
+
+    class SBS(ctypes.Structure):
+        _fields_ = [("ac", ctypes.c_ubyte), ("present", ctypes.c_ubyte), ("charging", ctypes.c_ubyte), ("discharging", ctypes.c_ubyte), ("spare", ctypes.c_ubyte * 3),
+                    ("tag", ctypes.c_ubyte), ("max", ctypes.c_ulong), ("left", ctypes.c_ulong), ("rate", ctypes.c_long), ("time", ctypes.c_ulong), ("a1", ctypes.c_ulong), ("a2", ctypes.c_ulong)]
+    try:
+        st = SBS()
+        if ctypes.windll.powrprof.CallNtPowerInformation(5, None, 0, ctypes.byref(st), ctypes.sizeof(st)) or not st.present or not st.charging:  # 5: SystemBatteryState
+            return None
+        if st.rate <= 0 or not 0 < st.max < 10 ** 7 or st.left >= st.max:
+            return None
+        mins = round((st.max - st.left) * 60 / st.rate)
+        return mins if 0 < mins <= 24 * 60 else None
+    except Exception:
+        return None
 
 
 def _reg_has(k, v):
