@@ -7,6 +7,7 @@ Run: python server.py [--auto-exit]   then open http://127.0.0.1:8137
 User data (libraries, accounts, play log) lives in data/ and is never committed.
 """
 import concurrent.futures
+import functools
 import base64
 import http.client
 import glob
@@ -60,6 +61,65 @@ if not getattr(subprocess.Popen.__init__, "no_window", False):
     _popen_no_window.no_window = True
     subprocess.Popen.__init__ = _popen_no_window
 APP = shipped("app")
+
+
+# ---------- language ----------
+# The page says which language it shows (the X-Lang header on its requests, and its first ask for /api/lang.js). What the
+# helper words for it (errors, notes, statuses) comes from the page's own dictionaries, app/lang/<code>.json, written in
+# English as T("...") and staying English where a dictionary has no entry. Text that is kept or compared (a cache on disk,
+# a name the page checks) stays English, marked N("..."), and is translated where it's shown. Log text stays English.
+LANGS = ("en", "es", "pt-BR", "fr", "de")
+UI_LANG = ["en"]  # the language the page last reported ("xx": every text accented and in brackets, to test with)
+_DICTS = {}
+_PSEUDO = str.maketrans("acdegilnorstuyzACEINOSU", "åçďéğïľñöŕšţüýžÅÇÉÏÑÖŠÜ")
+
+
+def windows_language():
+    """Windows' display language, as one of LANGS (English for any other)."""
+    try:
+        import ctypes
+        primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+    except (AttributeError, OSError):
+        return "en"
+    return {0x0A: "es", 0x16: "pt-BR", 0x0C: "fr", 0x07: "de"}.get(primary, "en")
+
+
+def lang_dict(code):
+    """A language's translations (the filled-in entries of app/lang/<code>.json), read once."""
+    if code not in _DICTS:
+        try:
+            with open(os.path.join(APP, "lang", code + ".json"), encoding="utf-8") as f:
+                _DICTS[code] = {k: v for k, v in json.load(f).items() if isinstance(k, str) and isinstance(v, str) and v}
+        except (OSError, ValueError):
+            _DICTS[code] = {}
+    return _DICTS[code]
+
+
+def Tv(text, **values):
+    """Text in the page's language, its {placeholders} filled in. T() is the same, for a literal (tools/lang_check.py reads those)."""
+    lang = UI_LANG[0]
+    if lang == "xx":  # (placeholders and tags left as they are)
+        text = "[" + "".join(p if i % 2 else p.translate(_PSEUDO) for i, p in enumerate(re.split(r"(\{\w+\}|<[^>]*>)", text))) + "]"
+    elif lang != "en":
+        text = lang_dict(lang).get(text, text)
+    return re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], text) if values else text
+
+
+T = Tv
+
+
+def Tn(n, one, other, **values):
+    """One or many: Tn(n, "{n} game", "{n} games"). French and Brazilian Portuguese count 0 as one."""
+    return Tv(one if n == 1 or (n == 0 and UI_LANG[0] in ("fr", "pt-BR")) else other, n=n, **values)
+
+
+def N(text):
+    """Marks English kept as it is (stored, or compared): it's translated where it's shown, with Tv()."""
+    return text
+
+
+class NoEmulator(ValueError):
+    """A game whose console has no emulator: the page offers to set one up (it can't tell from the text, which is translated)."""
 
 
 # Where the settings in use live, noted in the user's app data, so a new copy of the exe saved somewhere else (a fresh
@@ -164,7 +224,7 @@ def profile_folder(pid):
     if not pid:
         return DATA
     if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{8}", pid):
-        raise ValueError("There's no such profile")
+        raise ValueError(T("There's no such profile"))
     return os.path.join(DATA, "profiles", pid)
 
 
@@ -198,7 +258,7 @@ def load(name, default, folder=None):
     except (OSError, ValueError):
         pass
     if name in KEEP and os.path.exists(path):
-        raise OSError(f"Couldn't read {name}")
+        raise OSError(T("Couldn't read {name}", name=name))
     return default
 
 
@@ -309,18 +369,18 @@ def fail_text(name, e):
     answer 400 when a saved sign-in has run out, so for them that means expired too."""
     code = e.code if isinstance(e, urllib.error.HTTPError) else 0
     if code in (401, 403) or (code == 400 and name in ("Epic", "GOG")):
-        return "expired", "Sign-in expired. Reconnect it in Settings \u203a Accounts."
+        return "expired", T("Sign-in expired. Reconnect it in Settings \u203a Accounts.")
     if code == 429:
-        return "error", f"{name} asked for a short break. Try again in a few minutes."
+        return "error", T("{name} asked for a short break. Try again in a few minutes.", name=name)
     if code >= 500:
-        return "error", f"{name} is having problems right now. Try again later."
+        return "error", T("{name} is having problems right now. Try again later.", name=name)
     if code:
-        return "error", f"{name} turned the request down. Try again later."
+        return "error", T("{name} turned the request down. Try again later.", name=name)
     if isinstance(getattr(e, "reason", e), TimeoutError):
-        return "offline", f"{name} took too long to answer. Check your connection."
+        return "offline", T("{name} took too long to answer. Check your connection.", name=name)
     if isinstance(e, NET_ERRORS):
-        return "offline", f"Couldn't reach {name}. Check your connection."
-    return "error", f"{name} sent something unexpected. Try again later."
+        return "offline", T("Couldn't reach {name}. Check your connection.", name=name)
+    return "error", T("{name} sent something unexpected. Try again later.", name=name)
 
 
 # How each account's last use went, for its row in Settings > Accounts and one toast when it fails. Kept in memory only
@@ -342,9 +402,9 @@ def note_account(acc, e=None, key=None, stale=False):
     if acc in ("sgdb", "itad", "ra") and kind == "error" and isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429:
         return  # the service turned down one request (no such game, say), not the account
     if kind == "expired":
-        text = "Sign-in expired" if acc in ("epic", "gog") else "Key refused"
+        text = T("Sign-in expired") if acc in ("epic", "gog") else T("Key refused")
     elif kind == "offline":
-        text = f"Couldn't reach {ACCOUNT_NAMES[acc]}"
+        text = T("Couldn't reach {name}", name=ACCOUNT_NAMES[acc])
     ACCOUNT_STATUS[acc] = {"kind": kind, "text": text, "at": int(time.time()), "stale": stale}
 
 
@@ -359,8 +419,10 @@ def account_toasts():
     for acc in list(ACCOUNT_STATUS):
         s = account_failed(acc)
         if s:
-            out[acc] = (f"{ACCOUNT_NAMES[acc]} {s['text'].lower()}: reconnect in Settings \u203a Accounts" if s["kind"] == "expired"
-                        else s["text"] + (". Check your connection." if s["kind"] == "offline" else ""))
+            name = ACCOUNT_NAMES[acc]  # (worded whole, not from the row's text: that is in the language of the moment it failed)
+            out[acc] = ((T("{name} sign-in expired: reconnect in Settings \u203a Accounts", name=name) if acc in ("epic", "gog")
+                         else T("{name} key refused: reconnect in Settings \u203a Accounts", name=name)) if s["kind"] == "expired"
+                        else T("Couldn't reach {name}. Check your connection.", name=name) if s["kind"] == "offline" else s["text"])
     return out
 
 
@@ -698,7 +760,7 @@ def resolve_steam_id(text, key):
     vanity = m.group(1) if m else text
     r = http_json("https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?" + urllib.parse.urlencode({"key": key, "vanityurl": vanity}))["response"]
     if r.get("success") != 1:
-        raise ValueError("Couldn't find that Steam profile")
+        raise ValueError(T("Couldn't find that Steam profile"))
     return r["steamid"]
 
 
@@ -752,7 +814,7 @@ def wishlist_item(x):
             "image": STEAM_ASSETS + fmt.replace("${FILENAME}", assets.get("header_2x") or assets["header"]) if fmt and assets.get("header") else "",
             "soon": soon, "date": int(release.get("steam_release_date") or 0), "dated": str(release.get("coming_soon_display") or ""),
             "when": str(release.get("custom_release_date_message") or ""),
-            "price": str(offer.get("formatted_final_price") or ("Free" if x.get("is_free") else "")), "was": str(offer.get("formatted_original_price") or ""),
+            "price": str(offer.get("formatted_final_price") or (N("Free") if x.get("is_free") else "")), "was": str(offer.get("formatted_original_price") or ""),
             "off": int(offer.get("discount_pct") or 0)}
 
 
@@ -820,7 +882,7 @@ DISCOVER = {"at": 0.0, "view": None}
 
 # ---------------------------------------------------------------- Epic's free games (Store > Discover)
 EPIC_FREE = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions"
-FREE_ROW = "Free on Epic this week"
+FREE_ROW = N("Free on Epic this week")  # (the rows' names are kept in English, on disk too: the page translates them)
 
 
 def epic_free_items(data, now):
@@ -838,7 +900,7 @@ def epic_free_items(data, now):
         price = ((e.get("price") or {}).get("totalPrice") or {}).get("fmtPrice") or {}
         items.append({"appid": "", "epic": slug, "name": e["title"], "shop": "Epic",
                       "image": imgs.get("OfferImageWide") or imgs.get("DieselStoreFrontWide") or imgs.get("Thumbnail") or "",
-                      "soon": False, "price": "Free", "was": str(price.get("originalPrice") if price.get("originalPrice") not in (None, "0") else ""), "off": 100,
+                      "soon": False, "price": N("Free"), "was": str(price.get("originalPrice") if price.get("originalPrice") not in (None, "0") else ""), "off": 100,
                       "until": str(live["endDate"])[:10], "row": FREE_ROW})
     return items
 
@@ -855,7 +917,7 @@ def epic_store_open(slug):
     """A free game's page, in the Epic launcher if it's here. Only pages the list itself named."""
     items = (DISCOVER["view"] or {}).get("items") or []
     if not any(i.get("epic") == slug for i in items):
-        raise ValueError("That offer has ended")
+        raise ValueError(T("That offer has ended"))
     open_link(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
 
 
@@ -917,10 +979,10 @@ def fetch_discover():
             def like(g=g):
                 tag = top_tag(g["appid"])
                 return store_search(filter="topsellers", tags=tag) if tag else []
-            rows.append((f"Because you played {g['title']}", like))
-        rows += [("Top sellers", lambda: store_search(filter="topsellers")),
-                 ("New releases", new_releases),
-                 ("On sale", lambda: store_search(filter="topsellers", specials=1))]
+            rows.append((f"Because you played {g['title']}", like))  # (the page words this one again: rowName in app.js)
+        rows += [(N("Top sellers"), lambda: store_search(filter="topsellers")),
+                 (N("New releases"), new_releases),
+                 (N("On sale"), lambda: store_search(filter="topsellers", specials=1))]
 
         def row(entry):
             try:
@@ -937,7 +999,7 @@ def fetch_discover():
                 shown.update(picked)
                 items += [{**got[a], "row": name} for a in picked]
         items = free.result() + with_store_art(items)
-        view = {"items": items, "error": "" if items else "Couldn't reach Steam. Check your internet connection."}
+        view = {"items": items, "error": "" if items else T("Couldn't reach Steam. Check your internet connection.")}
         if items and gen == PROFILE["gen"]:
             DISCOVER.update(at=time.time(), view=view)
             store("discover-cache.json", {"at": DISCOVER["at"], "view": view})
@@ -963,7 +1025,7 @@ def release_calendar():
     items = [{**i, "mine": True} for i in mine] + [{**i, "mine": False} for i in upcoming() if i["appid"] not in have]
     exact = lambda i: i["date"] and i["dated"] in ("", "date_full", "date_month")  # a year or a quarter isn't a date to sort by
     items.sort(key=lambda i: (0, i["date"], i["name"].lower()) if exact(i) else (1, 0, i["name"].lower()))
-    return {"items": items, "error": "" if items else "Nothing to show. Check your internet connection."}
+    return {"items": items, "error": "" if items else T("Nothing to show. Check your internet connection.")}
 
 
 # ---------------------------------------------------------------- GOG wishlist (Store > Wishlist)
@@ -983,7 +1045,7 @@ def gog_token(**form):
 def gog_login(text):
     m = re.search(r"code=([\w.~-]{20,})", text) or re.fullmatch(r"\s*([\w.~-]{20,})\s*", text)
     if not m:
-        raise ValueError("Paste the whole address of the page you land on after signing in")
+        raise ValueError(T("Paste the whole address of the page you land on after signing in"))
     tok = gog_token(grant_type="authorization_code", code=m.group(1), redirect_uri=GOG_REDIRECT)
     return {"refresh_token": tok["refresh_token"]}
 
@@ -993,7 +1055,7 @@ def gog_access():
     with GOG_LOCK:
         acc = load("accounts.json", {}).get("gog")
         if not acc:
-            raise ValueError("GOG isn't connected")
+            raise ValueError(T("GOG isn't connected"))
         tok = gog_token(grant_type="refresh_token", refresh_token=acc["refresh_token"])
         accounts = load("accounts.json", {})
         if accounts.get("gog"):
@@ -1009,7 +1071,7 @@ def gog_price(data):
         return "", "", 0
     base, final = (int(str(prices[0].get(k) or "0").split()[0]) for k in ("basePrice", "finalPrice"))
     code = (prices[0].get("currency") or {}).get("code") or "USD"
-    text = lambda cents: "Free" if not cents else f"${cents / 100:.2f}" if code == "USD" else f"{cents / 100:.2f} {code}"
+    text = lambda cents: N("Free") if not cents else f"${cents / 100:.2f}" if code == "USD" else f"{cents / 100:.2f} {code}"
     return text(final), text(base) if final < base else "", round(100 * (base - final) / base) if base else 0
 
 
@@ -1080,12 +1142,13 @@ def wishlist():
                 if name == "GOG":
                     note_account("gog", e)
     # say what to do: a sign-in that has run out needs redoing, no connection needs the connection, anything else a retry
-    of = lambda kind: " and ".join(n for n, k, _ in failed if k == kind)
-    tips = [f"Reconnect {of('expired')} in Settings \u203a Accounts." if of("expired") else "", "Check your connection." if of("offline") else "",
-            "Try again in a moment." if of("error") else ""]
-    error = f"Couldn't get your wishlist from {' or '.join(n for n, _, _ in failed)}. {' '.join(t for t in tips if t)}" if failed else ""
+    both = lambda names, word: functools.reduce(lambda a, b: T("{a} and {b}", a=a, b=b) if word == "and" else T("{a} or {b}", a=a, b=b), names) if names else ""
+    of = lambda kind: both([n for n, k, _ in failed if k == kind], "and")
+    tips = [T("Reconnect {names} in Settings \u203a Accounts.", names=of("expired")) if of("expired") else "", T("Check your connection.") if of("offline") else "",
+            T("Try again in a moment.") if of("error") else ""]
+    error = T("Couldn't get your wishlist from {names}. {tips}", names=both([n for n, _, _ in failed], "or"), tips=" ".join(t for t in tips if t)) if failed else ""
     if not items and not error:
-        error = "Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details)."
+        error = T("Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details).")
     view = {"items": wishlist_order(items), "connected": True, "error": error}
     if not failed and gen == PROFILE["gen"]:  # (not kept when the profile changed meanwhile)
         WISHLIST.update(at=time.time(), who=who, view=view)
@@ -1096,10 +1159,10 @@ def wishlist_open(appid):
     if appid.startswith("gog:"):
         item = next((i for i in (WISHLIST["view"] or {}).get("items", []) if i["appid"] == appid), None)
         if not item or not item["url"].startswith("https://www.gog.com/"):
-            raise ValueError("Open the Store again, then retry")
+            raise ValueError(T("Open the Store again, then retry"))
         return open_link(item["url"])
     if not re.fullmatch(r"\d{1,10}", appid):
-        raise ValueError("Not a Steam game")
+        raise ValueError(T("Not a Steam game"))
     open_link(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
 
 
@@ -1131,12 +1194,12 @@ def itad_key():
 def itad_problem(e):
     code = getattr(e, "code", 0)
     if code in (401, 403):
-        return "IsThereAnyDeal didn't accept your key. Disconnect it in Settings, Accounts, and paste it again."
+        return T("IsThereAnyDeal didn't accept your key. Disconnect it in Settings, Accounts, and paste it again.")
     if code == 429:
-        return "IsThereAnyDeal asked for a short break. Try again in a few minutes."
+        return T("IsThereAnyDeal asked for a short break. Try again in a few minutes.")
     if offline(e) or isinstance(e, TimeoutError):
-        return "Couldn't reach IsThereAnyDeal. Check your connection."
-    return "Couldn't get prices from IsThereAnyDeal. Try again in a moment."
+        return T("Couldn't reach IsThereAnyDeal. Check your connection.")
+    return T("Couldn't get prices from IsThereAnyDeal. Try again in a moment.")
 
 
 def itad_priced(key, games):
@@ -1220,7 +1283,7 @@ def price_history(gid):
         try:
             return {"points": lowest_over_time(itad("/games/history/v2", key, id=gid, country=store_country(), since=since) or [])}
         except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError):
-            return {"points": [], "error": "Couldn't get the price history."}
+            return {"points": [], "error": T("Couldn't get the price history.")}
 
     return kept_detail("history-local", gid, fetch)
 
@@ -1264,7 +1327,7 @@ def fetch_info(key, gid):
                     if v and not info.get(k):
                         info[k] = v
     except (urllib.error.URLError, ValueError, KeyError, TypeError, TimeoutError):
-        return {"error": "Couldn't get this game's details."}
+        return {"error": T("Couldn't get this game's details.")}
     return info
 
 
@@ -1305,18 +1368,18 @@ def fetch_prices(key):
 
 def ask_prices(key):
     listed, gen = {}, PROFILE["gen"]
-    for row, games in (("Your wishlist", wishlist()["items"][:100]), ("Popular and on sale", discover()["items"])):
+    for row, games in ((N("Your wishlist"), wishlist()["items"][:100]), (N("Popular and on sale"), discover()["items"])):
         for g in games:
             if not g["soon"] and g["appid"].isdigit():
                 listed.setdefault(g["appid"], {"appid": g["appid"], "name": g["name"], "image": g["image"], "row": row})
     if not listed:
-        return {"items": [], "error": "No games to price yet. Search for one above.", "connected": True}
+        return {"items": [], "error": T("No games to price yet. Search for one above."), "connected": True}
     try:
         ids = itad(f"/lookup/id/shop/{ITAD_STEAM}/v1", key, [f"app/{a}" for a in listed])
         items = itad_priced(key, [{**g, "id": ids[f"app/{a}"]} for a, g in listed.items() if ids.get(f"app/{a}")])
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as e:
         return {"items": [], "error": itad_problem(e), "connected": True}
-    view = {"items": items, "error": "" if items else "No prices found.", "connected": True}
+    view = {"items": items, "error": "" if items else T("No prices found."), "connected": True}
     if items and gen == PROFILE["gen"]:  # (not kept when the profile changed meanwhile)
         PRICES.update(at=time.time(), view=view)
         store("prices-cache.json", {"at": PRICES["at"], "view": view, "deals": {i["id"]: PRICES["deals"].get(i["id"]) for i in items}})
@@ -1330,7 +1393,7 @@ def more_deals(offset):
         return {"items": [], "next": 0}
     try:
         page = itad("/deals/v2", key, country=store_country(), sort="-hot", limit=40, offset=max(0, offset))
-        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": "Hot deals right now",
+        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": N("Hot deals right now"),
                   "image": (h.get("assets") or {}).get("banner400") or (h.get("assets") or {}).get("boxart") or ""}
                  for h in page.get("list") or [] if h.get("type") == "game" and not h.get("mature")]
         items = itad_priced(key, games) if games else []
@@ -1345,12 +1408,12 @@ def price_search(title):
         return {"items": [], "error": "", "connected": False}
     try:
         hits = itad("/games/search/v1", key, title=title[:80], results=20)
-        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": "Search results",
+        games = [{"id": h["id"], "appid": "", "name": h["title"], "row": N("Search results"),
                   "image": (h.get("assets") or {}).get("banner400") or (h.get("assets") or {}).get("boxart") or ""} for h in hits]
         items = itad_priced(key, games) if games else []
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as e:
         return {"items": [], "error": itad_problem(e), "connected": True}
-    return {"items": items, "error": "" if items else f"No shop prices found for \u201c{title}\u201d.", "connected": True}
+    return {"items": items, "error": "" if items else T("No shop prices found for \u201c{title}\u201d.", title=title), "connected": True}
 
 
 PRICE_ART_LOCK = threading.Lock()
@@ -1399,7 +1462,7 @@ def price_open(gid, n):
     deals = PRICES["deals"].get(gid) or []
     url = deals[n].get("url", "") if 0 <= n < len(deals) else ""
     if not url.startswith("https://"):
-        raise ValueError("That price has gone. Open the game again.")
+        raise ValueError(T("That price has gone. Open the game again."))
     open_link(url)
 
 
@@ -1431,7 +1494,7 @@ def epic_access():
         accounts = load("accounts.json", {})
         acc = accounts.get("epic")
         if not acc:
-            raise ValueError("Epic isn't connected")
+            raise ValueError(T("Epic isn't connected"))
         if EPIC_ACCESS.get("refresh") == acc["refresh_token"] and time.time() < EPIC_ACCESS.get("until", 0):
             return EPIC_ACCESS["tok"]
         tok = epic_token({"grant_type": "refresh_token", "refresh_token": acc["refresh_token"]})
@@ -1446,7 +1509,7 @@ def epic_access():
 def epic_login(code_text):
     m = re.search(r"[0-9a-f]{32}", code_text)
     if not m:
-        raise ValueError("That doesn't look like an Epic authorization code")
+        raise ValueError(T("That doesn't look like an Epic authorization code"))
     tok = epic_token({"grant_type": "authorization_code", "code": m.group(0)})
     return {"refresh_token": tok["refresh_token"], "account_id": tok.get("account_id"), "name": tok.get("displayName")}
 
@@ -1504,7 +1567,7 @@ def scan_epic(accounts):
                       "minutes": 0, "lastPlayed": 0, "cover": c.get("cover") or "",
                       "epic": {"description": c.get("description", ""), "logo": c.get("logo", ""), "hero": c.get("wide", "")},
                       "launch": {"type": "uri", "uri": uri} if launcher else
-                      {"type": "none", "message": "Install the Epic Games launcher to play Epic games"}})
+                      {"type": "none", "message": N("Install the Epic Games launcher to play Epic games")}})
     store("epic-catalog.json", catalog)
     return games
 
@@ -1671,8 +1734,8 @@ SYSTEM_GROUPS = [
     ("Atari", ["Atari Jaguar", "Atari Lynx", "Atari 7800", "Atari 5200", "Atari 2600", "Atari ST", "Atari 8-bit"]),
     ("Bandai", ["WonderSwan"]),
     ("Arcade", ["Arcade"]),
-    ("Other consoles", ["3DO", "CD-i", "ColecoVision", "Intellivision", "Vectrex", "Odyssey 2", "N-Gage"]),
-    ("Computers", ["DOS", "ScummVM", "C64", "VIC-20", "Amiga", "ZX Spectrum", "Amstrad CPC", "MSX", "Apple II", "Flash"]),
+    (N("Other consoles"), ["3DO", "CD-i", "ColecoVision", "Intellivision", "Vectrex", "Odyssey 2", "N-Gage"]),
+    (N("Computers"), ["DOS", "ScummVM", "C64", "VIC-20", "Amiga", "ZX Spectrum", "Amstrad CPC", "MSX", "Apple II", "Flash"]),
 ]
 # One ROMs folder holds a subfolder per system the user plays; each system's emulator is chosen once (Settings > Systems).
 ROM_FOLDERS = [s for _, group in SYSTEM_GROUPS for s in group]
@@ -1826,15 +1889,15 @@ def copy_progress(response, output, size=0, limit=0):
     the size the caller knows). limit: stop after that many bytes."""
     total = int(response.headers.get("Content-Length") or 0) or size
     done = 0
-    job_progress("Downloading", 0, total, force=True)
+    job_progress(N("Downloading"), 0, total, force=True)
     while not limit or done < limit:
         chunk = response.read(min(256 << 10, limit - done) if limit else 256 << 10)
         if not chunk:
             break
         output.write(chunk)
         done += len(chunk)
-        job_progress("Downloading", done, total)
-    job_progress("Downloading", done, total or done, force=True)
+        job_progress(N("Downloading"), done, total)
+    job_progress(N("Downloading"), done, total or done, force=True)
     return done
 
 
@@ -1849,10 +1912,10 @@ def unpack(archive, folder, name):
     sz = seven_zip()
     tool = sz or shutil.which("tar")
     if not tool:
-        raise ValueError(f"Install 7-Zip first to unpack {name}")
+        raise ValueError(T("Install 7-Zip first to unpack {name}", name=name))
     command = [tool, "x", archive, "-o" + folder, "-y"] if sz else [tool, "-xf", archive, "-C", folder]
     if subprocess.run(command, capture_output=True, timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode:
-        raise ValueError(f"Could not unpack {name}. Install 7-Zip and try again.")
+        raise ValueError(T("Could not unpack {name}. Install 7-Zip and try again.", name=name))
 
 
 def cpu_avx2():
@@ -1874,14 +1937,14 @@ def install_download(name, url, filename, program_name, digest="", size=0, targe
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(archive, "wb") as output:
             copy_progress(response, output, size)
         if digest.startswith("sha256:") and file_sha256(archive) != digest[7:].lower():
-            raise ValueError(f"The {name} download was damaged. Try again.")
+            raise ValueError(T("The {name} download was damaged. Try again.", name=name))
         unpacked = os.path.join(staging, "unpacked")
-        job_progress("Unpacking")
+        job_progress(N("Unpacking"))
         unpack(archive, unpacked, name)
         programs = glob.glob(os.path.join(unpacked, "**", program_name), recursive=True)
         if not programs:
-            raise ValueError(f"The {name} download has no {program_name}")
-        job_progress("Setting up")
+            raise ValueError(T("The {name} download has no {program_name}", name=name, program_name=program_name))
+        job_progress(N("Setting up"))
         os.makedirs(target, exist_ok=True)
         keep = lambda src, dst: dst if os.path.exists(dst) and dst.lower().endswith(EMU_SETTINGS) else shutil.copy2(src, dst)
         shutil.copytree(os.path.dirname(min(programs, key=len)), target, dirs_exist_ok=True, copy_function=keep)  # the program's folder, whatever wraps it
@@ -1932,7 +1995,7 @@ def github_api(url):
         return http_json(url, timeout=30)
     except urllib.error.HTTPError as e:
         if e.code in (403, 429):
-            raise ValueError("GitHub is limiting how often this PC can ask for downloads. Try again in an hour") from e
+            raise ValueError(T("GitHub is limiting how often this PC can ask for downloads. Try again in an hour")) from e
         raise
 
 
@@ -1966,10 +2029,10 @@ def install_from_github(name, target=None):
     repo, pattern, program_name = GITHUB_EMUS[name]
     asset, published = github_latest(name)
     if not asset:
-        raise ValueError(f"{name} has no Windows download right now. Its project page may have one.")
+        raise ValueError(T("{name} has no Windows download right now. Its project page may have one.", name=name))
     url = asset["browser_download_url"]
     if not on_project(url, repo):  # (it says where it is, so a project that moved can be told from a bad download)
-        raise ValueError(f"{name}'s download isn't on its own project ({urllib.parse.urlparse(url).netloc}{'/'.join(urllib.parse.urlparse(url).path.split('/')[:3])}, not github.com/{repo})")
+        raise ValueError(T("{name}'s download isn't on its own project ({site}{path}, not github.com/{repo})", name=name, site=urllib.parse.urlparse(url).netloc, path='/'.join(urllib.parse.urlparse(url).path.split('/')[:3]), repo=repo))
     # GitHub's SHA-256 of the file, on everything uploaded since mid-2025
     exe = install_download(name, url, asset["name"], program_name, asset.get("digest") or "", asset.get("size") or 0, target)
     versions = load("emu-versions.json", {})
@@ -1988,7 +2051,7 @@ def install_hatari():
             url = link.get("url") or ""
             if url.startswith("https://framagit.org/hatari/") and re.search(r"/hatari-[0-9.]+_windows64\.zip$", url):
                 return install_download("Hatari", url, url.rsplit("/", 1)[1], "hatari.exe")
-    raise ValueError("Hatari has no Windows download right now. Its project page may have one.")
+    raise ValueError(T("Hatari has no Windows download right now. Its project page may have one."))
 
 
 CORE_URL = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{}_libretro.dll.zip"
@@ -2003,7 +2066,7 @@ def install_core(retroarch, core):
         return dll
     with urllib.request.urlopen(urllib.request.Request(CORE_URL.format(core), headers={"User-Agent": UA}), timeout=120) as response:
         if not response.geturl().startswith("https://buildbot.libretro.com/"):
-            raise ValueError("The core download went somewhere other than libretro's build server")
+            raise ValueError(T("The core download went somewhere other than libretro's build server"))
         buffer = io.BytesIO()
         copy_progress(response, buffer, limit=200 << 20)
         data = buffer.getvalue()
@@ -2011,10 +2074,10 @@ def install_core(retroarch, core):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             body = z.read(f"{core}_libretro.dll")  # that one file, at the top: nothing else in the zip is used
     except (zipfile.BadZipFile, KeyError):
-        raise ValueError(f"The {core} core download was damaged. Try again.")
+        raise ValueError(T("The {core} core download was damaged. Try again.", core=core))
     if body[:2] != b"MZ":
-        raise ValueError(f"The {core} core download isn't a program for this computer")
-    job_progress("Setting up")
+        raise ValueError(T("The {core} core download isn't a program for this computer", core=core))
+    job_progress(N("Setting up"))
     os.makedirs(os.path.dirname(dll), exist_ok=True)
     with open(dll + ".part", "wb") as f:
         f.write(body)
@@ -2033,18 +2096,18 @@ def install_dolphin():
             req = urllib.request.Request("https://dl.dolphin-emu.org/releases/2609a/dolphin-2609a-x64.7z", headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=120) as response, open(archive, "wb") as output:
                 copy_progress(response, output)
-            job_progress("Unpacking")
+            job_progress(N("Unpacking"))
             unpacked = os.path.join(staging, "unpacked")
             os.makedirs(unpacked)
             sz = seven_zip()
             tool = sz or shutil.which("tar")
             if not tool:
-                raise ValueError("Install 7-Zip first to unpack Dolphin")
+                raise ValueError(T("Install 7-Zip first to unpack Dolphin"))
             command = [tool, "x", archive, "-o" + unpacked, "-y"] if sz else [tool, "-xf", archive, "-C", unpacked]
             result = subprocess.run(command, capture_output=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if result.returncode or not os.path.isfile(os.path.join(unpacked, "Dolphin-x64", "Dolphin.exe")):
-                raise ValueError("Could not unpack the Dolphin release. Install 7-Zip and try again.")
-            job_progress("Setting up")
+                raise ValueError(T("Could not unpack the Dolphin release. Install 7-Zip and try again."))
+            job_progress(N("Setting up"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copytree(unpacked, target, dirs_exist_ok=True)
     return exe
@@ -2062,28 +2125,28 @@ def winget_progress(text, seen):
         return
     if "Starting package install" in text or "Successfully verified installer hash" in text:
         seen["installing"] = True
-        return job_progress("Installing", force=True)
+        return job_progress(N("Installing"), force=True)
     newest = [piece for piece in re.split(r"[\r\n\b]+", text) if piece.strip()][-1:]
     sizes = WINGET_BYTES.findall(newest[0]) if newest else []
     if sizes:
         done, total = (round(float(n) * SIZE_UNITS[u]) for n, u in (sizes[-1][:2], sizes[-1][2:]))
-        job_progress("Downloading", min(done, total), total)
+        job_progress(N("Downloading"), min(done, total), total)
     elif newest and WINGET_PERCENT.search(newest[0]):
-        job_progress("Downloading", percent=float(WINGET_PERCENT.findall(newest[0])[-1]))
+        job_progress(N("Downloading"), percent=float(WINGET_PERCENT.findall(newest[0])[-1]))
     else:
         return
     job = getattr(JOB_LOCAL, "job", None)
     if job and job.get("progress") is not None and job["progress"] >= 100:
         seen["installing"] = True
-        job_progress("Installing", force=True)
+        job_progress(N("Installing"), force=True)
 
 
 INSTALL_HINT = 60  # seconds of quiet before the page suggests answering a window the installer opened
 INSTALL_STALLED = 300  # seconds of quiet before the install is stopped
 INSTALL_LONGEST = 2700  # however busy it looks, never longer than this
 WINGET_STALLED = 0x8A15FFF1  # the elevated helper's answer when it stopped a stalled install
-STALLED_TEXT = ("{name}'s installer stopped responding, so it was stopped after 5 minutes. It may have been waiting for a "
-                "window hidden behind Ultra Front End. Try again, or install it from its own website.")
+STALLED_TEXT = N("{name}'s installer stopped responding, so it was stopped after 5 minutes. It may have been waiting for a "
+                  "window hidden behind Ultra Front End. Try again, or install it from its own website.")
 
 
 def tree_cpu(pid):
@@ -2138,10 +2201,10 @@ def watch_install(proc, last_output, hint=True):
         cpu, active = used, max(active, last_output[0])
         if hint and not hinted and now - active > INSTALL_HINT:
             hinted = True
-            job_progress("Still installing. If a window popped up, answer it", force=True)
+            job_progress(N("Still installing. If a window popped up, answer it"), force=True)
         elif hinted and now - active < 5:
             hinted = False
-            job_progress("Installing", force=True)
+            job_progress(N("Installing"), force=True)
         if now - active > INSTALL_STALLED or now - start > INSTALL_LONGEST:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             try:
@@ -2156,7 +2219,7 @@ def winget_install(package_id, name, plain=False):
     try:
         return winget_install_once(package_id, name, plain)
     except ValueError as e:
-        if plain or not emu_location(package_id) or "winget code" not in str(e):
+        if plain or not emu_location(package_id) or not getattr(e, "winget_code", None):
             raise
         return winget_install(package_id, name, plain=True)
 
@@ -2165,7 +2228,7 @@ def winget_install_once(package_id, name, plain=False):
     import codecs
     winget = shutil.which("winget")
     if not winget:
-        raise ValueError("Install Microsoft App Installer from the Microsoft Store first, then restart the frontend")
+        raise ValueError(T("Install Microsoft App Installer from the Microsoft Store first, then restart the frontend"))
     if package_id in broker_packages() and start_broker():  # one administrator prompt for all of setup's installs
         code, text = winget_via_broker(package_id, name, plain)
         if code != BROKER_NO_WINGET:  # (it couldn't find winget where only administrators can change it: the usual way)
@@ -2209,9 +2272,11 @@ def winget_result(package_id, name, code, out):
             log.write(f"--- {time.strftime('%Y-%m-%d %H:%M')} winget install {package_id}: code {code & 0xffffffff:#x}"
                       f"{' (stopped: no activity)' if code & 0xffffffff == WINGET_STALLED else ''}\n{''.join(out)}\n")
         if code & 0xffffffff == WINGET_STALLED:
-            raise ValueError(STALLED_TEXT.format(name=name))
-        raise ValueError(f"{name} didn't install (winget code {code & 0xffffffff:#x}). Try again, or use its "
-                         "project page. Details are in emulator-install.log in the data folder.")
+            raise ValueError(Tv(STALLED_TEXT, name=name))
+        e = ValueError(T("{name} didn't install (winget code {code}). Try again, or use its project page. Details are in emulator-install.log in the data folder.",
+                         name=name, code=f"{code & 0xffffffff:#x}"))
+        e.winget_code = code  # (winget_install tries once more without the folder on this one: the text is in the page's language)
+        raise e
 
 
 # ---------- one administrator prompt for setup's installs ----------
@@ -2314,7 +2379,7 @@ def shell_runas(program, params):
     shell.ShellExecuteExW.argtypes = [ctypes.POINTER(Info)]
     info = Info(cbSize=ctypes.sizeof(Info), fMask=0x100, lpVerb="runas", lpFile=program, lpParameters=params, nShow=0)  # NOASYNC, hidden
     if not shell.ShellExecuteExW(ctypes.byref(info)):
-        raise ValueError("Windows' permission prompt was cancelled" if ctypes.get_last_error() == 1223 else "Windows' permission prompt couldn't open")
+        raise ValueError(T("Windows' permission prompt was cancelled") if ctypes.get_last_error() == 1223 else T("Windows' permission prompt couldn't open"))
 
 
 def winget_via_broker(package_id, name, plain=False):
@@ -2342,17 +2407,17 @@ def winget_via_broker(package_id, name, plain=False):
             winget_progress(recent, seen)
         if not hinted and time.time() - heard > INSTALL_HINT:  # (the elevated helper does the stopping: it can see the installer)
             hinted = True
-            job_progress("Still installing. If a window popped up, answer it", force=True)
+            job_progress(N("Still installing. If a window popped up, answer it"), force=True)
         elif hinted and chunks:
             hinted = False
-            job_progress("Installing", force=True)
+            job_progress(N("Installing"), force=True)
         if code is not None:
             BROKER["out"].pop(job, None)
             return code, "".join(everything)
         if not broker_alive() or time.time() > deadline:
             with BROKER_COND:
                 BROKER["jobs"] = [j for j in BROKER["jobs"] if j["id"] != job]
-            raise ValueError(f"{name}: the installer helper stopped. Try again.")
+            raise ValueError(T("{name}: the installer helper stopped. Try again.", name=name))
 
 
 def install_broker(port, token):
@@ -2443,11 +2508,11 @@ def connect_emulator(package, exe=None):
 def install_emulator(system):
     package = emu_table().get(system)
     if not package:
-        raise ValueError("Installation is not available for this console yet")
+        raise ValueError(T("Installation is not available for this console yet"))
     if package[1] == "manual":
-        raise ValueError(f"{package[0]} can't be installed from here. Download it from its project page, then choose its program.")
+        raise ValueError(T("{name} can't be installed from here. Download it from its project page, then choose its program.", name=package[0]))
     if not INSTALL_LOCK.acquire(blocking=False):
-        raise ValueError("An emulator installation is already running")
+        raise ValueError(T("An emulator installation is already running"))
     try:
         source = package[1]
         if source.startswith("retroarch:"):  # RetroArch once, then this console's core into its cores folder
@@ -2456,20 +2521,20 @@ def install_emulator(system):
                 winget_install("Libretro.RetroArch", "RetroArch")
                 ra = find_emulators(keep_retroarch=True).get("_retroarch")
             if not ra:
-                raise ValueError("RetroArch installed, but its program wasn't found. Choose it with Choose program.")
+                raise ValueError(T("RetroArch installed, but its program wasn't found. Choose it with Choose program."))
             install_core(ra, source.split(":", 1)[1])
             cfg = connect_emulator(package, ra)
         elif source in ("dolphin", "github", "hatari"):
             cfg = connect_emulator(package, install_dolphin() if source == "dolphin" else install_hatari() if source == "hatari" else install_from_github(package[0]))
         else:
             winget_install(source, package[0])
-            job_progress("Setting up")
+            job_progress(N("Setting up"))
             cfg = connect_emulator(package)
-        job_progress("Setting up")
+        job_progress(N("Setting up"))
         scan()
         return {**settings_view(), "installedEmulator": package[0], "detected": bool(cfg.get("emulators", {}).get(system, {}).get("path"))}
     except subprocess.TimeoutExpired:
-        raise ValueError("Installation timed out. Check Windows for an installer prompt before trying again.")
+        raise ValueError(T("Installation timed out. Check Windows for an installer prompt before trying again."))
     finally:
         INSTALL_LOCK.release()
 
@@ -2704,13 +2769,13 @@ def ps4_group(games, pkgs, lib):
         g["title"], g["titleId"] = name or g["title"], tid
         extras = [i for _, i in items if i is not info]
         if not game:
-            g["launch"] = {"type": "none", "message": f"Only {'an update' if info['kind'] == 'update' else 'an add-on'}"
-                           f"{' (v' + info['ver'].lstrip('0') + ')' if info['ver'] and info['kind'] == 'update' else ''} for {g['title']} "
-                           f"is here. Add the game's own .pkg to play it."}
+            ver = f" (v{info['ver'].lstrip('0')})" if info['ver'] and info['kind'] == 'update' else ""  # (worded when the library is read)
+            g["launch"] = {"type": "none", "message": T("Only an update{version} for {title} is here. Add the game's own .pkg to play it.", version=ver, title=g['title'])
+                           if info['kind'] == 'update' else T("Only an add-on for {title} is here. Add the game's own .pkg to play it.", title=g['title'])}
         elif g["launch"]["type"] == "emu" and re.search(r"shadps4", os.path.basename(g["launch"]["emu"]), re.I):
-            more = " and its update" if any(i["kind"] == "update" for i in extras) else ""
-            g["launch"] = {"type": "none", "message": f"{g['title']} is still a .pkg installer. shadPS4 plays installed games: install the "
-                           f".pkg{more} with shadPS4's launcher into a folder inside {lib['path']}, and it shows up here ready to play."}
+            g["launch"] = {"type": "none", "message": T("{title} is still a .pkg installer. shadPS4 plays installed games: install the .pkg and its update with shadPS4's launcher into a folder inside {folder}, and it shows up here ready to play.", title=g['title'], folder=lib['path'])
+                           if any(i["kind"] == "update" for i in extras) else
+                           T("{title} is still a .pkg installer. shadPS4 plays installed games: install the .pkg with shadPS4's launcher into a folder inside {folder}, and it shows up here ready to play.", title=g['title'], folder=lib['path'])}
         out.append(g)
     return out
 
@@ -3077,13 +3142,13 @@ def scan_library(lib, cfg):
             safe = re.sub(r'[&*/:`<>?\\|"]', "_", stem)
             fallback = f"https://thumbnails.libretro.com/{urllib.parse.quote(lib['thumbs'])}/Named_Boxarts/{urllib.parse.quote(safe)}.png"
         launch = ({"type": "emu", "emu": lib["emulator"], "args": lib.get("args") or ["{rom}"], "rom": f, "exts": order, "romdir": path} if lib.get("emulator")
-                  else {"type": "none", "message": f"Choose an emulator for {lib['name']} in Settings › Systems"})
+                  else {"type": "none", "system": lib["name"], "message": f"Choose an emulator for {lib['name']} in Settings › Systems"})
         if by_name and f.lower().endswith(".zip"):  # PS3/4/5 archive: is there a game the emulator can load inside?
             inner = zip_names(f)  # (not "names": the disc check above still needs the folder's)
             if inner is not None and not any(n == e or n.endswith(e) for n in inner for e in order):
-                launch = {"type": "none", "message": f"There's no playable game in this archive. {lib['name']} needs a game dump: "
-                          f"a folder with eboot.bin{' or a .zar file' if '.zar' in order else ''}"
-                          f"{'. Encrypted .pkg install files can’t be played' if any(n.endswith('.pkg') for n in inner) else ''}."}
+                launch = {"type": "none", "message": (T("There's no playable game in this archive. {system} needs a game dump: a folder with eboot.bin or a .zar file", system=lib['name'])
+                                                      if '.zar' in order else T("There's no playable game in this archive. {system} needs a game dump: a folder with eboot.bin", system=lib['name']))
+                          + (". " + T("Encrypted .pkg install files can’t be played") if any(n.endswith('.pkg') for n in inner) else "") + "."}
         info = ps4_pkg(f) if f.lower().endswith(".pkg") else None
         if info:
             pkgs[gid_] = info
@@ -3107,7 +3172,7 @@ SGDB = "https://www.steamgriddb.com/api/v2"
 SGDB_KEY_PAGE = "https://www.steamgriddb.com/profile/preferences/api"
 GRID_DIMS = "600x900,342x482,660x930"  # tall covers only
 SGDB_RETRY = 3 * 86400  # a game SteamGridDB had no cover for is looked up again after this long
-SGDB_UNREACHABLE = "Couldn't reach SteamGridDB. Check your internet connection and try again."
+SGDB_UNREACHABLE = N("Couldn't reach SteamGridDB. Check your internet connection and try again.")
 ART_DIR = os.path.join(DATA, "art")
 
 
@@ -3120,7 +3185,7 @@ def sgdb(path, key, **params):
         raise
     note_account("sgdb", None, key)
     if r.get("success") is False:
-        raise ValueError("SteamGridDB: " + "; ".join(r.get("errors") or ["request failed"]))
+        raise ValueError(T("SteamGridDB: {errors}", errors="; ".join(r.get("errors") or [T("request failed")])))
     return r.get("data")
 
 
@@ -3214,16 +3279,16 @@ def set_art(game_id, url, kind="cover"):
     host = urllib.parse.urlparse(url).hostname or ""
     if urllib.parse.urlparse(url).scheme != "https" or not (host == "steamgriddb.com" or host.endswith(".steamgriddb.com")
                                                              or host == "thumbnails.libretro.com"):
-        raise ValueError("Artwork must come from SteamGridDB or libretro")
+        raise ValueError(T("Artwork must come from SteamGridDB or libretro"))
     limit = 60 * 1024 * 1024  # animated covers and backgrounds run to tens of megabytes
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
             data = r.read(limit + 1)
             ctype = (r.headers.get("Content-Type") or "").split(";")[0]
     except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
-        raise ValueError("That artwork couldn't be downloaded. Check your internet connection and try again.") from e
+        raise ValueError(T("That artwork couldn't be downloaded. Check your internet connection and try again.")) from e
     if len(data) > limit or not ctype.startswith("image/"):
-        raise ValueError("That artwork couldn't be downloaded")
+        raise ValueError(T("That artwork couldn't be downloaded"))
     os.makedirs(ART_DIR, exist_ok=True)
     stem = (PROFILE["id"] and PROFILE["id"] + "-") + safe_name(game_id) + ("-" + kind if kind in ("hero", "logo") else "")  # (each profile's apart)
     for old in glob.glob(os.path.join(ART_DIR, stem + ".*")) + glob.glob(os.path.join(ART_DIR, stem + "-still.*")):
@@ -3973,7 +4038,7 @@ def trailer_for_game(g, known):
             return result
         except (urllib.error.URLError, ValueError, TimeoutError):
             return []
-    return [{"youtube": video_id, "name": name + " — Official trailer", "thumb": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}]
+    return [{"youtube": video_id, "name": T("{title} — Official trailer", title=name), "thumb": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}]
 
 
 def youtube_search(query, limit=8):
@@ -4056,7 +4121,7 @@ def yt_dlp_fetch():
         os.replace(part, exe)
     except Exception:
         if not os.path.isfile(exe):
-            raise ValueError("Couldn't get the downloader for saving songs. Try again later.")
+            raise ValueError(T("Couldn't get the downloader for saving songs. Try again later."))
         os.utime(exe)  # the copy we have still works: not asked again for a while
     return exe
 
@@ -4488,14 +4553,14 @@ STORE_GAMES = {}  # appid -> (when, details), for the Store's game page
 def store_game(appid):
     """A Steam game's description, genres, screenshots and trailers for the Store's own game page. Kept an hour."""
     if not re.fullmatch(r"\d{1,10}", appid):
-        raise ValueError("Not a Steam game")
+        raise ValueError(T("Not a Steam game"))
     hit = STORE_GAMES.get(appid)
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
     try:
         info = steam_store_info(appid)
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError, OSError):
-        return {"error": "Couldn't get the details from Steam."}
+        return {"error": T("Couldn't get the details from Steam.")}
     STORE_GAMES[appid] = (time.time(), info)
     return info
 
@@ -4507,7 +4572,7 @@ def store_game_named(name):
     try:
         found = http_json("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode({"term": base, "l": "english", "cc": "US"}), timeout=8).get("items", [])
     except (urllib.error.URLError, ValueError, TimeoutError, OSError):
-        return {"error": "Couldn't get the details from Steam."}
+        return {"error": T("Couldn't get the details from Steam.")}
     hit = next((x for x in found if title_words(x["name"]) == title_words(base)), None)
     info = store_game(str(hit["id"])) if hit else {}
     if info.get("error") or info.get("metacritic"):
@@ -5087,9 +5152,9 @@ def whats_new():
             store("whatsnew.json", {**load("whatsnew.json", {}), "etag": r.headers.get("ETag", ""), "releases": releases})
     except urllib.error.HTTPError as e:
         if e.code != 304:
-            error = "GitHub didn't answer just now" if releases else f"Couldn't reach GitHub ({e.code})"
+            error = T("GitHub didn't answer just now") if releases else T("Couldn't reach GitHub ({code})", code=e.code)
     except (urllib.error.URLError, OSError, ValueError, TimeoutError):
-        error = "" if releases else "Couldn't reach GitHub. Check the internet connection"
+        error = "" if releases else T("Couldn't reach GitHub. Check the internet connection")
     items = []
     for x in releases or []:
         if not x.get("version"):
@@ -5260,7 +5325,7 @@ def scan_all():
     def problem(label, key, e, stale=False):
         """Notes why a source failed, as a plain sentence for the lists (and the account's row in Settings)."""
         kind, text = fail_text(label.split()[0], e) if isinstance(e, NET_ERRORS) or label in of_account else ("error", str(e))
-        errors.append(f"{label}: {text}")
+        errors.append(f"{Tv(label)}: {text}")  # (the label stays English: it is the source's key)
         problems[key or label] = {"kind": kind, "text": text}
         if label in of_account:
             note_account(of_account[label], e, stale=stale)
@@ -5292,22 +5357,22 @@ def scan_all():
             games[g["id"]] = g
 
     if (accounts.get("steam") or {}).get("key"):  # (one linked to this PC's Steam has none: the installed games below carry its play time)
-        add("Steam account", lambda: scan_steam_account(accounts["steam"]))
+        add(N("Steam account"), lambda: scan_steam_account(accounts["steam"]))
     if cfg["steamLocal"]:
-        add("Steam (installed)", scan_steam_local)
-    add("Cloud", lambda: scan_cloud(cfg))
+        add(N("Steam (installed)"), scan_steam_local)
+    add(N("Cloud"), lambda: scan_cloud(cfg))
     if any(cfg.get(p + "Local", True) for p in SERVICE_SCANS):
         try:
             programs = installed_programs()
         except Exception as e:
             programs = []
-            errors.append(f"Installed programs: {e}")
+            errors.append(T("Installed programs: {error}", error=e))
         for prov, fn in (("ea", scan_ea), ("ubisoft", scan_ubisoft), ("gog", scan_gog), ("battlenet", scan_battlenet), ("rockstar", scan_rockstar),
                          ("amazon", scan_amazon), ("xbox", scan_xbox)):
             if cfg.get(prov + "Local", True):
                 add(f"{LOCAL_PROVIDERS[prov]} (installed)", lambda fn=fn: fn(programs, cfg))
     if "epic" in accounts:
-        add("Epic account", lambda: scan_epic(accounts))
+        add(N("Epic account"), lambda: scan_epic(accounts))
     for lib in cfg["libraries"]:
         add(lib["name"], lambda lib=lib: scan_library(lib, cfg), "lib:" + lib["id"])
     root = cfg.get("romRoot")
@@ -5322,7 +5387,7 @@ def scan_all():
                    "exts": s["exts"], "thumbs": s["thumbs"]}
             add(f"ROMs/{s['system']}", lambda lib=lib: scan_library(lib, cfg))
     elif root:
-        errors.append(f"ROMs folder {root} isn't available")
+        errors.append(T("ROMs folder {folder} isn't available", folder=root))
 
     remote = [g for g in games.values() if g.get("appid") and g["cover"].startswith(STEAM_CDN.split("{")[0])]
     if remote and not setup_pending():  # asks Steam's store about each of them: held until the setup guide is finished
@@ -5740,7 +5805,7 @@ def export_encoder(ffmpeg, crf):
                 break
     name = EXPORT_ENCODER[ffmpeg]
     if not name:
-        raise ValueError("The video couldn't be exported: this PC's video recorder has no H.264 encoder")
+        raise ValueError(T("The video couldn't be exported: this PC's video recorder has no H.264 encoder"))
     rate = f"{max(3, min(24, round(24 * 0.82 ** (crf - 18))))}M"  # (Media Foundation takes a bit rate: crf 18 about 24 Mb/s, 28 about 3.3)
     return ["-c:v", name] + {"libx264": ["-preset", "medium", "-crf", str(crf)], "h264_nvenc": ["-preset", "p5", "-cq", str(crf)],
                              "h264_amf": ["-quality", "quality", "-qp_i", str(crf), "-qp_p", str(crf)],
@@ -5951,14 +6016,14 @@ def delete_capture(capture_id):
     if entry:
         path = os.path.join(CAPTURES, os.path.basename(entry["file"]))
         if os.path.exists(path) and not recycle(path):
-            raise ValueError("That couldn't be moved to the Recycle Bin")
+            raise ValueError(T("That couldn't be moved to the Recycle Bin"))
         store("captures.json", [e for e in own if e["id"] != capture_id])
     else:
         if not any(e["id"] == capture_id for e in still_library()):
-            raise ValueError("That capture wasn't found")
+            raise ValueError(T("That capture wasn't found"))
         folder = os.path.realpath(os.path.join(STILL_LIB, capture_id))
         if not folder.startswith(os.path.realpath(STILL_LIB) + os.sep) or (os.path.exists(folder) and not recycle(folder)):
-            raise ValueError("That couldn't be moved to the Recycle Bin")
+            raise ValueError(T("That couldn't be moved to the Recycle Bin"))
         index = os.path.join(STILL_LIB, "library.json")
         with open(index, encoding="utf-8") as f:
             entries = json.load(f)
@@ -6122,7 +6187,7 @@ def bambu_loop():
                 while len(out) < n:
                     chunk = sock.recv(n - len(out))
                     if not chunk:
-                        raise ConnectionError("The printer closed the connection")
+                        raise ConnectionError(T("The printer closed the connection"))
                     out += chunk
                 return out
             def packet():
@@ -6135,7 +6200,7 @@ def bambu_loop():
                         return head, read(size)
             head, body = packet()
             if head >> 4 != 2 or len(body) < 2 or body[1]:
-                raise ConnectionError("The printer turned the access code down" if len(body) > 1 and body[1] in (4, 5) else "The printer didn't answer")
+                raise ConnectionError(T("The printer turned the access code down") if len(body) > 1 and body[1] in (4, 5) else T("The printer didn't answer"))
             serial = cfg["serial"].strip()
             sock.sendall(_mqtt_packet(0x82, (1).to_bytes(2, "big") + _mqtt_str(f"device/{serial}/report") + b"\x00"))
             ask = json.dumps({"pushing": {"sequence_id": "0", "command": "pushall"}}).encode()
@@ -6265,7 +6330,7 @@ def bambu_setup(body):
         if k in body:
             v = str(body[k] or "").strip()
             if k == "ip" and v and not re.fullmatch(r"[\w.\-]+", v):
-                raise ValueError("That doesn't look like the printer's address")
+                raise ValueError(T("That doesn't look like the printer's address"))
             cfg[k] = v
     store("bambu.json", cfg)
     BAMBU["print"] = {}
@@ -6277,20 +6342,20 @@ def bambu_setup(body):
 # Screenshot sizes fill the frame (cropped from the middle), as the sites show them. Videos are made with ffmpeg in
 # H.264 and AAC, which every site and phone plays; "for the web" ones are smaller and lighter.
 SHOT_PRESETS = {
-    "original": ("Full size PNG", None, "png"),
-    "jpg": ("Full size JPG (smaller)", None, "jpg"),
-    "square": ("Square 1080 × 1080", (1080, 1080), "jpg"),
-    "portrait": ("Portrait 1080 × 1350", (1080, 1350), "jpg"),
-    "story": ("Story 1080 × 1920", (1080, 1920), "jpg"),
-    "wide": ("Wide 1600 × 900", (1600, 900), "jpg"),
-    "thumb": ("Thumbnail 1280 × 720", (1280, 720), "jpg"),
+    "original": (N("Full size PNG"), None, "png"),
+    "jpg": (N("Full size JPG (smaller)"), None, "jpg"),
+    "square": (N("Square 1080 × 1080"), (1080, 1080), "jpg"),
+    "portrait": (N("Portrait 1080 × 1350"), (1080, 1350), "jpg"),
+    "story": (N("Story 1080 × 1920"), (1080, 1920), "jpg"),
+    "wide": (N("Wide 1600 × 900"), (1600, 900), "jpg"),
+    "thumb": (N("Thumbnail 1280 × 720"), (1280, 720), "jpg"),
 }
 VIDEO_PRESETS = {
-    "original": ("Full quality", None, 20),
-    "web1080": ("For the web, 1080p (smaller)", (1920, 1080), 26),
-    "web720": ("For the web, 720p (smallest)", (1280, 720), 30),
-    "vertical": ("Vertical 1080 × 1920", (1080, 1920), 24),
-    "square": ("Square 1080 × 1080", (1080, 1080), 24),
+    "original": (N("Full quality"), None, 20),
+    "web1080": (N("For the web, 1080p (smaller)"), (1920, 1080), 26),
+    "web720": (N("For the web, 720p (smallest)"), (1280, 720), 30),
+    "vertical": (N("Vertical 1080 × 1920"), (1080, 1920), 24),
+    "square": (N("Square 1080 × 1080"), (1080, 1080), 24),
 }
 
 
@@ -6318,7 +6383,7 @@ def export_capture(capture_id, preset="original", start=None, end=None):
     """Writes one export and returns its path. start and end (seconds) trim a video."""
     src = album_file(capture_id)
     if not src:
-        raise ValueError("That capture isn't there any more")
+        raise ValueError(T("That capture isn't there any more"))
     if not src.lower().endswith(VIDEO_EXT):
         from PIL import Image
         label, size, ext = SHOT_PRESETS.get(preset) or SHOT_PRESETS["original"]
@@ -6335,7 +6400,7 @@ def export_capture(capture_id, preset="original", start=None, end=None):
         return out
     ffmpeg = ffmpeg_path()
     if not ffmpeg:
-        raise ValueError("Exporting videos needs the video recorder: Settings › General › Video recording")
+        raise ValueError(T("Exporting videos needs the video recorder: Settings › General › Video recording"))
     label, size, crf = VIDEO_PRESETS.get(preset) or VIDEO_PRESETS["original"]
     out = os.path.join(export_dir(True), export_name(capture_id, preset, "mp4"))
     cmd = [ffmpeg, "-y", "-loglevel", "error"]
@@ -6355,7 +6420,7 @@ def export_capture(capture_id, preset="original", start=None, end=None):
             "-movflags", "+faststart", out]
     r = subprocess.run(cmd, capture_output=True, timeout=1800, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode or not os.path.isfile(out):
-        raise ValueError("The video couldn't be exported: " + (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["ffmpeg failed"])[-1][:200])
+        raise ValueError(T("The video couldn't be exported: {error}", error=(r.stderr.decode("utf-8", "replace").strip().splitlines() or ["ffmpeg failed"])[-1][:200]))
     return out
 
 
@@ -6611,7 +6676,7 @@ def spawn_via_window(cmd, cwd, console=False):
         # waited for, never started a second time from here (two prompts, two copies)
         SPAWN["cond"].wait_for(lambda: job in SPAWN["done"], timeout=900)
         SPAWN["taken"].discard(job)
-        pid, error = SPAWN["done"].pop(job, (0, "The game didn't start: Windows didn't answer"))
+        pid, error = SPAWN["done"].pop(job, (0, T("The game didn't start: Windows didn't answer")))
     if error:
         raise ValueError(error)
     return WindowProcess(pid) if pid else None
@@ -6633,7 +6698,7 @@ def spawn_next():
 
 def spawn_done(job, pid, error=""):
     with SPAWN["cond"]:
-        SPAWN["done"][job] = (pid, error or ("" if pid else "The game didn't start"))
+        SPAWN["done"][job] = (pid, error or ("" if pid else T("The game didn't start")))
         SPAWN["cond"].notify_all()
 
 
@@ -6704,8 +6769,8 @@ def run_as_admin(cmd, cwd):
                 lpDirectory=cwd or None, nShow=1)  # NOCLOSEPROCESS | NOASYNC, shown normally
     if not shell.ShellExecuteExW(ctypes.byref(info)):
         if ctypes.get_last_error() == 1223:
-            raise ValueError("This game needs administrator rights, and Windows' permission prompt was cancelled")
-        raise ValueError("This game needs administrator rights, and Windows couldn't start it that way")
+            raise ValueError(T("This game needs administrator rights, and Windows' permission prompt was cancelled"))
+        raise ValueError(T("This game needs administrator rights, and Windows couldn't start it that way"))
     try:
         pid = k32.GetProcessId(info.hProcess)
     finally:
@@ -7036,14 +7101,14 @@ def game_pids(game_id):
 
 def quick_pause(game_id):
     if game_id not in load(QUICK_GAMES, []):
-        raise ValueError("Turn Quick Resume on for this game first")
+        raise ValueError(T("Turn Quick Resume on for this game first"))
     with QUICK_LOCK:
         found = anti_cheat(game_dir(game_id))
         if found:
-            raise ValueError(f"This game uses anti-cheat ({found}), so it can't be paused")
+            raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=found))
         pids = game_pids(game_id)
         if not pids:
-            raise ValueError("The game isn't running")
+            raise ValueError(T("The game isn't running"))
         import ctypes
         hwnd = (RUN_NOW.get(game_id) or (None, 0))[0]
         if hwnd:  # out of the way first: a frozen window can't be moved
@@ -7051,7 +7116,7 @@ def quick_pause(game_id):
             time.sleep(1)
         frozen = [[p, process_birth(p)] for p in pids if freeze(p, True)]
         if not frozen:
-            raise ValueError("Windows wouldn't let the game be paused (it may run as administrator)")
+            raise ValueError(T("Windows wouldn't let the game be paused (it may run as administrator)"))
         store(QUICK_PAUSED, {**paused_games(), game_id: frozen})
     session_end(game_id)  # paused time isn't play time
     front = frontend_window()
@@ -7082,7 +7147,7 @@ def quick_set(game_id, on):
     if on:
         found = anti_cheat(game_dir(game_id))
         if found:
-            raise ValueError(f"This game uses anti-cheat ({found}), so Quick Resume stays off")
+            raise ValueError(T("This game uses anti-cheat ({found}), so Quick Resume stays off", found=found))
         games.append(game_id)
     else:
         quick_wake(game_id)
@@ -7287,7 +7352,7 @@ def hud_set(addon_id, item):
     """One add-on's card: {icon, text, sub, progress 0-100}, or None to take it away."""
     addon_id = str(addon_id or "")[:40]
     if item and not isinstance(item, dict):
-        raise ValueError("A card is an object: {icon, text, sub, progress}")
+        raise ValueError(T("A card is an object: {icon, text, sub, progress}"))
     if not item:
         HUD["items"].pop(addon_id, None)
     else:
@@ -7550,18 +7615,17 @@ def overlay_tip(title):
     if not exe or exe in said:
         return ""
     store("overlay-tips.json", said + [exe])
-    return (f"{title} pauses for a moment when this menu opens, because it runs in true fullscreen. "
-            "Set it to borderless window in its own display settings to keep it running.")
+    return T("{title} pauses for a moment when this menu opens, because it runs in true fullscreen. Set it to borderless window in its own display settings to keep it running.", title=title)
 
 
 def overlay_state(tip=False):
     g = STATE["byId"].get(OVERLAY["game"]) or {}
     session = open_session() or {}
-    return {"open": overlay_open(), "title": g.get("title", "Game"), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
+    return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
             "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None,
-            **({"tip": overlay_tip(g.get("title", "This game"))} if tip else {})}
+            **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
 
 
 MEDIA_KEYS = {"media-prev": 0xB1, "media-play": 0xB3, "media-next": 0xB0}  # VK_MEDIA_PREV_TRACK, _PLAY_PAUSE, _NEXT_TRACK
@@ -7631,8 +7695,8 @@ def overlay_action(action):
         except Exception as e:  # it couldn't be frozen: back to the game, as Back to game does, with a card saying why
             if pids:
                 focus_process(pids[0], timeout=6)
-            hud_set("pause-failed", {"text": "Couldn't pause the game", "place": "top",
-                                     "sub": str(e) if isinstance(e, ValueError) else "Windows wouldn't let it be paused"})
+            hud_set("pause-failed", {"text": T("Couldn't pause the game"), "place": "top",
+                                     "sub": str(e) if isinstance(e, ValueError) else T("Windows wouldn't let it be paused")})
             threading.Timer(8, lambda: hud_set("pause-failed", None)).start()
         return
     if action != "close" and pids:  # the game in front first, so closing the overlay doesn't hand the focus to some other window
@@ -8164,11 +8228,11 @@ def audio_volume(level=None, delta=None, mute=None):
     enum, dev, vol = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     try:
         if ctypes.windll.ole32.CoCreateInstance(guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), None, 1, guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}"), ctypes.byref(enum)):
-            raise OSError("No sound device")
+            raise OSError(T("No sound device"))
         if call(enum, 4, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(enum, 0, 1, ctypes.byref(dev)):  # speakers, multimedia
-            raise OSError("No sound device")
+            raise OSError(T("No sound device"))
         if call(dev, 3, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p)(dev, guid("{5CDF2C82-841E-4546-9722-0CF74078229A}"), 1, None, ctypes.byref(vol)):
-            raise OSError("No sound device")
+            raise OSError(T("No sound device"))
         now, muted = ctypes.c_float(), W.BOOL()
         call(vol, 9, ctypes.c_void_p)(vol, ctypes.byref(now))
         if delta is not None:
@@ -8260,11 +8324,11 @@ def sound_outputs():
 def set_sound_output(dev_id):
     """Windows plays everything through this device from now on, as choosing it in the taskbar's sound menu does."""
     if dev_id not in {d["id"] for d in sound_outputs()}:
-        raise ValueError("That sound device isn't connected any more")
+        raise ValueError(T("That sound device isn't connected any more"))
     ctypes, W, guid, call = _com()
     pc = ctypes.c_void_p()
     if ctypes.windll.ole32.CoCreateInstance(guid("{870af99c-171d-4f9e-af0d-e63df40c2bc9}"), None, 1, guid("{f8679f50-850a-41cf-9c72-430f290290c8}"), ctypes.byref(pc)):
-        raise OSError("Windows wouldn't switch the sound device")
+        raise OSError(T("Windows wouldn't switch the sound device"))
     try:
         for role in (0, 1, 2):  # games and system sounds, music and video, calls
             call(pc, 13, ctypes.c_wchar_p, ctypes.c_int)(pc, dev_id, role)
@@ -8303,7 +8367,7 @@ def xinput_off(slot):
             continue
         if fn(int(slot)) == 0:
             return True
-    raise OSError("This controller can't be turned off from here: hold its own button")
+    raise OSError(T("This controller can't be turned off from here: hold its own button"))
 
 
 def location_allowed():
@@ -8361,12 +8425,12 @@ def wlan_native(scan=False):
     api = ctypes.WinDLL("wlanapi")
     handle, version = W.HANDLE(), W.DWORD()
     if api.WlanOpenHandle(2, None, ctypes.byref(version), ctypes.byref(handle)):
-        raise OSError("Wi-Fi service unavailable")
+        raise OSError(T("Wi-Fi service unavailable"))
     name = lambda x: bytes(x.ssid[:min(x.length, 32)]).decode("utf-8", "replace")
     try:
         ifaces = ctypes.POINTER(IFACES)()
         if api.WlanEnumInterfaces(handle, None, ctypes.byref(ifaces)):
-            raise OSError("Wi-Fi adapters unreadable")
+            raise OSError(T("Wi-Fi adapters unreadable"))
         try:
             if not ifaces.contents.count:
                 return None
@@ -8473,12 +8537,12 @@ def wifi_connect(ssid):
     """Joins a Wi-Fi network this PC has been on before (Windows keeps its password)."""
     net = next((n for n in wifi_networks() if n["ssid"] == ssid), None)
     if not net:
-        raise ValueError("That network isn't in range any more")
+        raise ValueError(T("That network isn't in range any more"))
     if not net["saved"]:
         return "password" if net["secure"] else wifi_join_new(ssid, "")  # a new secured network: the page asks for its password
     r = subprocess.run(["netsh", "wlan", "connect", f"name={ssid}", f"ssid={ssid}"], capture_output=True, text=True, timeout=15, creationflags=0x08000000)
     if r.returncode:
-        raise OSError("Windows couldn't join that network")
+        raise OSError(T("Windows couldn't join that network"))
     return "joining"
 
 
@@ -8535,7 +8599,7 @@ def bt_audio_connect(addr, connect=True):
     ctypes, W, bt, DEVINFO, SEARCH = _bt()
     info = DEVINFO(); info.dwSize = ctypes.sizeof(DEVINFO); info.Address = int(addr, 16)
     if bt.BluetoothGetDeviceInfo(None, ctypes.byref(info)):
-        raise ValueError("That Bluetooth device isn't paired any more")
+        raise ValueError(T("That Bluetooth device isn't paired any more"))
     ok = False
     for svc in BT_AUDIO:
         g = ctypes.create_string_buffer(16)
@@ -8544,7 +8608,7 @@ def bt_audio_connect(addr, connect=True):
             bt.BluetoothSetServiceState(None, ctypes.byref(info), g, 0)
         ok = bt.BluetoothSetServiceState(None, ctypes.byref(info), g, 1 if connect else 0) == 0 or ok
     if not ok:
-        raise OSError("Windows couldn't reach it: check it's switched on and nearby")
+        raise OSError(T("Windows couldn't reach it: check it's switched on and nearby"))
 
 
 RADIO_PS1 = r"""param([string]$Kind = '', [string]$State = '')
@@ -8583,9 +8647,9 @@ def wifi_join_new(ssid, password):
     """Joins a network this PC hasn't been on: a Windows Wi-Fi profile is made with the password typed in, then used."""
     net = next((n for n in wifi_networks() if n["ssid"] == ssid), None)
     if not net:
-        raise ValueError("That network isn't in range any more")
+        raise ValueError(T("That network isn't in range any more"))
     if net["secure"] and len(password) < 8:
-        raise ValueError("Wi-Fi passwords are at least 8 characters")
+        raise ValueError(T("Wi-Fi passwords are at least 8 characters"))
     import tempfile
     from xml.sax.saxutils import escape
     auth = {"wpa3": "WPA3SAE"}.get(net.get("auth", ""), "WPA2PSK") if net["secure"] else "open"
@@ -8606,14 +8670,14 @@ def wifi_join_new(ssid, password):
         except OSError:
             pass
     if r.returncode:
-        raise OSError("Windows wouldn't save that network")
+        raise OSError(T("Windows wouldn't save that network"))
     subprocess.run(["netsh", "wlan", "connect", f"name={ssid}", f"ssid={ssid}"], capture_output=True, timeout=15, creationflags=0x08000000)
     for _ in range(10):  # a wrong password just never connects: wait a little, then say so
         time.sleep(1.5)
         if (wifi_status() or {}).get("name") == ssid:
             return "joined"
     subprocess.run(["netsh", "wlan", "delete", "profile", f"name={ssid}"], capture_output=True, timeout=15, creationflags=0x08000000)
-    raise ValueError("Couldn't join: check the password and try again")
+    raise ValueError(T("Couldn't join: check the password and try again"))
 
 
 
@@ -8627,7 +8691,7 @@ def bt_forget(addr):
     ctypes, W, bt, DEVINFO, SEARCH = _bt()
     a = ctypes.c_ulonglong(int(addr, 16))
     if bt.BluetoothRemoveDevice(ctypes.byref(a)) not in (0, 1168):  # 1168: already gone
-        raise OSError("Windows wouldn't forget that device")
+        raise OSError(T("Windows wouldn't forget that device"))
 
 def bt_scan():
     """Bluetooth headphones and speakers nearby that aren't paired yet (they must be in pairing mode). Takes about 10 seconds."""
@@ -8679,12 +8743,12 @@ def bt_pair_windows(addr):
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path, addr],
                            capture_output=True, text=True, timeout=45, creationflags=0x08000000)
     except subprocess.TimeoutExpired:
-        raise ValueError("It didn't answer. Put it in pairing mode and try again") from None
+        raise ValueError(T("It didn't answer. Put it in pairing mode and try again")) from None
     except (OSError, subprocess.SubprocessError):
         return False
     out = r.stdout.strip().splitlines()[-1:] or [""]
     if out[0] == "timeout":  # (not tried the other way too: it would wait on the same silent device)
-        raise ValueError("It didn't answer. Put it in pairing mode and try again")
+        raise ValueError(T("It didn't answer. Put it in pairing mode and try again"))
     return out[0] in ("Paired", "AlreadyPaired", "paired-already")
 
 
@@ -8724,7 +8788,7 @@ def bt_pair(addr):
         if handle:
             bt.BluetoothUnregisterAuthentication(handle)
     if err not in (0, 183):  # 183: already paired
-        raise OSError("Pairing didn't finish: put it in pairing mode and try again")
+        raise OSError(T("Pairing didn't finish: put it in pairing mode and try again"))
     bt_audio_connect(addr, True)
 
 
@@ -8993,7 +9057,7 @@ def mixer_set(group, delta):
     sessions = audio_sessions()
     pids = mixer_groups(sessions).get(group) or []
     if not pids:
-        raise ValueError("Nothing is playing there right now")
+        raise ValueError(T("Nothing is playing there right now"))
     now = round(sum(s["volume"] for s in sessions if s["pid"] in pids) / len(pids))
     audio_sessions(set(pids), max(0, min(100, now + int(delta))))
     return mixer_view()
@@ -9059,13 +9123,13 @@ def display_apply(w, h, hz):
     change = ctypes.windll.user32.ChangeDisplaySettingsExW
     # tested first (CDS_TEST), then set for now only (no registry flag)
     if change(None, ctypes.byref(dm), None, 0x2, None) != 0 or change(None, ctypes.byref(dm), None, 0, None) != 0:
-        raise ValueError("Windows wouldn't set that display mode")
+        raise ValueError(T("Windows wouldn't set that display mode"))
 
 
 def display_set(w, h, hz):
     view = display_view()
     if not view or not any(m["w"] == w and m["h"] == h and hz in m["hz"] for m in view["modes"]):
-        raise ValueError("The display doesn't offer that mode")
+        raise ValueError(T("The display doesn't offer that mode"))
     with DISPLAY_LOCK:
         before = DISPLAY_UNDO.get("mode") or view["current"]  # a second change before keeping still goes back to the first
         display_apply(w, h, hz)
@@ -9106,7 +9170,7 @@ def game_display_save(game_id, w, h, hz):
     if w:
         view = display_view()
         if not view or not any(m["w"] == w and m["h"] == h and hz in m["hz"] for m in view["modes"]):
-            raise ValueError("The display doesn't offer that mode")
+            raise ValueError(T("The display doesn't offer that mode"))
         modes[game_id] = {"w": w, "h": h, "hz": hz}
     else:
         modes.pop(game_id, None)
@@ -9128,7 +9192,7 @@ def game_display_start(game_id):
     try:
         view = display_view()
         if not view or not any(m["w"] == want["w"] and m["h"] == want["h"] and want["hz"] in m["hz"] for m in view["modes"]):
-            DISPLAY_NOTE[0] = f"This screen no longer offers {want['w']} × {want['h']} at {want['hz']} Hz, so the game starts in the current display mode"
+            DISPLAY_NOTE[0] = T("This screen no longer offers {w} × {h} at {hz} Hz, so the game starts in the current display mode", w=want['w'], h=want['h'], hz=want['hz'])
             return
         if view["current"] == want:
             return
@@ -9139,7 +9203,7 @@ def game_display_start(game_id):
         log_error()
         if not leftover:
             store(DISPLAY_BEFORE, None)  # nothing changed: nothing to put back
-        DISPLAY_NOTE[0] = "Couldn't change the display mode, so the game starts in the current one"
+        DISPLAY_NOTE[0] = T("Couldn't change the display mode, so the game starts in the current one")
 
 
 def game_display_end():
@@ -9170,10 +9234,10 @@ def power_mode(want=None):
         return None
     if want:
         if want not in POWER_MODES:
-            raise ValueError("Unknown power mode")
+            raise ValueError(T("Unknown power mode"))
         put.argtypes = [guid]  # (the GUID goes by value)
         if put(guid(*uuid.UUID(POWER_MODES[want]).bytes_le)) != 0:
-            raise ValueError("Windows wouldn't set that: it needs the Balanced power plan")
+            raise ValueError(T("Windows wouldn't set that: it needs the Balanced power plan"))
     now = guid()
     if get(ctypes.byref(now)) != 0:
         return None
@@ -9202,7 +9266,7 @@ def system_power(action):
         return
     cmd = {"restart": ["shutdown", "/r", "/t", "3"], "shutdown": ["shutdown", "/s", "/t", "3"]}.get(action)
     if not cmd:
-        raise ValueError("No such power action")
+        raise ValueError(T("No such power action"))
     subprocess.Popen([os.path.join(SYSTEM32, cmd[0] + ".exe")] + cmd[1:], creationflags=0x08000000)  # no console window
 
 
@@ -9232,10 +9296,10 @@ def steam_downloads():
             seen.add(appid)
             g = next((x for x in STATE["games"] if str(x.get("appid")) == str(appid)), {})
             out.append({"id": g.get("id", ""), "title": ci(st, "name") or appid, "cover": g.get("cover", ""), "done": done, "total": total,
-                        "status": "Downloading" if flags & 1536 else "Update queued" if flags & 2 else "Queued"})
+                        "status": N("Downloading") if flags & 1536 else N("Update queued") if flags & 2 else N("Queued")})
     for gid in list(UNPACKING):
         g = STATE["byId"].get(gid) or {}
-        out.append({"id": gid, "title": g.get("title", "Game"), "cover": g.get("cover", ""), "done": 0, "total": 0, "status": "Unpacking"})
+        out.append({"id": gid, "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "done": 0, "total": 0, "status": N("Unpacking")})
     return sorted(out, key=lambda d: d["status"] != "Downloading")
 
 
@@ -9260,7 +9324,7 @@ def steam_friends():
     """Steam friends with who's online and what they're playing. The Steam key stays here; cached for a minute."""
     acc = load("accounts.json", {}).get("steam")
     if not acc or not acc.get("key"):
-        raise ValueError("Friends need your Steam account connected with a Web API key. Do that in Settings \u203a Accounts")
+        raise ValueError(T("Friends need your Steam account connected with a Web API key. Do that in Settings \u203a Accounts"))
     if time.time() - FRIENDS[0] < 60:
         return FRIENDS[1]
     base = "https://api.steampowered.com/"
@@ -9268,14 +9332,14 @@ def steam_friends():
     try:
         ids = [f["steamid"] for f in http_json(base + "ISteamUser/GetFriendList/v1/?" + q).get("friendslist", {}).get("friends", [])]
     except urllib.error.HTTPError:
-        raise ValueError("Steam won't share your friends list. Set it to Public in your Steam privacy settings.") from None
+        raise ValueError(T("Steam won't share your friends list. Set it to Public in your Steam privacy settings.")) from None
     people = []
     for i in range(0, len(ids), 100):
         q = urllib.parse.urlencode({"key": acc["key"], "steamids": ",".join(ids[i:i + 100])})
         people += http_json(base + "ISteamUser/GetPlayerSummaries/v2/?" + q).get("response", {}).get("players", [])
-    states = {1: "Online", 2: "Busy", 3: "Away", 4: "Snooze", 5: "Looking to trade", 6: "Looking to play"}
-    out = [{"id": p.get("steamid", ""), "name": p.get("personaname", "Friend"), "avatar": p.get("avatarmedium", ""), "game": p.get("gameextrainfo", ""),
-            "status": p.get("gameextrainfo") or states.get(p.get("personastate", 0), "Offline"), "online": bool(p.get("personastate"))} for p in people]
+    states = {1: T("Online"), 2: T("Busy"), 3: T("Away"), 4: T("Snooze"), 5: T("Looking to trade"), 6: T("Looking to play")}
+    out = [{"id": p.get("steamid", ""), "name": p.get("personaname", T("Friend")), "avatar": p.get("avatarmedium", ""), "game": p.get("gameextrainfo", ""),
+            "status": p.get("gameextrainfo") or states.get(p.get("personastate", 0), T("Offline")), "online": bool(p.get("personastate"))} for p in people]
     out.sort(key=lambda f: (not f["game"], not f["online"], f["name"].lower()))
     FRIENDS[0], FRIENDS[1] = time.time(), out
     return out
@@ -9313,8 +9377,8 @@ def epic_friends():
         except ValueError:
             ago = None
         online = ago is not None and ago < 600
-        status = "Online on Epic" if online else ("Epic · " + (f"last online {fmt_ago(ago)}" if ago is not None else "offline"))
-        out.append({"id": "epic-" + fid, "name": names.get(fid) or "Epic friend", "avatar": "", "game": "", "status": status,
+        status = T("Online on Epic") if online else T("Epic · last online {ago}", ago=fmt_ago(ago)) if ago is not None else T("Epic · offline")
+        out.append({"id": "epic-" + fid, "name": names.get(fid) or T("Epic friend"), "avatar": "", "game": "", "status": status,
                     "online": online, "platform": "Epic", "ago": ago if ago is not None else 1e12})
     out.sort(key=lambda f: f["ago"])
     EPIC_FRIENDS[0], EPIC_FRIENDS[1] = time.time(), out
@@ -9323,7 +9387,7 @@ def epic_friends():
 
 def fmt_ago(sec):
     m = sec / 60
-    return "just now" if m < 2 else f"{int(m)} min ago" if m < 60 else f"{int(m // 60)} h ago" if m < 1440 else "yesterday" if m < 2880 else f"{int(m // 1440)} days ago"
+    return T("just now") if m < 2 else T("{n} min ago", n=int(m)) if m < 60 else T("{n} h ago", n=int(m // 60)) if m < 1440 else T("yesterday") if m < 2880 else T("{n} days ago", n=int(m // 1440))
 
 
 def button_log(line):
@@ -9693,15 +9757,15 @@ def unpacked_rom(game, L):
                 root = os.path.realpath(dest)
                 for m in z.infolist():  # never write outside the folder ("zip slip")
                     if not os.path.realpath(os.path.join(dest, m.filename)).startswith(root + os.sep):
-                        raise ValueError("That archive has unsafe paths in it")
+                        raise ValueError(T("That archive has unsafe paths in it"))
                 z.extractall(dest)
         else:
             sz = seven_zip()
             if not sz:
-                raise ValueError("Install 7-Zip to play .7z games")
+                raise ValueError(T("Install 7-Zip to play .7z games"))
             r = subprocess.run([sz, "x", "-y", "-spe", f"-o{dest}", src], capture_output=True, timeout=1800)
             if r.returncode != 0:
-                raise ValueError("Couldn't unpack that .7z")
+                raise ValueError(T("Couldn't unpack that .7z"))
         with open(marker, "w", encoding="utf-8") as f:
             f.write(stamp)
     files = [os.path.join(d, n) for d, _, ns in os.walk(dest) for n in ns]
@@ -9710,7 +9774,7 @@ def unpacked_rom(game, L):
         if hits:
             return max(hits, key=os.path.getsize)
     if not files:
-        raise ValueError("That archive is empty")
+        raise ValueError(T("That archive is empty"))
     return max(files, key=os.path.getsize)
 
 
@@ -9742,8 +9806,8 @@ def run_emulator(game, L, rom):
 
 def launch(game):
     L = game["launch"]
-    if L["type"] == "none":
-        raise ValueError(L["message"])
+    if L["type"] == "none":  # (the text is English when the library was read: worded again here, in the page's language)
+        raise NoEmulator(T("Choose an emulator for {system} in Settings › Systems", system=L["system"]) if L.get("system") else Tv(L["message"]))
     if game["id"] in paused_games():
         running_resume(game["id"])
         return "running"
@@ -9757,9 +9821,9 @@ def launch(game):
     if game["id"] in LAUNCHING:  # already on its way
         return "running"
     if L["type"] == "exe" and not os.path.exists(L["exe"]):
-        raise ValueError("The selected program is missing. Change app location from the game menu.")
+        raise ValueError(T("The selected program is missing. Change app location from the game menu."))
     if L["type"] == "emu" and not os.path.exists(L.get("emu") or ""):
-        raise ValueError(f"The emulator for {game.get('system') or 'this console'} is missing. Choose it again in Settings › Systems.")
+        raise NoEmulator(T("The emulator for {system} is missing. Choose it again in Settings › Systems.", system=game.get('system') or T("this console")))
     if L["type"] == "emu" and config().get("keepOnScreen", True):
         try:
             make_borderless(L["emu"])  # exclusive fullscreen would pause the game whenever the in-game menu opens
@@ -9811,7 +9875,7 @@ def start_game(game, L):
                     run_emulator(game, L, unpacked_rom(game, L))
                     record_play(game["id"])
                 except Exception as e:
-                    UNPACK_ERRORS[game["id"]] = str(e) or "The game couldn't be unpacked"
+                    UNPACK_ERRORS[game["id"]] = str(e) or T("The game couldn't be unpacked")
                     LAUNCHING.discard(game["id"])
                     session_end(game["id"])
                 finally:
@@ -9831,12 +9895,12 @@ def start_game(game, L):
 
 def change_app_location(game_id, reset=False, body=None):
     if game_id not in STATE["byId"]:
-        raise ValueError("Game not found")
-    exe = None if reset else chosen_path(body or {}, "path", "file", "Choose the game or launcher program (.exe)")
+        raise ValueError(T("Game not found"))
+    exe = None if reset else chosen_path(body or {}, "path", "file", T("Choose the game or launcher program (.exe)"))
     if not reset and not exe:
         return {"cancelled": True}
     if not reset and (not os.path.isfile(exe) or not exe.lower().endswith(".exe")):
-        raise ValueError("Choose an existing Windows program (.exe)")
+        raise ValueError(T("Choose an existing Windows program (.exe)"))
     with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
         overrides = load("overrides.json", {})
         entry = overrides.setdefault(game_id, {})
@@ -9886,11 +9950,11 @@ BROWSE_MAX = 3000  # entries listed from one folder
 def browse_start():
     """The first list: each drive, then the person's own folders."""
     home = os.path.expanduser("~")
-    places = [(n, os.path.join(home, n)) for n in ("Desktop", "Documents", "Downloads", "Pictures")]
+    places = [(name, os.path.join(home, n)) for n, name in (("Desktop", T("Desktop")), ("Documents", T("Documents")), ("Downloads", T("Downloads")), ("Pictures", T("Pictures")))]
     import ctypes
     bits = ctypes.windll.kernel32.GetLogicalDrives()
     roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
-    return [{"name": n, "path": p} for n, p in [("Home", home), *places] if os.path.isdir(p)] + [{"name": n, "path": p} for n, p in roots]
+    return [{"name": n, "path": p} for n, p in [(T("Home"), home), *places] if os.path.isdir(p)] + [{"name": n, "path": p} for n, p in roots]
 
 
 def browse(path, exts=None):
@@ -9899,9 +9963,9 @@ def browse(path, exts=None):
     if not path:
         return {"path": "", "parent": None, "dirs": browse_start(), "files": []}
     if not isinstance(path, str) or not os.path.isabs(path):
-        raise ValueError("Send the full path of a folder")
+        raise ValueError(T("Send the full path of a folder"))
     if not os.path.isdir(path):
-        raise ValueError("That folder isn't there any more")
+        raise ValueError(T("That folder isn't there any more"))
     path = os.path.normpath(path)
     up = os.path.dirname(path)
     out = {"path": path, "parent": up if up != path else "", "dirs": [], "files": [], "problem": None}
@@ -9919,12 +9983,12 @@ def browse(path, exts=None):
                 except OSError:
                     continue  # one entry that can't be read (a broken link) doesn't hide the rest
                 if len(out["dirs"]) + len(out["files"]) >= BROWSE_MAX:
-                    out["problem"] = f"Only the first {BROWSE_MAX} are shown"
+                    out["problem"] = T("Only the first {n} are shown", n=BROWSE_MAX)
                     break
     except PermissionError:
-        out["problem"] = "You don't have access to look inside this folder"
+        out["problem"] = T("You don't have access to look inside this folder")
     except OSError:
-        out["problem"] = "This folder can't be opened"
+        out["problem"] = T("This folder can't be opened")
     for k in ("dirs", "files"):
         out[k].sort(key=lambda x: x["name"].lower())
     return out
@@ -9937,7 +10001,7 @@ def chosen_path(body, key, kind, title, filetypes=None):
     if p is None:
         return pick(kind, title, filetypes)
     if not isinstance(p, str) or not os.path.isabs(p) or not (os.path.isdir(p) if kind == "dir" else os.path.isfile(p)):
-        raise ValueError("That " + ("folder" if kind == "dir" else "file") + " isn't there any more")
+        raise ValueError(T("That folder isn't there any more") if kind == "dir" else T("That file isn't there any more"))
     return os.path.normpath(p)
 
 
@@ -10150,7 +10214,7 @@ def scan_amazon(programs, cfg):
                 others.append((key, title))
     games = {}
     uri = lambda key: {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(key)} if service_app("amazon") else \
-        {"type": "none", "message": "Install the Amazon Games app to play Amazon games"}
+        {"type": "none", "message": N("Install the Amazon Games app to play Amazon games")}
     for key, title, where in installed:
         games.setdefault(key, service_game("amazon", key, clean_title(title), where,
                                            {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(key)}, cfg))
@@ -10319,7 +10383,7 @@ def launcher_installed(lid):
 def queue_launcher(lid):
     entry = next((l for l in LAUNCHERS if l[0] == lid), None)
     if not entry:
-        raise ValueError("No such launcher")
+        raise ValueError(T("No such launcher"))
     with QUEUE_COND:
         if not any(j.get("launcher") == lid and j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
             new_batch()
@@ -10339,15 +10403,15 @@ def launchers_view():
 
 def add_library(kind, provider=None, body=None):
     if provider and (provider not in LOCAL_PROVIDERS or kind not in ("pc", "game")):  # (not "folder")
-        raise ValueError("Unknown game service")
+        raise ValueError(T("Unknown game service"))
     cfg, body = config(), body or {}  # (body: the paths the page's picker chose, if it has)
     if kind == "pc":
-        path = chosen_path(body, "path", "dir", "Choose a folder of PC games (one game per subfolder)")
+        path = chosen_path(body, "path", "dir", T("Choose a folder of PC games (one game per subfolder)"))
         if not path:
             return None
         lib = {"type": "pc", "path": path, "name": os.path.basename(path) or path}
     elif kind == "folder":
-        path = chosen_path(body, "path", "dir", "Choose a folder to open from the home screen")
+        path = chosen_path(body, "path", "dir", T("Choose a folder to open from the home screen"))
         if not path:
             return None
         lib = {"type": "folder", "path": path, "name": "Folders", "title": os.path.basename(path.rstrip("\\/")) or path}
@@ -10357,17 +10421,17 @@ def add_library(kind, provider=None, body=None):
             return None
         lib = {"type": "game", "path": path, "name": "PC Ports", "title": title_for_exe(path)}
     elif kind == "roms":
-        path = chosen_path(body, "path", "dir", "Choose a folder of ROMs for one system")
+        path = chosen_path(body, "path", "dir", T("Choose a folder of ROMs for one system"))
         if not path:
             return None
-        emu = chosen_path(body, "emulator", "file", "Choose the emulator that plays these games")
+        emu = chosen_path(body, "emulator", "file", T("Choose the emulator that plays these games"))
         if not emu:
             return None
         s = detect_system(path)
         lib = {"type": "roms", "path": path, "name": s["system"], "emulator": emu, "args": emulator_args(emu, s["cores"], s["system"]),
                "exts": s["exts"], "thumbs": s["thumbs"]}
     else:
-        raise ValueError("Unknown library type")
+        raise ValueError(T("Unknown library type"))
     if provider:
         lib["name"] = LOCAL_PROVIDERS[provider]
         lib["provider"] = provider
@@ -10383,7 +10447,7 @@ def add_library(kind, provider=None, body=None):
             if any(x["id"] == lib["id"] for x in cfg["libraries"]):
                 return next(x for x in cfg["libraries"] if x["id"] == lib["id"])
     if any(x["id"] == lib["id"] for x in cfg["libraries"]):
-        raise ValueError("That library is already added")
+        raise ValueError(T("That library is already added"))
     cfg["libraries"].append(lib)
     store("config.json", cfg)
     return lib
@@ -10400,7 +10464,7 @@ def settings_view():
         acc["steam"] = {"label": users.get(accounts["steam"]["steamid"]) or accounts["steam"]["steamid"], "local": not key,
                         "count": STATE["counts"].get("Steam account" if key else "Steam (installed)", 0), "status": account_failed("steam")}
     if "epic" in accounts:
-        acc["epic"] = {"label": accounts["epic"].get("name") or "connected", "count": STATE["counts"].get("Epic account", 0), "status": account_failed("epic")}
+        acc["epic"] = {"label": accounts["epic"].get("name") or T("connected"), "count": STATE["counts"].get("Epic account", 0), "status": account_failed("epic")}
     if "gog" in accounts:
         acc["gog"] = {"label": "connected", "status": account_failed("gog")}
     if "sgdb" in accounts:
@@ -10490,9 +10554,9 @@ def home_move_plan(cfg=None):
     root, target = cfg.get("romRoot") or "", os.path.join(UFE_HOME, "ROMs")
     if root and os.path.isdir(root) and not under(root, UFE_HOME):
         if os.path.splitdrive(os.path.abspath(root))[0].lower() != os.path.splitdrive(target)[0].lower():
-            plan["why"] = f"Your ROMs folder is on another drive ({os.path.splitdrive(root)[0]}), so it stays there"
+            plan["why"] = T("Your ROMs folder is on another drive ({drive}), so it stays there", drive=os.path.splitdrive(root)[0])
         elif os.path.exists(target) and os.listdir(target):
-            plan["why"] = f"{target} already has files in it, so your ROMs folder stays where it is"
+            plan["why"] = T("{folder} already has files in it, so your ROMs folder stays where it is", folder=target)
         else:
             plan["roms"] = (os.path.abspath(root), target)
     paths = [e.get("path", "") for e in (cfg.get("emulators") or {}).values()]
@@ -10589,12 +10653,12 @@ def move_to_home():
     """Settings › Libraries: the ROMs folder and Ultra Front End's own emulator downloads into C:\\Ultra-Front-End."""
     busy = busy_with()
     if busy:
-        raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        raise ValueError(Tv(BUSY_FIRST[busy]))
     cfg = config()
     plan = home_move_plan(cfg)
     moves = ([plan["roms"]] if plan["roms"] else []) + plan["emus"]
     if not moves:
-        raise ValueError(plan["why"] or "Everything is already in C:\\Ultra-Front-End")
+        raise ValueError(plan["why"] or T("Everything is already in C:\\Ultra-Front-End"))
     with SCAN_LOCK:
         before = {g["id"]: game_id_sources(g) for g in STATE["games"]}
     os.makedirs(EMU_HOME, exist_ok=True)
@@ -10665,124 +10729,124 @@ SHAD_MODULES = ("libSceNgs2 libSceUlt libSceAvPlayer libSceAvPlayerStreaming lib
                 "libScePadTracker libSceMoveTracker libSceSystemGesture libSceXml").split()
 SNES_CHIPS = ["dsp1.rom", "dsp1b.rom", "dsp2.rom", "dsp3.rom", "dsp4.rom", "dsp?.program.rom", "dsp?.data.rom", "st010.rom", "st011.rom",
               "st01?.program.rom", "st01?.data.rom", "st018.rom", "bs-x.bin", "sufamiturbo.sfc", "sgb1.sfc", "sgb2.sfc", "sgb_boot.bin", "sgb2_boot.bin"]
-FDS = need("disksys.rom (or FdsBios.bin, 8 KB)", "disksys.rom", False, "The Famicom Disk System BIOS, for .fds games.", {"names": ["disksys.rom", "fdsbios.bin"], "sizes": (8192,)})
+FDS = need(N("disksys.rom (or FdsBios.bin, 8 KB)"), "disksys.rom", False, N("The Famicom Disk System BIOS, for .fds games."), {"names": ["disksys.rom", "fdsbios.bin"], "sizes": (8192,)})
 SWITCH = [
-    need("prod.keys", "prod.keys", True, "The console’s keys. Without them games can’t be read.", {"names": ["prod.keys"]}),
-    need("title.keys", "", False, "Keys for some games and add-ons.", {"names": ["title.keys"]}),
-    need("key_retail.bin", "", False, "Only for amiibo.", {"names": ["key_retail.bin"]}),
-    need("Firmware: the .nca files, loose, in a subfolder or as one .zip", "Firmware", True, "System fonts and menus. Many games won’t start without it.",
+    need("prod.keys", "prod.keys", True, N("The console’s keys. Without them games can’t be read."), {"names": ["prod.keys"]}),
+    need("title.keys", "", False, N("Keys for some games and add-ons."), {"names": ["title.keys"]}),
+    need("key_retail.bin", "", False, N("Only for amiibo."), {"names": ["key_retail.bin"]}),
+    need(N("Firmware: the .nca files, loose, in a subfolder or as one .zip"), N("Firmware"), True, N("System fonts and menus. Many games won’t start without it."),
          {"names": ["*.nca"], "deep": True}, {"names": ["*.zip"], "zipnca": True}),
 ]
 FLYCAST_BIOS = {"NAOMI": "naomi", "NAOMI 2": "naomi2", "Atomiswave": "awbios"}
 BIOS_NEEDS = {
-    "PS1": [need("PS1 BIOS (any name, 512 KB, for example scph1001.bin)", "BIOS", True,
-                 "Games won’t start without it. One for each region (USA, Japan, Europe) works best.", {"sizes": (524288, 4194304, 4089584)})],
-    "PS2": [need("PS2 BIOS (any name, about 4 MB)", "BIOS", True, "PCSX2 can’t start any game without it.", {"range": (4 << 20, 8 << 20)})],
-    "PS3": [need("PS3UPDAT.PUP (the PS3 system update)", "PS3UPDAT.PUP", True, "The PS3 system software. It is installed into RPCS3 once; no game starts without it.",
+    "PS1": [need(N("PS1 BIOS (any name, 512 KB, for example scph1001.bin)"), "BIOS", True,
+                 N("Games won’t start without it. One for each region (USA, Japan, Europe) works best."), {"sizes": (524288, 4194304, 4089584)})],
+    "PS2": [need(N("PS2 BIOS (any name, about 4 MB)"), "BIOS", True, N("PCSX2 can’t start any game without it."), {"range": (4 << 20, 8 << 20)})],
+    "PS3": [need(N("PS3UPDAT.PUP (the PS3 system update)"), "PS3UPDAT.PUP", True, N("The PS3 system software. It is installed into RPCS3 once; no game starts without it."),
                  {"names": ["ps3updat.pup"]}),
-            need("Licence files (*.rap)", "", False, "Only for some downloaded games.", {"names": ["*.rap"]})],
-    "PS4": [need("System modules (*.sprx, for example libSceNgs2.sprx)", "", False, "Some games need them for sound, video or text.",
+            need(N("Licence files (*.rap)"), "", False, N("Only for some downloaded games."), {"names": ["*.rap"]})],
+    "PS4": [need(N("System modules (*.sprx, for example libSceNgs2.sprx)"), "", False, N("Some games need them for sound, video or text."),
                  {"names": [m.lower() + ".sprx" for m in SHAD_MODULES]}),
-            need("System fonts, in fonts\\font and fonts\\font2", "", False, "Some games need them for text.", {"dirs": ["fonts/font", "fonts/font2"]})],
-    "PS Vita": [need("Firmware update and font package (.PUP files, for example PSVUPDAT.PUP)", "Firmware", True,
-                     "Most games won’t start without the firmware; the font package fixes missing text. They are installed into Vita3K once.",
+            need(N("System fonts, in fonts\\font and fonts\\font2"), "", False, N("Some games need them for text."), {"dirs": ["fonts/font", "fonts/font2"]})],
+    "PS Vita": [need(N("Firmware update and font package (.PUP files, for example PSVUPDAT.PUP)"), N("Firmware"), True,
+                     N("Most games won’t start without the firmware; the font package fixes missing text. They are installed into Vita3K once."),
                      {"names": ["*.pup"], "magic": b"SCEUF"})],
     "Switch": SWITCH,
-    "Wii U": [need("keys.txt", "", False, "Only for WUD/WUX disc images.", {"names": ["keys.txt"]}),
-              need("otp.bin (1 KB)", "", False, "Only for online play.", {"names": ["otp.bin"], "sizes": (1024,)}),
-              need("seeprom.bin (512 bytes)", "", False, "Only for online play.", {"names": ["seeprom.bin"], "sizes": (512,)})],
-    "GameCube": [need("IPL.bin, in a USA, EUR or JAP folder here for its region", "", False, "Only for the GameCube boot animation and menu.", {"names": ["ipl.bin"], "deep": True}),
-                 need("dsp_rom.bin (8 KB)", "", False, "Only for the most accurate sound setting.", {"names": ["dsp_rom.bin"], "sizes": (8192,)}),
-                 need("dsp_coef.bin (4 KB)", "", False, "Goes with dsp_rom.bin.", {"names": ["dsp_coef.bin"], "sizes": (4096,)}),
-                 need("gba_bios.bin (16 KB)", "", False, "Only for linking a Game Boy Advance.", {"names": ["gba_bios.bin"], "sizes": (16384,)})],
-    "3DS": [need("otp.bin, SecureInfo_A, LocalFriendCodeSeed_B, movable.sed", "", False, "Only for the HOME Menu and system features.",
+    "Wii U": [need("keys.txt", "", False, N("Only for WUD/WUX disc images."), {"names": ["keys.txt"]}),
+              need(N("otp.bin (1 KB)"), "", False, N("Only for online play."), {"names": ["otp.bin"], "sizes": (1024,)}),
+              need(N("seeprom.bin (512 bytes)"), "", False, N("Only for online play."), {"names": ["seeprom.bin"], "sizes": (512,)})],
+    "GameCube": [need(N("IPL.bin, in a USA, EUR or JAP folder here for its region"), "", False, N("Only for the GameCube boot animation and menu."), {"names": ["ipl.bin"], "deep": True}),
+                 need(N("dsp_rom.bin (8 KB)"), "", False, N("Only for the most accurate sound setting."), {"names": ["dsp_rom.bin"], "sizes": (8192,)}),
+                 need(N("dsp_coef.bin (4 KB)"), "", False, N("Goes with dsp_rom.bin."), {"names": ["dsp_coef.bin"], "sizes": (4096,)}),
+                 need(N("gba_bios.bin (16 KB)"), "", False, N("Only for linking a Game Boy Advance."), {"names": ["gba_bios.bin"], "sizes": (16384,)})],
+    "3DS": [need("otp.bin, SecureInfo_A, LocalFriendCodeSeed_B, movable.sed", "", False, N("Only for the HOME Menu and system features."),
                  {"names": ["otp.bin", "secureinfo_a", "localfriendcodeseed_b", "movable.sed"]}),
-            need("seeddb.bin", "", False, "Only for a few newer games.", {"names": ["seeddb.bin"]}),
-            need("shared_font.bin, keys.txt", "", False, "The system font, and extra keys.", {"names": ["shared_font.bin", "keys.txt"]})],
-    "DS": [need("bios9.bin (4 KB)", "", False, "Only for the real DS menu or better accuracy, with the next two.", {"names": ["bios9.bin"], "sizes": (4096,)}),
-           need("bios7.bin (16 KB)", "", False, "Goes with bios9.bin.", {"names": ["bios7.bin"], "sizes": (16384,)}),
-           need("firmware.bin (256 KB)", "", False, "Goes with bios9.bin.", {"names": ["firmware.bin"], "sizes": (262144, 524288)}),
-           need("dsi_bios9.bin", "", False, "DSi mode only, with the next three.", {"names": ["dsi_bios9.bin"], "sizes": (65536,)}),
-           need("dsi_bios7.bin", "", False, "DSi mode only.", {"names": ["dsi_bios7.bin"], "sizes": (65536,)}),
-           need("dsi_firmware.bin", "", False, "DSi mode only.", {"names": ["dsi_firmware.bin"], "sizes": (131072,)}),
-           need("dsi_nand.bin", "", False, "DSi mode only.", {"names": ["dsi_nand.bin"]})],
-    "GBA": [need("gba_bios.bin (16 KB)", "", False, "Only for the real boot screen; a few games run better with it.", {"names": ["gba_bios.bin"], "sizes": (16384,)})],
-    "GBC": [need("gbc_bios.bin", "", False, "Only for the real boot animation.", {"names": ["gbc_bios.bin"], "sizes": (2304,)})],
-    "Game Boy": [need("gb_bios.bin", "", False, "Only for the real boot screen.", {"names": ["gb_bios.bin"], "sizes": (256,)}),
-                 need("sgb_bios.bin", "", False, "Only for Super Game Boy mode.", {"names": ["sgb_bios.bin"], "sizes": (256,)})],
-    "SNES": [need("Chip files such as dsp1b.rom, st010.rom, st018.rom", "", False, "Only for the few games with those chips, like Super Mario Kart and Pilotwings.",
+            need("seeddb.bin", "", False, N("Only for a few newer games."), {"names": ["seeddb.bin"]}),
+            need("shared_font.bin, keys.txt", "", False, N("The system font, and extra keys."), {"names": ["shared_font.bin", "keys.txt"]})],
+    "DS": [need(N("bios9.bin (4 KB)"), "", False, N("Only for the real DS menu or better accuracy, with the next two."), {"names": ["bios9.bin"], "sizes": (4096,)}),
+           need(N("bios7.bin (16 KB)"), "", False, N("Goes with bios9.bin."), {"names": ["bios7.bin"], "sizes": (16384,)}),
+           need(N("firmware.bin (256 KB)"), "", False, N("Goes with bios9.bin."), {"names": ["firmware.bin"], "sizes": (262144, 524288)}),
+           need("dsi_bios9.bin", "", False, N("DSi mode only, with the next three."), {"names": ["dsi_bios9.bin"], "sizes": (65536,)}),
+           need("dsi_bios7.bin", "", False, N("DSi mode only."), {"names": ["dsi_bios7.bin"], "sizes": (65536,)}),
+           need("dsi_firmware.bin", "", False, N("DSi mode only."), {"names": ["dsi_firmware.bin"], "sizes": (131072,)}),
+           need("dsi_nand.bin", "", False, N("DSi mode only."), {"names": ["dsi_nand.bin"]})],
+    "GBA": [need(N("gba_bios.bin (16 KB)"), "", False, N("Only for the real boot screen; a few games run better with it."), {"names": ["gba_bios.bin"], "sizes": (16384,)})],
+    "GBC": [need("gbc_bios.bin", "", False, N("Only for the real boot animation."), {"names": ["gbc_bios.bin"], "sizes": (2304,)})],
+    "Game Boy": [need("gb_bios.bin", "", False, N("Only for the real boot screen."), {"names": ["gb_bios.bin"], "sizes": (256,)}),
+                 need("sgb_bios.bin", "", False, N("Only for Super Game Boy mode."), {"names": ["sgb_bios.bin"], "sizes": (256,)})],
+    "SNES": [need(N("Chip files such as dsp1b.rom, st010.rom, st018.rom"), "", False, N("Only for the few games with those chips, like Super Mario Kart and Pilotwings."),
                   {"names": SNES_CHIPS})],
     "NES": [FDS],
-    "FDS": [{**FDS, "short": "disksys.rom", "req": True, "why": "The Famicom Disk System BIOS. No disk game starts without it."}],
-    "Xbox": [need("MCPX boot ROM (512 bytes, often mcpx_1.0.bin)", "Boot ROM", True, "The console’s boot ROM.", {"names": ["*.bin"], "sizes": (512,)}),
-             need("Flash BIOS (.bin, 256 KB or 1 MB)", "BIOS", True, "The Xbox BIOS.", {"names": ["*.bin"], "sizes": (262144, 524288, 1048576)}),
-             need("Hard disk image (.qcow2)", "Hard disk", True, "The Xbox hard disk.", {"names": ["*.qcow2"], "magic": b"QFI\xfb"}),
-             need("eeprom.bin (256 bytes)", "", False, "Made by xemu if it’s missing.", {"names": ["*.bin"], "sizes": (256,)})],
-    "Sega CD": [need("Sega CD BIOS for your games’ region (any name, for example bios_CD_U.bin)", "BIOS", True, "No CD game starts without it.",
+    "FDS": [{**FDS, "short": "disksys.rom", "req": True, "why": N("The Famicom Disk System BIOS. No disk game starts without it.")}],
+    "Xbox": [need(N("MCPX boot ROM (512 bytes, often mcpx_1.0.bin)"), N("Boot ROM"), True, N("The console’s boot ROM."), {"names": ["*.bin"], "sizes": (512,)}),
+             need(N("Flash BIOS (.bin, 256 KB or 1 MB)"), "BIOS", True, N("The Xbox BIOS."), {"names": ["*.bin"], "sizes": (262144, 524288, 1048576)}),
+             need(N("Hard disk image (.qcow2)"), N("Hard disk"), True, N("The Xbox hard disk."), {"names": ["*.qcow2"], "magic": b"QFI\xfb"}),
+             need(N("eeprom.bin (256 bytes)"), "", False, N("Made by xemu if it’s missing."), {"names": ["*.bin"], "sizes": (256,)})],
+    "Sega CD": [need(N("Sega CD BIOS for your games’ region (any name, for example bios_CD_U.bin)"), "BIOS", True, N("No CD game starts without it."),
                      {"sha256": ("fb477cdbf94c84424c2feca4fe40656d85393fe7b7b401911b45ad2eb991258c", "7133fc2dd2fe5b7d0acd53a5f10f3d00b5d31270239ad20d74ef32393e24af88",
                                  "fe608a2a07676a23ab5fd5eee2f53c9e2526d69a28aa16ccd85c0ec42e6933cb")})],
-    "Master System": [need("Master System BIOS", "", False, "Only adds the boot screen.",
+    "Master System": [need(N("Master System BIOS"), "", False, N("Only adds the boot screen."),
                            {"sha256": ("477617917a12a30f9f43844909dc2de6e6a617430f5c9a36306c86414a670d50", "67846e26764bd862f19179294347f7353a4166b62ac4198a5ec32933b7da486e")})],
-    "Game Gear": [need("Game Gear BIOS", "", False, "Only adds the boot screen.", {"sha256": ("8c8a21335038285cfa03dc076100c1f0bfadf3e4ff70796f11f3dfaaab60eee2",)})],
-    "64DD": [need("64DD IPL, Japan (any name)", "IPL", True, "No 64DD disk starts without it.", {"sha256": ("806400ec0df94b0755de6c5b8249d6b6a9866124c5ddbdac198bde22499bfb8b",)}),
-             need("64DD IPL, US or development", "", False, "Only for disks made for those.",
+    "Game Gear": [need(N("Game Gear BIOS"), "", False, N("Only adds the boot screen."), {"sha256": ("8c8a21335038285cfa03dc076100c1f0bfadf3e4ff70796f11f3dfaaab60eee2",)})],
+    "64DD": [need(N("64DD IPL, Japan (any name)"), "IPL", True, N("No 64DD disk starts without it."), {"sha256": ("806400ec0df94b0755de6c5b8249d6b6a9866124c5ddbdac198bde22499bfb8b",)}),
+             need(N("64DD IPL, US or development"), "", False, N("Only for disks made for those."),
                   {"sha256": ("e9fec87a45fba02399e88064b9e2f8cf0f2106e351c58279a87f05da5bc984ad", "9c2962a8b994a29e4cd04b3a6e4ed730a751414655ab6a9799ebf5fc08b79d44")})],
-    "Saturn": [need("Saturn BIOS for your games’ region (any name)", "BIOS", True, "No game starts without it.", {"names": ["*"], "sizes": (524288,)})],  # every Saturn IPL is 512 KB
-    "Dreamcast": [need("dc_boot.bin", "", False, "Some games run better with it.", {"names": ["dc_boot.bin"]}),
-                  need("dc_flash.bin", "", False, "Goes with dc_boot.bin.", {"names": ["dc_flash.bin"]})],
-    **{s: [need(f"{z}.zip", f"{z}.zip", True, "The board’s BIOS. No game starts without it.", {"names": [z + ".zip", z + ".7z"]})] for s, z in FLYCAST_BIOS.items()},
-    "PC Engine CD": [need("syscard3.pce (System Card 3.0, 256 KB)", "syscard3.pce", True, "Every CD game needs it.",
+    "Saturn": [need(N("Saturn BIOS for your games’ region (any name)"), "BIOS", True, N("No game starts without it."), {"names": ["*"], "sizes": (524288,)})],  # every Saturn IPL is 512 KB
+    "Dreamcast": [need("dc_boot.bin", "", False, N("Some games run better with it."), {"names": ["dc_boot.bin"]}),
+                  need("dc_flash.bin", "", False, N("Goes with dc_boot.bin."), {"names": ["dc_flash.bin"]})],
+    **{s: [need(f"{z}.zip", f"{z}.zip", True, N("The board’s BIOS. No game starts without it."), {"names": [z + ".zip", z + ".7z"]})] for s, z in FLYCAST_BIOS.items()},
+    "PC Engine CD": [need(N("syscard3.pce (System Card 3.0, 256 KB)"), "syscard3.pce", True, N("Every CD game needs it."),
                           {"names": ["syscard3.pce", "[bios] super cd-rom system (japan) (v3.0).pce"], "sizes": (262144,)}),
-                     need("gecard.pce", "", False, "Only for the Games Express games.", {"names": ["gecard.pce", "[bios] games express cd card (japan).pce"], "sizes": (32768, 16384)})],
-    "WonderSwan": [need("bootrom.ws, bootrom.wsc, bootrom_sc.wsc", "", False, "Only for the boot screens, when they’re turned on in Mesen.",
+                     need("gecard.pce", "", False, N("Only for the Games Express games."), {"names": ["gecard.pce", "[bios] games express cd card (japan).pce"], "sizes": (32768, 16384)})],
+    "WonderSwan": [need("bootrom.ws, bootrom.wsc, bootrom_sc.wsc", "", False, N("Only for the boot screens, when they’re turned on in Mesen."),
                         {"names": ["bootrom.ws"], "sizes": (4096,)}, {"names": ["bootrom.wsc", "bootrom_sc.wsc"], "sizes": (8192,)})],
-    "Atari 7800": [need("7800.u7 (4 KB), loose or in a7800.zip", "7800.u7", True, "The 7800 BIOS. MAME won’t start a game without it.",
+    "Atari 7800": [need(N("7800.u7 (4 KB), loose or in a7800.zip"), "7800.u7", True, N("The 7800 BIOS. MAME won’t start a game without it."),
                         crc("5d13730c"), {"names": ["a7800.zip", "a7800.7z"]}),
-                   need("c300558-001b.u7 (16 KB)", "", False, "Only for European (PAL) games.", crc("d5b61170"))],
-    "Atari Lynx": [need("lynxboot.img (512 bytes)", "lynxboot.img", True, "The Lynx boot ROM. No game starts without it.", crc("e1ffecb6", "0d973c9d", sizes=(512,)))],
-    "ColecoVision": [need("ColecoVision BIOS (any name, 8 KB)", "BIOS", True, "No game starts without it.", {"sha1": ("45bedc4cbdeac66c7df59e9e599195c778d86a92",)})],
-    "MSX": [need("MSX system ROMs (any names)", "", False, "Only for disk, tape and BASIC software, or games that won’t run on the built-in C-BIOS.", {"names": ["*"], "range": (8192, 1 << 20)})],
-    "Arcade": [need("BIOS sets, for example neogeo.zip", "", False, "Some games need their board’s BIOS set beside them or here.", {"names": ["*.zip", "*.7z"]})],
-    "Neo Geo": [need("neogeo.zip", "neogeo.zip", True, "The Neo Geo BIOS. No game starts without it.", {"names": ["neogeo.zip", "neogeo.7z"]})],
-    "Neo Geo CD": [need("neocdz.zip (neocd.bin and 000-lo.lo)", "neocdz.zip", True, "The Neo Geo CDZ BIOS. No game starts without it.",
+                   need("c300558-001b.u7 (16 KB)", "", False, N("Only for European (PAL) games."), crc("d5b61170"))],
+    "Atari Lynx": [need(N("lynxboot.img (512 bytes)"), "lynxboot.img", True, N("The Lynx boot ROM. No game starts without it."), crc("e1ffecb6", "0d973c9d", sizes=(512,)))],
+    "ColecoVision": [need(N("ColecoVision BIOS (any name, 8 KB)"), "BIOS", True, N("No game starts without it."), {"sha1": ("45bedc4cbdeac66c7df59e9e599195c778d86a92",)})],
+    "MSX": [need(N("MSX system ROMs (any names)"), "", False, N("Only for disk, tape and BASIC software, or games that won’t run on the built-in C-BIOS."), {"names": ["*"], "range": (8192, 1 << 20)})],
+    "Arcade": [need(N("BIOS sets, for example neogeo.zip"), "", False, N("Some games need their board’s BIOS set beside them or here."), {"names": ["*.zip", "*.7z"]})],
+    "Neo Geo": [need("neogeo.zip", "neogeo.zip", True, N("The Neo Geo BIOS. No game starts without it."), {"names": ["neogeo.zip", "neogeo.7z"]})],
+    "Neo Geo CD": [need(N("neocdz.zip (neocd.bin and 000-lo.lo)"), "neocdz.zip", True, N("The Neo Geo CDZ BIOS. No game starts without it."),
                         {"names": ["neocdz.zip", "neocdz.7z"]}, crc("df9de490", "5a86cff2"))],
-    "PC-FX": [need("pcfx.rom (BIOS v1.00)", "pcfx.rom", True, "No game starts without it.", {"sha256": ("4b44ccf5d84cc83daa2e6a2bee00fdafa14eb58bdf5859e96d8861a891675417",)})],
-    "3DO": [need("panafz10.bin (or panafz1.bin, panafz1j.bin, goldstar.bin, sanyotry.bin…)", "BIOS", True, "A 3DO system ROM. No game starts without one.",
+    "PC-FX": [need(N("pcfx.rom (BIOS v1.00)"), "pcfx.rom", True, N("No game starts without it."), {"sha256": ("4b44ccf5d84cc83daa2e6a2bee00fdafa14eb58bdf5859e96d8861a891675417",)})],
+    "3DO": [need(N("panafz10.bin (or panafz1.bin, panafz1j.bin, goldstar.bin, sanyotry.bin…)"), "BIOS", True, N("A 3DO system ROM. No game starts without one."),
                  {"names": ["panafz10.bin", "panafz1.bin", "panafz1j.bin", "panafz10-norsa.bin", "panafz10e-anvil.bin", "panafz10e-anvil-norsa.bin",
                             "panafz1j-norsa.bin", "goldstar.bin", "sanyotry.bin", "3do_arcade_saot.bin"]}),
-            need("Kanji ROMs (panafz1-kanji.bin and similar)", "", False, "Only for some Japanese games.", {"names": ["*kanji.bin"]})],
-    "CD-i": [need("cdimono1.zip (cdi200.rom or cdi220b.rom, plus the servo and slave ROMs)", "cdimono1.zip", True, "No disc starts without it.",
+            need(N("Kanji ROMs (panafz1-kanji.bin and similar)"), "", False, N("Only for some Japanese games."), {"names": ["*kanji.bin"]})],
+    "CD-i": [need(N("cdimono1.zip (cdi200.rom or cdi220b.rom, plus the servo and slave ROMs)"), "cdimono1.zip", True, N("No disc starts without it."),
                   {"names": ["cdimono1.zip", "cdimono1.7z"]}, crc("40c4e6b9", "279683ca"))],
-    "Atari 5200": [need("5200.rom (2 KB)", "", False, "The real 5200 OS. A free one is built in.", crc("4248d3e3", "c2ba2613"))],
-    "Intellivision": [need("exec.bin (8 KB), loose or in intv.zip", "exec.bin", True, "No game starts without it.", crc("cbce86f7"), {"names": ["intv.zip", "intv.7z"]}),
-                      need("grom.bin (2 KB)", "grom.bin", True, "No game starts without it.", crc("683a4158"), {"names": ["intv.zip", "intv.7z"]})],
-    "Vectrex": [need("exec_rom.bin (8 KB), loose or in vectrex.zip", "exec_rom.bin", True, "No game starts without it.", crc("ba13fb57"), {"names": ["vectrex.zip", "vectrex.7z"]})],
-    "Odyssey 2": [need("o2bios.rom (1 KB), loose or in videopac.zip", "o2bios.rom", True, "No game starts without it.", crc("8016a315"),
+    "Atari 5200": [need(N("5200.rom (2 KB)"), "", False, N("The real 5200 OS. A free one is built in."), crc("4248d3e3", "c2ba2613"))],
+    "Intellivision": [need(N("exec.bin (8 KB), loose or in intv.zip"), "exec.bin", True, N("No game starts without it."), crc("cbce86f7"), {"names": ["intv.zip", "intv.7z"]}),
+                      need(N("grom.bin (2 KB)"), "grom.bin", True, N("No game starts without it."), crc("683a4158"), {"names": ["intv.zip", "intv.7z"]})],
+    "Vectrex": [need(N("exec_rom.bin (8 KB), loose or in vectrex.zip"), "exec_rom.bin", True, N("No game starts without it."), crc("ba13fb57"), {"names": ["vectrex.zip", "vectrex.7z"]})],
+    "Odyssey 2": [need(N("o2bios.rom (1 KB), loose or in videopac.zip"), "o2bios.rom", True, N("No game starts without it."), crc("8016a315"),
                        {"names": ["videopac.zip", "odyssey2.zip", "videopac.7z", "odyssey2.7z"]})],
-    "Pokemon Mini": [need("bios.min (4 KB)", "", False, "The real BIOS. A free one is built in.", {"names": ["bios.min"]})],
-    "N-Gage": [need("N-Gage firmware: a .rpkg with its .rom, or a .vpl", "Firmware", True, "EKA2L1 runs the phone’s own system, installed once.", {"names": ["*.rpkg", "*.vpl"]})],
-    "Amiga": [need("Kickstart 1.3 (A500, often kick34005.A500)", "Kickstart 1.3", True, "Most older games need it.", crc("c4f0f55f")),
-              need("Kickstart 3.1 (A1200, often kick40068.A1200)", "Kickstart 3.1", True, "WHDLoad games and A1200 games need it.", crc("1483a091")),
-              need("Kickstart 2.05 (A600, often kick37350.A600)", "Kickstart 2.05", True, "WHDLoad games need it.", crc("43b0df7b")),
-              need("Kickstart 1.2 or 3.1 (A4000)", "", False, "Only for a few games.", crc("a6ce1636", "d6bae334"))],
-    "Atari ST": [need("TOS ROM image (.img, .rom or .tos)", "", False, "Some games run better on the real TOS. Hatari’s free EmuTOS is used otherwise.",
+    "Pokemon Mini": [need(N("bios.min (4 KB)"), "", False, N("The real BIOS. A free one is built in."), {"names": ["bios.min"]})],
+    "N-Gage": [need(N("N-Gage firmware: a .rpkg with its .rom, or a .vpl"), N("Firmware"), True, N("EKA2L1 runs the phone’s own system, installed once."), {"names": ["*.rpkg", "*.vpl"]})],
+    "Amiga": [need(N("Kickstart 1.3 (A500, often kick34005.A500)"), "Kickstart 1.3", True, N("Most older games need it."), crc("c4f0f55f")),
+              need(N("Kickstart 3.1 (A1200, often kick40068.A1200)"), "Kickstart 3.1", True, N("WHDLoad games and A1200 games need it."), crc("1483a091")),
+              need(N("Kickstart 2.05 (A600, often kick37350.A600)"), "Kickstart 2.05", True, N("WHDLoad games need it."), crc("43b0df7b")),
+              need(N("Kickstart 1.2 or 3.1 (A4000)"), "", False, N("Only for a few games."), crc("a6ce1636", "d6bae334"))],
+    "Atari ST": [need(N("TOS ROM image (.img, .rom or .tos)"), "", False, N("Some games run better on the real TOS. Hatari’s free EmuTOS is used otherwise."),
                       {"names": ["*.img", "*.rom", "*.tos"], "sizes": (196608, 262144)})],
-    "Atari 8-bit": [need("ATARIXL.ROM (16 KB)", "", False, "The real XL/XE OS. A free one is built in.", {"sizes": (16384,)}),
-                    need("ATARIOSB.ROM (10 KB)", "", False, "The real 400/800 OS.", {"sizes": (10240,)}),
-                    need("ATARIBAS.ROM (8 KB)", "", False, "Atari BASIC.", {"sizes": (8192,)})],
-    "DOS": [need("Roland MT-32 or CM-32L ROMs, Sound Canvas ROMs, .sf2 SoundFonts", "", False, "Only for the original music of games made for them.", {"names": ["*"], "deep": True})],
-    "ScummVM": [need("MT-32 ROMs (MT32_CONTROL.ROM, MT32_PCM.ROM), .sf2 SoundFonts, engine data files", "", False, "Only for the original music, or the few engines that need extra files.",
+    "Atari 8-bit": [need(N("ATARIXL.ROM (16 KB)"), "", False, N("The real XL/XE OS. A free one is built in."), {"sizes": (16384,)}),
+                    need(N("ATARIOSB.ROM (10 KB)"), "", False, N("The real 400/800 OS."), {"sizes": (10240,)}),
+                    need(N("ATARIBAS.ROM (8 KB)"), "", False, N("Atari BASIC."), {"sizes": (8192,)})],
+    "DOS": [need(N("Roland MT-32 or CM-32L ROMs, Sound Canvas ROMs, .sf2 SoundFonts"), "", False, N("Only for the original music of games made for them."), {"names": ["*"], "deep": True})],
+    "ScummVM": [need(N("MT-32 ROMs (MT32_CONTROL.ROM, MT32_PCM.ROM), .sf2 SoundFonts, engine data files"), "", False, N("Only for the original music, or the few engines that need extra files."),
                      {"names": ["*"]})],
 }
 # Steps in the emulator's own menus, shown on the system's page (for what can't be set up from here)
 BIOS_STEPS = {
-    "PS3": "If it doesn’t install: in RPCS3 choose File › Install Firmware and pick PS3UPDAT.PUP in the BIOS folder.",
-    "PS Vita": "If it doesn’t install: in Vita3K choose File › Install Firmware and pick each .PUP file in the BIOS folder, the firmware first.",
-    "Switch": "Or in Eden: Tools › Install Decryption Keys, then Tools › Install Firmware.",
-    "Wii": "Wii games need nothing extra. For a Wii NAND backup (nand.bin and keys.bin), in Dolphin choose Tools › Manage NAND › Import BootMii NAND Backup.",
-    "3DS": "For the HOME Menu, run the Azahar Artic Setup Tool on your 3DS, then in Azahar choose File › Set Up System Files and enter the address it shows.",
-    "N-Gage": "In EKA2L1, open its device installer (Install device), pick the firmware files in the BIOS folder and finish. The N-Gage shows up as RH-29.",
-    "Xbox": "If it doesn’t work: in xemu choose Machine › Settings › System › Files and pick each file in the BIOS folder.",
+    "PS3": N("If it doesn’t install: in RPCS3 choose File › Install Firmware and pick PS3UPDAT.PUP in the BIOS folder."),
+    "PS Vita": N("If it doesn’t install: in Vita3K choose File › Install Firmware and pick each .PUP file in the BIOS folder, the firmware first."),
+    "Switch": N("Or in Eden: Tools › Install Decryption Keys, then Tools › Install Firmware."),
+    "Wii": N("Wii games need nothing extra. For a Wii NAND backup (nand.bin and keys.bin), in Dolphin choose Tools › Manage NAND › Import BootMii NAND Backup."),
+    "3DS": N("For the HOME Menu, run the Azahar Artic Setup Tool on your 3DS, then in Azahar choose File › Set Up System Files and enter the address it shows."),
+    "N-Gage": N("In EKA2L1, open its device installer (Install device), pick the firmware files in the BIOS folder and finish. The N-Gage shows up as RH-29."),
+    "Xbox": N("If it doesn’t work: in xemu choose Machine › Settings › System › Files and pick each file in the BIOS folder."),
 }
 
 
@@ -10926,8 +10990,8 @@ def bios_state(system, folder):
     needs = BIOS_NEEDS.get(system, [])
     found = bios_found(system, folder) if needs else []
     missing = [n for n, f in zip(needs, found) if n["req"] and not f]
-    label = (f"{missing[0]['short']} missing" if missing else "BIOS ✓" if any(found) else "Nothing needed") if needs else "Nothing needed"
-    return {"label": label, "ok": not missing, "folder": bool(needs), "needs": [{"file": n["file"], "req": n["req"], "why": n["why"], "found": bool(f)}
+    label = (T("{file} missing", file=Tv(missing[0]['short'])) if missing else "BIOS ✓" if any(found) else T("Nothing needed")) if needs else T("Nothing needed")
+    return {"label": label, "ok": not missing, "folder": bool(needs), "needs": [{"file": Tv(n["file"]), "req": n["req"], "why": Tv(n["why"]), "found": bool(f)}
                                                                               for n, f in zip(needs, found)]}
 
 
@@ -11045,10 +11109,10 @@ def edit_text(path, change, create=False):
     raw = ""
     if os.path.isfile(path):
         if not os.access(path, os.W_OK):
-            raise ValueError(f"{os.path.basename(path)} is read-only")
+            raise ValueError(T("{name} is read-only", name=os.path.basename(path)))
         with open(path, "rb") as f:
             if f.read(2) in (b"\xff\xfe", b"\xfe\xff"):
-                raise ValueError(f"{os.path.basename(path)} isn't a UTF-8 text file")
+                raise ValueError(T("{name} isn't a UTF-8 text file", name=os.path.basename(path)))
         with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
             raw = f.read()
     bom = "\ufeff" if raw.startswith("\ufeff") else ""
@@ -11123,8 +11187,9 @@ def add_file(src, dest):
 
 def copied(results, where):
     n, kept = results.count("added"), results.count("kept")
-    say = f"Copied {n} file{'s' if n != 1 else ''} into {where}" if n else f"Set up in {where}" if results.count("same") else f"Nothing to copy into {where}"
-    return say + (f". {kept} left as {'they were' if kept > 1 else 'it was'}: a different file with that name is already there" if kept else "")
+    say = Tn(n, "Copied {n} file into {where}", "Copied {n} files into {where}", where=where) if n else T("Set up in {where}", where=where) if results.count("same") else T("Nothing to copy into {where}", where=where)
+    return say + (". " + (T("{n} left as they were: a different file with that name is already there", n=kept) if kept > 1
+                          else T("{n} left as it was: a different file with that name is already there", n=kept)) if kept else "")
 
 
 def add_files(paths, folder, name=None):
@@ -11156,8 +11221,8 @@ def apply_duckstation(exe, bios, found):
     ini = os.path.join(root, "settings.ini")
     if os.path.isfile(ini):  # a named BIOS that isn't in the new folder would fail to load, so they go back to "choose from the folder"
         edit_text(ini, lambda l: set_keys(l, "BIOS", {"SearchDirectory": bios, "PathNTSCU": "", "PathNTSCJ": "", "PathPAL": ""}))
-        return "DuckStation looks for the BIOS in this folder"
-    return copied(add_files(found[0], os.path.join(root, "bios")), "DuckStation’s BIOS folder")  # never run: it makes settings.ini itself
+        return T("DuckStation looks for the BIOS in this folder")
+    return copied(add_files(found[0], os.path.join(root, "bios")), T("DuckStation’s BIOS folder"))  # never run: it makes settings.ini itself
 
 
 def apply_pcsx2(exe, bios, found):
@@ -11170,9 +11235,9 @@ def apply_pcsx2(exe, bios, found):
         edit_text(ini, lambda l: set_keys(l, "Folders", {"Bios": bios}))
         if get_key(ini, "Filenames", "BIOS") not in names:
             edit_text(ini, lambda l: set_keys(l, "Filenames", {"BIOS": names[0]}))
-        return "PCSX2 looks for the BIOS in this folder"
+        return T("PCSX2 looks for the BIOS in this folder")
     extra = [os.path.join(bios, n) for n in os.listdir(bios) if n.lower().endswith((".rom1", ".rom2"))]
-    return copied(add_files(found[0] + extra, os.path.join(root, "bios")), "PCSX2’s BIOS folder")
+    return copied(add_files(found[0] + extra, os.path.join(root, "bios")), T("PCSX2’s BIOS folder"))
 
 
 def rpcs3_paths(d):
@@ -11199,11 +11264,11 @@ def apply_rpcs3(exe, bios, found):
             ran([exe, "--headless", "--installfw", pup], d)  # not --no-gui: that refuses to install
             store("bios-state.json", {**state, "rpcs3:" + pup: stamp(pup)})
         if not os.path.isfile(version):
-            raise BiosLater("RPCS3 couldn’t install PS3UPDAT.PUP. " + BIOS_STEPS["PS3"])
+            raise BiosLater(T("RPCS3 couldn’t install PS3UPDAT.PUP.") + " " + Tv(BIOS_STEPS["PS3"]))
     if os.path.isfile(version):
-        say.append("RPCS3 has the PS3 system software")
+        say.append(T("RPCS3 has the PS3 system software"))
     if found[1]:
-        say.append(copied(add_files(found[1], os.path.join(hdd, "home", "00000001", "exdata")), "RPCS3’s licence folder"))
+        say.append(copied(add_files(found[1], os.path.join(hdd, "home", "00000001", "exdata")), T("RPCS3’s licence folder")))
     return ". ".join(say)
 
 
@@ -11235,8 +11300,8 @@ def apply_vita3k(exe, bios, found):
     if todo:
         store("bios-state.json", state)
     if not full(os.path.join(fs, "vs0")):
-        raise BiosLater("Vita3K couldn’t install the firmware. " + BIOS_STEPS["PS Vita"])
-    return "Vita3K has the PS Vita firmware" + ("" if full(os.path.join(fs, "sa0")) else " (no font package yet)")
+        raise BiosLater(T("Vita3K couldn’t install the firmware.") + " " + Tv(BIOS_STEPS["PS Vita"]))
+    return T("Vita3K has the PS Vita firmware") if full(os.path.join(fs, "sa0")) else T("Vita3K has the PS Vita firmware (no font package yet)")
 
 
 def apply_shadps4(exe, bios, found):
@@ -11248,19 +11313,19 @@ def apply_shadps4(exe, bios, found):
             data = json.loads("\n".join(lines))
             general = data.setdefault("General", {}) if isinstance(data, dict) else None
             if not isinstance(general, dict):
-                raise ValueError("shadPS4’s config.json isn’t what was expected")
+                raise ValueError(T("shadPS4’s config.json isn’t what was expected"))
             if found[0]:
                 general["sys_modules_dir"] = bios
             if found[1]:
                 general["font_dir"] = os.path.join(bios, "fonts")
             return json.dumps(data, indent=4, ensure_ascii=False).splitlines()
         edit_text(conf, change)
-        return "shadPS4 loads them from this folder"
-    say = [copied(add_files(found[0], os.path.join(user, "sys_modules")), "shadPS4’s module folder")] if found[0] else []
+        return T("shadPS4 loads them from this folder")
+    say = [copied(add_files(found[0], os.path.join(user, "sys_modules")), T("shadPS4’s module folder"))] if found[0] else []
     for sub in (["fonts/font", "fonts/font2"] if found[1] else []):
         src = os.path.join(bios, sub)
         add_files([os.path.join(src, n) for n in os.listdir(src) if os.path.isfile(os.path.join(src, n))], os.path.join(user, *sub.split("/")))
-    return ". ".join(say) or "Copied the fonts into shadPS4"
+    return ". ".join(say) or T("Copied the fonts into shadPS4")
 
 
 def apply_eden(exe, bios, found):
@@ -11269,9 +11334,9 @@ def apply_eden(exe, bios, found):
     root = os.path.join(d, "user") if os.path.isdir(os.path.join(d, "user")) else os.path.join(appdata(), "eden")
     nand = (get_key(os.path.join(root, "config", "qt-config.ini"), "Data%20Storage", "nand_directory") or "").strip('"')
     reg = os.path.join(os.path.normpath(nand) if nand and not nand.startswith("@") else os.path.join(root, "nand"), "system", "Contents", "registered")
-    say = [copied(add_files(found[0] + found[1] + found[2], os.path.join(root, "keys")), "Eden’s keys folder")] if found[0] + found[1] + found[2] else []
+    say = [copied(add_files(found[0] + found[1] + found[2], os.path.join(root, "keys")), T("Eden’s keys folder"))] if found[0] + found[1] + found[2] else []
     if os.path.isdir(reg) and any(n.lower().endswith(".nca") for n in os.listdir(reg)):
-        say.append("Eden already has firmware, so it was left as it is")  # replacing it would mean emptying that folder first
+        say.append(T("Eden already has firmware, so it was left as it is"))  # replacing it would mean emptying that folder first
     elif found[3]:
         n = 0
         for p in found[3]:
@@ -11286,7 +11351,7 @@ def apply_eden(exe, bios, found):
                         with z.open(m) as src, open(os.path.join(reg, name), "wb") as out:
                             shutil.copyfileobj(src, out)
                         n += 1
-        say.append(f"Installed the firmware into Eden ({n} files)")
+        say.append(T("Installed the firmware into Eden ({n} files)", n=n))
     return ". ".join(say)
 
 
@@ -11304,7 +11369,7 @@ def apply_cemu(exe, bios, found):
         new = [l for l in read(src).splitlines() if re.fullmatch(r"\s*[0-9a-fA-F]{32}\s*(#.*)?", l) and l.split("#")[0].strip().lower() not in have]
         if new and edit_text(dest, lambda lines: lines + new):
             results.append("added")
-    return copied(results, "Cemu’s folder")
+    return copied(results, T("Cemu’s folder"))
 
 
 def dolphin_user(exe):
@@ -11325,13 +11390,13 @@ def apply_dolphin(exe, bios, found):
         if region in ("USA", "EUR", "JAP"):
             results.append(add_file(p, os.path.join(user, "GC", region, "IPL.bin")))
         else:
-            say.append("Put IPL.bin in the USA, EUR or JAP folder for its region")
+            say.append(T("Put IPL.bin in the USA, EUR or JAP folder for its region"))
     results += add_files(found[1] + found[2], os.path.join(user, "GC"))
     ini = os.path.join(user, "Config", "Dolphin.ini")
     if found[3] and os.path.isfile(ini):
         edit_text(ini, lambda l: set_keys(l, "GBA", {"BIOS": found[3][0]}))
-        say.append("Dolphin uses gba_bios.bin from this folder")
-    return ". ".join(([copied(results, "Dolphin’s GC folder")] if results else []) + say)
+        say.append(T("Dolphin uses gba_bios.bin from this folder"))
+    return ". ".join(([copied(results, T("Dolphin’s GC folder"))] if results else []) + say)
 
 
 AZAHAR_PLACES = {"otp.bin": "sysdata", "seeddb.bin": "sysdata", "shared_font.bin": "sysdata", "keys.txt": "sysdata", "secureinfo_a": "nand/rw/sys",
@@ -11347,24 +11412,24 @@ def apply_azahar(exe, bios, found):
         custom = False
     results = [add_file(p, os.path.join(user, *AZAHAR_PLACES[os.path.basename(p).lower()].split("/"), os.path.basename(p))) for p in flat(found)
                if not (custom and AZAHAR_PLACES[os.path.basename(p).lower()].startswith("nand"))]  # a NAND moved elsewhere is set up in Azahar
-    return copied(results, "Azahar’s folders") + (". Azahar keeps its NAND elsewhere: set those up with File › Set Up System Files" if custom else "")
+    return copied(results, T("Azahar’s folders")) + (". " + T("Azahar keeps its NAND elsewhere: set those up with File › Set Up System Files") if custom else "")
 
 
 def apply_melonds(exe, bios, found):
     d = real_dir(exe)
     conf = os.path.join(d, "portable", "melonDS.toml") if os.path.isdir(os.path.join(d, "portable")) else os.path.join(d, "melonDS.toml")
     if not os.path.isfile(conf):
-        raise BiosLater("Open melonDS once and close it, then the frontend points it at these files")
+        raise BiosLater(T("Open melonDS once and close it, then the frontend points it at these files"))
     say = []
     if found[0] and found[1] and found[2]:  # all three, or melonDS couldn't start a game with its own ones switched off
         edit_text(conf, lambda l: set_keys(set_keys(l, "Emu", {"ExternalBIOSEnable": "true"}), "DS",
                                            {"BIOS9Path": toml_str(found[0][0]), "BIOS7Path": toml_str(found[1][0]), "FirmwarePath": toml_str(found[2][0])}))
-        say.append("melonDS uses the DS BIOS from this folder")
+        say.append(T("melonDS uses the DS BIOS from this folder"))
     if all(found[3:7]):
         edit_text(conf, lambda l: set_keys(l, "DSi", {"BIOS9Path": toml_str(found[3][0]), "BIOS7Path": toml_str(found[4][0]),
                                                      "FirmwarePath": toml_str(found[5][0]), "NANDPath": toml_str(found[6][0])}))
-        say.append("DSi mode uses the DSi files")
-    return ". ".join(say) or "melonDS needs bios9.bin, bios7.bin and firmware.bin together. Until then it uses its own"
+        say.append(T("DSi mode uses the DSi files"))
+    return ". ".join(say) or T("melonDS needs bios9.bin, bios7.bin and firmware.bin together. Until then it uses its own")
 
 
 MGBA_KEYS = {"GBA": ["gba.bios"], "GBC": ["gbc.bios"], "Game Boy": ["gb.bios", "sgb.bios"]}
@@ -11376,7 +11441,7 @@ def mgba_apply(system):
         conf = os.path.join(d, "config.ini") if os.path.isfile(os.path.join(d, "portable.ini")) else os.path.join(appdata(), "mGBA", "config.ini")
         values = {k: f[0] for k, f in zip(MGBA_KEYS[system], found) if f}
         edit_text(conf, lambda l: set_keys(l, "ports.qt", {**values, "useBios": "1"}), create=True)
-        return "mGBA uses the BIOS from this folder"
+        return T("mGBA uses the BIOS from this folder")
     return apply
 
 
@@ -11388,20 +11453,20 @@ def mesen_home(exe):
 def apply_mesen(exe, bios, found):
     home = mesen_home(exe)  # its first-time setup decides where it keeps its files
     if not home:
-        raise BiosLater("Open Mesen once and finish its first-time setup, then the frontend copies these files into it")
-    return copied(add_files(flat(found), os.path.join(home, "Firmware")), "Mesen’s Firmware folder")
+        raise BiosLater(T("Open Mesen once and finish its first-time setup, then the frontend copies these files into it"))
+    return copied(add_files(flat(found), os.path.join(home, "Firmware")), T("Mesen’s Firmware folder"))
 
 
 def apply_xemu(exe, bios, found):
     d = real_dir(exe)
     conf = os.path.join(d, "xemu.toml") if os.path.isfile(os.path.join(d, "xemu.toml")) else os.path.join(appdata(), "xemu", "xemu", "xemu.toml")
     if os.path.isfile(conf) and re.search(r"^\s*files\s*(=|\.)", read(conf), re.M):  # written inline: no safe place to add the keys
-        raise BiosLater(BIOS_STEPS["Xbox"])
+        raise BiosLater(Tv(BIOS_STEPS["Xbox"]))
     keys = {k: toml_str(f[0]) for k, f in zip(("bootrom_path", "flashrom_path", "hdd_path", "eeprom_path"), found) if f}
     edit_text(conf, lambda l: set_keys(l, "sys.files", keys), create=True)
     if all(found[:3]):  # while the welcome screen shows, xemu doesn't load the BIOS
         edit_text(conf, lambda l: set_keys(l, "general", {"show_welcome": "false"}))
-    return "xemu uses the files in this folder"
+    return T("xemu uses the files in this folder")
 
 
 def apply_ymir(exe, bios, found):
@@ -11409,8 +11474,8 @@ def apply_ymir(exe, bios, found):
     conf = os.path.join(d, "Ymir.toml")
     if os.path.isfile(conf) and "[General.PathOverrides]" in read(conf).splitlines():
         edit_text(conf, lambda l: set_keys(l, "General.PathOverrides", {"IPLROMImages": toml_str(bios)}))
-        return "Ymir looks for the BIOS in this folder"
-    return copied(add_files(found[0], os.path.join(d, "roms", "ipl")), "Ymir’s BIOS folder")
+        return T("Ymir looks for the BIOS in this folder")
+    return copied(add_files(found[0], os.path.join(d, "roms", "ipl")), T("Ymir’s BIOS folder"))
 
 
 # MAME looks for a system's ROMs in a folder named after it: loose files found by checksum go into one here
@@ -11429,7 +11494,7 @@ def apply_mame(exe, bios, found):
             hit = MAME_SETS.get(file_digest(p, "crc", size, mtime))
             if hit:
                 results.append(add_file(p, os.path.join(bios, *hit)))
-    return (copied(results, "the BIOS folder, where MAME looks") + ". " if results.count("added") else "") + "MAME finds them here when a game starts"
+    return (copied(results, T("the BIOS folder, where MAME looks")) + ". " if results.count("added") else "") + T("MAME finds them here when a game starts")
 
 
 def alias(name, emu):
@@ -11437,20 +11502,20 @@ def alias(name, emu):
     def apply(exe, bios, found):
         if not os.path.exists(os.path.join(bios, name)):
             add_file(found[0][0], os.path.join(bios, name))
-        return f"{emu} reads {name} from this folder when a game starts"
+        return T("{emu} reads {file} from this folder when a game starts", emu=emu, file=name)
     return apply
 
 
 def apply_openmsx(exe, bios, found):
-    return copied(add_files(flat(found), os.path.join(documents(), "openMSX", "share", "systemroms")), "openMSX’s system ROM folder")
+    return copied(add_files(flat(found), os.path.join(documents(), "openMSX", "share", "systemroms")), T("openMSX’s system ROM folder"))
 
 
 def at_launch(emu):
-    return lambda exe, bios, found: f"{emu} gets these files each time a game starts"
+    return lambda exe, bios, found: T("{emu} gets these files each time a game starts", emu=emu)
 
 
 def apply_ngage(exe, bios, found):
-    raise BiosLater(BIOS_STEPS["N-Gage"])
+    raise BiosLater(Tv(BIOS_STEPS["N-Gage"]))
 
 
 BIOS_APPLY = {
@@ -11496,21 +11561,21 @@ def apply_bios(system, wait=True):
         APPLIED.pop(system, None)
         return
     exe = cfg.get("emulators", {}).get(system, {}).get("path", "")
-    name = emulator_for(system) or "its emulator"
+    name = emulator_for(system) or T("its emulator")
     if not os.path.isfile(exe):
-        APPLIED[system] = {"msg": f"Install {name} to use these files", "ok": False}
+        APPLIED[system] = {"msg": T("Install {name} to use these files", name=name), "ok": False}
         return
     # Each set-up writes one emulator's own settings: only for that emulator. RetroArch is given the folder at each
     # launch (launch_args); another emulator chosen by hand keeps its own BIOS settings.
     program, wants = os.path.basename(exe).lower(), bios_emulator(system)
     if wants and not any(t in program for t in wants):
         if "retroarch" in program:
-            APPLIED[system] = {"msg": "RetroArch gets these files each time a game starts", "ok": True}
+            APPLIED[system] = {"msg": T("RetroArch gets these files each time a game starts"), "ok": True}
         else:
-            APPLIED[system] = {"msg": f"Add these files in {os.path.splitext(os.path.basename(exe))[0]}’s own settings", "ok": False}
+            APPLIED[system] = {"msg": T("Add these files in {name}’s own settings", name=os.path.splitext(os.path.basename(exe))[0]), "ok": False}
         return
     if emu_running(exe):
-        APPLIED[system] = {"msg": f"Close {name} so the frontend can set these files up", "ok": False}
+        APPLIED[system] = {"msg": T("Close {name} so the frontend can set these files up", name=name), "ok": False}
         return
     with APPLY_LOCK:
         lock = APPLY_LOCKS.setdefault(os.path.normcase(os.path.abspath(exe)), threading.Lock())
@@ -11521,7 +11586,7 @@ def apply_bios(system, wait=True):
     except BiosLater as e:
         APPLIED[system] = {"msg": str(e), "ok": False}
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:  # (an emulator config of an unexpected shape too)
-        APPLIED[system] = {"msg": f"Couldn’t set them up: {e}", "ok": False}
+        APPLIED[system] = {"msg": T("Couldn’t set them up: {error}", error=e), "ok": False}
         log_error()
     finally:
         lock.release()
@@ -11684,8 +11749,7 @@ def profile_saves(pid, *parts):
     try:
         os.makedirs(folder, exist_ok=True)  # (a file of that name raises too)
     except OSError as e:
-        raise ValueError(f"Couldn't make this profile's save folder ({e.strerror or e}), so the game wasn't started: "
-                         "it would have used the first profile's saves")
+        raise ValueError(T("Couldn't make this profile's save folder ({error}), so the game wasn't started: it would have used the first profile's saves", error=e.strerror or e))
     return folder
 
 
@@ -11726,7 +11790,7 @@ def copy_settings(emu, src, dest, folders, change=None):
         with open(done, "w", encoding="utf-8") as fo:
             fo.write(f"{emu}'s settings were copied here from {src} on {time.strftime('%Y-%m-%d %H:%M')}. Its saves were not.\n")
     except OSError as e:
-        raise ValueError(f"Couldn't copy {emu}'s settings into this profile ({e.strerror or e}), so the game wasn't started")
+        raise ValueError(T("Couldn't copy {emu}'s settings into this profile ({error}), so the game wasn't started", emu=emu, error=e.strerror or e))
 
 
 # Dolphin.ini's settings that name where saves go (memory cards, the Wii NAND and SD card, GBA saves, Skylanders): left
@@ -11794,8 +11858,7 @@ def dolphin_profile(exe, args, system, rom, pid):
 def pcsx2_profile(exe, args, system, rom, pid):
     d = real_dir(exe)
     if any(os.path.isfile(os.path.join(d, n)) for n in ("portable.ini", "portable.txt")):  # (portable mode wins over -datapath)
-        raise ValueError("PCSX2 is set up as portable on this PC, so it can't keep this profile's saves apart from the "
-                         "first profile's. Play PS2 games from the first profile")
+        raise ValueError(T("PCSX2 is set up as portable on this PC, so it can't keep this profile's saves apart from the first profile's. Play PS2 games from the first profile"))
     folder = profile_saves(pid, "pcsx2")  # PCSX2 keeps its data in a PCSX2 folder inside the one it's given
     shared = os.path.join(documents(), "PCSX2")
     copy_settings("PCSX2", shared, profile_saves(pid, "pcsx2", "PCSX2"), ("inis",), pcsx2_settings(shared))
@@ -11835,8 +11898,7 @@ def profile_save_args(L, args, system, rom, pid):
     for pattern, emu, own, add in PROFILE_SAVES:
         if re.search(pattern, name):
             if any(a == o or a.startswith(o + "=") for a in args for o in own):
-                raise ValueError(f"{emu}'s launch options for {system or 'this console'} choose where it saves, so this profile "
-                                 "can't have its own saves in it. Play it from the first profile")
+                raise ValueError(T("{emu}'s launch options for {system} choose where it saves, so this profile can't have its own saves in it. Play it from the first profile", emu=emu, system=system or T("this console")))
             return add(exe, list(args), system, rom, pid)
     return args
 
@@ -12028,15 +12090,15 @@ def port_update_set(name, repo, program):
         entries.pop(name, None)
     else:
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-            raise ValueError("That isn't a GitHub project: type it as owner/name")
+            raise ValueError(T("That isn't a GitHub project: type it as owner/name"))
         PORT_REPOS.pop(repo, None)
         if not port_repo_ok(repo):
             parent = (PORT_REPOS.get(repo) or (0, 0, None))[2]
-            raise ValueError(f"{repo} is a copy of {parent}: use the original project" if parent else
-                             f"{repo} doesn't look like a port's own project (too new, no source code, or archived), so it isn't used")
+            raise ValueError(T("{repo} is a copy of {parent}: use the original project", repo=repo, parent=parent) if parent else
+                             T("{repo} doesn't look like a port's own project (too new, no source code, or archived), so it isn't used", repo=repo))
         releases = http_json(f"https://api.github.com/repos/{repo}/releases?per_page=5", timeout=20)
         if not any(re.search(r"(?i)win(dows)?[-_ .]?(x64|x86_64|64)?.*\.(zip|7z)$", a["name"]) for r in releases for a in r.get("assets", [])):
-            raise ValueError(f"{repo} has no Windows download in its releases")
+            raise ValueError(T("{repo} has no Windows download in its releases", repo=repo))
         entries[name] = {"repo": repo, "program": os.path.basename(program)}
     store("port-updates.json", entries)
     sync_port_updates()
@@ -12212,7 +12274,7 @@ def update_emulator(name):
     info = EMU_UPDATES["github"].get(name)
     if info:
         if emulator_running(info["folder"]):
-            raise ValueError(f"Close {name} first, then try again")
+            raise ValueError(T("Close {name} first, then try again", name=name))
         install_from_github(name, info["folder"])
         EMU_UPDATES["github"].pop(name, None)
         return
@@ -12222,7 +12284,7 @@ def update_emulator(name):
         EMU_UPDATES["winget"].pop(name, None)
         refind_moved(info["systems"])  # an update can move it (into C:\\Ultra-Front-End\\Emulators): follow it there
         return
-    raise ValueError(f"{name} is up to date")
+    raise ValueError(T("{name} is up to date", name=name))
 
 
 def queue_emulator_updates(names):
@@ -12375,24 +12437,24 @@ def install_presentmon():
     rel = http_json(f"https://api.github.com/repos/{PRESENTMON_REPO}/releases/latest", timeout=30)
     asset = next((a for a in rel.get("assets", []) if re.fullmatch(r"PresentMon-[0-9.]+-x64\.exe", a.get("name", ""))), None)
     if not asset:
-        raise ValueError("PresentMon has no Windows download right now. Try again later.")
+        raise ValueError(T("PresentMon has no Windows download right now. Try again later."))
     url, digest = asset["browser_download_url"], str(asset.get("digest") or "").lower()
     if not on_project(url, PRESENTMON_REPO):
-        raise ValueError("PresentMon's download isn't on its own project")
+        raise ValueError(T("PresentMon's download isn't on its own project"))
     if not digest.startswith("sha256:"):  # a lone exe: never kept without GitHub's checksum
-        raise ValueError("PresentMon's download has no checksum to check it against. Try again later.")
+        raise ValueError(T("PresentMon's download has no checksum to check it against. Try again later."))
     folder = os.path.join(DATA, "tools")
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, asset["name"])
     part = target + ".part"
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
         copy_progress(response, output, asset.get("size") or 0)
-    job_progress("Setting up")
+    job_progress(N("Setting up"))
     with open(part, "rb") as f:
         head = f.read(2)
     if head != b"MZ" or file_sha256(part) != digest[7:] or (asset.get("size") and os.path.getsize(part) != asset["size"]):
         os.remove(part)
-        raise ValueError("The PresentMon download was damaged. Try again.")
+        raise ValueError(T("The PresentMon download was damaged. Try again."))
     os.replace(part, target)
     for old in glob.glob(os.path.join(folder, "PresentMon*.exe")):  # older versions: the overlay uses the newest anyway
         if os.path.normcase(old) != os.path.normcase(target):
@@ -12494,8 +12556,8 @@ def run_elevated(program, params, wait=120000):
     info = Info(cbSize=ctypes.sizeof(Info), fMask=0x40 | 0x100, lpVerb="runas", lpFile=program, lpParameters=params, nShow=0)  # NOCLOSEPROCESS | NOASYNC, hidden
     if not shell.ShellExecuteExW(ctypes.byref(info)):
         if ctypes.get_last_error() == 1223:
-            raise ValueError("Windows' permission prompt was cancelled")
-        raise ValueError("Windows' permission prompt couldn't open")
+            raise ValueError(T("Windows' permission prompt was cancelled"))
+        raise ValueError(T("Windows' permission prompt couldn't open"))
     code = W.DWORD(1)
     try:
         kernel.WaitForSingleObject(info.hProcess, wait)
@@ -12675,7 +12737,7 @@ def set_autologon(on):
     if window and code == AUTOLOGON_CANCELLED:
         return "cancelled"
     if code:
-        raise ValueError("Windows couldn't change the sign-in setting")
+        raise ValueError(T("Windows couldn't change the sign-in setting"))
     return "on" if on else "off"
 
 
@@ -12707,7 +12769,7 @@ def presentmon_permission():
     net = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "net.exe")
     code = run_elevated(net, f'localgroup "{perf_group_name()}" "{account_name()}" /add')
     if code and presentmon_rights() == "needed":  # (2 is also 'already a member')
-        raise ValueError(f"Windows couldn't add you to Performance Log Users (code {code})")
+        raise ValueError(T("Windows couldn't add you to Performance Log Users (code {code})", code=code))
 
 
 # ---------- recording: the app's own copy of FFmpeg, fetched into data/tools ----------
@@ -12731,19 +12793,19 @@ def install_recorder():
         if m and (not pick or version_key(m.group(1)) > version_key(pick[0])):
             pick = (m.group(1), a)
     if not pick:
-        raise ValueError("FFmpeg has no Windows download right now. Try again later.")
+        raise ValueError(T("FFmpeg has no Windows download right now. Try again later."))
     asset = pick[1]
     url, digest = asset["browser_download_url"], str(asset.get("digest") or "").lower()
     if not on_project(url, RECORDER_REPO) or not digest.startswith("sha256:"):
-        raise ValueError("FFmpeg's download couldn't be checked. Try again later.")
+        raise ValueError(T("FFmpeg's download couldn't be checked. Try again later."))
     os.makedirs(os.path.dirname(RECORDER_DIR), exist_ok=True)
     part = RECORDER_DIR + ".zip.part"
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(part, "wb") as output:
         copy_progress(response, output, asset.get("size") or 0)
-    job_progress("Setting up")
+    job_progress(N("Setting up"))
     try:
         if file_sha256(part) != digest[7:]:
-            raise ValueError("The FFmpeg download was damaged. Try again.")
+            raise ValueError(T("The FFmpeg download was damaged. Try again."))
         fresh = RECORDER_DIR + ".new"
         shutil.rmtree(fresh, ignore_errors=True)
         os.makedirs(fresh)
@@ -12755,7 +12817,7 @@ def install_recorder():
                         shutil.copyfileobj(src, dst)
         exe = os.path.join(fresh, "ffmpeg.exe")
         if not os.path.isfile(exe) or subprocess.run([exe, "-hide_banner", "-version"], capture_output=True, timeout=30).returncode:
-            raise ValueError("FFmpeg didn't start. Try again.")
+            raise ValueError(T("FFmpeg didn't start. Try again."))
         shutil.rmtree(RECORDER_DIR, ignore_errors=True)
         os.replace(fresh, RECORDER_DIR)
         ENCODER[0] = None  # look for the best encoder again with this copy
@@ -12769,13 +12831,13 @@ def install_recorder():
 
 def remove_recorder():
     if RECORD["proc"]:
-        raise ValueError("Stop the recording first")
+        raise ValueError(T("Stop the recording first"))
     shutil.rmtree(RECORDER_DIR)
     ENCODER[0] = None
 
 
-EXTRAS = {"presentmon": ("Performance overlay", install_presentmon, remove_presentmon),  # name: (what it's called, install, remove)
-          "recorder": ("Video recording", install_recorder, remove_recorder)}
+EXTRAS = {"presentmon": (N("Performance overlay"), install_presentmon, remove_presentmon),  # name: (what it's called, install, remove)
+          "recorder": (N("Video recording"), install_recorder, remove_recorder)}
 
 
 def queue_extra(name):
@@ -12783,7 +12845,7 @@ def queue_extra(name):
         if not any(j.get("extra") == name and j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
             new_batch()
             QUEUE["next"] += 1
-            QUEUE["jobs"].append({"id": QUEUE["next"], "emulator": EXTRAS[name][0], "package": (name, "extra"), "systems": [], "extra": name, "state": "waiting", "error": ""})
+            QUEUE["jobs"].append({"id": QUEUE["next"], "emulator": Tv(EXTRAS[name][0]), "package": (name, "extra"), "systems": [], "extra": name, "state": "waiting", "error": ""})
     queue_install([])  # starts the worker if need be and wakes it
 
 
@@ -12807,7 +12869,7 @@ def system_view(system, cfg, chosen):
     view = {"name": system, "group": SYSTEM_GROUP.get(system, "Other"), "chosen": system in chosen, "count": STATE["counts"].get(f"ROMs/{system}", 0),
             "emulator": os.path.basename(emu), "emulatorDir": os.path.dirname(emu) if emu else "",
             "emulatorVersion": emulator_version(emu, system) if emu else "", "install": package[0] if package and package[1] != "manual" else None,
-            "recommended": emulator_for(system), "site": system_site(system), "steps": BIOS_STEPS.get(system),
+            "recommended": emulator_for(system), "site": system_site(system), "steps": Tv(BIOS_STEPS[system]) if system in BIOS_STEPS else None,
             "job": job_info(job) if job else None}
     if system in chosen:  # (only these are looked through: hashing every console's folder would slow Settings down)
         view["bios"] = {**bios_state(system, bios_dir(cfg, system)), "note": APPLIED.get(system)}
@@ -12837,7 +12899,7 @@ def read_clipboard():
             break
         time.sleep(0.05)
     else:
-        raise ValueError("The clipboard is busy. Try again.")
+        raise ValueError(T("The clipboard is busy. Try again."))
     try:
         handle = user32.GetClipboardData(13)  # CF_UNICODETEXT
         if not handle:
@@ -12905,6 +12967,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_lang(self):
+        """The page's dictionary as a script it loads before its own (index.html): window.L10N = {lang, dict}. The language asked
+        for, else Windows' display language; "ui" (the in-game menu) is the one the page shows."""
+        want = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("l") or [""])[0]
+        lang = UI_LANG[0] if want == "ui" else want if want in LANGS + ("xx",) else windows_language()
+        UI_LANG[0] = lang
+        body = ("window.L10N = " + json.dumps({"lang": lang, "dict": lang_dict(lang) if lang in LANGS else {}}).replace("</", "<\\/") + ";\n").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_path(self, f):
         """A file from disk, with byte ranges so recordings can be scrubbed."""
         ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
@@ -12955,7 +13030,7 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:  # a bug in one route: still an answer the page can show, not a dropped connection
             log_error()
             try:
-                return self.reply({"error": f"Something went wrong ({type(e).__name__}: {e})"}, 500)
+                return self.reply({"error": T("Something went wrong ({error})", error=f"{type(e).__name__}: {e}")}, 500)
             except OSError:
                 pass
 
@@ -12971,6 +13046,11 @@ class Handler(SimpleHTTPRequestHandler):
         cross = self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site")
         if cross and path.startswith("/api/") and path != "/api/ping":
             return self.send_error(403)
+        lang = self.headers.get("X-Lang", "")
+        if lang in LANGS or lang == "xx":  # the page's language, for what the helper words for it
+            UI_LANG[0] = lang
+        if path == "/api/lang.js":
+            return self.send_lang()
         LAST_PING[0] = time.time()
         if path == "/api/library":
             if not STATE["scanned"]:
@@ -13075,7 +13155,7 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as e:
                 error = str(e)
             except OSError:
-                error = "Couldn't reach Steam. Check your connection."
+                error = T("Couldn't reach Steam. Check your connection.")
             try:
                 items += epic_friends()
             except (OSError, ValueError, KeyError):
@@ -13153,7 +13233,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/game":
             g = STATE["byId"].get((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0])
             if not g:
-                return self.reply({"error": "Game not found"}, 404)
+                return self.reply({"error": T("Game not found")}, 404)
             return self.reply(game_details(g))
         if path == "/api/bambu":
             return self.reply(bambu_view())
@@ -13190,8 +13270,8 @@ class Handler(SimpleHTTPRequestHandler):
             f = user_addon_file((q.get("dir") or [""])[0], (q.get("f") or [""])[0])
             return self.send_path(f) if f else self.send_error(404)
         if path == "/api/album/presets":
-            return self.reply({"screenshot": [{"id": k, "label": v[0]} for k, v in SHOT_PRESETS.items()],
-                               "video": [{"id": k, "label": v[0]} for k, v in VIDEO_PRESETS.items()]})
+            return self.reply({"screenshot": [{"id": k, "label": Tv(v[0])} for k, v in SHOT_PRESETS.items()],
+                               "video": [{"id": k, "label": Tv(v[0])} for k, v in VIDEO_PRESETS.items()]})
         if path == "/api/album":
             return self.reply({"captures": album(), "still": True})
         if path in ("/api/album/file", "/api/album/thumb"):
@@ -13235,21 +13315,23 @@ class Handler(SimpleHTTPRequestHandler):
         # The custom header can't be sent cross-site without a CORS preflight, which we never approve.
         if not self.local_host() or self.headers.get("X-Frontend") != "1":
             return self.send_error(403)
+        if self.headers.get("X-Lang", "") in LANGS + ("xx",):
+            UI_LANG[0] = self.headers["X-Lang"]
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 <= size <= 1_000_000:
                 self.close_connection = True  # the body isn't read, so this connection can't take another request
-                raise ValueError("Bad Content-Length" if size < 0 else "That request is too big")
+                raise ValueError(T("Bad Content-Length") if size < 0 else T("That request is too big"))
             try:
                 body = json.loads(self.rfile.read(size) or b"{}")
             except RecursionError:
-                raise ValueError("Send a JSON object")
+                raise ValueError(T("Send a JSON object"))
             if not isinstance(body, dict):
-                raise ValueError("Send a JSON object")
+                raise ValueError(T("Send a JSON object"))
             TEXT_FIELDS = ("id", "system", "provider", "key", "user", "code", "query", "url", "kind", "name", "profile", "action", "timezone", "avatar")
             if urllib.parse.urlparse(self.path).path != "/api/spawn/done" and any(  # (the window's spawn jobs have numbered ids)
                     k in body and body[k] is not None and not isinstance(body[k], str) for k in TEXT_FIELDS) or ("pid" in body and not isinstance(body["pid"], int)):
-                raise ValueError("A field has the wrong type")
+                raise ValueError(T("A field has the wrong type"))
             path = urllib.parse.urlparse(self.path).path
             if path == "/api/spawn/done":
                 spawn_done(body.get("id"), int(body.get("pid") or 0), str(body.get("error") or "")[:300])
@@ -13284,11 +13366,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/itad":
                 key = (body.get("key") or "").strip()
                 if not re.fullmatch(r"[0-9A-Za-z]{20,64}", key):
-                    raise ValueError("Paste the API key from your IsThereAnyDeal app page (not the client ID or secret)")
+                    raise ValueError(T("Paste the API key from your IsThereAnyDeal app page (not the client ID or secret)"))
                 try:
                     itad("/games/search/v1", key, title="portal", results=1)
                 except urllib.error.HTTPError as e:
-                    raise ValueError("IsThereAnyDeal didn't accept that key") from e
+                    raise ValueError(T("IsThereAnyDeal didn't accept that key")) from e
                 accounts = load("accounts.json", {})
                 accounts["itad"] = {"key": key}
                 store("accounts.json", accounts)
@@ -13320,14 +13402,14 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/launch":
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 result = launch(g)
                 note, DISPLAY_NOTE[0] = DISPLAY_NOTE[0], ""
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})
             if path == "/api/game/playfrom":  # {id, copy}: which store's copy of a game owned on several is played and installed
                 g = STATE["byId"].get(body.get("id"))
                 if not g or body.get("copy") not in [c["id"] for c in g.get("copies", [])]:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
                     overrides["group:" + copy_key(g["title"])] = {"playFrom": body["copy"]}  # (kept by title: it outlives a change of the shown copy)
@@ -13340,13 +13422,13 @@ class Handler(SimpleHTTPRequestHandler):
                 g = STATE["byId"].get(body.get("id"))
                 exe = ((g or {}).get("launch") or {}).get("exe") or ""
                 if not g or not g.get("port") or not os.path.isfile(exe):
-                    raise ValueError("Only a game added from its program can update from GitHub")
+                    raise ValueError(T("Only a game added from its program can update from GitHub"))
                 port_update_set(g["title"], body.get("repo"), exe)
                 return self.reply({"ok": True, "repo": (load("port-updates.json", {}).get(g["title"]) or {}).get("repo", "")})
             if path == "/api/game/hide":
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
                     o = overrides.setdefault(g["id"], {})
@@ -13364,7 +13446,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/game/rename":  # a name of the user's own; an empty one goes back to the game's own name
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 title = " ".join(str(body.get("title") or "").split())[:120]
                 page = " ".join(str(body.get("wiki") or "").split())[:200]
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
@@ -13386,7 +13468,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/game/favorite":
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
                     o = overrides.setdefault(g["id"], {})
@@ -13402,9 +13484,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/game/collection":
                 g, name = STATE["byId"].get(body.get("id")), str(body.get("name") or "").strip()[:40]
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 if not name:
-                    raise ValueError("Type a name for the collection")
+                    raise ValueError(T("Type a name for the collection"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
                     o = overrides.setdefault(g["id"], {})
@@ -13421,7 +13503,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/friends/message":  # Steam's own chat window: its Web API can't send messages
                 sid = str(body.get("id") or "")
                 if not re.fullmatch(r"7656[0-9]{13}", sid):
-                    raise ValueError("That friend couldn't be found")
+                    raise ValueError(T("That friend couldn't be found"))
                 open_in_steam("steam://friends/message/" + sid, str(body.get("name") or "")[:100] or "Steam")
                 return self.reply({"ok": True})
             if path == "/api/introsound":  # played here because a page can't start sound by itself
@@ -13436,7 +13518,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/hud":
                 import hud
                 if not hud.presentmon(DATA):
-                    raise ValueError("Install the performance overlay in Settings › General first")
+                    raise ValueError(T("Install the performance overlay in Settings › General first"))
                 return self.reply({"mode": hud_mode(cycle=True)})
             if path == "/api/launchers/install":  # a missing game launcher, through the install queue
                 queue_launcher(body.get("id") or "")
@@ -13446,7 +13528,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({**settings_view(), "autologonState": state})
             if path in ("/api/extras/install", "/api/extras/remove", "/api/extras/permission"):
                 if body.get("name") not in EXTRAS:
-                    raise ValueError("No such extra")
+                    raise ValueError(T("No such extra"))
                 if path.endswith("install"):
                     queue_extra(body["name"])
                 elif path.endswith("remove"):
@@ -13478,12 +13560,12 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/album/reveal":  # shows an export in its folder
                 target = os.path.realpath(str(body.get("path") or ""))
                 if not any(target.startswith(os.path.realpath(export_dir(v)) + os.sep) for v in (False, True)) or not os.path.isfile(target):
-                    raise ValueError("Not an export")
+                    raise ValueError(T("Not an export"))
                 subprocess.Popen(["explorer.exe", "/select,", target])
                 return self.reply({"ok": True})
             if path in ("/api/running/pause", "/api/running/quick"):
                 if body.get("id") not in STATE["byId"]:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 if path.endswith("pause"):
                     quick_pause(body["id"])
                 else:
@@ -13491,7 +13573,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path in ("/api/running/resume", "/api/running/close"):
                 if body.get("id") not in STATE["byId"]:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 (running_resume if path.endswith("resume") else running_close)(body["id"])
                 return self.reply({"ok": True})
             if path == "/api/system":
@@ -13542,7 +13624,7 @@ class Handler(SimpleHTTPRequestHandler):
                 elif act in ("wifi", "nightlight", "bluetooth"):
                     open_target({"wifi": "ms-availablenetworks:", "nightlight": "ms-settings:nightlight", "bluetooth": "ms-settings:bluetooth"}[act])
                 else:
-                    raise ValueError("Unknown action")
+                    raise ValueError(T("Unknown action"))
                 return self.reply(qa_view())
             if path == "/api/rescan":
                 scan()
@@ -13593,7 +13675,7 @@ class Handler(SimpleHTTPRequestHandler):
                 remove_profile(body.get("id") or "")
                 return self.reply(profiles_view())
             if path == "/api/backup":  # Settings › About: one zip of the settings into a folder the picker chose
-                folder = chosen_path(body, "path", "dir", "Choose where to save the backup")
+                folder = chosen_path(body, "path", "dir", T("Choose where to save the backup"))
                 if not folder:
                     return self.reply({"cancelled": True})
                 return self.reply(make_backup(folder, bool(body.get("accounts"))))
@@ -13604,25 +13686,25 @@ class Handler(SimpleHTTPRequestHandler):
                 if action == "undo":
                     return self.reply(restore_undo())
                 if action not in ("inspect", "restore"):
-                    raise ValueError("Send an action")
-                zipped = chosen_path(body, "path", "file", "Choose a backup to restore", [("Backups", "*.zip")])
+                    raise ValueError(T("Send an action"))
+                zipped = chosen_path(body, "path", "file", T("Choose a backup to restore"), [(T("Backups"), "*.zip")])
                 if not zipped:
                     return self.reply({"cancelled": True})
                 if not zipped.lower().endswith(".zip"):
-                    raise ValueError("Choose a backup file (.zip)")
+                    raise ValueError(T("Choose a backup file (.zip)"))
                 return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped))
             if path == "/api/saves/folder":  # a PC game's save folder, from the page's picker; "reset": found by itself again
                 if body.get("reset"):
                     return self.reply(save_choose(body.get("id") or "", reset=True))
                 if not isinstance(body.get("path"), str):
-                    raise ValueError("Choose a folder")
-                return self.reply(save_choose(body.get("id") or "", chosen_path(body, "path", "dir", "Choose the save folder")))
+                    raise ValueError(T("Choose a folder"))
+                return self.reply(save_choose(body.get("id") or "", chosen_path(body, "path", "dir", T("Choose the save folder"))))
             if path == "/api/saves/restore":  # only ever from the page, after the person confirmed twice
                 return self.reply(save_restore(body.get("id") or "", body.get("name") or ""))
             if path == "/api/saves/settings":
                 keep = body.get("keep")
                 if keep is not None and (not isinstance(keep, int) or isinstance(keep, bool)):
-                    raise ValueError("Choose 3, 5 or 10")
+                    raise ValueError(T("Choose 3, 5 or 10"))
                 return self.reply(save_set(on=body["on"] if isinstance(body.get("on"), bool) else None, keep=keep,
                                            find=body["find"] if isinstance(body.get("find"), bool) else None))
             if path == "/api/saves/open":  # the save backups folder in File Explorer (made if missing)
@@ -13631,25 +13713,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/profiles/saves":  # the profile in use's own emulator saves, in File Explorer (made if missing)
                 if not PROFILE["id"]:
-                    raise ValueError("The first profile's saves are where each emulator keeps them")
+                    raise ValueError(T("The first profile's saves are where each emulator keeps them"))
                 open_target(profile_saves(PROFILE["id"]))
                 return self.reply({"ok": True})
             if path == "/api/browse":  # the page's folder and file picker: one folder's names, nothing written, no file read
                 return self.reply(browse(body.get("path"), body.get("exts")))
             if path == "/api/profile/picture":
                 pid = PROFILE["id"]
-                src = chosen_path(body, "path", "file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
+                src = chosen_path(body, "path", "file", T("Choose a profile picture"), [(T("Images"), "*.png *.jpg *.jpeg *.webp *.gif")])
                 if not src:
                     return self.reply({"cancelled": True})
                 ext = os.path.splitext(src)[1].lower()
                 if ext not in IMG_EXT + (".gif",) or os.path.getsize(src) > 15 * 1024 * 1024:
-                    raise ValueError("Choose a PNG, JPG, WEBP or GIF under 15 MB")
+                    raise ValueError(T("Choose a PNG, JPG, WEBP or GIF under 15 MB"))
                 try:
                     from PIL import Image
                     with Image.open(src) as im:
                         im.verify()
                 except Exception:
-                    raise ValueError("That file isn't a picture that can be opened")
+                    raise ValueError(T("That file isn't a picture that can be opened"))
                 for old in glob.glob(os.path.join(profile_folder(pid), "avatar.*")):
                     os.remove(old)
                 with open(src, "rb") as fi, open(os.path.join(profile_folder(pid), "avatar" + ext), "wb") as fo:
@@ -13662,7 +13744,7 @@ class Handler(SimpleHTTPRequestHandler):
                     store("config.json", cfg)
                 return self.reply(profile(pid))
             if path in ("/api/romroot/choose", "/api/romroot/default"):
-                folder = default_rom_root() if path.endswith("default") else chosen_path(body, "path", "dir", "Choose or create your ROMs folder (a subfolder for each console goes inside)")
+                folder = default_rom_root() if path.endswith("default") else chosen_path(body, "path", "dir", T("Choose or create your ROMs folder (a subfolder for each console goes inside)"))
                 if not folder:
                     return self.reply({"cancelled": True})
                 made, found = set_rom_root(folder)
@@ -13674,7 +13756,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/romroot/open":
                 root = config().get("romRoot")
                 if not root or not os.path.isdir(root):
-                    raise ValueError("Set up your ROMs folder first")
+                    raise ValueError(T("Set up your ROMs folder first"))
                 open_target(root)
                 return self.reply({"ok": True})
             if path == "/api/emulators/update":  # Settings › Systems: one emulator ("name"), or every one with an update
@@ -13687,32 +13769,32 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(settings_view())
             if path == "/api/emulators/install":  # waits its turn in the install queue (/api/systems/queue)
                 if body.get("system") not in EMU_INSTALL:
-                    raise ValueError("No such console")
+                    raise ValueError(T("No such console"))
                 queue_install([body["system"]])
                 return self.reply(settings_view())
             if path == "/api/systems/choose":  # the setup guide's list: these systems and no others, installing their emulators if asked
                 picked = body.get("systems")
                 if not isinstance(picked, list) or not all(isinstance(x, str) for x in picked):
-                    raise ValueError("Send a list of systems")
+                    raise ValueError(T("Send a list of systems"))
                 choose_systems(picked, bool(body.get("install")))
                 return self.reply(settings_view())
             if path in ("/api/systems/add", "/api/systems/remove", "/api/systems/bios", "/api/systems/emulator-folder"):
                 system = body.get("system") or ""
                 if system not in SYSTEM_GROUP:
-                    raise ValueError("No such system")
+                    raise ValueError(T("No such system"))
                 if path.endswith("emulator-folder"):  # where its emulator is: the folder of the program in its settings, never a path from the page
                     emu = config().get("emulators", {}).get(system, {}).get("path", "")
                     folder = emu if os.path.isdir(emu) else os.path.dirname(emu)
                     if not emu or not os.path.isdir(folder):
-                        raise ValueError(f"{system} has no emulator on this PC yet")
+                        raise ValueError(T("{system} has no emulator on this PC yet", system=system))
                     open_target(folder)
                     return self.reply({"ok": True})
                 if path.endswith("bios"):  # its BIOS folder, made if missing: a path built here, never one from the page
                     if system not in BIOS_NEEDS:
-                        raise ValueError(f"{system} needs no BIOS files")
+                        raise ValueError(T("{system} needs no BIOS files", system=system))
                     cfg = config()
                     if not cfg.get("romRoot") or not os.path.isdir(cfg["romRoot"]):
-                        raise ValueError("Set up your ROMs folder first")
+                        raise ValueError(T("Set up your ROMs folder first"))
                     ensure_folders(system, cfg)
                     folder = bios_dir(cfg, system, create=True)
                     os.makedirs(folder, exist_ok=True)
@@ -13723,8 +13805,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/emulators/set":
                 system = body.get("system") or ""
                 if system not in {s[1] for s in SYSTEMS}:
-                    raise ValueError("No such console")
-                exe = chosen_path(body, "path", "file", f"Choose the emulator for {system}")
+                    raise ValueError(T("No such console"))
+                exe = chosen_path(body, "path", "file", T("Choose the emulator for {system}", system=system))
                 if not exe:
                     return self.reply({"cancelled": True})
                 cfg = config()
@@ -13742,7 +13824,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/emulators/site":  # only the project pages listed above, never an address from the page
                 site = system_site(body.get("system") or "")
                 if not site:
-                    raise ValueError("No project page for this console")
+                    raise ValueError(T("No project page for this console"))
                 open_link(site)
                 return self.reply({"ok": True})
             if path == "/api/emulators/clear":
@@ -13773,7 +13855,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/steam":
                 key = (body.get("key") or "").strip()
                 if not re.fullmatch(r"[0-9A-Fa-f]{32}", key):
-                    raise ValueError("A Steam Web API key is 32 letters and numbers")
+                    raise ValueError(T("A Steam Web API key is 32 letters and numbers"))
                 try:
                     sid = resolve_steam_id(body.get("profile") or "", key)
                     try:
@@ -13781,7 +13863,7 @@ class Handler(SimpleHTTPRequestHandler):
                     except StaleScan as s:  # the list kept from last time is no proof that this key works
                         raise s.cause from None
                 except urllib.error.HTTPError as e:
-                    raise ValueError("Steam didn't accept that API key" if e.code in (401, 403) else "Steam couldn't be reached. Try again.") from e
+                    raise ValueError(T("Steam didn't accept that API key") if e.code in (401, 403) else T("Steam couldn't be reached. Try again.")) from e
                 accounts = load("accounts.json", {})
                 accounts["steam"] = {"steamid": sid, "key": key}
                 store("accounts.json", accounts)
@@ -13790,12 +13872,12 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/steam/local":  # the Steam signed in on this PC, with no key: see steam_users
                 accounts = load("accounts.json", {})
                 if (accounts.get("steam") or {}).get("key"):
-                    raise ValueError("Steam is already connected with a key")
+                    raise ValueError(T("Steam is already connected with a key"))
                 if not steam_path():
-                    raise ValueError("Steam isn't installed on this PC")
+                    raise ValueError(T("Steam isn't installed on this PC"))
                 sid = next(iter(steam_users()), None)
                 if not sid:
-                    raise ValueError("Nobody has signed in to Steam on this PC yet. Sign in to Steam, then try again")
+                    raise ValueError(T("Nobody has signed in to Steam on this PC yet. Sign in to Steam, then try again"))
                 accounts["steam"] = {"steamid": sid}
                 store("accounts.json", accounts)
                 scan()
@@ -13814,7 +13896,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     accounts["epic"] = epic_login(body.get("code") or "")
                 except urllib.error.HTTPError as e:
-                    raise ValueError("That Epic code is wrong or has expired. Sign in again and copy a new one.") from e
+                    raise ValueError(T("That Epic code is wrong or has expired. Sign in again and copy a new one.")) from e
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
@@ -13826,7 +13908,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     accounts["gog"] = gog_login(body.get("code") or "")
                 except urllib.error.HTTPError as e:
-                    raise ValueError("That GOG code is wrong or has expired. Sign in again and copy the new address.") from e
+                    raise ValueError(T("That GOG code is wrong or has expired. Sign in again and copy the new address.")) from e
                 store("accounts.json", accounts)
                 ACCOUNT_STATUS.pop("gog", None)
                 WISHLIST.update(at=0.0, view=None)
@@ -13837,11 +13919,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/sgdb":
                 key = (body.get("key") or "").strip()
                 if not re.fullmatch(r"[0-9A-Za-z]{20,64}", key):
-                    raise ValueError("Paste the API key from SteamGridDB's preferences page")
+                    raise ValueError(T("Paste the API key from SteamGridDB's preferences page"))
                 try:
                     sgdb_search(key, "portal")
                 except urllib.error.HTTPError as e:
-                    raise ValueError("SteamGridDB didn't accept that key") from e
+                    raise ValueError(T("SteamGridDB didn't accept that key")) from e
                 accounts = load("accounts.json", {})
                 accounts["sgdb"] = {"key": key}
                 store("accounts.json", accounts)
@@ -13857,15 +13939,15 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/accounts/ra":
                 user, key = (body.get("user") or "").strip(), (body.get("key") or "").strip()
                 if not re.fullmatch(r"[A-Za-z0-9_.-]{2,32}", user):
-                    raise ValueError("Type your RetroAchievements username")
+                    raise ValueError(T("Type your RetroAchievements username"))
                 if not re.fullmatch(r"[0-9A-Za-z]{20,64}", key):
-                    raise ValueError("Paste the Web API key from RetroAchievements' settings page")
+                    raise ValueError(T("Paste the Web API key from RetroAchievements' settings page"))
                 try:
                     found = ra("API_GetUserProfile.php", {"user": user, "key": key}, u=user)  # not "profile": that would hide profile() from all of do_POST
                 except urllib.error.HTTPError as e:
-                    raise ValueError("RetroAchievements didn't accept that username and key") from e
+                    raise ValueError(T("RetroAchievements didn't accept that username and key")) from e
                 if not isinstance(found, dict) or not found.get("User"):
-                    raise ValueError("RetroAchievements didn't find that user")
+                    raise ValueError(T("RetroAchievements didn't find that user"))
                 accounts = load("accounts.json", {})
                 accounts["ra"] = {"user": found["User"], "key": key, "ulid": found.get("ULID", ""), "points": found.get("TotalPoints", 0),
                                   "pic": RA_MEDIA + found["UserPic"] if str(found.get("UserPic", "")).startswith("/") else ""}
@@ -13877,13 +13959,13 @@ class Handler(SimpleHTTPRequestHandler):
                 key = (load("accounts.json", {}).get("sgdb") or {}).get("key")
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 query = (body.get("query") or "").strip()
                 kind = body.get("kind") if body.get("kind") in ("hero", "logo") else "cover"
                 extra = [] if kind == "logo" else libretro_art(g, kind, query)  # emulated games: libretro's box art and screens too
                 if not key:
                     if g.get("source") != "Emulators":
-                        raise ValueError("Connect SteamGridDB first")
+                        raise ValueError(T("Connect SteamGridDB first"))
                     return self.reply({"current": None, "games": [], "grids": extra})
                 try:
                     found, words = art_search(key, g, query)
@@ -13896,13 +13978,13 @@ class Handler(SimpleHTTPRequestHandler):
                     grids = sgdb_grids(key, current["id"], kind) if current else []
                 except urllib.error.URLError as e:
                     if extra:  # libretro still answered: its art to choose from, and a word on why SteamGridDB's isn't there
-                        return self.reply({"current": None, "games": [], "grids": extra, "note": SGDB_UNREACHABLE})
-                    raise ValueError(SGDB_UNREACHABLE if offline(e) else f"SteamGridDB isn't answering right now ({e.code}). Try again in a little while.") from e
+                        return self.reply({"current": None, "games": [], "grids": extra, "note": Tv(SGDB_UNREACHABLE)})
+                    raise ValueError(Tv(SGDB_UNREACHABLE) if offline(e) else T("SteamGridDB isn't answering right now ({code}). Try again in a little while.", code=e.code)) from e
                 missing = not current and not any(words <= title_words(f["name"]) for f in found)  # SteamGridDB has no such game (yet)
                 return self.reply({"current": current, "games": results[:6], "grids": grids + extra, **({"missing": query or g["title"]} if missing else {})})
             if path == "/api/art/set":
                 if body.get("id") not in STATE["byId"]:
-                    raise ValueError("Game not found")
+                    raise ValueError(T("Game not found"))
                 set_art(body["id"], body.get("url") or "", body.get("kind") if body.get("kind") in ("hero", "logo") else "cover")
                 scan()
                 return self.reply({"ok": True})
@@ -13922,14 +14004,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(settings_view())
             return self.send_error(404)
         except urllib.error.HTTPError as e:
-            return self.reply({"error": f"The service said no ({e.code}). Check the details and try again."}, 400)
+            return self.reply({"error": T("The service said no ({code}). Check the details and try again.", code=e.code)}, 400)
         except (urllib.error.URLError, TimeoutError):
-            return self.reply({"error": "Couldn't reach the internet service. Check your internet connection and try again."}, 400)
+            return self.reply({"error": T("Couldn't reach the internet service. Check your internet connection and try again.")}, 400)
         except (ValueError, KeyError, OSError) as e:
-            return self.reply({"error": str(e)}, 400)
+            return self.reply({"error": str(e), **({"noEmulator": True} if isinstance(e, NoEmulator) else {})}, 400)
         except Exception as e:  # a bug rather than bad input
             log_error()
-            return self.reply({"error": f"Something went wrong ({type(e).__name__}: {e})"}, 500)
+            return self.reply({"error": T("Something went wrong ({error})", error=f"{type(e).__name__}: {e}")}, 500)
 
 
 # ---------------------------------------------------------------- updates from the GitHub project
@@ -13996,14 +14078,14 @@ def file_sha256(path):
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
     if not getattr(sys, "frozen", False):
-        return "Only the downloaded exe updates itself"
+        return T("Only the downloaded exe updates itself")
     if os.path.isdir(os.path.join(ROOT, ".git")):
-        return "This copy runs from the project folder: build it again to update"
+        return T("This copy runs from the project folder: build it again to update")
     import tempfile
     try:  # os.access can't tell on Windows, so try it
         tempfile.TemporaryFile(dir=ROOT).close()
     except OSError:
-        return "Windows won't let it change the folder it's in. Move it to a folder of your own to get updates"
+        return T("Windows won't let it change the folder it's in. Move it to a folder of your own to get updates")
     return ""
 
 
@@ -14053,7 +14135,7 @@ def download_update(release):
         with open(part, "rb") as f:
             head = f.read(2)
         if head != b"MZ" or os.path.getsize(part) != asset["size"] or digest.hexdigest() != asset["sha256"]:
-            raise ValueError("the download didn't match the release, so it wasn't used")
+            raise ValueError(T("the download didn't match the release, so it wasn't used"))
         os.replace(part, ready)
     except BaseException:
         try:
@@ -14079,10 +14161,12 @@ def busy_with():
 
 
 # What to say for each: what has to end first, and what a waiting update is waiting for
-BUSY_FIRST = {"game": "Close the game first", "recording": "Stop the recording first", "export": "Wait for the Album export to finish",
-              "install": "Wait for the install that's running to finish", "scan": "Wait for the library to finish updating"}
-BUSY_UNTIL = {"game": "the game is closed", "recording": "the recording has stopped", "export": "the Album export has finished",
-              "install": "the install that's running has finished", "scan": "the library has finished updating"}
+BUSY_FIRST = {"game": N("Close the game first, then try again"), "recording": N("Stop the recording first, then try again"),
+              "export": N("Wait for the Album export to finish, then try again"), "install": N("Wait for the install that's running to finish, then try again"),
+              "scan": N("Wait for the library to finish updating, then try again")}
+BUSY_UNTIL = {"game": N("It installs once the game is closed"), "recording": N("It installs once the recording has stopped"),
+              "export": N("It installs once the Album export has finished"), "install": N("It installs once the install that's running has finished"),
+              "scan": N("It installs once the library has finished updating")}
 
 
 def update_busy():
@@ -14119,12 +14203,12 @@ def switch_profile(pid):
     scanned for the new profile."""
     with PROFILE_LOCK:
         if pid and pid not in profile_ids():
-            raise ValueError("There's no such profile")
+            raise ValueError(T("There's no such profile"))
         if pid == PROFILE["id"]:
             return
         busy = busy_with()
         if busy and busy != "scan":  # (a scan under way is left to finish: what it finds isn't kept, see scan_all)
-            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+            raise ValueError(Tv(BUSY_FIRST[busy]))
         with GOG_LOCK, EPIC_LOCK, OVERRIDES_LOCK, SESSION_LOCK, PLAYLOG_LOCK:
             listed = load("profiles.json", {})
             store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "active": pid})
@@ -14138,11 +14222,11 @@ def create_profile(name, switch=False):
     here, never taken from a request."""
     name = name.strip()[:32]
     if not name:
-        raise ValueError("Type a name for the new profile")
+        raise ValueError(T("Type a name for the new profile"))
     with PROFILE_LOCK:
         busy = switch and busy_with()
         if busy and busy != "scan":  # (asked before it's made, so it isn't made and then not used)
-            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+            raise ValueError(Tv(BUSY_FIRST[busy]))
         pid = os.urandom(4).hex()
         while os.path.exists(profile_folder(pid)):  # (nor the folder of one whose removal couldn't finish)
             pid = os.urandom(4).hex()
@@ -14161,17 +14245,17 @@ def remove_profile(pid):
     and holds no link to a folder somewhere else (a save folder linked to the first profile's, say), is deleted."""
     with PROFILE_LOCK:
         if not pid:
-            raise ValueError("The first profile can't be removed")
+            raise ValueError(T("The first profile can't be removed"))
         if pid not in profile_ids():
-            raise ValueError("There's no such profile")
+            raise ValueError(T("There's no such profile"))
         if pid == PROFILE["id"]:
-            raise ValueError("Switch to another profile first")
+            raise ValueError(T("Switch to another profile first"))
         folder = profile_folder(pid)
         if os.path.normcase(os.path.realpath(folder)) != os.path.normcase(os.path.join(os.path.realpath(DATA), "profiles", pid)):
-            raise ValueError("That profile's folder is a link to somewhere else, so it's left alone")
+            raise ValueError(T("That profile's folder is a link to somewhere else, so it's left alone"))
         for d, dirs, files in os.walk(folder):  # (links aren't followed: one is found, not gone into)
             if any(linked(os.path.join(d, n)) for n in dirs + files):
-                raise ValueError("That profile's folder holds a link to a folder somewhere else, so it's left alone")
+                raise ValueError(T("That profile's folder holds a link to a folder somewhere else, so it's left alone"))
         listed = load("profiles.json", {})
         store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [p for p in profile_ids() if p != pid]})
         shutil.rmtree(folder, ignore_errors=True)
@@ -14224,7 +14308,7 @@ def save_set(on=None, keep=None, find=None):
             cfg["saveBackups"] = bool(on)
         if keep is not None:
             if keep not in SAVE_KEEP:
-                raise ValueError("Choose 3, 5 or 10")
+                raise ValueError(T("Choose 3, 5 or 10"))
             cfg["saveBackupsKeep"] = keep
         if find is not None:
             cfg["saveLocations"] = bool(find)
@@ -14319,23 +14403,23 @@ def save_path_problem(path, extra=()):
     PC's drives, with no "..", that isn't a drive itself or one of the folders save_protected names (nor holds one), and
     isn't inside Windows' folder or this app's data folder. Checked as written and again where it really leads (a link)."""
     if not isinstance(path, str) or not path or "\x00" in path or len(path) > 400:
-        return "That isn't a folder"
+        return T("That isn't a folder")
     if not re.match(r"[A-Za-z]:[\\/]", path):
-        return "Choose a folder on one of this PC's drives"
+        return T("Choose a folder on one of this PC's drives")
     if ".." in re.split(r"[\\/]", path):
-        return "That folder's path isn't usable"
+        return T("That folder's path isn't usable")
     windows = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or ""
     protected = [os.path.normcase(os.path.normpath(d)) for d in [*save_protected(), *extra] if d]
     for p in dict.fromkeys((os.path.normcase(os.path.normpath(path)), os.path.normcase(os.path.realpath(path)))):
         if len(p) <= 3 or os.path.dirname(p) == p:
-            return "Choose the game's own save folder, not a whole drive"
+            return T("Choose the game's own save folder, not a whole drive")
         for d in protected:
             if p == d or d.startswith(p.rstrip(os.sep) + os.sep):
-                return f"Choose the game's own save folder, not {os.path.basename(path.rstrip(chr(92) + '/')) or path} itself"
+                return T("Choose the game's own save folder, not {folder} itself", folder=os.path.basename(path.rstrip(chr(92) + '/')) or path)
         for d in (DATA, windows):
             d = os.path.normcase(os.path.normpath(d)) if d else ""
             if d and p.startswith(d.rstrip(os.sep) + os.sep):
-                return "That folder can't hold game saves"
+                return T("That folder can't hold game saves")
     return ""
 
 
@@ -14809,7 +14893,7 @@ def save_busy(game_id):
     def held():
         with SAVE_LOCK:
             if game_id in SAVE_BUSY:
-                raise ValueError("A backup of this game's saves is being made. Try again in a moment")
+                raise ValueError(T("A backup of this game's saves is being made. Try again in a moment"))
             SAVE_BUSY.add(game_id)
         try:
             yield
@@ -14855,7 +14939,7 @@ def save_backup_now(g, reason, force=False, protect=()):
     out = save_backup_dir(g["id"])
     os.makedirs(out, exist_ok=True)
     if os.path.islink(out) or save_path_inside(out, save_root()) is None:
-        raise ValueError("The save backups folder isn't usable")
+        raise ValueError(T("The save backups folder isn't usable"))
     for attempt in range(3):  # a file that stops reading part way (another program locked part of it): again without it
         # a second backup in the same second is numbered after the highest number used in it (never a pruned one's
         # name again), so the names keep the order the backups were made in
@@ -15028,7 +15112,7 @@ def save_view(game_id):
 def save_choose(game_id, path=None, reset=False):
     """The save folder chosen in the game's menu (path from the page's picker), or back to finding it (reset)."""
     if not save_game(game_id):
-        raise ValueError("Save backups are for PC games")
+        raise ValueError(T("Save backups are for PC games"))
     with SAVE_LOCK:
         chosen = load(SAVE_FOLDERS, {}, DATA)
         chosen = chosen if isinstance(chosen, dict) else {}
@@ -15039,7 +15123,7 @@ def save_choose(game_id, path=None, reset=False):
             if problem:
                 raise ValueError(problem)
             if not os.path.isdir(path):
-                raise ValueError("That folder isn't there any more")
+                raise ValueError(T("That folder isn't there any more"))
             chosen[game_id] = os.path.normpath(path)
         store(SAVE_FOLDERS, chosen, DATA)
     return save_view(game_id)
@@ -15106,38 +15190,38 @@ def save_restore(game_id, name):
     the folder that aren't in the backup are left where they are. Returns {"restored", "safety", "failed"}."""
     import zipfile
     if not isinstance(name, str) or not SAVE_ZIP.fullmatch(name):
-        raise ValueError("Choose one of this game's backups")
+        raise ValueError(T("Choose one of this game's backups"))
     g = save_game(game_id)
     if not g:
-        raise ValueError("Save backups are for PC games")
+        raise ValueError(T("Save backups are for PC games"))
     if save_game_running(game_id):
-        raise ValueError(f"Close {g['title']} first, then restore its saves")
+        raise ValueError(T("Close {title} first, then restore its saves", title=g['title']))
     path = os.path.join(save_backup_dir(game_id), name)
     if not os.path.isfile(path) or os.path.islink(path) or save_path_inside(path, save_root()) is None:
-        raise ValueError("That backup isn't there any more")
+        raise ValueError(T("That backup isn't there any more"))
     with save_busy(game_id):
         meta = save_read_manifest(path)
         if not meta or meta.get("id") != game_id or not isinstance(meta.get("sources"), list):
-            raise ValueError("That backup can't be read, so nothing was restored")
+            raise ValueError(T("That backup can't be read, so nothing was restored"))
         kind, folders = save_sources(g)
         now = {os.path.normcase(os.path.normpath(f)): f for f in folders}
         sources = {}
         for s in meta["sources"][:20]:
             if not (isinstance(s, dict) and isinstance(s.get("n"), int) and not isinstance(s.get("n"), bool) and isinstance(s.get("path"), str)):
-                raise ValueError("That backup can't be read, so nothing was restored")
+                raise ValueError(T("That backup can't be read, so nothing was restored"))
             dest = now.get(os.path.normcase(os.path.normpath(s["path"])))
             if not dest or save_path_problem(dest):
-                raise ValueError(f"That backup was made from {s['path']}, which isn't this game's save folder now. Nothing was restored")
+                raise ValueError(T("That backup was made from {path}, which isn't this game's save folder now. Nothing was restored", path=s['path']))
             sources[s["n"]] = dest
         try:
             zf = zipfile.ZipFile(path)
         except (OSError, zipfile.BadZipFile):
-            raise ValueError("That backup is damaged, so nothing was restored")
+            raise ValueError(T("That backup is damaged, so nothing was restored"))
         with zf:
             plan, seen, total = [], set(), 0
             infos = zf.infolist()
             if len(infos) > SAVE_FILES_MAX + 1:
-                raise ValueError("That backup holds too many files, so nothing was restored")
+                raise ValueError(T("That backup holds too many files, so nothing was restored"))
             for info in infos:
                 if info.filename == "backup.json":
                     continue
@@ -15146,30 +15230,30 @@ def save_restore(game_id, name):
                 try:
                     parts = save_member_parts(info, sources)
                 except ValueError:
-                    raise ValueError("That backup holds a file with a path that isn't allowed, so nothing was restored")
+                    raise ValueError(T("That backup holds a file with a path that isn't allowed, so nothing was restored"))
                 if info.file_size > SAVE_FILE_MAX:
-                    raise ValueError("That backup holds a file that is too big, so nothing was restored")
+                    raise ValueError(T("That backup holds a file that is too big, so nothing was restored"))
                 total += info.file_size
                 if total > SAVE_FOLDER_MAX:
-                    raise ValueError("That backup is too big, so nothing was restored")
+                    raise ValueError(T("That backup is too big, so nothing was restored"))
                 folder = sources[parts[0]]
                 target = os.path.normpath(os.path.join(folder, *parts[1:]))
                 key = os.path.normcase(target)
                 if key in seen or not key.startswith(os.path.normcase(os.path.normpath(folder)).rstrip(os.sep) + os.sep):
-                    raise ValueError("That backup holds a file with a path that isn't allowed, so nothing was restored")
+                    raise ValueError(T("That backup holds a file with a path that isn't allowed, so nothing was restored"))
                 seen.add(key)
                 problem = save_target_problem(folder, parts[1:])
                 if problem:
-                    raise ValueError(f"{problem}, so nothing was restored")
+                    raise ValueError(T("{problem}, so nothing was restored", problem=problem))
                 plan.append((info, folder, parts[1:], target, "/".join(str(p) for p in parts)))
             if save_game_running(game_id):
-                raise ValueError(f"Close {g['title']} first, then restore its saves")
+                raise ValueError(T("Close {title} first, then restore its saves", title=g['title']))
             # the folder as it is now, first: a restore can be undone by restoring this one
             safety = save_backup_now(g, "before-restore", force=True, protect={name})
             if safety.get("why") == "too large":
-                raise ValueError("The save folder is too large to back up first, so nothing was restored")
+                raise ValueError(T("The save folder is too large to back up first, so nothing was restored"))
             if not safety.get("made") and safety.get("why") != "empty":
-                raise ValueError("The save folder couldn't be backed up first, so nothing was restored")
+                raise ValueError(T("The save folder couldn't be backed up first, so nothing was restored"))
             # a file the safety backup couldn't hold (in use, too big, only online) is never written over
             held = set()
             for m in [*(safety.get("locked") or []), *(s["path"] for s in safety.get("skipped") or [])]:
@@ -15177,7 +15261,7 @@ def save_restore(game_id, name):
                 if n.isdigit() and int(n) < len(safety.get("folders") or []) and rel:
                     held.add(os.path.normcase(os.path.normpath(os.path.join(safety["folders"][int(n)], *rel.split("/")))))
             if any(t == h or t.startswith(h + os.sep) for t in (os.path.normcase(p[3]) for p in plan) for h in held):
-                raise ValueError("Some save files are in use and couldn't be backed up first, so nothing was restored. Close the game and try again")
+                raise ValueError(T("Some save files are in use and couldn't be backed up first, so nothing was restored. Close the game and try again"))
             restored, failed = 0, []
             for info, folder, rel, target, member in plan:
                 try:
@@ -15200,14 +15284,14 @@ def save_target_problem(folder, rel):
         try:
             st = os.lstat(cur)
         except OSError:
-            return "A save file can't be reached"
+            return T("A save file can't be reached")
         last = i == len(rel) - 1
         if save_is_link(cur, st, not last or os.path.isdir(cur)):
-            return "The save folder holds a link where the backup has a file"
+            return T("The save folder holds a link where the backup has a file")
         if last and not os.path.isfile(cur):
-            return "The save folder holds a folder where the backup has a file"
+            return T("The save folder holds a folder where the backup has a file")
         if not last and not os.path.isdir(cur):
-            return "The save folder holds a file where the backup has a folder"
+            return T("The save folder holds a file where the backup has a folder")
     return ""
 
 
@@ -15300,7 +15384,7 @@ def make_backup(folder, accounts=False):
     """Writes UltraFrontEnd-backup-<date>.zip into `folder` (never over an earlier one) and says what it holds."""
     import zipfile
     if not isinstance(folder, str) or not os.path.isdir(folder):
-        raise ValueError("That folder isn't there any more")
+        raise ValueError(T("That folder isn't there any more"))
     with backup_locks():
         entries, blobs, skipped, total, profiles = [], {}, 0, 0, []  # entries: (member name, file); blobs: members made here
         art = set()
@@ -15312,7 +15396,7 @@ def make_backup(folder, accounts=False):
                 if member.startswith("art/") or "avatar." in member:
                     skipped += 1  # (a picture too big to restore is left out, and counted)
                     return False
-                raise ValueError(f"{os.path.basename(path)} is too big to put in a backup")
+                raise ValueError(T("{name} is too big to put in a backup", name=os.path.basename(path)))
             total += size
             entries.append((member, path))
             return True
@@ -15347,7 +15431,7 @@ def make_backup(folder, accounts=False):
             if os.path.isfile(os.path.join(ART_DIR, n)):
                 add("art/" + n, os.path.join(ART_DIR, n), BACKUP_MAX_IMG)
         if total > BACKUP_MAX_TOTAL:
-            raise ValueError("Your settings and artwork are too big for one backup file")
+            raise ValueError(T("Your settings and artwork are too big for one backup file"))
         manifest = {"format": BACKUP_FORMAT, "app": VERSION, "date": time.strftime("%Y-%m-%d %H:%M"), "accounts": bool(accounts),
                     "profiles": profiles, "files": len(entries), "skippedArt": skipped}
         stem = "UltraFrontEnd-backup-" + time.strftime("%Y-%m-%d")
@@ -15377,67 +15461,67 @@ def backup_read(path, stage):
     try:
         zf = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError):
-        raise ValueError("That isn't an Ultra Front End backup")
+        raise ValueError(T("That isn't an Ultra Front End backup"))
     with zf:
         infos = zf.infolist()
         if len(infos) > BACKUP_MAX_MEMBERS:
-            raise ValueError("That file holds too many items to be a backup")
+            raise ValueError(T("That file holds too many items to be a backup"))
         files = [i for i in infos if not i.filename.endswith("/")]
         if len({i.filename.lower() for i in files}) != len(files):
-            raise ValueError("That backup lists the same file twice, so it wasn't used")
+            raise ValueError(T("That backup lists the same file twice, so it wasn't used"))
         first = next((i for i in files if i.filename == "manifest.json"), None)
         if not first:
-            raise ValueError("That isn't an Ultra Front End backup (it has no manifest)")
+            raise ValueError(T("That isn't an Ultra Front End backup (it has no manifest)"))
         if first.file_size > 1024 ** 2:
-            raise ValueError("That backup's manifest is too big, so it wasn't used")
+            raise ValueError(T("That backup's manifest is too big, so it wasn't used"))
         try:
             manifest = json.loads(zf.read(first).decode("utf-8"))
         except (ValueError, zipfile.BadZipFile):
-            raise ValueError("That backup's manifest can't be read, so it wasn't used")
+            raise ValueError(T("That backup's manifest can't be read, so it wasn't used"))
         fmt = manifest.get("format") if isinstance(manifest, dict) else None
         if not isinstance(fmt, int) or isinstance(fmt, bool) or fmt < 1:
-            raise ValueError("That isn't an Ultra Front End backup (its manifest isn't one)")
+            raise ValueError(T("That isn't an Ultra Front End backup (its manifest isn't one)"))
         if fmt > BACKUP_FORMAT:
-            raise ValueError("That backup was made by a newer Ultra Front End. Update this one, then restore it")
+            raise ValueError(T("That backup was made by a newer Ultra Front End. Update this one, then restore it"))
         mp = manifest.get("profiles")
         if not (isinstance(mp, list) and 1 <= len(mp) <= 500 and all(isinstance(p, dict) and isinstance(p.get("id"), str) for p in mp)):
-            raise ValueError("That backup's profile list is damaged, so it wasn't used")
+            raise ValueError(T("That backup's profile list is damaged, so it wasn't used"))
         ids = [p["id"] for p in mp]
         if ids[0] != "main" or len(set(ids)) != len(ids) or not all(i == "main" or re.fullmatch(_HEX8, i) for i in ids):
-            raise ValueError("That backup's profile list is damaged, so it wasn't used")
+            raise ValueError(T("That backup's profile list is damaged, so it wasn't used"))
         accounts = manifest.get("accounts")
         if not isinstance(accounts, bool):
-            raise ValueError("That backup's manifest is damaged, so it wasn't used")
+            raise ValueError(T("That backup's manifest is damaged, so it wasn't used"))
         total = 0
         for i in infos:
             n = i.filename
             if n.endswith("/"):  # a folder entry: nothing is made from it, but a known one is no harm
                 if i.file_size or not re.fullmatch(rf"(?:profiles|art|profiles/(?:main|{_HEX8}))/", n, re.ASCII):
-                    raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+                    raise ValueError(T("That backup holds something it shouldn't, so it wasn't used"))
                 continue
             if "\\" in i.orig_filename or n.startswith("/") or ".." in n or ":" in n or not BACKUP_MEMBER.fullmatch(n):
-                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+                raise ValueError(T("That backup holds something it shouldn't, so it wasn't used"))
             if n.startswith("art/") and BACKUP_DEVICES.fullmatch(n[4:]):
-                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+                raise ValueError(T("That backup holds something it shouldn't, so it wasn't used"))
             m = re.match(r"profiles/(main|[0-9a-f]{8})/", n)
             if m and m.group(1) not in ids:
-                raise ValueError("That backup holds a profile its manifest doesn't list, so it wasn't used")
+                raise ValueError(T("That backup holds a profile its manifest doesn't list, so it wasn't used"))
             if n.endswith("accounts.json") and not accounts:
-                raise ValueError("That backup holds sign-ins its manifest doesn't mention, so it wasn't used")
+                raise ValueError(T("That backup holds sign-ins its manifest doesn't mention, so it wasn't used"))
             if i.flag_bits & 0x1 or (i.external_attr >> 16) & 0o170000 == 0o120000:
-                raise ValueError("That backup holds something it shouldn't, so it wasn't used")
+                raise ValueError(T("That backup holds something it shouldn't, so it wasn't used"))
             if i.file_size > (BACKUP_MAX_JSON if n.endswith(".json") else BACKUP_MAX_IMG):
-                raise ValueError("That backup holds a file that is too big, so it wasn't used")
+                raise ValueError(T("That backup holds a file that is too big, so it wasn't used"))
             total += i.file_size
             if total > BACKUP_MAX_TOTAL:
-                raise ValueError("That backup is too big, so it wasn't used")
+                raise ValueError(T("That backup is too big, so it wasn't used"))
         names = {i.filename for i in files}
         for need in ("config.json", "profiles.json"):
             if need not in names:
-                raise ValueError(f"That backup has no {need}, so it wasn't used")
+                raise ValueError(T("That backup has no {need}, so it wasn't used", need=need))
         for pid in ids[1:]:
             if f"profiles/{pid}/profile.json" not in names:
-                raise ValueError("That backup is missing a profile's details, so it wasn't used")
+                raise ValueError(T("That backup is missing a profile's details, so it wasn't used"))
         # read each member (counting what really comes out, not what the directory says) into the staging folder
         os.makedirs(stage)
         staged, got, art = {}, 0, 0
@@ -15454,30 +15538,30 @@ def backup_read(path, stage):
                         size += len(chunk)
                         got += len(chunk)
                         if size > limit or got > BACKUP_MAX_TOTAL:
-                            raise ValueError("That backup holds a file that is too big, so it wasn't used")
+                            raise ValueError(T("That backup holds a file that is too big, so it wasn't used"))
                         dst.write(chunk)
             except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
-                raise ValueError("That backup is damaged, so it wasn't used")
+                raise ValueError(T("That backup is damaged, so it wasn't used"))
             if i.filename.endswith(".json"):
                 try:
                     with open(out, "rb") as f:
                         data = json.loads(f.read().decode("utf-8"))
                 except (ValueError, RecursionError):
-                    raise ValueError(f"{os.path.basename(i.filename)} in that backup is damaged, so it wasn't used")
+                    raise ValueError(T("{name} in that backup is damaged, so it wasn't used", name=os.path.basename(i.filename)))
                 if not isinstance(data, BACKUP_TYPES[os.path.basename(i.filename)]):
-                    raise ValueError(f"{os.path.basename(i.filename)} in that backup is damaged, so it wasn't used")
+                    raise ValueError(T("{name} in that backup is damaged, so it wasn't used", name=os.path.basename(i.filename)))
             else:
                 with open(out, "rb") as f:
                     head = f.read(12)
                 if not (head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")) or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")):
-                    raise ValueError(f"{os.path.basename(i.filename)} in that backup isn't a picture, so it wasn't used")
+                    raise ValueError(T("{name} in that backup isn't a picture, so it wasn't used", name=os.path.basename(i.filename)))
                 art += i.filename.startswith("art/")
             staged[i.filename] = out
     # profiles.json must list the profiles the manifest does; a stale "active" one falls back to the first profile
     with open(staged["profiles.json"], encoding="utf-8") as f:
         listed = json.load(f)
     if listed.get("profiles", []) != ids[1:]:
-        raise ValueError("That backup's profile list doesn't match its files, so it wasn't used")
+        raise ValueError(T("That backup's profile list doesn't match its files, so it wasn't used"))
     active = listed.get("active", "")
     if active not in ["", *ids[1:]]:
         active = ""
@@ -15526,7 +15610,7 @@ def backup_rel(rel):
     """A path under DATA from a relative name, or an error when the name leads anywhere else."""
     full = os.path.normpath(os.path.join(DATA, rel))
     if os.path.isabs(rel) or not full.startswith(os.path.normpath(DATA) + os.sep):
-        raise ValueError("A path in the undo folder points outside the data folder")
+        raise ValueError(T("A path in the undo folder points outside the data folder"))
     return full
 
 
@@ -15557,7 +15641,7 @@ def restore_backup(path):
     """Replaces the settings with a backup's. Everything is checked first; what is replaced is kept for an undo."""
     busy = busy_with()
     if busy:
-        raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        raise ValueError(Tv(BUSY_FIRST[busy]))
     stage = backup_stage_folder()
     try:
         with PROFILE_LOCK:
@@ -15565,7 +15649,7 @@ def restore_backup(path):
             with backup_locks():
                 busy = busy_with()
                 if busy:
-                    raise ValueError(BUSY_FIRST[busy] + ", then try again")
+                    raise ValueError(Tv(BUSY_FIRST[busy]))
                 incoming = {}  # where it goes (relative to DATA) -> its staged file
                 for member, src in info["staged"].items():
                     m = re.fullmatch(r"profiles/(main|[0-9a-f]{8})/(.+)", member)
@@ -15627,7 +15711,7 @@ def restore_backup(path):
                         pass
                     shutil.rmtree(undo, ignore_errors=True)
                     if isinstance(e, (OSError, shutil.Error)):
-                        raise ValueError("The restore couldn't finish, so your settings were put back as they were. Close other programs that may hold them, then try again")
+                        raise ValueError(T("The restore couldn't finish, so your settings were put back as they were. Close other programs that may hold them, then try again"))
                     raise
                 for old in backup_undo_folders()[BACKUP_UNDO_KEEP:]:
                     shutil.rmtree(old[1], ignore_errors=True)
@@ -15672,18 +15756,18 @@ def restore_undo():
     """Brings back the settings from before the last restore."""
     busy = busy_with()
     if busy:
-        raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        raise ValueError(Tv(BUSY_FIRST[busy]))
     with PROFILE_LOCK, backup_locks():
         found = backup_undo_folders()
         if not found:
-            raise ValueError("There's no restore to undo")
+            raise ValueError(T("There's no restore to undo"))
         busy = busy_with()
         if busy:
-            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+            raise ValueError(Tv(BUSY_FIRST[busy]))
         try:
             backup_undo_apply(found[0][1])
         except (OSError, shutil.Error):
-            raise ValueError("The undo couldn't finish. Close other programs that may hold your settings, then try again")
+            raise ValueError(T("The undo couldn't finish. Close other programs that may hold your settings, then try again"))
         shutil.rmtree(found[0][1], ignore_errors=True)
         listed = load("profiles.json", {})
         active = listed.get("active") if isinstance(listed, dict) else ""
@@ -15771,7 +15855,7 @@ def install_update(ready, version, reopen=False):
         pass  # gone (antivirus took it) or still held: putting the old one back below still works
     os.replace(old, exe)
     follow_rename(exe)
-    UPDATE["state"], UPDATE["error"] = "", f"Version {version} didn't start, so this one was kept"
+    UPDATE["state"], UPDATE["error"] = "", T("Version {version} didn't start, so this one was kept", version=version)
 
 
 def update_step(action=None):
@@ -15815,16 +15899,16 @@ def update_step(action=None):
         busy = busy_with()
         if busy:
             if action == "install":
-                UPDATE["error"] = "It installs once " + BUSY_UNTIL[busy]
+                UPDATE["error"] = Tv(BUSY_UNTIL[busy])
             return
         window = frontend_window()
         if window and action != "install":
             return  # it goes in once the frontend is closed
         if file_sha256(ready) != digest:  # changed since it was downloaded
             os.remove(ready)
-            raise ValueError("the downloaded update changed on disk, so it will be fetched again")
+            raise ValueError(T("the downloaded update changed on disk, so it will be fetched again"))
         if window and not close_window(window):
-            raise ValueError("the frontend didn't close")
+            raise ValueError(T("the frontend didn't close"))
         closed = bool(window)
         UPDATE["state"] = "installing"
         install_update(ready, rel["version"], reopen=bool(window))
@@ -15836,7 +15920,7 @@ def update_step(action=None):
                 open_frontend()
             except Exception:
                 log_error()
-        UPDATE["state"], UPDATE["error"] = "", f"Couldn't update: {e}"
+        UPDATE["state"], UPDATE["error"] = "", T("Couldn't update: {error}", error=e)
         UPDATE["retry"] = time.time() + 3600  # a failed download or install waits an hour (Settings can try sooner)
     finally:
         UPDATE_LOCK.release()
@@ -15949,6 +16033,7 @@ def main():
             threading.Thread(target=sync_keep_on_screen, daemon=True).start()  # Settings › General › Keep games on screen
             try:
                 import hud
+                hud.T = T  # the panel's words in the language the page last reported
                 hud.start(DATA, hud_visible, load("hud.json", {}).get("mode") if hud.presentmon(DATA) else "off")  # an extra: off until installed
             except Exception:
                 log_error()

@@ -70,6 +70,14 @@
   <div id="backbtn" role="button" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></div>
   <div id="dimmer"><span id="dimclock"></span></div>
 
+  <script>
+    // The page's language (Settings › General, or ?lang= to test): the helper sends its dictionary, and Windows' display
+    // language when none was chosen. Opened as a plain file there's no helper, and the page stays English.
+    if (location.protocol.startsWith('http')) {
+      let l = ''; try { l = new URLSearchParams(location.search).get('lang') || JSON.parse(localStorage.getItem('fe-home') || '{}').lang || ''; } catch {}
+      document.write('<script src="/api/lang.js?l=' + encodeURIComponent(l) + '"><\/script>');
+    }
+  </script>
   <script src="library.js"></script>
   <script src="app.js"></script>
   <script src="addons.js"></script>

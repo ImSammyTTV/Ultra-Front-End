@@ -142,7 +142,7 @@ function addonSet(entry, installed) {
   st[entry.id] = { ...(st[entry.id] || {}), installed };
   addonSave(st);
   if (installed) addonLoad(entry); else addonUnmount(entry.id);
-  toast(installed ? `${entry.title} installed` : `${entry.title} removed`, 2500);
+  toast(installed ? T('{name} installed', { name: entry.title }) : T('{name} removed', { name: entry.title }), 2500);
   renderPanel();
 }
 // Quick Access rows from add-ons, each add-on's under its own title, turned into the app's own row shape
@@ -159,22 +159,22 @@ function addonQaIcons() { return Object.fromEntries(Object.keys(ADDONS.qa).map(i
 // Settings › Add-ons
 function addonRows() {
   const st = addonState();
-  const folder = ADDONS.folder ? [{ kind: 'head', label: 'Your own' }, { kind: 'row', ic: icon('folder'), label: 'Add-ons folder',
-    sub: 'Put an add-on in its own folder here (addon.json and its script). It shows up at once, and edits reload by themselves',
+  const folder = ADDONS.folder ? [{ kind: 'head', label: T('Your own') }, { kind: 'row', ic: icon('folder'), label: T('Add-ons folder'),
+    sub: T('Put an add-on in its own folder here (addon.json and its script). It shows up at once, and edits reload by themselves'),
     act: () => api('/api/addons/open', {}).catch(e => toast(e.message)) }] : [];
-  if (!ADDONS.catalog.length) return [{ kind: 'note', label: 'No add-ons yet.' }, ...folder];
+  if (!ADDONS.catalog.length) return [{ kind: 'note', label: T('No add-ons yet.') }, ...folder];
   return [...ADDONS.catalog.flatMap(a => {
     const on = !!st[a.id]?.installed;
     return [
       { kind: 'head', label: a.title },
       // installed: A opens or closes its settings (and Remove, at the end of them); not installed: A installs it
-      { kind: 'row', key: 'addon-' + a.id, ic: `<img class="paddon" src="${esc(a.icon)}" alt="">`, label: a.title, sub: `${a.description} · by ${a.author}${a.own ? ' · from your add-ons folder' : ''}`,
-        value: on ? (ADDONS.open === a.id ? '▴' : '▾') : 'Install',
+      { kind: 'row', key: 'addon-' + a.id, ic: `<img class="paddon" src="${esc(a.icon)}" alt="">`, label: a.title, sub: `${a.description} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
+        value: on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
         act: () => { if (!on) return addonSet(a, true); ADDONS.open = ADDONS.open === a.id ? '' : a.id; renderPanel(); } },
       ...(on && ADDONS.open === a.id ? [
         // each row its own key, so the highlight stays put as they redraw (a row named like the add-on would pull it back up)
         ...(ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
-        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: `Remove ${a.title}`, warn: true, sub: 'Takes it off; install it again any time', act: () => { ADDONS.open = ''; addonSet(a, false); } },
+        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: a.title }), warn: true, sub: T('Takes it off; install it again any time'), act: () => { ADDONS.open = ''; addonSet(a, false); } },
       ] : []),
     ];
   }), ...folder];
@@ -191,7 +191,7 @@ async function addonScan(first) {
   for (const a of ADDONS.catalog) {
     const old = before.get(a.id);
     if (first || !old) { if (st[a.id]?.installed) addonLoad(a); }
-    else if (a.stamp && old.stamp !== a.stamp) { addonReload(a); if (st[a.id]?.installed) toast(`${a.title} reloaded`, 1600); }
+    else if (a.stamp && old.stamp !== a.stamp) { addonReload(a); if (st[a.id]?.installed) toast(T('{name} reloaded', { name: a.title }), 1600); }
   }
   for (const [id] of before) if (!ADDONS.catalog.some(a => a.id === id)) addonUnmount(id);  // its folder was deleted
   if (!first && typeof P !== 'undefined' && P.open && ADDONS.catalog.length !== before.size) renderPanel();

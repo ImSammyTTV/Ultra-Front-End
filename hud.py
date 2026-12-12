@@ -19,6 +19,8 @@ STATS = {"cpu": 0.0, "cores": [], "gpu": 0.0, "vram": 0.0, "ram": 0.0, "ram_tota
 TIMES = deque(maxlen=20000)  # (when, milliseconds) of each frame from the game in front: ten seconds even at 2000 fps
 PROC = [None]  # the running PresentMon, so the helper can stop it when it quits
 MODE = ["off"]
+# Words on the panel: the helper puts its own T here, so they follow the page's language (English when run alone)
+T = lambda text, **values: re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], text)
 
 
 class _Value(ctypes.Structure):
@@ -224,13 +226,13 @@ def draw(mode, stats, frames, screen_h, clock="", screen_w=None):
             d.text((width - pad - d.textlength(text, font=font(round(2.2 * u), True)), y - round(.1 * u)), text, font=font(round(2.2 * u), True), fill=white)
         return im
     y = round(1.2 * u)
-    d.text((pad, y), "Performance", font=font(round(2 * u), True), fill=white)
+    d.text((pad, y), T("Performance"), font=font(round(2 * u), True), fill=white)
     if clock:
         d.text((width - pad - d.textlength(clock, font=font(round(1.8 * u))), y + round(.1 * u)), clock, font=font(round(1.8 * u)), fill=quiet)
     y += round(3.4 * u)
     d.text((pad, y), fps, font=font(round(6 * u), True), fill=white)
     d.text((pad + d.textlength(fps, font=font(round(6 * u), True)) + .8 * u, y + round(3.3 * u)), "FPS", font=font(round(1.8 * u)), fill=quiet)
-    for i, (label, value) in enumerate((("Frame time", ms), ("1% low", f"{frames['low']:.0f} FPS" if frames else "-- FPS"))):
+    for i, (label, value) in enumerate(((T("Frame time"), ms), (T("1% low"), f"{frames['low']:.0f} FPS" if frames else "-- FPS"))):
         ry = y + round((1 + i * 2.7) * u)
         d.text((width - pad - round(14.4 * u), ry), label, font=font(round(1.5 * u)), fill=quiet)
         d.text((width - pad - d.textlength(value, font=font(round(1.7 * u), True)), ry), value, font=font(round(1.7 * u), True), fill=white)
@@ -267,8 +269,8 @@ def draw(mode, stats, frames, screen_h, clock="", screen_w=None):
     y += ((len(stats["cores"]) + cols - 1) // cols) * round(2.4 * u) + round(.6 * u)
     line("GPU", pct(stats["gpu"]))
     bar(stats["gpu"])
-    line("Video memory", f"{stats['vram']:.1f} GB")
-    line("System memory", f"{stats['ram']:.1f} of {stats['ram_total']:.0f} GB")
+    line(T("Video memory"), f"{stats['vram']:.1f} GB")
+    line(T("System memory"), T("{used} of {total} GB", used=f"{stats['ram']:.1f}", total=f"{stats['ram_total']:.0f}"))
     return im
 
 

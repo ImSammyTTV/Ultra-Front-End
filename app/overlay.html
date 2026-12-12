@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Ultra Front End Overlay</title>
 <link rel="icon" href="icon.png">
+<script src="/api/lang.js?l=ui"></script>
 <style>
   /* The in-game menu is Quick Access over a game: the frontend's own Quick Access panel (styles.css, .sp-*), on the right of
      the screen, with the game's own choices on top. 1rem is 1vh of the screen while the window is 62% of the screen height
@@ -65,6 +66,11 @@
 </div>
 <script>
 const $ = q => document.querySelector(q);
+// Words in the frontend's language (Settings › General): the helper sends the dictionary the page last asked for
+const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {}, LOC = LANG === 'en' || LANG === 'xx' ? 'en-US' : LANG;
+const T = (en, v) => (DICT[en] || en).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m);
+document.documentElement.lang = LANG === 'xx' ? 'en' : LANG;
+$('#panel h2').textContent = T('Quick Access');
 // The backdrop: a frosted frame of the game, several a second. Each is decoded before it's shown, so it never flickers.
 function frost(url) {
   const img = new Image();
@@ -72,7 +78,7 @@ function frost(url) {
   img.src = url;
 }
 let items = [], sel = 0, busy = false;
-const hm = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const hm = m => m < 60 ? T('{n} min', { n: m }) : T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const post = action => fetch('/api/overlay', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify({ action }) });
 // The frontend's icons (app.js ICONS), so this reads as the same menu
@@ -107,15 +113,15 @@ const shortDev = n => { const m = (n || '').replace(/^\d+\s*-\s*/, '').match(/^(
   return devName(!m ? n : /^(speakers?|headphones?|headset( earphone)?|digital audio.*|realtek.*)$/i.test(m[1]) ? m[2].replace(/^\d+\s*-\s*/, '') : m[1]); };
 function mixItems() {
   if (!mixOpen || !qa) return [];
-  return [...[['game', 'Game Volume'], ['media', 'Music Volume']].filter(([k]) => qa.mixer?.[k] != null).map(([k, label]) => ({ mix: k, label })),
+  return [...[['game', T('Game Volume')], ['media', T('Music Volume')]].filter(([k]) => qa.mixer?.[k] != null).map(([k, label]) => ({ mix: k, label })),
     ...(qa.outputs?.length > 1 ? [{ output: true }] : [])];
 }
 // Batteries: one row that opens (A) into each controller's and headphone's level
 let battOpen = false;
 function battList() {
   const pods = qa?.pods;
-  return [battery != null ? { name: 'Controller', level: `${battery}%`, icon: 'pad' } : null,
-    pods ? { name: pods.model, level: [['L', 'left'], ['R', 'right'], ['Case', 'case']].filter(([, k]) => pods[k] != null).map(([n, k]) => `${n} ${pods[k]}%`).join(' · '), icon: 'volume' } : null,
+  return [battery != null ? { name: T('Controller'), level: `${battery}%`, icon: 'pad' } : null,
+    pods ? { name: pods.model, level: [[T('L'), 'left'], [T('R'), 'right'], [T('Case'), 'case']].filter(([, k]) => pods[k] != null).map(([n, k]) => `${n} ${pods[k]}%`).join(' · '), icon: 'volume' } : null,
     ...(qa?.batteries || []).filter(b => !/controller/i.test(b.name) || battery == null).map(b => ({ name: devName(b.name), level: `${b.level}%`, icon: /controller|pad/i.test(b.name) ? 'pad' : 'volume' }))].filter(Boolean);
 }
 function rebuild() {  // Volume's own rows follow it, then Batteries and its rows
@@ -129,12 +135,12 @@ function rebuild() {  // Volume's own rows follow it, then Batteries and its row
 }
 function rowHTML(it, i) {
   const on = i === sel ? ' sel' : '';
-  if (it.volume) return `<div class="row${on}" data-i="${i}">${muted ? ICON.mute : ICON.volume}<div class="text"><div>Volume<span class="value">${muted ? 'Muted' : volume}<em class="chev">${mixOpen ? '▴' : '▾'}</em></span></div><div class="bar"><i style="width:${muted ? 0 : volume}%"></i></div></div></div>`;
+  if (it.volume) return `<div class="row${on}" data-i="${i}">${muted ? ICON.mute : ICON.volume}<div class="text"><div>${T('Volume')}<span class="value">${muted ? T('Muted') : volume}<em class="chev">${mixOpen ? '▴' : '▾'}</em></span></div><div class="bar"><i style="width:${muted ? 0 : volume}%"></i></div></div></div>`;
   if (it.mix) { const v = qa.mixer[it.mix]; return `<div class="row sub${on}" data-i="${i}">${it.mix === 'game' ? ICON.pad : ICON.music}<div class="text"><div>${esc(it.label)}<span class="value">${v}</span></div><div class="bar"><i style="width:${v}%"></i></div></div></div>`; }
-  if (it.output) { const o = qa.outputs.find(x => x.on); return `<div class="row sub${on}" data-i="${i}">${ICON.volume}<div class="text"><div>Sound output<span class="value">${esc(shortDev(o?.name || ''))} ›</span></div></div></div>`; }
-  if (it.batts) { const l = battList(); return `<div class="row${on}" data-i="${i}">${ICON.pad}<div class="text"><div>Batteries<span class="value">${esc(l[0]?.level.split(' · ')[0] || '')}<em class="chev">${battOpen ? '▴' : '▾'}</em></span></div></div></div>`; }
+  if (it.output) { const o = qa.outputs.find(x => x.on); return `<div class="row sub${on}" data-i="${i}">${ICON.volume}<div class="text"><div>${T('Sound output')}<span class="value">${esc(shortDev(o?.name || ''))} ›</span></div></div></div>`; }
+  if (it.batts) { const l = battList(); return `<div class="row${on}" data-i="${i}">${ICON.pad}<div class="text"><div>${T('Batteries')}<span class="value">${esc(l[0]?.level.split(' · ')[0] || '')}<em class="chev">${battOpen ? '▴' : '▾'}</em></span></div></div></div>`; }
   if (it.batt) return `<div class="row sub${on}" data-i="${i}">${ICON[it.batt.icon] || ''}<div class="text"><div>${esc(it.batt.name)}<span class="value">${esc(it.batt.level)}</span></div></div></div>`;
-  if (it.media) return `<div class="row music${on}" data-i="${i}">${music.art ? `<img class="art" src="${esc(music.art)}" alt="">` : ICON.music}<div class="text"><div>${esc(music.title)}</div><small>${esc([music.playing ? 'Now playing' : 'Paused', music.artist].filter(Boolean).join(' · '))}</small></div>`
+  if (it.media) return `<div class="row music${on}" data-i="${i}">${music.art ? `<img class="art" src="${esc(music.art)}" alt="">` : ICON.music}<div class="text"><div>${esc(music.title)}</div><small>${esc([music.playing ? T('Now playing') : T('Paused'), music.artist].filter(Boolean).join(' · '))}</small></div>`
     + `<div class="mbtns">${[MEDIA.prev, music.playing ? MEDIA.pause : MEDIA.play, MEDIA.next].map((svg, j) => `<span class="mb${j === mediaSel ? ' on' : ''}">${svg}</span>`).join('')}</div></div>`;
   return `<div class="row${it.warn ? ' warn' : ''}${on}" data-i="${i}">${ICON[it.icon] || ''}<div class="text"><div>${esc(it.label)}${it.value ? `<span class="value">${esc(it.value)}</span>` : ''}</div></div></div>`;
 }
@@ -206,7 +212,7 @@ const slide = show => Promise.race([window.pywebview?.api?.slide?.(show), new Pr
 async function go(it) {
   if (busy || !it) return;
   if (it.confirm && !it.armed) {  // the menu stays open, asking
-    it.armed = true; it.base ??= it.label; it.label = 'Select again to close';
+    it.armed = true; it.base ??= it.label; it.label = T('Select again to close');
     clearTimeout(it.timer); it.timer = setTimeout(() => { disarm(); draw(); }, 4000);
     return draw();
   }
@@ -269,7 +275,7 @@ async function song() {  // one at a time: each asks Windows through a PowerShel
 let zone = {}, battery = null;  // the profile's time zone, as the frontend's clock uses
 const clock = () => {
   const d = new Date();
-  $('#time').innerHTML = `<b>${esc(d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...zone }))}</b>${esc(d.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', ...zone }))}`;
+  $('#time').innerHTML = `<b>${esc(d.toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit', ...zone }))}</b>${esc(d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', ...zone }))}`;
 };
 fetch('/api/profile', { cache: 'no-store' }).then(r => r.json()).then(p => {
   const z = p.timezone;
@@ -285,18 +291,18 @@ async function wake() {
   const s = await fetch('/api/overlay?tip', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));  // the menu still works without the game's details
   $('#title').textContent = s.title || '';
   $('#tip').textContent = s.tip || ''; $('#tip').style.display = s.tip ? '' : 'none';  // once per game, then not again
-  $('#stats').textContent = s.session >= 0 ? `This session ${hm(s.session)}` + (s.minutes ? ` · Total ${hm(s.minutes)}` : '') : '';
+  $('#stats').textContent = s.session >= 0 ? (s.minutes ? T('This session {time} · Total {total}', { time: hm(s.session), total: hm(s.minutes) }) : T('This session {time}', { time: hm(s.session) })) : '';
   $('#cover').style.display = $('#game').style.display = '';  // (shown again: this menu is kept for the whole game)
   if (s.cover) $('#cover').src = s.cover; else $('#cover').style.display = 'none';
   if (!s.title) $('#game').style.display = 'none';
   battery = s.battery ?? null;
-  items = [{ label: 'Back to game', action: 'resume', icon: 'back' },
-    ...(s.savestate ? [{ label: 'Save state', action: 'savestate', stay: true, done: 'State saved', icon: 'save' }, { label: 'Load state', action: 'loadstate', stay: true, done: 'State loaded', icon: 'load' }] : []),
-    { label: 'Take screenshot', action: 'screenshot', icon: 'shot' },
-    { label: s.recording ? 'Stop recording' : 'Record video', action: 'record', icon: 'record' },
-    ...(s.pause ? [{ label: 'Pause game', action: 'pause', icon: 'pause' }] : []),
-    { label: 'Go to Ultra Front End', action: 'frontend', icon: 'home' },
-    { label: 'Close game', action: 'close', warn: true, confirm: true, icon: 'close' }];
+  items = [{ label: T('Back to game'), action: 'resume', icon: 'back' },
+    ...(s.savestate ? [{ label: T('Save state'), action: 'savestate', stay: true, done: T('State saved'), icon: 'save' }, { label: T('Load state'), action: 'loadstate', stay: true, done: T('State loaded'), icon: 'load' }] : []),
+    { label: T('Take screenshot'), action: 'screenshot', icon: 'shot' },
+    { label: s.recording ? T('Stop recording') : T('Record video'), action: 'record', icon: 'record' },
+    ...(s.pause ? [{ label: T('Pause game'), action: 'pause', icon: 'pause' }] : []),
+    { label: T('Go to Ultra Front End'), action: 'frontend', icon: 'home' },
+    { label: T('Close game'), action: 'close', warn: true, confirm: true, icon: 'close' }];
   mixOpen = false; battOpen = false;
   draw(); clock(); setVolume(); loadQa();
   document.body.classList.add('on');
