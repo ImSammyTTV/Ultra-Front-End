@@ -482,6 +482,7 @@ body.settings-page .phelp .ph-x { display: none; }
 .pvx-app > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 13vh !important; height: 13vh !important; margin: 0; object-fit: contain; }
 .pvx-app.sm { width: 17vh; height: 17vh; border-radius: 4vh; } .pvx-app.sm > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 8vh !important; height: 8vh !important; }
 .pvx-app.big { width: 36vh; height: 36vh; border-radius: 8vh; } .pvx-app.big > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 22vh !important; height: 22vh !important; }
+.pvx-app.full > .paddon-t { width: 100% !important; height: 100% !important; border-radius: inherit; }
 .pvx-app.ring { box-shadow: var(--glass-edge), 0 0 0 .4vh var(--accent), 0 0 6vh var(--accent-glow); } .pvx-app.pulse { animation: pvPulse 2.6s ease-in-out infinite; }
 .pvx-app.lit { animation: pvLit 4s ease-in-out infinite; animation-delay: calc(var(--i) * .45s); }
 .pvx-disc.sm { width: 14vh; height: 14vh; } .pvx-disc.sm > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 6.4vh !important; height: 6.4vh !important; }

@@ -173,22 +173,62 @@ function addonRows() {
   const folder = ADDONS.folder ? [{ kind: 'head', label: T('Your own') }, { kind: 'row', ic: icon('folder'), label: T('Add-ons folder'),
     sub: T('Put an add-on in its own folder here (addon.json and its script). It shows up at once, and edits reload by themselves'),
     act: () => api('/api/addons/open', {}).catch(e => toast(e.message)) }] : [];
-  if (!ADDONS.catalog.length) return [{ kind: 'note', label: T('No add-ons yet.') }, ...folder];
-  return [...ADDONS.catalog.flatMap(a => {
+  const store = ADDONS.folder ? [{ kind: 'head', label: T('Add-on store') }, { kind: 'row', key: 'addon-store', ic: icon('shopfront'), label: T('Browse the add-on store'),
+    sub: T('Add-ons made by other people. Each one is read and approved before it is listed'), act: addonStoreOpen }] : [];
+  if (!ADDONS.catalog.length) return [...store, { kind: 'note', label: T('No add-ons yet.') }, ...folder];
+  return [...store, ...ADDONS.catalog.flatMap(a => {
     const on = !!st[a.id]?.installed;
     return [
       { kind: 'head', label: addonWord(a, 'title') },
       // installed: A opens or closes its settings (and Remove, at the end of them); not installed: A installs it
-      { kind: 'row', key: 'addon-' + a.id, ic: `<span class="paddon-t">${icon('star')}<img class="paddon" src="${esc(a.icon)}" alt=""></span>`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
+      { kind: 'row', key: 'addon-' + a.id, ic: `<span class="paddon-t">${icon('star')}<img class="paddon" src="${esc(a.icon)}" alt=""></span>`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.store ? ' · ' + T('from the add-on store') : a.own ? ' · ' + T('from your add-ons folder') : ''}`,
         value: on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
         act: () => { if (!on) return addonSet(a, true); ADDONS.open = ADDONS.open === a.id ? '' : a.id; renderPanel(); } },
       ...(on && ADDONS.open === a.id ? [
         // each row its own key, so the highlight stays put as they redraw (a row named like the add-on would pull it back up)
         ...(ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
-        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: addonWord(a, 'title') }), warn: true, sub: T('Takes it off; install it again any time'), act: () => { ADDONS.open = ''; addonSet(a, false); } },
+        { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: addonWord(a, 'title') }), warn: true, sub: a.store ? T('Takes it off this PC; install it again from the store any time') : T('Takes it off; install it again any time'),
+          act: () => { ADDONS.open = ''; addonSet(a, false); if (a.store) api('/api/addons/store/remove', { id: a.id }).then(() => addonScan(false), e => toast(e.message, 4000)); } },
       ] : []),
     ];
   }), ...folder];
+}
+// ---------- The add-on store ----------
+// Add-ons other people made, each one read and approved before it is listed. The helper reads the list (from the app's own
+// GitHub project, nowhere else) and does the downloading and checking; the page only ever names an add-on by its id.
+function addonStoreLoad(fresh) {
+  api('/api/addons/store' + (fresh ? '?fresh=1' : '')).then(r => { ADDONS.store = r; }, e => { ADDONS.store = { error: e.message, addons: [] }; })
+    .finally(() => { if (typeof P !== 'undefined' && P.open && P.view === 'addon-store') renderPanel(); });
+}
+function addonStoreOpen() { ADDONS.store = null; setView('addon-store'); addonStoreLoad(); }
+async function addonStoreInstall(a) {
+  if (ADDONS.busy) return;
+  ADDONS.busy = a.id; renderPanel();
+  try {
+    await api('/api/addons/store/install', { id: a.id });
+    await addonScan(false);  // it's in the add-ons folder now, like one of your own
+    const entry = ADDONS.catalog.find(x => x.id === a.id);
+    if (entry && !addonState()[a.id]?.installed) addonSet(entry, true);  // (and switched on)
+    else toast(T('{name} updated', { name: a.title }), 2500);
+  } catch (e) { toast(e.message, 5000); }
+  ADDONS.busy = ''; addonStoreLoad();
+}
+function addonStoreRows() {
+  const s = ADDONS.store, back = { kind: 'row', label: T('Back'), act: () => setView('addons') };
+  if (!s) return [{ kind: 'note', label: T('Loading…') }, back];
+  const rows = (s.addons || []).map(a => ({ kind: 'row', key: 'store-' + a.id, ic: `<span class="paddon-t">${icon('star')}${a.icon ? `<img class="paddon" src="${esc(a.icon)}" alt="">` : ''}</span>`, label: a.title,
+    sub: [a.description, a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name')].filter(Boolean).join(' · '),
+    value: ADDONS.busy === a.id ? T('Installing…') : a.taken ? '' : a.update ? T('Update') : a.installed ? '✓ ' + T('Installed') : T('Install'),
+    act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : a.installed && !a.update ? toast(T('{name} is installed. Its settings are in Add-ons', { name: a.title }), 3500) : addonStoreInstall(a) }));
+  return [
+    { kind: 'note', label: T('Add-ons made by other people. Each one is read and approved before it is listed') },
+    ...(s.error ? [{ kind: 'note', label: s.error }, { kind: 'row', key: 'store-again', ic: icon('reset'), label: T('Check again'), act: () => { ADDONS.store = null; renderPanel(); addonStoreLoad(true); } }] : []),
+    ...(rows.length ? [{ kind: 'head', label: T('In the store') }, ...rows] : s.error ? [] : [{ kind: 'note', label: T('Nothing in the store yet.') }]),
+    { kind: 'head', label: T('Made one yourself?') },
+    { kind: 'row', key: 'store-guide', ic: icon('upload'), label: T('Offer an add-on for the store'), sub: T('Add-ons are offered on the project’s GitHub page, and listed here once they have been read and approved'), value: T('Open'),
+      act: () => api('/api/addons/store/guide', {}).then(() => toast(T('Opened in your browser'), 3000), e => toast(e.message)) },
+    back,
+  ];
 }
 // every installed add-on starts with the page: the built-in catalogue, then your own from the data folder, which is
 // looked at again every few seconds so a new or edited add-on works without restarting

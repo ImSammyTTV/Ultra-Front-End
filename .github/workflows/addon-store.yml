@@ -1,0 +1,24 @@
+# Add-on store: checks every add-on in addon-store/ against the store's rules, and that store.json (the list the app
+# reads, with each file's size and SHA-256) matches the files, whenever a pull request or a push touches them.
+name: Add-on store
+
+on:
+  pull_request:
+    paths: ["addon-store/**", "tools/addon_store.py", ".github/workflows/addon-store.yml"]
+  push:
+    branches: [main]
+    paths: ["addon-store/**", "tools/addon_store.py", ".github/workflows/addon-store.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the add-ons and the list
+        run: python tools/addon_store.py --check

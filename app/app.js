@@ -3752,7 +3752,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general', 'addon-store': 'addons' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -4051,6 +4051,7 @@ function panelItems() {
   }
   if (P.view?.startsWith('setup-')) return setupItems(d, prof);
   if (P.view === 'addons') return addonRows();
+  if (P.view === 'addon-store') return addonStoreRows();
   if (P.view === 'hidden') {
     const hidden = LIB.filter(g => g.hidden).sort((a, b) => a.title.localeCompare(b.title));
     return [
@@ -5447,8 +5448,9 @@ const KEY_SCENES = { autologon: 'signin', homeapp: 'homeapp', lang: 'lang', pin:
   'sv-on': 'saves', 'sv-keep': 'keep', 'sv-find': 'findsave', 'sv-open': 'savefolder', 'sys-downloads': 'dlqueue', 'emu-up-check': 'emuup', 'sys-add': 'addsys',
   'pm-ok': 'b-ok', 'pm-back': 'b-back', 'pm-options': 'b-menu', 'pm-alt': 'b-alt', 'pm-prevTab': 'b-prev', 'pm-nextTab': 'b-next', 'pm-pageUp': 'b-up', 'pm-pageDown': 'b-down',
   'pm-system': 'b-qa', 'pm-swap': 'b-swap', 'pm-reset': 'b-reset', 'addon-weather': 'weather', 'addon-bambu': 'printer', 'addon-themes': 'music',
-  'bk-acc': 'bkacc', 'bk-make': 'bkmake', 'bk-choose': 'bkrestore', 'tz-auto': 'clock', 'tz-regions': 'back', 'ha-back': 'back' };
-const KEY_PREFIX = [[/^launcher-/, 'launcher'], [/^add-/, 'sysadd'], [/^tz-/, 'tz'], [/^addon-/, 'addon']];
+  'bk-acc': 'bkacc', 'bk-make': 'bkmake', 'bk-choose': 'bkrestore', 'tz-auto': 'clock', 'tz-regions': 'back', 'ha-back': 'back',
+  'addon-store': 'store', 'store-guide': 'storeguide', 'store-again': 'icon' };
+const KEY_PREFIX = [[/^launcher-/, 'launcher'], [/^add-/, 'sysadd'], [/^tz-/, 'tz'], [/^store-/, 'storeitem'], [/^addon-.+-(\d+|remove)$/, 'icon'], [/^addon-/, 'addon']];  // (an add-on's own rows show their icons)
 const ROW_SCENES = [[/^intro$/i, 'intro'], [/^outro$/i, 'outro'], [/start with windows/i, 'boot'], [/sign in to windows|stop signing in/i, 'signin'], [/full-screen mode home app|developer settings|full-screen settings/i, 'homeapp'],
   [/low battery/i, 'batt'], [/stay awake/i, 'awake'], [/^downloads$/i, 'dlqueue'], [/game sound|sound and no input/i, 'duck'], [/do not disturb/i, 'dnd'],
   [/keep games on screen/i, 'qa'], [/xbox button/i, 'qaguide'], [/own overlay/i, 'steamov'], [/quick-menu button/i, 'mapbtn'],
@@ -5469,7 +5471,7 @@ const ROW_SCENES = [[/^intro$/i, 'intro'], [/^outro$/i, 'outro'], [/start with w
   [/^weather$/i, 'weather'], [/^bambu lab$/i, 'printer'], [/add-ons folder/i, 'addonfolder'], [/check for emulator updates|^update all$/i, 'emuup'], [/^version /i, 'update'],
   [/windows and drivers/i, 'windrv'], [/setup guide/i, 'setup'], [/what can wake/i, 'wake'], [/device manager/i, 'devmgr'], [/trademarks/i, 'marks'], [/licences/i, 'doc'], [/^language$/i, 'lang']];
 const VIEW_SCENES = { steam: 'connect', epic: 'connect', ra: 'connect', itad: 'connect', gog: 'connect', sgdb: 'connect', avatar: 'avatarpick', timezone: 'tz', scores: 'detail', 'add-system': 'sysadd',
-  wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts' };
+  wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts', 'addon-store': 'store' };
 const CAT_ROWS = { accounts: 'lib', libraries: 'folderlib', systems: 'system', hidden: 'hidden', addons: 'addon' };  // a row with nothing of its own, by its category (else its icon in a ring)
 const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'folderlib', systems: 'tabs', pad: 'padtest', artwork: 'art', hidden: 'notinst', addons: 'addon', about: 'about' };  // a category itself
 const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt', 'qaguide', 'b-qa', 'steamov', 'perfmode']);  // shown over a game
@@ -5683,6 +5685,9 @@ async function mountPreview(st) {
     music: () => F(`<div class="pvx-vinyl">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<i></i></div><div class="pvx-notes">${[0, 1, 2].map(i => `<span style="--i:${i}">${icon('music')}</span>`).join('')}</div>`),
     addonfolder: () => F(`<div class="pvx-row">${[0, 1, 2].map(i => app(icon('star'), 'sm drop', i)).join('')}</div>${dsc(ic || icon('folder'))}`, 'col'),
     addon: () => F(`${app(ic, 'pulse')}<div class="pvx-tg"><i></i></div>`, 'col'),
+    store: () => F(`${dsc(icon('shopfront'))}<div class="pvx-row">${[0, 1, 2].map(i => app(icon('star') + bdg(icon('download'), i, 'pop'), 'sm fromR', i)).join('')}</div>`),
+    storeitem: () => { const has = /✓/.test(String(row.value || '')); return F(app(ic + (has ? okb() : bdg(icon('download'), 0, 'pop')), 'full') + (has ? '' : '<span class="pvx-bar"><i></i></span>'), 'col'); },
+    storeguide: () => F(`<div class="pvx-doc">${icon('upload')}${us(70, 50)}</div>${link()}${dsc(icon('shopfront') + okb())}`),
     // about
     about: () => F(app(logoApp, 'big ring pulse')),
     windrv: () => F(`<div class="pvx-card">${['monitor', 'bolt', 'speaker'].map((x, i) => `<div class="pvx-q" style="--i:${i}">${icon(x)}<u style="width:${[52, 40, 46][i]}%"></u>${okr}</div>`).join('')}</div>`),

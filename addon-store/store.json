@@ -1,0 +1,30 @@
+{
+  "addons": [
+    {
+      "id": "break-reminder",
+      "title": "Break reminder",
+      "description": "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.",
+      "author": "Ultra Front End",
+      "version": "1.0",
+      "script": "addon.js",
+      "icon": "icon.png",
+      "files": [
+        {
+          "name": "addon.js",
+          "sha256": "1a17b3ab9b2592098bbc06233874d53c0de5c1f41367436c72ba3f12fdbb5a2d",
+          "size": 4683
+        },
+        {
+          "name": "addon.json",
+          "sha256": "dfffefb4a41f6b8c143e23818d5d9620d91f99b0a851a67109795d6a89595f92",
+          "size": 1492
+        },
+        {
+          "name": "icon.png",
+          "sha256": "47adcf36d41af8543cd84cec6190833fa9b343a7f8774084d89ce278dedb8615",
+          "size": 9185
+        }
+      ]
+    }
+  ]
+}

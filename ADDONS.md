@@ -212,8 +212,46 @@ UFE.addon({
 });
 ```
 
-## Submitting one
+## The add-on store
 
-Open a pull request on [the project](https://github.com/ImSammyTTV/Ultra-Front-End) that adds your script and icon to
-`app/addons/` and an entry to `catalog.json`. Keep it small, use only free services that need no account, and say
-which sites it talks to in its description.
+**Settings › Add-ons › Browse the add-on store** lists add-ons other people have made. Every one of them is read and
+approved before it's listed: the store is the [`addon-store/`](addon-store) folder of
+[the project](https://github.com/ImSammyTTV/Ultra-Front-End), and an add-on is in the store once its pull request has
+been merged there. Nothing reaches the store any other way.
+
+### Offering yours
+
+1. Get it working from your own Add-ons folder first (see "Your own add-ons, loaded live" above).
+2. Fork the project and add a folder `addon-store/<your-id>/` with:
+   - `addon.json`: `id` (the same as the folder's name: 2 to 40 of `a-z`, `0-9` and `-`), `title`, `description`,
+     `author`, `version`, `script` and `icon` (file names in that folder), and `translations` if you have them
+   - your script (one `.js` file), and a square PNG icon (256 × 256 works well)
+   - anything else it needs (pictures, sounds, a stylesheet). No folders inside it, at most 40 files, 3 MB a file and
+     12 MB in all, of these kinds: `js json css png jpg jpeg webp gif txt md mp3 ogg wav`
+3. Run `python tools/addon_store.py`. It checks your add-on and writes `addon-store/store.json`, the store's list, with
+   the size and SHA-256 of every file. Include that file in your pull request.
+4. Open the pull request. Say what the add-on does and which sites it talks to, if any.
+
+[`addon-store/break-reminder`](addon-store/break-reminder) is a small one to copy from.
+
+### What gets approved
+
+- It does what its description says, and the description names every site it talks to.
+- It uses only free services that need no account, and sends nothing about the person or their games anywhere else.
+- All of its code is in the pull request, written to be read: nothing minified or obfuscated, and no script loaded
+  from another site while it runs.
+- It tidies up after itself (everything added through `api` is taken away for you; anything else in `unmount`).
+
+### How installing works
+
+The app asks for an add-on by its id only. It downloads the files from the project's `addon-store/` folder, checks
+each one's size and SHA-256 against the list, and installs nothing if any of them differs. The add-on lands in the
+person's Add-ons folder with a note of what the store put there (`.store.json`); only those files are replaced by an
+update or taken away when it's removed, and a folder of the person's own is never written over.
+
+To update your add-on, change it, raise `version` in `addon.json`, run `python tools/addon_store.py` again and open a
+new pull request. People who have it see **Update** in the store once that is merged.
+
+### Add-ons that ship with the app
+
+The built-in ones (Weather, Theme music, Bambu Lab) live in `app/addons/` with an entry in `app/addons/catalog.json`.

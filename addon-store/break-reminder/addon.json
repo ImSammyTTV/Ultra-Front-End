@@ -1,0 +1,15 @@
+{
+  "id": "break-reminder",
+  "title": "Break reminder",
+  "description": "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.",
+  "author": "Ultra Front End",
+  "version": "1.0",
+  "icon": "icon.png",
+  "script": "addon.js",
+  "translations": {
+    "de": { "Break reminder": "Pausen-Erinnerung", "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.": "Wie lange du schon spielst, im Schnellzugriff, und auf Wunsch eine Erinnerung an eine Pause. Spricht mit keiner Website." },
+    "es": { "Break reminder": "Recordatorio de descanso", "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.": "Cuánto llevas jugando, en Acceso rápido, y un recordatorio para descansar si quieres. No se conecta a ningún sitio." },
+    "fr": { "Break reminder": "Rappel de pause", "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.": "Depuis combien de temps tu joues, dans l’Accès rapide, et un rappel de pause si tu veux. Ne contacte aucun site." },
+    "pt-BR": { "Break reminder": "Lembrete de pausa", "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.": "Há quanto tempo você está jogando, no Acesso rápido, e um lembrete de pausa se quiser. Não fala com nenhum site." }
+  }
+}

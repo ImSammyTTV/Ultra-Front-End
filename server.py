@@ -6573,6 +6573,8 @@ def user_addons():
     out = []
     for name in sorted(os.listdir(USER_ADDONS)):
         folder = os.path.join(USER_ADDONS, name)
+        if name.startswith("."):  # (a download from the store, part way)
+            continue
         try:
             with open(os.path.join(folder, "addon.json"), encoding="utf-8-sig") as f:  # Notepad may add a BOM
                 e = json.load(f)
@@ -6588,6 +6590,7 @@ def user_addons():
         q = urllib.parse.quote
         out.append({"id": str(e.get("id") or name), "title": str(e.get("title") or name), "description": str(e.get("description") or ""),
                     "author": str(e.get("author") or "You"), "version": str(e.get("version") or ""), "own": True, "dir": name,
+                    "store": _addon_store_note(folder) is not None,  # it came from the add-on store
                     "translations": e["translations"] if isinstance(e.get("translations"), dict) else {},  # its title and description in other languages  # (its folder: the name can differ from its id)
                     "script": f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
                     "icon": f"/api/addons/file?dir={q(name)}&f={q(icon)}" if icon else "icon.png", "stamp": int(stamp)})
@@ -6597,6 +6600,195 @@ def user_addons():
 def user_addon_file(folder, name):
     path = os.path.realpath(os.path.join(USER_ADDONS, os.path.basename(folder or ""), os.path.basename(name or "")))
     return path if path.startswith(os.path.realpath(USER_ADDONS) + os.sep) and os.path.isfile(path) else None
+
+
+# ---------------------------------------------------------------- the add-on store
+# Add-ons other people wrote, each one read and approved before it is listed. The list and every file are in this
+# app's own GitHub repository (addon-store/ on main) and nowhere else: someone offers an add-on as a pull request
+# there, and it is in the store once that is merged. The page never names an address: the helper builds it from an id
+# and a file name that both passed the checks below. The list gives every file's size and SHA-256, and a download that
+# doesn't match is thrown away with nothing installed. An add-on from the store lands in the add-ons folder like one of
+# your own, with a note of what the store put there (.store.json): only those files are ever replaced or removed, and
+# a folder without that note (an add-on of your own) is never touched.
+ADDON_STORE_BASE = f"https://raw.githubusercontent.com/{UPDATE_REPO}/main/addon-store/"
+ADDON_STORE_GUIDE = f"https://github.com/{UPDATE_REPO}/blob/main/ADDONS.md#the-add-on-store"
+ADDON_STORE_ID = re.compile(r"[a-z0-9][a-z0-9\-]{1,39}")
+ADDON_STORE_FILE = re.compile(r"[A-Za-z0-9][\w\-. ]{0,59}\.(js|json|css|png|jpg|jpeg|webp|gif|txt|md|mp3|ogg|wav)", re.I | re.A)
+ADDON_STORE_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.I)  # names Windows keeps for itself
+ADDON_STORE_MAX_FILE, ADDON_STORE_MAX_TOTAL, ADDON_STORE_MAX_FILES = 3 * 1024 * 1024, 12 * 1024 * 1024, 40
+ADDON_STORE = {"at": 0, "list": []}
+ADDON_STORE_LOCK = threading.Lock()
+
+
+def _addon_store_get(name, limit):
+    """One file of the store, by its place in it; at most limit bytes are taken."""
+    req = urllib.request.Request(ADDON_STORE_BASE + urllib.parse.quote(name), headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            where = urllib.parse.urlparse(r.geturl())
+            if where.scheme != "https" or where.hostname != "raw.githubusercontent.com":  # (sent somewhere else: not the store)
+                raise ValueError(T("The add-on store sent something unexpected"))
+            data = r.read(limit + 1)
+    except (http.client.HTTPException, ConnectionError, TimeoutError) as e:
+        raise urllib.error.URLError(e) from e
+    if len(data) > limit:
+        raise ValueError(T("The add-on store sent something unexpected"))
+    return data
+
+
+def _addon_builtin_ids():
+    """The ids of the add-ons that ship with the app: the store can't list one under the same id (it would take its place)."""
+    if "builtin" not in ADDON_STORE:
+        try:
+            with open(os.path.join(APP, "addons", "catalog.json"), encoding="utf-8") as f:
+                ADDON_STORE["builtin"] = {str(a.get("id")) for a in json.load(f) if isinstance(a, dict)}
+        except (OSError, ValueError):
+            ADDON_STORE["builtin"] = set()
+    return ADDON_STORE["builtin"]
+
+
+def _addon_store_entry(e):
+    """One add-on of the store's list, checked. Anything odd about it and it isn't listed at all."""
+    if not isinstance(e, dict):
+        return None
+    aid, files = str(e.get("id") or ""), e.get("files")
+    if not ADDON_STORE_ID.fullmatch(aid) or ADDON_STORE_RESERVED.fullmatch(aid) or aid in _addon_builtin_ids() or not isinstance(files, list) or not 0 < len(files) <= ADDON_STORE_MAX_FILES:
+        return None
+    out, names, total = [], set(), 0
+    for f in files:
+        if not isinstance(f, dict):
+            return None
+        name, sha, size = str(f.get("name") or ""), str(f.get("sha256") or "").lower(), f.get("size")
+        if (not ADDON_STORE_FILE.fullmatch(name) or ADDON_STORE_RESERVED.fullmatch(name) or name.lower() in names
+                or not re.fullmatch(r"[0-9a-f]{64}", sha) or type(size) is not int or not 0 < size <= ADDON_STORE_MAX_FILE):
+            return None
+        names.add(name.lower())
+        total += size
+        out.append({"name": name, "sha256": sha, "size": size})
+    script, icon = str(e.get("script") or "addon.js"), str(e.get("icon") or "")
+    if (total > ADDON_STORE_MAX_TOTAL or "addon.json" not in names or not script.lower().endswith(".js") or script.lower() not in names
+            or (icon and icon.lower() not in names)):
+        return None
+    text = lambda key, n: str(e.get(key) or "")[:n]
+    return {"id": aid, "title": text("title", 60) or aid, "description": text("description", 300), "author": text("author", 60),
+            "version": text("version", 20), "script": script, "icon": icon, "files": out, "size": total}
+
+
+def addon_store_list(fresh=False):
+    """The store's list, read at most every ten minutes."""
+    with ADDON_STORE_LOCK:
+        if fresh or not ADDON_STORE["at"] or time.time() - ADDON_STORE["at"] > 600:
+            raw = json.loads(_addon_store_get("store.json", 1024 * 1024).decode("utf-8-sig"))
+            entries = raw.get("addons") if isinstance(raw, dict) else raw
+            out = {}
+            for e in (entries if isinstance(entries, list) else [])[:500]:
+                e = _addon_store_entry(e)
+                if e:
+                    out.setdefault(e["id"], e)
+            ADDON_STORE.update(at=time.time(), list=list(out.values()))
+        return ADDON_STORE["list"]
+
+
+def _addon_store_note(folder):
+    """What the store put in an add-on's folder ({id, version, files}), or None for a folder it didn't make."""
+    try:
+        with open(os.path.join(folder, ".store.json"), encoding="utf-8") as f:
+            note = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(note, dict) or note.get("id") != os.path.basename(folder) or not isinstance(note.get("files"), list):
+        return None
+    return {"id": note["id"], "version": str(note.get("version") or ""),
+            "files": [n for n in note["files"] if isinstance(n, str) and ADDON_STORE_FILE.fullmatch(n) and not ADDON_STORE_RESERVED.fullmatch(n)]}
+
+
+def addon_store_view(fresh=False):
+    error = ""
+    try:
+        entries = addon_store_list(fresh)
+    except NET_ERRORS as e:
+        entries, error = ADDON_STORE["list"], T("Couldn’t reach the add-on store. Check the internet connection") if offline(e) else T("The add-on store isn’t answering right now")
+    except ValueError as e:
+        entries, error = ADDON_STORE["list"], str(e) or T("The add-on store sent something unexpected")
+    os.makedirs(USER_ADDONS, exist_ok=True)
+    have, taken = {}, set()
+    for name in os.listdir(USER_ADDONS):
+        folder = os.path.join(USER_ADDONS, name)
+        if os.path.isdir(folder) and not name.startswith("."):
+            note = _addon_store_note(folder)
+            if note:
+                have[name] = note["version"]
+            else:
+                taken.add(name.lower())
+    q = urllib.parse.quote
+    return {"error": error, "addons": [{
+        "id": a["id"], "title": a["title"], "description": a["description"], "author": a["author"], "version": a["version"], "size": a["size"],
+        "icon": ADDON_STORE_BASE + f"{a['id']}/{q(a['icon'])}" if a["icon"] else "",
+        "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken} for a in entries]}
+
+
+def addon_store_install(aid):
+    """Download one add-on of the store into the add-ons folder (or a newer version over the store's own older one)."""
+    aid = str(aid or "")
+    entry = next((a for a in addon_store_list() if a["id"] == aid), None)
+    if not entry:
+        raise ValueError(T("That add-on isn’t in the store"))
+    os.makedirs(USER_ADDONS, exist_ok=True)
+    folder = os.path.join(USER_ADDONS, aid)
+    note = _addon_store_note(folder)
+    if os.path.lexists(folder) and note is None:  # an add-on of your own with this name: never written over
+        raise ValueError(T("Your add-ons folder already has a folder named “{name}” that didn’t come from the store", name=aid))
+    tmp = os.path.join(USER_ADDONS, ".tmp-" + aid)  # (folders that begin with a dot aren't read as add-ons)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    try:
+        for f in entry["files"]:
+            data = _addon_store_get(f"{aid}/{f['name']}", f["size"])
+            if len(data) != f["size"] or hashlib.sha256(data).hexdigest() != f["sha256"]:
+                raise ValueError(T("The download didn’t match the store’s list, so nothing was installed"))
+            with open(os.path.join(tmp, f["name"]), "wb") as out:
+                out.write(data)
+        try:
+            with open(os.path.join(tmp, "addon.json"), encoding="utf-8-sig") as f:
+                meta = json.load(f)
+        except ValueError:
+            meta = None
+        if not isinstance(meta, dict) or str(meta.get("id") or aid) != aid or os.path.basename(str(meta.get("script") or "addon.js")) != entry["script"]:
+            raise ValueError(T("The download didn’t match the store’s list, so nothing was installed"))
+        os.makedirs(folder, exist_ok=True)
+        names = [f["name"] for f in entry["files"]]
+        for old in (note or {}).get("files", []):  # a file the store's older version had and this one doesn't
+            if old.lower() not in {n.lower() for n in names}:
+                try:
+                    os.remove(os.path.join(folder, old))
+                except OSError:
+                    pass
+        for name in names:
+            os.replace(os.path.join(tmp, name), os.path.join(folder, name))
+        with open(os.path.join(folder, ".store.json"), "w", encoding="utf-8") as f:
+            json.dump({"id": aid, "version": entry["version"], "files": names, "at": int(time.time())}, f)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"ok": True, "id": aid, "version": entry["version"]}
+
+
+def addon_store_remove(aid):
+    """Take away the files the store put there. Anything else in the folder (something you added yourself) stays."""
+    aid = str(aid or "")
+    folder = os.path.join(USER_ADDONS, aid)
+    note = _addon_store_note(folder) if ADDON_STORE_ID.fullmatch(aid) else None
+    if note is None:
+        raise ValueError(T("That add-on didn’t come from the store"))
+    for name in note["files"] + [".store.json"]:
+        try:
+            os.remove(os.path.join(folder, name))
+        except OSError:
+            pass
+    try:
+        os.rmdir(folder)  # only when nothing else is left in it
+    except OSError:
+        pass
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Bambu Lab printers, on the local network
@@ -16405,6 +16597,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(hud_view())
         if path == "/api/addons":
             return self.reply({"addons": user_addons(), "folder": USER_ADDONS})
+        if path == "/api/addons/store":  # the add-on store's list (?fresh=1 reads it again now)
+            return self.reply(addon_store_view("fresh=1" in urllib.parse.urlparse(self.path).query))
         if path == "/api/addons/files":  # ?dir=: the files in one of your add-ons' folders (its own songs, pictures)
             d = os.path.basename((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("dir") or [""])[0])
             folder = os.path.join(USER_ADDONS, d)
@@ -16727,6 +16921,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/addon-hud":  # {id, item}: an add-on's card over the game (item null takes it away)
                 hud_set(body.get("id"), body.get("item"))
+                return self.reply({"ok": True})
+            if path == "/api/addons/store/install":  # {id}: one of the store's add-ons, by its id only
+                return self.reply(addon_store_install(body.get("id")))
+            if path == "/api/addons/store/remove":  # {id}: the files the store put there
+                return self.reply(addon_store_remove(body.get("id")))
+            if path == "/api/addons/store/guide":  # how to offer an add-on: always this one page
+                open_link(ADDON_STORE_GUIDE)
                 return self.reply({"ok": True})
             if path == "/api/addons/open":  # the folder, to drop an add-on into
                 os.makedirs(USER_ADDONS, exist_ok=True)
