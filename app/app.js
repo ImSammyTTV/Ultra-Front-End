@@ -634,7 +634,33 @@ function animPlan(root) {
 // A game that has to be downloaded before it plays gets a small download badge, on the home row, in Library
 // and in Search. Cloud entries (a streaming service's app or site) play with nothing installed, so they are never marked.
 const needsInstall = g => g.installed === false && g.source !== 'Cloud';
-const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="${esc(T('Not installed'))}">${icon('download')}</i>` : '';
+// While the store is installing it (Install hands the game to it) the badge shows how far it has got: Steam's own figures, read by the
+// helper from its manifest (INST, by game id, from the ping). The other stores show no figure, only that it is installing.
+let INST = {};
+const gbOne = n => { const v = Math.round(n / 107374182.4) / 10; return fixed(v, Number.isInteger(v) ? 0 : 1) + ' GB'; };
+function instText(i, g) {
+  const store = i.store || g?.source || '', pct = i.pct != null ? `${i.pct}%` : '';
+  return { downloading: [T('Downloading in {store}', { store }), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })],
+    staging: [T('Installing in {store}', { store }), pct], paused: [T('Paused in {store}', { store }), pct], queued: [T('Queued in {store}', { store })] }[i.state]?.filter(Boolean).join(' · ')
+    || T('Installing in {store}…', { store });
+}
+const dlBadge = g => {
+  if (!needsInstall(g)) return '';
+  const i = INST[g.id], p = i && ['downloading', 'staging', 'paused'].includes(i.state) ? i.pct : null;
+  return `<i class="dl-badge${i ? ' busy' : ''}${i && p == null ? ' wait' : ''}" data-g="${esc(g.id)}" title="${esc(i ? instText(i, g) : T('Not installed'))}">${p == null ? icon('download') : `<span>${p}%</span><u style="width:${p}%"></u>`}</i>`;
+};
+function paintInstalls() {  // the badges and the game page follow the figures without redrawing the tiles
+  document.querySelectorAll('.dl-badge[data-g]').forEach(el => {
+    const g = LIB.find(x => x.id === el.dataset.g), t = document.createElement('div');
+    t.innerHTML = g ? dlBadge(g) : '';
+    if (t.firstChild && t.firstChild.outerHTML !== el.outerHTML) el.replaceWith(t.firstChild);
+  });
+  renderInstallNote();
+}
+function renderInstallNote() {  // "Downloading in Steam · 45% · 12.3 GB of 27 GB" under the game page's buttons
+  const el = $('#details .d-dlnote'), g = D.open && D.game, i = g && g.installed === false && INST[g.id];
+  el.textContent = i ? instText(i, g) : '';
+}
 // The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
 // and in Search. Settings › General › Store badge on covers switches it off. A game from a store with no logo gets none.
 const STORE_LOGOS = [[/^steam$/i, 'steam'], [/epic/i, 'epicgames'], [/^gog/i, 'gogdotcom'], [/xbox|microsoft/i, 'xbox'], [/^ea\b/i, 'ea'], [/ubisoft/i, 'ubisoft'],
@@ -1241,8 +1267,12 @@ async function watchLibrary() {
 // ("120 / 340") and the list of save locations being downloaded. It isn't shown over a page, a menu, the keyboard, a launch or the
 // intro, and fades like the hints do. Work the ping saw once only isn't shown yet: a picture or two isn't worth a line.
 function setWork(w) {
-  ACT.work = w || null;
-  for (const k of ['install', 'art', 'saveList']) ACT.seen[k] = w?.[k] ? (ACT.seen[k] || 0) + 1 : 0;
+  const was = JSON.stringify(INST);
+  INST = w?.installs || {};
+  const dl = Object.values(INST).find(i => i.state === 'downloading') || Object.values(INST).find(i => i.state === 'staging');  // (a game being installed from a store)
+  ACT.work = w ? { ...w, dl } : null;
+  for (const k of ['install', 'art', 'saveList', 'dl']) ACT.seen[k] = ACT.work?.[k] ? (ACT.seen[k] || 0) + 1 : 0;
+  if (JSON.stringify(INST) !== was) paintInstalls();
 }
 const statusLine = (what, done, total, pct) => total ? T('{what} {done} / {total}', { what, done, total }) : pct != null ? T('{what} {pct}%', { what, pct }) : T('{what}…', { what });
 function statusText() {
@@ -1252,6 +1282,7 @@ function statusText() {
     const i = w.install;
     return statusLine(i.update ? T('Updating {name}', { name: i.name }) : T('Installing {name}', { name: i.name }), 0, 0, i.progress != null ? Math.floor(i.progress) : null);
   }
+  if (w?.dl && seen('dl')) return w.dl.state === 'staging' ? statusLine(T('Installing {name}', { name: w.dl.title }), 0, 0, w.dl.pct) : statusLine(T('Downloading {name}', { name: w.dl.title }), 0, 0, w.dl.pct);
   if (w?.art && seen('art')) return statusLine(T('Getting artwork'), w.art.done, w.art.total);
   if (w?.saveList && seen('saveList')) return T('Downloading the list of save locations…');
   return '';
@@ -1431,6 +1462,7 @@ function renderActions() {
       if (need > Math.max(above, below)) Object.assign(menu.style, { maxHeight: (Math.max(above, below) - innerHeight * .012 * z) / z + 'px', overflowY: 'auto' });
     }
   }
+  renderInstallNote();
   detailsFocus();
 }
 function heroLayer(url, blur, now) {
@@ -3847,7 +3879,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -3869,6 +3901,29 @@ async function watchUpdate() {
       if (!['checking', 'downloading', 'installing'].includes(u.state)) break;
     }
   } finally { aboutWatching = false; }
+}
+// Settings > About > Windows and drivers: what Windows reports, read only. Updates are installed by Windows or the driver's own app.
+function openWindows() {
+  P.win = null; setView('windows');
+  api('/api/windows').then(r => { P.win = r; }).catch(e => { P.win = { error: e.message }; }).finally(() => { if (P.open && P.view === 'windows') renderPanel(); });
+}
+function windowsRows(w) {
+  if (!w) return [{ kind: 'note', label: T('Loading…') }];
+  if (w.error) return [{ kind: 'note', label: w.error }];
+  const day = s => new Date(s + 'T12:00:00').toLocaleDateString(LOC('en-US'), { year: 'numeric', month: 'short', day: 'numeric' }), os = w.windows || {};
+  const open = (what, done) => () => api('/api/windows/open', { what }).then(() => toast(done, 3000)).catch(e => toast(e.message, 4000));
+  return [
+    { kind: 'head', label: T('Windows') },
+    { kind: 'info', label: os.name || T('Windows'), sub: [os.version && T('Version {version}', { version: os.version }), os.build && T('Build {build}', { build: os.build })].filter(Boolean).join(' · ') || T('Not available') },
+    { kind: 'info', label: T('Restart'), sub: w.restart ? T('Windows is waiting for a restart to finish installing updates') : T('No restart is waiting') },
+    { kind: 'head', label: T('Graphics') },
+    ...(w.gpus?.length ? w.gpus.map(g => ({ kind: 'info', label: g.name, sub: [g.version && T('Driver {version}', { version: g.version }), g.date && T('from {date}', { date: day(g.date) })].filter(Boolean).join(' · ') || T('Driver details not available') }))
+      : [{ kind: 'info', label: T('Graphics adapter'), sub: T('Not available') }]),
+    { kind: 'head', label: T('Updates') },
+    { kind: 'row', ic: icon('link'), label: T('Open Windows Update'), sub: T('Opens Windows Settings'), act: open('update', T('Opened Windows Update')) },
+    ...(w.driverApp ? [{ kind: 'row', ic: icon('link'), label: T('Open {app}', { app: w.driverApp }), sub: T('The graphics driver’s own app'), act: open('driver', T('Opened {app}', { app: w.driverApp })) }] : []),
+    { kind: 'note', label: T('This page only shows what Windows reports. Updates are installed by Windows or by the graphics driver’s own app, never by Ultra Front End.') },
+  ];
 }
 function updateRows(u) {
   if (!u) return [];
@@ -4005,9 +4060,11 @@ function panelItems() {
     { kind: 'info', label: T('Trademarks'), sub: T('All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.') },
     { kind: 'info', label: T('Open-source licences'), sub: T('MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com') },
     { kind: 'info', label: T('Helper'), sub: API ? T('Running on this PC ({host})', { host: location.host }) : T('Not running: start the frontend with Start Frontend.bat') },
+    ...(API ? [{ kind: 'row', ic: icon('sliders'), label: T('Windows and drivers'), sub: T('Windows version, graphics driver and whether a restart is waiting'), act: openWindows }] : []),
     ...(API ? [{ kind: 'row', label: T('Run the setup guide again'), sub: T('Privacy choices, name, icon, time zone, accounts and games'), act: openSetup }] : []),
     ...backupRows(),
   ];
+  if (P.view === 'windows') return windowsRows(P.win);
   if (P.view === 'saves') return saveRows();
   if (P.view === 'launchopts') return launchOptRows();
   if (P.view === 'homeapp') return homeAppRows();
@@ -4242,6 +4299,7 @@ function panelItems() {
     // game streaming services: a tile on the home screen for each one switched on
     { kind: 'head', label: T('Cloud gaming') }, ...[['cloudGeforce', 'GeForce NOW', { logo: 'nvidia' }], ['cloudXbox', 'Xbox Cloud Gaming', { logo: 'xbox' }], ['cloudPs', 'PS Remote Play', { logo: 'playstation' }]].map(([k, name, pic]) => (
       { kind: 'row', ...pic, label: name, value: onOff(d.options[k]), sub: T('On your home screen: opens its app, or its website'), act: () => setOpt(k) })),
+    ...(d.moonlight ? [{ kind: 'row', ic: icon('pad'), label: 'Moonlight', value: onOff(d.options.cloudMoonlight), sub: T('On your home screen: opens Moonlight, which streams from another PC. Pair it in Moonlight itself'), act: () => setOpt('cloudMoonlight') }] : []),
     { kind: 'note', label: T('Select a connected account twice to disconnect it.') },
   ];
   if (P.view === 'service') {
@@ -5189,7 +5247,7 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), system: P.system, 'add-system': T('Add a system'),
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;

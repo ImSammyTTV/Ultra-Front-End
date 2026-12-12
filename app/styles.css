@@ -1165,6 +1165,13 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 .lp-clear { cursor: pointer; text-underline-offset: .3vh; }
 .sr-hit .dl-badge { right: .8vh; bottom: .8vh; width: 2.8vh; height: 2.8vh; }
 .sr-hit .dl-badge svg { width: 1.6vh; height: 1.6vh; }
+/* while the store installs it: Steam's percentage and a thin bar along the bottom of the pill; with no figure the icon pulses */
+.dl-badge.busy { width: auto; min-width: 3.2vh; box-sizing: border-box; padding: 0 1vh; border-radius: 1.6vh; overflow: hidden; font-size: 1.5vh; font-weight: 600; letter-spacing: .02em; }
+.sr-hit .dl-badge.busy { min-width: 2.8vh; padding: 0 .8vh; font-size: 1.3vh; }
+.dl-badge.wait svg { animation: blink 1.8s ease-in-out infinite; }
+.dl-badge u { position: absolute; left: 0; bottom: 0; height: .35vh; background: var(--accent); box-shadow: 0 0 .8vh var(--accent-glow); transition: width .6s linear; }
+.d-dlnote { margin-top: .8vh; font-size: 1.8vh; color: var(--accent-soft); opacity: .95; max-width: var(--dcol); }
+.d-dlnote:empty { display: none; }
 /* ---------- startup intro: a glowing blue wave (app.js introWave), then a fade to the home screen ---------- */
 #intro { position: fixed; inset: 0; z-index: 60; background: #000; transition: opacity .6s ease-out; }
 #intro.out { opacity: 0; pointer-events: none; }
