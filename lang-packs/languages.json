@@ -65,6 +65,14 @@
    "texts": 2275
   },
   {
+   "code": "id",
+   "name": "Bahasa Indonesia",
+   "english": "Indonesian",
+   "size": 192972,
+   "sha256": "c7095cc72561a06ab9d22aebd05f042cfb709036fca9d46547bcec9522059b66",
+   "texts": 2275
+  },
+  {
    "code": "it",
    "name": "Italiano",
    "english": "Italian",
