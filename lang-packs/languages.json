@@ -33,6 +33,14 @@
    "texts": 2275
   },
   {
+   "code": "ko",
+   "name": "한국어",
+   "english": "Korean",
+   "size": 216254,
+   "sha256": "332f1435019c1c80c2e2b2936e0a628e81e6ae1aac27d4e9035dd9750fa8c34e",
+   "texts": 2275
+  },
+  {
    "code": "pl",
    "name": "Polski",
    "english": "Polish",
@@ -46,6 +54,22 @@
    "english": "Russian",
    "size": 255449,
    "sha256": "cdf788a0949dc373cbfd7d571448e14aafa0c8865d3d9cb559d2a82ba9e5a043",
+   "texts": 2275
+  },
+  {
+   "code": "tr",
+   "name": "Türkçe",
+   "english": "Turkish",
+   "size": 201023,
+   "sha256": "77c5cf825a4f0fd2083c6bf9e87e2b38c08a84467e8a5120bc57fce09c122b16",
+   "texts": 2275
+  },
+  {
+   "code": "uk",
+   "name": "Українська",
+   "english": "Ukrainian",
+   "size": 255347,
+   "sha256": "850c86684a426d211aea09482b9ddf95aaefdcca6abd4a183861e13cd2e6b725",
    "texts": 2275
   }
  ]
