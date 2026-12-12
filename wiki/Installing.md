@@ -28,4 +28,9 @@ Xbox button), or don't start.
 
 ## Removing it
 
-Delete `C:\Ultra-Front-End` (or wherever you installed it). Turn off **Start with Windows** first if it's on.
+Use **Settings › Apps › Installed apps › Ultra Front End › Uninstall**. It removes the app, its shortcuts and its
+start-up entry, and asks whether to keep your settings.
+
+Your ROMs and emulators are not touched: they stay in `C:\Ultra-Front-End\ROMs` and `C:\Ultra-Front-End\Emulators`.
+Don't delete the whole `C:\Ultra-Front-End` folder unless you want those gone too. If you do, copy your ROMs and any
+emulator saves somewhere else first.
