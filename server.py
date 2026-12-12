@@ -38,25 +38,15 @@ def shipped(name):
     return here if os.path.isdir(here) else os.path.join(BUNDLE, name)
 
 
-WIN, MAC, LINUX = os.name == "nt", sys.platform == "darwin", sys.platform.startswith("linux")
-POSIX = MAC or LINUX  # the pieces a Mac and Linux do alike, each through its own platform module (PLAT)
-SERVICE = os.environ.get("UFE_SERVICE") == "1"  # the lighter build (service.py): no window of its own, the browser is its screen
 # Games made with SDL (Hades II, many ports and emulators) minimize when they lose the focus, which the in-game menu takes:
 # every program started from here is told not to (Steam too, when started from here, and so its games). A value you set
 # yourself stays.
-if WIN:
-    os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
+os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 # Everything in one place on Windows: C:\Ultra-Front-End\App (Setup), \ROMs (a new ROMs folder) and \Emulators (installs)
-UFE_HOME = os.path.join((os.environ.get("SystemDrive") or "C:") + os.sep, "Ultra-Front-End") if WIN else os.path.expanduser("~")
-EMU_HOME = os.path.join(UFE_HOME, "Emulators")  # (on a Mac, ~/Emulators: apps themselves go in Applications)
+UFE_HOME = os.path.join((os.environ.get("SystemDrive") or "C:") + os.sep, "Ultra-Front-End")
+EMU_HOME = os.path.join(UFE_HOME, "Emulators")
 OLD_EMU_HOME = os.path.join(os.path.expanduser("~"), "Emulators")  # where installs went before 1.2.5
-if MAC:
-    import plat_mac  # the Mac side of every Windows-only piece below
-    PLAT = plat_mac
-elif LINUX:
-    import plat_linux  # the Linux side (the Steam Deck first), with the same names as plat_mac
-    PLAT = plat_linux
-if WIN and not getattr(subprocess.Popen.__init__, "no_window", False):
+if not getattr(subprocess.Popen.__init__, "no_window", False):
     # No console window flashing over the frontend or a game: a child started with no flags of its own (subprocess.run and
     # check_output too) gets CREATE_NO_WINDOW. One that sets any (DETACHED_PROCESS, CREATE_NEW_CONSOLE...) keeps them.
     # frontend.py and hud.py are covered too: frontend.py imports this before it starts anything, and hud is imported from here.
@@ -87,7 +77,7 @@ def set_up_in(folder):
 
 
 def note_data_folder(folder):
-    if WIN and getattr(sys, "frozen", False) and "--port" not in sys.argv and set_up_in(folder):  # (not a test copy's)
+    if getattr(sys, "frozen", False) and "--port" not in sys.argv and set_up_in(folder):  # (not a test copy's)
         try:
             os.makedirs(os.path.dirname(DATA_NOTE), exist_ok=True)
             with open(DATA_NOTE, "w", encoding="utf-8") as f:
@@ -121,14 +111,9 @@ def older_copy_data(here):
 def data_folder():
     """Beside the exe, so a copy and its settings stay together, unless Windows won't let it write there (Program Files):
     then the user's own app data. A copy with no finished setup beside it uses the settings the last copy used, when they
-    still exist (the same person with a new download). The Mac app runs from a read-only disk image or /Applications:
-    Application Support."""
-    if MAC and getattr(sys, "frozen", False):
-        return os.path.expanduser("~/Library/Application Support/Ultra Front End")
-    if LINUX and getattr(sys, "frozen", False):  # an AppImage is read-only inside: ~/.local/share
-        return os.path.join(plat_linux.DATA_HOME, "Ultra Front End")
+    still exist (the same person with a new download)."""
     here = os.path.join(ROOT, "data")
-    if WIN and getattr(sys, "frozen", False) and "--port" not in sys.argv and not set_up_in(here):
+    if getattr(sys, "frozen", False) and "--port" not in sys.argv and not set_up_in(here):
         try:
             with open(DATA_NOTE, encoding="utf-8") as f:
                 before = f.read().strip()
@@ -153,7 +138,7 @@ DATA = data_folder()
 note_data_folder(DATA)
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8137  # --port: a second copy for testing
 # This copy's build, noted at start: an update swaps the exe while the old build can still be running in the tray
-SELF_FILE = (LINUX and plat_linux.appimage()) or sys.executable  # (on Linux the AppImage, which an update replaces, not the program inside it)
+SELF_FILE = sys.executable
 BUILD = "%d-%d" % (int(os.path.getmtime(SELF_FILE)), os.path.getsize(SELF_FILE)) if getattr(sys, "frozen", False) else "source"
 QUIT = [lambda: os._exit(0)]  # how this helper leaves when a newer build takes over; Game Frontend.exe takes its tray icon down too
 VERSION = "1.2.17"  # the release this is; tools/release.py publishes it as tag v<VERSION>
@@ -269,7 +254,7 @@ PROFILE["id"] = next((p for p in profile_ids() if p == load("profiles.json", {})
 
 
 DEFAULT_CONFIG = {"guideOpens": True, "startup": "background", "steamLocal": True, "onlineCovers": True, "showUninstalled": True, "artBackground": False, "showScore": True, "scoreSteam": True, "scoreUsers": True, "scoreOpenCritic": True, "libraries": [],
-                  "eaLocal": True, "ubisoftLocal": True, "battlenetLocal": True, "wiiMotion": False}
+                  "eaLocal": True, "ubisoftLocal": True, "battlenetLocal": True}
 
 
 def config():
@@ -420,35 +405,15 @@ def norm(s):
 
 def open_target(target):
     """Open a link, folder or file with the system (steam:// links start games)."""
-    if WIN:
-        os.startfile(target)
-    elif LINUX:
-        plat_linux.open_target(target)
-    else:
-        subprocess.Popen(["open", target])
+    os.startfile(target)
 
 
 def open_link(target):
     """A page the user works in (sign-in, key page, shop): a web address goes through open_browser so the controller can drive
-    the browser as a mouse and it comes to the front; anything else (steam://, folders) and other systems use open_target."""
-    if WIN and target.lower().startswith(("http://", "https://")):
+    the browser as a mouse and it comes to the front; anything else (steam://, folders) uses open_target."""
+    if target.lower().startswith(("http://", "https://")):
         return open_browser(target)
     open_target(target)
-
-
-def program(path):
-    """The file to run for a program: on a Mac, the executable inside an .app bundle."""
-    if MAC and path.lower().rstrip("/").endswith(".app") and os.path.isdir(path):
-        import plistlib
-        try:
-            with open(os.path.join(path, "Contents", "Info.plist"), "rb") as f:
-                name = plistlib.load(f).get("CFBundleExecutable")
-        except (OSError, ValueError):
-            name = None
-        exe = os.path.join(path, "Contents", "MacOS", name or os.path.splitext(os.path.basename(path.rstrip("/")))[0])
-        if os.path.isfile(exe):
-            return exe
-    return path
 
 
 def gid(prefix, value):
@@ -589,11 +554,6 @@ def make_light_anim(src, out):
 
 # ---------------------------------------------------------------- Steam
 def steam_path():
-    if MAC:
-        p = os.path.expanduser("~/Library/Application Support/Steam")
-        return p if os.path.isdir(p) else None
-    if LINUX:
-        return plat_linux.steam_path()
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
@@ -774,11 +734,10 @@ WISHLIST = {"at": 0.0, "who": "", "view": None}
 
 def store_country():
     """Windows' two-letter country, so prices are in the local money; US if it can't be asked."""
-    if WIN:
-        import ctypes
-        name = ctypes.create_unicode_buffer(8)
-        if ctypes.windll.kernel32.GetUserDefaultGeoName(name, 8) and re.fullmatch(r"[A-Z]{2}", name.value):
-            return name.value
+    import ctypes
+    name = ctypes.create_unicode_buffer(8)
+    if ctypes.windll.kernel32.GetUserDefaultGeoName(name, 8) and re.fullmatch(r"[A-Z]{2}", name.value):
+        return name.value
     return "US"
 
 
@@ -1492,7 +1451,7 @@ def epic_login(code_text):
     return {"refresh_token": tok["refresh_token"], "account_id": tok.get("account_id"), "name": tok.get("displayName")}
 
 
-EPIC_DIR = os.path.expanduser("~/Library/Application Support/Epic/EpicGamesLauncher") if MAC else r"C:\ProgramData\Epic\EpicGamesLauncher"
+EPIC_DIR = r"C:\ProgramData\Epic\EpicGamesLauncher"
 
 
 def epic_installed():
@@ -2032,21 +1991,17 @@ def install_hatari():
     raise ValueError("Hatari has no Windows download right now. Its project page may have one.")
 
 
-CORE_EXT = ".dylib" if MAC else ".dll"
-CORE_URL = ("https://buildbot.libretro.com/nightly/apple/osx/%s/latest/{}_libretro.dylib.zip" % ("arm64" if __import__("platform").machine() == "arm64" else "x86_64")
-            if MAC else "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{}_libretro.dll.zip")
+CORE_URL = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{}_libretro.dll.zip"
 
 
 def install_core(retroarch, core):
     """One RetroArch core from libretro's own build server into RetroArch's cores folder (never replacing one)."""
     import io
     import zipfile
-    dll = (os.path.expanduser(f"~/Library/Application Support/RetroArch/cores/{core}_libretro.dylib") if MAC
-           else plat_linux.retroarch_core_dest(retroarch, core) if LINUX
-           else os.path.join(os.path.dirname(retroarch), "cores", f"{core}_libretro.dll"))
+    dll = os.path.join(os.path.dirname(retroarch), "cores", f"{core}_libretro.dll")
     if os.path.isfile(dll):
         return dll
-    with urllib.request.urlopen(urllib.request.Request((plat_linux.core_url() if LINUX else CORE_URL).format(core), headers={"User-Agent": UA}), timeout=120) as response:
+    with urllib.request.urlopen(urllib.request.Request(CORE_URL.format(core), headers={"User-Agent": UA}), timeout=120) as response:
         if not response.geturl().startswith("https://buildbot.libretro.com/"):
             raise ValueError("The core download went somewhere other than libretro's build server")
         buffer = io.BytesIO()
@@ -2054,10 +2009,10 @@ def install_core(retroarch, core):
         data = buffer.getvalue()
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            body = z.read(f"{core}_libretro{'.so' if LINUX else CORE_EXT}")  # that one file, at the top: nothing else in the zip is used
+            body = z.read(f"{core}_libretro.dll")  # that one file, at the top: nothing else in the zip is used
     except (zipfile.BadZipFile, KeyError):
         raise ValueError(f"The {core} core download was damaged. Try again.")
-    if LINUX and body[:4] != b"\x7fELF" or WIN and body[:2] != b"MZ" or MAC and body[:4] not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
+    if body[:2] != b"MZ":
         raise ValueError(f"The {core} core download isn't a program for this computer")
     job_progress("Setting up")
     os.makedirs(os.path.dirname(dll), exist_ok=True)
@@ -2288,7 +2243,7 @@ def protected_winget():
 def emu_location(package_id):
     """C:\\Ultra-Front-End\\Emulators\\<emulator> for an emulator's winget package (RetroArch's included), else "". Made
     from the app's own tables and fixed folder, never from a request. Installers that ignore it go to their usual place."""
-    if not WIN or package_id in WINGET_ARGS or package_id in FIXED_ARGS:
+    if package_id in WINGET_ARGS or package_id in FIXED_ARGS:
         return ""
     names = {p[1]: p[0] for p in EMU_INSTALL.values() if p and p[1]}
     names["Libretro.RetroArch"] = "RetroArch"
@@ -2323,7 +2278,7 @@ def broker_alive():
 
 def start_broker():
     """Windows' prompt, once, for the elevated install helper. False if it can't be used (then installers ask as usual)."""
-    if not WIN or broker_alive():
+    if broker_alive():
         return broker_alive()
     if time.time() - BROKER["declined"] < 600 or ADMINISTRATORS not in token_groups():
         return False
@@ -2495,16 +2450,8 @@ def install_emulator(system):
         raise ValueError("An emulator installation is already running")
     try:
         source = package[1]
-        if source == "mac":  # from the emulator's own project, into ~/Applications
-            cfg = connect_emulator(package, install_mac_app(package[0]))
-        elif source.startswith("flatpak:"):  # Linux: from Flathub, for this user
-            cfg = connect_emulator(package, flatpak_emulator(source.split(":", 1)[1]))
-        elif source.startswith("retroarch:"):  # RetroArch once, then this console's core into its cores folder
+        if source.startswith("retroarch:"):  # RetroArch once, then this console's core into its cores folder
             ra = find_emulators(keep_retroarch=True).get("_retroarch")
-            if not ra and LINUX:
-                ra = flatpak_emulator("org.libretro.RetroArch")
-            if not ra and MAC:
-                raise ValueError("Download RetroArch from retroarch.com into Applications first, then try again")
             if not ra:
                 winget_install("Libretro.RetroArch", "RetroArch")
                 ra = find_emulators(keep_retroarch=True).get("_retroarch")
@@ -2534,80 +2481,9 @@ def system_info(name):
     return next(({"system": s, "thumbs": t, "exts": e.split(), "cores": c} for _, s, t, e, c in SYSTEMS if s == name), None)
 
 
-EMU_FIND_MAC = {"DOS": ["dosbox*.app"], "Saturn": ["ymir*.app"], "C64": ["vice*.app"], "VIC-20": ["vice*.app"], "N-Gage": ["eka2l1*.app"],
-                "ColecoVision": ["openmsx*.app"], "MSX": ["openmsx*.app"], "PS5": ["kyty*.app"], "N64": ["ares.app"],
-                "Switch 2": ["eglantine*.app"]}  # Mac app names that differ from the Windows exe's
-BREW_BIN = ("/opt/homebrew/bin", "/usr/local/bin")  # Homebrew's command-line emulators (mame, mednafen, atari800...)
-
-
-def find_emulators_mac():
-    """Known emulators installed as Mac apps (Dolphin.app, PCSX2.app, RetroArch.app...), or as Homebrew commands."""
-    import fnmatch
-    home, found = os.path.expanduser("~"), {}
-    for root in ("/Applications", os.path.join(home, "Applications"), os.path.join(home, "Emulators")):  # (not Downloads or the Desktop: slow, and apps belong in Applications)
-        if not os.path.isdir(root):
-            continue
-        base = root.rstrip("/").count(os.sep)
-        for dirpath, dirs, _ in os.walk(root):
-            apps = [d for d in dirs if d.lower().endswith(".app")]
-            dirs[:] = [] if dirpath.count(os.sep) - base >= 2 else [d for d in dirs if not d.lower().endswith(".app")]
-            for a in sorted(apps, key=str.lower):
-                al = a.lower()
-                for platform, pats in EMU_FIND.items():
-                    pats = [p.replace(".exe", ".app") for p in pats] + EMU_FIND_MAC.get(platform, [])
-                    if platform not in found and any(fnmatch.fnmatch(al, p) for p in pats):
-                        found[platform] = os.path.join(dirpath, a)
-                if al == "retroarch.app":
-                    found.setdefault("_retroarch", os.path.join(dirpath, a))
-    for platform, pats in EMU_FIND.items():
-        if platform in found:
-            continue
-        for d in BREW_BIN:
-            names = os.listdir(d) if os.path.isdir(d) else []
-            hit = next((n for n in sorted(names) for p in pats if fnmatch.fnmatch(n.lower(), p.lower().replace(".exe", ""))), None)
-            if hit:
-                found[platform] = os.path.join(d, hit)
-                break
-    return found
-
-
-def find_emulators_linux():
-    """Known emulators on Linux: Flathub apps (RetroArch, Dolphin, PCSX2... as Flatpak installs them), AppImages in
-    ~/Applications and the like (where EmuDeck puts them), and programs from the distribution (/usr/bin). Matched by the
-    same names as on Windows (plat_linux.emu_name). A Flatpak wins over the rest: on a Steam Deck that's how most come."""
-    import fnmatch
-    found = {}
-    for name, path in plat_linux.emulator_candidates():
-        if EXE_SKIP.search(name) or re.search(r"[-_](cli|cmd|nogui|room)\b", name):
-            continue
-        for platform, pats in EMU_FIND.items():
-            if platform not in found and any(fnmatch.fnmatch(name, p) for p in pats):
-                found[platform] = path
-        if name.startswith("retroarch"):
-            found.setdefault("_retroarch", path)
-    return found
-
-
-def flatpak_emulator(app_id):
-    """Install a Flathub emulator (if it isn't already) and return the program that starts it."""
-    have = next((os.path.join(d, app_id) for d in plat_linux.FLATPAK_BIN if os.path.exists(os.path.join(d, app_id))), None)
-    if have:
-        return have
-    job_progress("Downloading", percent=0, force=True)
-    return plat_linux.flatpak_install(app_id, lambda p: job_progress("Downloading", percent=p))
-
-
 def find_emulators(keep_retroarch=False):
     """Look in the usual install places for known emulators. Returns {platform: exe path} (and RetroArch as "_retroarch")."""
     import fnmatch
-    if POSIX:
-        found = find_emulators_mac() if MAC else find_emulators_linux()
-        ra = found.pop("_retroarch", None)
-        for name in ROM_FOLDERS if ra else []:
-            info = system_info(name)
-            if name not in found and info and info["cores"] and emulator_args(ra, info["cores"])[1:2] == ["-L"]:
-                found[name] = ra
-        return found
     home = os.path.expanduser("~")
     roots = [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"), os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""),
              os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages"),
@@ -2675,12 +2551,10 @@ RA_BIOS = {"3DO", "Pokemon Mini"}  # RetroArch systems whose core reads its BIOS
 
 
 def emulator_args(emu, cores, system=None):
-    name = plat_linux.emu_name(emu) if LINUX else os.path.basename(emu).lower()  # (on Linux a Flatpak's id or an AppImage, by its Windows name)
+    name = os.path.basename(emu).lower()
     if "retroarch" in name:
         for core in cores:
-            dll = (os.path.expanduser(f"~/Library/Application Support/RetroArch/cores/{core}_libretro.dylib") if MAC
-                   else plat_linux.retroarch_core(emu, core) or "" if LINUX
-                   else os.path.join(os.path.dirname(emu), "cores", f"{core}_libretro.dll"))
+            dll = os.path.join(os.path.dirname(emu), "cores", f"{core}_libretro.dll")
             if os.path.isfile(dll):
                 return ["-f", "-L", dll, *(["--appendconfig", "{bioscfg}"] if system in RA_BIOS else []), "{rom}"]
         return ["-f", "{rom}"]
@@ -2691,19 +2565,6 @@ def emulator_args(emu, cores, system=None):
         if re.search(pat, name):
             return list(args)
     return ["{rom}"]
-
-
-def best_app(folder):
-    """A Mac game in a folder: the .app named most like the folder, else the shallowest (an .app is a folder: not looked inside)."""
-    apps, base = [], folder.rstrip("/").count(os.sep)
-    for dirpath, dirs, _ in os.walk(folder):
-        found = [d for d in dirs if d.lower().endswith(".app")]
-        apps += [os.path.join(dirpath, d) for d in found]
-        dirs[:] = [] if dirpath.count(os.sep) - base >= 2 else [d for d in dirs if d not in found]
-    if not apps:
-        return None
-    want = norm(os.path.basename(folder))
-    return max(apps, key=lambda p: (bool(want) and (want in norm(os.path.basename(p)) or norm(os.path.splitext(os.path.basename(p))[0]) in want), -p.count(os.sep)))
 
 
 def best_exe(folder, exts=(".exe",)):
@@ -2730,37 +2591,6 @@ def file_size(p):
         return os.path.getsize(p)
     except OSError:
         return 0
-
-
-LINUX_SKIP = re.compile(r"\.(so(\.\d+)*|dll|exe|txt|md|json|ini|cfg|py|pyc)$|^(lib|uninstall|crash)", re.I)
-
-
-def linux_program(path):
-    """Whether a file is a program a game starts from on Linux: an AppImage, a start script or a native program (ELF)."""
-    name = os.path.basename(path)
-    if not os.access(path, os.X_OK) or LINUX_SKIP.search(name) or EXE_SKIP.search(name):
-        return False
-    if name.lower().endswith((".appimage", ".sh", ".x86_64", ".x86", ".aarch64", ".arm64")):
-        return True
-    try:
-        with open(path, "rb") as f:
-            return f.read(4) == b"\x7fELF"
-    except OSError:
-        return False
-
-
-def best_linux_program(folder):
-    """A native game in a folder: a program named like the folder first (GOG's start.sh counts), then the shallowest, then the biggest."""
-    found, base = [], folder.rstrip("/").count(os.sep)
-    for dirpath, dirs, files in os.walk(folder):
-        if dirpath.count(os.sep) - base >= 3:
-            dirs[:] = []
-        found += [p for p in (os.path.join(dirpath, f) for f in files) if linux_program(p)]
-    if not found:
-        return None
-    want = norm(os.path.basename(folder))
-    return max(found, key=lambda p: (os.path.basename(p) == "start.sh", bool(want) and (norm(os.path.splitext(os.path.basename(p))[0]) in want
-                                     or want in norm(os.path.basename(p))), -p.count(os.sep), os.path.getsize(p)))
 
 
 def online_cover(title):
@@ -3040,7 +2870,7 @@ def shortcut_targets(paths):
             return None
     todo = [p for p in paths if stamp(p) is not None and (p, stamp(p)) not in LNK_CACHE]
     batches = []
-    for p in todo if WIN else []:  # the paths travel on PowerShell's command line (32,767 characters at most): batched by length
+    for p in todo:  # the paths travel on PowerShell's command line (32,767 characters at most): batched by length
         if not batches or len(json.dumps(batches[-1] + [p])) > 6000:
             batches.append([])
         batches[-1].append(p)
@@ -3126,7 +2956,7 @@ def shortcut_games(folder, group, cfg):
 def scan_library(lib, cfg):
     path, kind = lib["path"], lib["type"]
     if kind == "game":
-        if not (os.path.isfile(path) or MAC and path.rstrip("/").endswith(".app") and os.path.isdir(path)):
+        if not os.path.isfile(path):
             return []
         title = lib.get("title") or ""
         if not title or GENERIC_DIRS.fullmatch(title) or SHELF_DIRS.fullmatch(title):  # a name kept from before folders like Retail were skipped
@@ -3144,24 +2974,6 @@ def scan_library(lib, cfg):
         return [folder_game(lib.get("title") or os.path.basename(path.rstrip("\\/")) or path, path, lib["name"])]
     if not os.path.isdir(path):
         raise FileNotFoundError(f"{path} isn't available")
-    if kind == "pc" and MAC:
-        games = []
-        for sub in sorted(os.listdir(path)):
-            full = os.path.join(path, sub)
-            app = full if sub.lower().endswith(".app") else os.path.isdir(full) and best_app(full)
-            if app:
-                games.append(exe_game(clean_title(os.path.splitext(sub)[0] if sub.lower().endswith(".app") else sub), app, lib["name"], cfg,
-                                      None if app == full else full))
-        return games
-    if kind == "pc" and LINUX:  # a folder of native games: each in its own folder, or an AppImage on its own
-        games = []
-        for sub in sorted(os.listdir(path)):
-            full = os.path.join(path, sub)
-            prog = full if os.path.isfile(full) and linux_program(full) else os.path.isdir(full) and best_linux_program(full)
-            if prog:
-                games.append(exe_game(clean_title(re.sub(r"(?i)[-_.]?(x86_64|amd64|aarch64|x64|linux)?\.appimage$", "", sub) if prog == full else sub),
-                                      prog, lib["name"], cfg, None if prog == full else full))
-        return games
     if kind == "pc":
         games = []
         for sub in sorted(os.listdir(path)):
@@ -3172,8 +2984,8 @@ def scan_library(lib, cfg):
             exe = os.path.isdir(full) and best_exe(full)
             if exe:
                 games.append(exe_game(clean_title(sub), exe, lib["name"], cfg, full))
-        if WIN:  # and the shortcuts in it: a folder of shortcuts is a common way to keep games together
-            games += shortcut_games(path, lib["name"], cfg)
+        # and the shortcuts in it: a folder of shortcuts is a common way to keep games together
+        games += shortcut_games(path, lib["name"], cfg)
         return games
     # ROM folder
     known = (system_info(lib.get("system") or lib["name"]) or {}).get("exts") or []  # types added since the library was saved
@@ -5417,9 +5229,8 @@ def scan_all():
         add("Steam account", lambda: scan_steam_account(accounts["steam"]))
     if cfg["steamLocal"]:
         add("Steam (installed)", scan_steam_local)
-    if WIN:
-        add("Cloud", lambda: scan_cloud(cfg))
-    if WIN and any(cfg.get(p + "Local", True) for p in SERVICE_SCANS):
+    add("Cloud", lambda: scan_cloud(cfg))
+    if any(cfg.get(p + "Local", True) for p in SERVICE_SCANS):
         try:
             programs = installed_programs()
         except Exception as e:
@@ -5583,8 +5394,6 @@ def folder_snapshot():
 def in_use(path):
     """True while another program has the file open, e.g. it's still being copied in. Windows doesn't always show a
     copied file's size growing in the folder listing, so the listing alone can't tell when a copy is done."""
-    if os.name != "nt":
-        return False
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateFileW.restype = ctypes.c_void_p
@@ -5649,15 +5458,14 @@ def public_games():
 # Still (a screenshot/recording app) keeps every capture in its library. A play session runs from launch until the
 # game's process exits (or, for Steam/Epic links, until the frontend is back in front); any Still capture taken during
 # one belongs to that game, whether it came from the controller shortcut below or from Still's own keyboard shortcuts.
-STILL_LIB = (os.path.expanduser("~/Library/Application Support/app.still.desktop/Library") if MAC
-             else os.path.join(os.environ.get("APPDATA", ""), "app.still.desktop", "Library"))
+STILL_LIB = os.path.join(os.environ.get("APPDATA", ""), "app.still.desktop", "Library")
 SESSION_LOCK = threading.Lock()
 ALBUM_THUMBS = os.path.join(DATA, "album-thumbs")
 VIDEO_EXT = (".mp4", ".webm", ".mov", ".mkv", ".gif")
 
 
 def still_exe():
-    p = program("/Applications/Still.app") if MAC else os.path.join(os.environ.get("LOCALAPPDATA", ""), "Still", "still.exe")
+    p = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Still", "still.exe")
     return p if os.path.isfile(p) else None
 
 
@@ -5666,7 +5474,7 @@ DND_BEFORE = [None]  # Do not disturb as it was before a game turned it on (Sett
 
 def dnd_for_game(playing):
     """Notification pop-ups off while a game runs, and back as they were after, when that's switched on."""
-    if not WIN or not config().get("dndWhilePlaying", False):
+    if not config().get("dndWhilePlaying", False):
         return
     try:
         if DND_BEFORE[0] is None:  # kept on disk too: a helper restarted mid-game still puts it back
@@ -5685,8 +5493,6 @@ def dnd_for_game(playing):
 
 def booted_at():
     """When Windows last started (a game can't have run across a restart)."""
-    if not WIN:
-        return 0
     import ctypes
     ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
     return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000
@@ -5894,8 +5700,6 @@ def add_capture(entry):
 
 def take_capture(mode):
     """The frontend's own screenshots and video, kept in data/captures. Nothing here touches Still or any other capture tool."""
-    if POSIX:
-        return None  # screenshots and recording from the in-game menu: not on a Mac yet
     session = open_session()
     if not session:
         return
@@ -6000,7 +5804,7 @@ def speaker_audio(path, stop, info):
 
 def start_recording(game):
     ffmpeg = ffmpeg_path()
-    if not ffmpeg and WIN:  # the first time: the recorder is fetched (Settings › General shows it), and the next press records
+    if not ffmpeg:  # the first time: the recorder is fetched (Settings › General shows it), and the next press records
         queue_extra("recorder")
         return
     encoder = video_encoder(ffmpeg) if ffmpeg else None
@@ -6076,10 +5880,6 @@ def stop_recording():
 
 def recycle(path):
     """To the Recycle Bin, so anything deleted from the album can be brought back."""
-    if MAC:
-        return trash_mac(path)
-    if LINUX:
-        return plat_linux.trash(path)
     import ctypes
     import ctypes.wintypes as W
 
@@ -6132,7 +5932,7 @@ def album():
         s = next((s for s in reversed(sessions) if s["start"] - 2 <= t <= (s.get("end") or now) + 2), None)
         if not s:
             continue  # taken outside a game (desktop screenshots stay in Still only)
-        if WIN and not in_focus(t):
+        if not in_focus(t):
             continue  # a game was open, but something else was in front
         g = STATE["byId"].get(s["game"]) or {}
         video = e.get("kind") != "screenshot" or e["fileName"].lower().endswith(VIDEO_EXT)
@@ -6514,8 +6314,6 @@ XINPUT_START, XINPUT_BACK, XINPUT_LB, XINPUT_RB, XINPUT_GUIDE = 0x0010, 0x0020, 
 
 
 def frontend_exe():
-    if LINUX and plat_linux.appimage():
-        return plat_linux.appimage()  # the program inside it lives only while it runs
     return sys.executable if getattr(sys, "frozen", False) else os.path.join(ROOT, "Game Frontend.exe")
 
 
@@ -6532,7 +6330,7 @@ def startup_command(mode):
 def autostart_copy():
     """Only the copy that's really used writes the sign-in entry: not a source run, a build in the project folder or a
     test copy on another port, which would take the entry from it."""
-    return (WIN or POSIX) and getattr(sys, "frozen", False) and not os.path.isdir(os.path.join(ROOT, ".git")) and PORT == 8137
+    return getattr(sys, "frozen", False) and not os.path.isdir(os.path.join(ROOT, ".git")) and PORT == 8137
 
 
 SETUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UltraFrontEnd"  # Settings > Apps entry (setup_ui.py)
@@ -6560,10 +6358,6 @@ def message_box(text, flags):
 def set_autostart(mode):
     if not autostart_copy():
         return
-    if MAC:
-        return set_autostart_mac(mode)
-    if LINUX:  # like a Mac: no tray or background helper, so "open at sign-in" opens the window (the desktop's autostart folder)
-        return plat_linux.set_autostart(frontend_exe() if mode == "open" else None)
     import winreg
     command = startup_command(mode)
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
@@ -6586,8 +6380,6 @@ SDL_KEEP = "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS"
 def keep_on_screen(on):
     """Set or clear SDL's switch in the Windows account's environment (HKCU\\Environment), and tell Windows, so programs
     started from now on get it. Leaves a value someone set to something else alone. Returns True if it changed."""
-    if not WIN:
-        return False
     import ctypes
     import winreg
     try:
@@ -6612,7 +6404,7 @@ def keep_on_screen(on):
 def sync_keep_on_screen():
     """At start: the account's setting follows Settings (on unless turned off). Not before the setup guide has shown the
     choice: until then the PC is left as it is (finishing setup applies it, skipped or not)."""
-    if WIN and getattr(sys, "frozen", False) and "--port" not in sys.argv and profile().get("setupDone"):
+    if getattr(sys, "frozen", False) and "--port" not in sys.argv and profile().get("setupDone"):
         keep_on_screen(config().get("keepOnScreen", True))
 
 
@@ -6666,8 +6458,6 @@ def sync_autostart():
     """Keep the sign-in entry pointing at this exe, wherever it has been moved since, once setup has been through it."""
     if not autostart_copy() or not profile().get("setupDone"):
         return
-    if POSIX:
-        return set_autostart(config().get("startup"))
     import winreg
     mode = config().get("startup")
     try:
@@ -6685,8 +6475,6 @@ SEEN_PIDS = {}  # that process' pid -> {every descendant seen: when it started},
 
 def process_birth(pid):
     """When this process started, or 0 if it has gone. Windows reuses pids, so a pid alone doesn't say it is still the same program."""
-    if POSIX:
-        return PLAT.process_birth(pid)
     import ctypes
     k32 = ctypes.WinDLL("kernel32")
     k32.OpenProcess.restype = ctypes.c_void_p
@@ -6706,8 +6494,6 @@ def process_birth(pid):
 
 def process_tree(pid):
     """The launched process and its descendants that are still running (launchers hand over to the game itself)."""
-    if POSIX:
-        return PLAT.process_tree(pid)
     import ctypes
     import ctypes.wintypes as W
 
@@ -6800,15 +6586,13 @@ def spawn_done(job, pid, error=""):
 
 def spawn(cmd, cwd, window=True, console=False):
     window = window and not re.search(r"azahar", os.path.basename(cmd[0]), re.I)  # it freezes at start under Steam's overlay
-    proc = spawn_via_window(cmd, cwd, console) if WIN and window else None
+    proc = spawn_via_window(cmd, cwd, console) if window else None
     return proc or local_spawn(cmd, cwd, console)
 
 
 def console_program(path):
     """A game that runs in a console window (a .bat or .cmd, or a console program such as a roguelike): it starts with
     its console showing. Every other child of the helper starts without one, so no console flashes over the screen."""
-    if not WIN:
-        return False
     if path.lower().endswith((".bat", ".cmd")):
         return True
     try:
@@ -6824,9 +6608,7 @@ def local_spawn(cmd, cwd, console=False):
     """Start a game. The packaged exe's unpack folder is on its DLL search path and children inherit it, so an emulator would
     load our vcruntime140.dll instead of the system's (RPCS3 refuses to run on it): clear that for the moment of starting."""
     bundle = getattr(sys, "_MEIPASS", None)
-    if POSIX:
-        return subprocess.Popen(cmd, cwd=cwd, env=PLAT.child_env() if bundle else None)
-    if not (WIN and bundle):
+    if not bundle:
         return start_program(cmd, cwd, console=console)
     import ctypes
     # nor where it was unpacked: Steam started from here would hand that on to the frontend it launches, which would then run
@@ -6849,7 +6631,7 @@ def start_program(cmd, cwd, env=None, console=False):
     try:
         return subprocess.Popen(cmd, cwd=cwd, env=env, **({"creationflags": 0x10} if console else {}))  # CREATE_NEW_CONSOLE
     except OSError as e:
-        if not WIN or getattr(e, "winerror", 0) != 740:
+        if getattr(e, "winerror", 0) != 740:
             raise
     return run_as_admin(cmd, cwd)
 
@@ -6886,8 +6668,6 @@ def exe_processes(path):
 
 def folder_processes(folder):
     """Running programs whose exe lives in this folder or below it."""
-    if POSIX:
-        return PLAT.folder_processes(folder)
     import ctypes
     import ctypes.wintypes as W
     k32 = ctypes.windll.kernel32
@@ -6909,8 +6689,6 @@ def folder_processes(folder):
 
 def game_tree(pid):
     """Everything still running from a launch, following the game after its launcher has exited."""
-    if not WIN and not POSIX:
-        return set()
     seen = SEEN_PIDS.setdefault(pid, {pid: process_birth(pid)})
 
     def follow():
@@ -6954,8 +6732,6 @@ EXITED_EARLY, LAUNCH_CANCEL = set(), set()
 
 def hold_until_fullscreen(game_id, pid, timeout=25):
     """Keep the frontend's launch screen on top, hiding emulator and launcher windows, until the game fills the screen."""
-    if not WIN:
-        return LAUNCHING.discard(game_id)
     import ctypes
     import ctypes.wintypes as W
     user32 = ctypes.windll.user32
@@ -7149,7 +6925,7 @@ ANTI_CHEAT = re.compile(r"easyanticheat|battleye|^beclient|^beservice|vanguard|x
 def paused_games():
     """{game id: [[pid, when it started], ..]}, only processes that are still those ones."""
     kept = {}
-    for game_id, procs in (load(QUICK_PAUSED, {}) if WIN else {}).items():
+    for game_id, procs in load(QUICK_PAUSED, {}).items():
         alive = [[p, born] for p, born in procs if born and process_birth(p) == born]
         if alive:
             kept[game_id] = alive
@@ -7206,7 +6982,7 @@ def game_pids(game_id):
 
 
 def quick_pause(game_id):
-    if not WIN or game_id not in load(QUICK_GAMES, []):
+    if game_id not in load(QUICK_GAMES, []):
         raise ValueError("Turn Quick Resume on for this game first")
     with QUICK_LOCK:
         found = anti_cheat(game_dir(game_id))
@@ -7263,9 +7039,6 @@ def quick_set(game_id, on):
 def running_resume(game_id):
     if quick_wake(game_id):
         session_start(game_id)
-    if POSIX:
-        entry = RUN_NOW.get(game_id)
-        return bool(entry) and PLAT.activate(entry[1])
     import ctypes
     hwnd = (RUN_NOW.get(game_id) or (None, 0))[0]
     if hwnd:
@@ -7277,11 +7050,6 @@ def running_resume(game_id):
 
 def running_close(game_id):
     quick_wake(game_id)
-    if POSIX:
-        entry = RUN_NOW.pop(game_id, None)
-        if entry:
-            PLAT.kill_tree(entry[1])
-        return session_end(game_id)
     entry = RUN_NOW.pop(game_id, None)
     if entry:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(entry[1])], capture_output=True)
@@ -7350,8 +7118,6 @@ def hold_steam_launch(game_id, timeout=30):
 
 def take_foreground(hwnd):
     """Windows refuses the foreground to a background program, unless it shares input with the window that has it."""
-    if POSIX:
-        return PLAT.activate(hwnd)  # on a Mac the 'window' is the program's pid
     import ctypes
     user32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -7370,8 +7136,6 @@ def take_foreground(hwnd):
 def behind_game(frontend, game):
     """Put the frontend's window just under the game's, now and again a moment later: dropping topmost lifts a window above
     every normal one, and some games make their real window after the first, so the game could end up underneath."""
-    if POSIX:
-        return
     import ctypes
     user32 = ctypes.windll.user32
     user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
@@ -7386,10 +7150,6 @@ def focus_process(pid, timeout=120):
     """Bring the launched game's window to the front once it exists. The helper runs in the background (the tray), and
     Windows won't let a background process' children take the foreground by themselves, so a game would open behind the
     fullscreen frontend. Keeps watching a few seconds after the first window for launchers that hand over to the game."""
-    if POSIX:
-        return focus_process_mac(pid, timeout)
-    if not WIN:
-        return
     import ctypes
     import ctypes.wintypes as W
     user32 = ctypes.windll.user32
@@ -7499,7 +7259,7 @@ def hud_items():
 
 
 def hud_start():
-    if not (WIN and not MAC and not SERVICE and getattr(sys, "frozen", False) and open_session() and hud_items()):
+    if not (getattr(sys, "frozen", False) and open_session() and hud_items()):
         return
     with HUD_LOCK:
         if not hud_alive():
@@ -7555,7 +7315,7 @@ def overlay_process(warm):
 def warm_overlay():
     """Made ahead while the game is still starting (so no window of ours appears once it's playing): opening the menu
     is then only the slide."""
-    if WIN and not MAC and not SERVICE and getattr(sys, "frozen", False) and open_session() and not overlay_alive():
+    if getattr(sys, "frozen", False) and open_session() and not overlay_alive():
         overlay_process(warm=True)
 
 
@@ -7572,8 +7332,6 @@ def overlay_wake(want, timeout=25):
 
 def fullscreen_process():
     """The process of the foreground window, if that window has no title bar and covers the whole screen."""
-    if POSIX:
-        return PLAT.fullscreen_pid()
     import ctypes
     import ctypes.wintypes as W
     user32 = ctypes.windll.user32
@@ -7591,8 +7349,6 @@ def fullscreen_process():
 
 def toggle_overlay():
     """View + Start: open the overlay over the game being played, close it again, or just open the frontend if no game is."""
-    if POSIX or SERVICE:
-        return open_frontend()  # no in-game menu window on a Mac yet, or in the service: the frontend's own Quick Access instead
     if overlay_open():  # the overlay slides itself out, then resumes; closed here if it doesn't within a few seconds
         proc = OVERLAY["proc"]
         pad_emit("dismiss", "helper")
@@ -7637,8 +7393,6 @@ def state_keys(game_id, table=None):
 
 def game_in_front(pids):
     """Make sure a save key would reach the game, which hands it the focus: the overlay holds it while it's up."""
-    if POSIX:
-        return PLAT.activate(pids[0]) if pids else False
     import ctypes
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -7668,8 +7422,6 @@ def game_in_front(pids):
 
 
 def press_keys(keys):
-    if POSIX:
-        return None  # sending keys to another app needs macOS' Accessibility permission: not yet
     import ctypes
     user32 = ctypes.windll.user32
     # The modifier goes down well before the key: Dolphin takes F1 alone as Load, and one press with both at once does Save and Load.
@@ -7754,9 +7506,9 @@ def overlay_state(tip=False):
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", "Game"), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode() if hud_installed() else None, "savestate": bool(state_keys(OVERLAY["game"])),
-            "pause": bool(WIN and OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
+            "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None,
-            **({"tip": overlay_tip(g.get("title", "This game"))} if tip and WIN else {})}
+            **({"tip": overlay_tip(g.get("title", "This game"))} if tip else {})}
 
 
 MEDIA_KEYS = {"media-prev": 0xB1, "media-play": 0xB3, "media-next": 0xB0}  # VK_MEDIA_PREV_TRACK, _PLAY_PAUSE, _NEXT_TRACK
@@ -7765,7 +7517,7 @@ MEDIA_KEYS = {"media-prev": 0xB1, "media-play": 0xB3, "media-next": 0xB0}  # VK_
 def bring_back_game(pids):
     """The game's main window to the front, restored if it minimized itself: the biggest window of the game's processes,
     or a minimized one (which focus_process doesn't see). True if there was one."""
-    if not WIN or not pids:
+    if not pids:
         return False
     import ctypes
     import ctypes.wintypes as W
@@ -7879,8 +7631,6 @@ def steam_shortcut_id(running=True):
 def black_cover(timeout=12):
     """A black screen while Steam starts the frontend, hiding Steam's launching popup. It lifts once the frontend's window
     is up, whose intro starts on black too. A plain Windows window, so it's there at once, and it can never outlast timeout."""
-    if POSIX:
-        return
     import ctypes
     import ctypes.wintypes as W
 
@@ -7927,8 +7677,6 @@ def black_cover(timeout=12):
 
 def process_image(pid):
     """The exe a process runs, or "" if it can't be read."""
-    if POSIX:
-        return PLAT.process_image(pid)
     import ctypes
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p
@@ -7958,8 +7706,6 @@ BROWSER_HOME = "https://www.google.com"
 
 def open_browser(url=BROWSER_HOME):
     """The PC's own default web browser (at url), with the controller as its mouse (browser.launcher_mouse)."""
-    if not WIN:
-        raise ValueError("The browser is for Windows only for now")
     BROWSE.update(on=True, at=time.time())
     os.startfile(url)
     import browser  # (here: it imports this module)
@@ -7969,12 +7715,6 @@ def open_browser(url=BROWSER_HOME):
 def start_alone(args):
     """Start the exe as a program of its own, as if from the desktop: through WMI its parent isn't this process, so Steam
     doesn't count it as part of a window it launched, and it gets a clean environment (its own unpacked copy)."""
-    if POSIX:
-        try:
-            subprocess.Popen([frontend_exe()] + list(args), start_new_session=True, env=PLAT.child_env())
-            return True
-        except OSError:
-            return False
     env = dict(os.environ, UFE_LINE=subprocess.list2cmdline([frontend_exe()] + args), UFE_DIR=ROOT)
     try:
         r = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(START_ALONE.encode("utf-16-le")).decode()],
@@ -8004,8 +7744,6 @@ def own_window(hwnd):
     """Whether a window belongs to this program (the exe, or Python running it from source). Windows' shell keeps windows of
     its own titled like the page (Windows.Internal.Shell.TabProxyWindow, in explorer), and they outlive the frontend's
     window: looked up by title alone, one of those passes for the frontend, which then never opens."""
-    if POSIX:
-        return False
     import ctypes
     pid = ctypes.c_ulong()
     ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
@@ -8016,8 +7754,6 @@ def own_window(hwnd):
 
 def frontend_window(title="Ultra Front End"):
     """The frontend's own top-level window with this exact title, or 0."""
-    if POSIX:
-        return 0
     import ctypes
     user32 = ctypes.windll.user32
     user32.FindWindowExW.restype = ctypes.c_void_p
@@ -8036,11 +7772,6 @@ def frontend_in_front():
     """Whether the frontend (or its in-game menu) is the window in front. While the frontend shows, Windows can report one of
     its shell windows with the same title as the active one (see own_window), so that counts when the frontend's own window
     is what's on screen."""
-    if MAC:
-        return plat_mac.front_pid() == os.getpid()
-    if LINUX:  # where the window manager doesn't say (Game Mode's gamescope, Wayland): in front unless a game is going
-        front = plat_linux.front_pid()
-        return front == os.getpid() if front is not None else not (RUN_NOW or any(game_tree(p.pid) for p in list(RUNNING.values())))
     if time.time() - IN_FRONT[0] < 0.25:
         return IN_FRONT[1]
     import ctypes
@@ -8054,8 +7785,6 @@ def frontend_in_front():
 
 def on_screen(hwnd):
     """Whether this window is the one showing in the middle of the screen (not minimized, nothing over it)."""
-    if POSIX:
-        return False
     if not hwnd:
         return False
     import ctypes
@@ -8071,8 +7800,6 @@ def on_screen(hwnd):
 def raise_window(hwnd, seconds=10):
     """Bring the frontend's own window to the front, restoring it if it was minimized (focus_process looks for a game's biggest
     window, which a minimized one never is). Keeps at it for a few seconds: Steam's own menu can open on the same press."""
-    if POSIX:
-        return PLAT.activate(os.getpid())
     import ctypes
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -8131,8 +7858,6 @@ def open_in_steam(target, title="Steam", timeout=8):
     """Open a steam:// page and bring its window in front of the frontend. The helper isn't the program in front, so Windows
     opens Steam's window behind the fullscreen frontend, and pressing A seemed to do nothing. title: the window wanted (a
     friend's name for a chat; Steam's main window is called Steam). A window that wasn't there before wins: Steam made it for this."""
-    if not WIN:
-        return open_target(target)
     import ctypes
     user32 = ctypes.WinDLL("user32")  # its own copy: these argtypes stay here
     user32.IsIconic.argtypes = [ctypes.c_void_p]
@@ -8165,44 +7890,8 @@ def open_in_steam(target, title="Steam", timeout=8):
     threading.Thread(target=run, daemon=True).start()
 
 
-BROWSER_URL = "https://ultrafrontend.app/?launch"
-
-
-def open_in_browser():
-    """The service's screen: ultrafrontend.app in a full-screen browser window of its own (Edge's app window: no tabs or
-    address bar), which opens the app from this PC straight away. One that's already open is brought to the front."""
-    hwnd = browser_window()
-    if hwnd:
-        return raise_window(hwnd)
-    if time.time() - OPENING[0] <= 8:  # its window takes a moment: a double-click asks twice
-        return
-    OPENING[0] = time.time()
-    edge = next((p for p in (os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe")
-                             for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) if os.path.isfile(p)), None)
-    try:
-        if edge:
-            proc = subprocess.Popen([edge, "--app=" + BROWSER_URL, "--start-fullscreen"], env=fresh_env(), close_fds=True)
-            return focus_process(proc.pid, timeout=15)
-    except OSError:
-        pass
-    open_target(BROWSER_URL)  # no Edge: the default browser
-
-
-def browser_window():
-    """The browser window showing the app (the site names its page "Ultra Front End" while it shows it), or 0."""
-    import ctypes
-    user32 = ctypes.windll.user32
-    user32.FindWindowW.restype = ctypes.c_void_p
-    user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
-    return user32.FindWindowW(None, "Ultra Front End") or 0
-
-
 def open_frontend():
     """The Xbox button: bring the frontend's window to the front, or open it."""
-    if SERVICE and WIN:
-        return open_in_browser()
-    if POSIX:
-        return PLAT.activate(os.getpid())  # the window lives in this process
     import ctypes
     user32 = ctypes.windll.user32
     hwnd = frontend_window()
@@ -8241,20 +7930,6 @@ def open_frontend():
 PAD_BUTTONS = {0x1000: "ok", 0x2000: "back", 0x4000: "alt", 0x8000: "options", 0x0010: "options", 0x0100: "prevTab", 0x0200: "nextTab"}  # Start, like Y: the game's menu
 PAD_DIRS = {"up": 0x0001, "down": 0x0002, "left": 0x0004, "right": 0x0008}
 PAD = {"seq": 0, "events": [], "cond": threading.Condition(), "pads": 0, "seen": 0.0, "last": {}}
-# ---------- Wallpaper Engine: the frontend as the desktop's wallpaper ----------
-# Wallpaper Engine shows the page (http://127.0.0.1:8137/?wallpaper=1) behind the desktop icons, but gives it no controller
-# and no keyboard. While the desktop is the window in front and a wallpaper page has checked in lately, the helper reads
-# both itself and sends each press marked for the desktop: only the wallpaper acts on those, never the frontend's window.
-# Nothing is read from the keyboard while any other window is in front, or with no wallpaper showing.
-WALLPAPER = {"seen": 0.0, "desk": 0.0, "fronts": []}  # (desk, fronts: when the desktop was last in front, and the windows seen in front, for /api/wallpaper)
-DESK = [False]  # the desktop is in front and a wallpaper is showing (watch_controller keeps it up to date)
-# Never from a wallpaper, whatever reaches it: shutting down, restarting or sleeping the PC, quitting, closing a game,
-# and (by their names, in do_POST) anything that removes or deletes
-WALLPAPER_NEVER = {"/api/system", "/api/quit", "/api/uninstall", "/api/running/close", "/api/album/delete"}
-
-
-def wallpaper_live():
-    return time.time() - WALLPAPER["seen"] < 15
 XSTATE = {}  # XInput slot: (when, buttons, lt, rt, lx, ly, rx, ry), the latest of each pad, for the controller tester
 
 
@@ -8271,8 +7946,7 @@ def pad_emit(action, src="xinput"):
             return
         PAD["last"][action] = now
         PAD["seq"] += 1
-        desk = DESK[0] and src in ("xinput", "helper", "steam")  # (a press on the desktop: the wallpaper's)
-        PAD["events"] = (PAD["events"] + [(PAD["seq"], action, overlay_open(), desk)])[-50:]  # each press goes to the overlay or the frontend, never both
+        PAD["events"] = (PAD["events"] + [(PAD["seq"], action, overlay_open())])[-50:]  # each press goes to the overlay or the frontend, never both
         PAD["cond"].notify_all()
 
 
@@ -8282,154 +7956,7 @@ def pad_wait(after, overlay=False, timeout=20):
         if after > PAD["seq"]:  # the page just opened, or the helper restarted: catch up without replaying old presses
             return {"seq": PAD["seq"], "actions": [], "pads": PAD["pads"]}
         PAD["cond"].wait_for(lambda: PAD["seq"] > after, timeout=timeout)
-        mine = [(a, d) for n, a, o, d in PAD["events"] if n > after and o == overlay]
-        return {"seq": PAD["seq"], "actions": [a for a, d in mine], "desk": [d for a, d in mine], "pads": PAD["pads"]}
-
-
-DESKTOP_WINDOWS = ("Progman", "WorkerW")  # the desktop's own windows (Wallpaper Engine's wallpaper sits in a WorkerW)
-DESK_API = []
-
-
-def desktop_in_front(user32):
-    """The desktop is in front: Windows says the desktop (or, as it does once you click a Wallpaper Engine wallpaper, no
-    window at all) is in front, and the pointer is over the desktop too, not over a window or the taskbar. Both together,
-    so a moment between windows (Alt+Tab) doesn't count."""
-    import ctypes
-    import ctypes.wintypes as W
-    if not DESK_API:  # its own prototypes, with full-width window handles, leaving user32's for the rest of the helper
-        DESK_API.extend([ctypes.WINFUNCTYPE(W.HWND)(("GetForegroundWindow", ctypes.windll.user32)),
-                         ctypes.WINFUNCTYPE(W.HWND, W.POINT)(("WindowFromPoint", ctypes.windll.user32)),
-                         ctypes.WINFUNCTYPE(W.HWND, W.HWND, ctypes.c_uint)(("GetAncestor", ctypes.windll.user32)),
-                         ctypes.WINFUNCTYPE(ctypes.c_int, W.HWND, ctypes.c_wchar_p, ctypes.c_int)(("GetClassNameW", ctypes.windll.user32)),
-                         ctypes.WINFUNCTYPE(W.BOOL, ctypes.POINTER(W.POINT))(("GetCursorPos", ctypes.windll.user32))])
-    foreground, from_point, ancestor, class_name, cursor = DESK_API
-
-    def kind(hwnd):
-        if not hwnd:
-            return ""
-        name = ctypes.create_unicode_buffer(64)
-        class_name(hwnd, name, 64)
-        return name.value
-    front = kind(foreground())
-    pt = W.POINT()
-    under = kind(ancestor(from_point(pt), 2)) if cursor(ctypes.byref(pt)) else ""  # GA_ROOT: the top window under the pointer
-    seen = f"{front or '(none)'} / pointer over {under or '(none)'}"
-    fronts = WALLPAPER["fronts"]  # the last few seen, for /api/wallpaper
-    if not fronts or fronts[-1] != seen:
-        WALLPAPER["fronts"] = (fronts + [seen])[-8:]
-    desk = (front in DESKTOP_WINDOWS or not front) and under in DESKTOP_WINDOWS
-    if desk:
-        WALLPAPER["desk"] = time.time()
-    return desk
-
-
-# The keys a wallpaper gets: letters, numbers, a little punctuation, and the keys the frontend moves with
-WALL_KEYS = {**{0x41 + i: (chr(97 + i), chr(65 + i)) for i in range(26)},
-             **{0x30 + i: (str(i), ")!@#$%^&*("[i]) for i in range(10)},
-             0x20: (" ", " "), 0xBD: ("-", "_"), 0xBE: (".", ">"), 0xBC: (",", "<"), 0xDE: ("'", '"'), 0xBA: (";", ":"), 0xBF: ("/", "?"),
-             0x08: ("Backspace",) * 2, 0x0D: ("Enter",) * 2, 0x1B: ("Escape",) * 2,
-             0x25: ("ArrowLeft",) * 2, 0x26: ("ArrowUp",) * 2, 0x27: ("ArrowRight",) * 2, 0x28: ("ArrowDown",) * 2}
-
-
-def wallpaper_keys(user32, down):
-    """The keys pressed and let go since the last look, sent to the wallpaper as key:down:<key> and key:up:<key>."""
-    now = {vk for vk in WALL_KEYS if user32.GetAsyncKeyState(vk) & 0x8000}
-    shift = bool(user32.GetAsyncKeyState(0x10) & 0x8000)
-    if user32.GetAsyncKeyState(0x11) & 0x8000 or user32.GetAsyncKeyState(0x12) & 0x8000 or user32.GetAsyncKeyState(0x5B) & 0x8000:
-        return now  # Ctrl, Alt or the Windows key held: a shortcut for Windows, not typing
-    for vk in now - down:
-        pad_emit("key:down:" + WALL_KEYS[vk][shift], "helper")
-    for vk in down - now:
-        pad_emit("key:up:" + WALL_KEYS[vk][0], "helper")
-    return now
-
-
-WHEEL_HOOK = []  # the hook's callback, kept so it isn't freed while Windows still calls it
-
-
-def wallpaper_wheel():
-    """The mouse wheel turned on the desktop, for the wallpaper (Wallpaper Engine passes on clicks, not scrolling): seen by
-    a low-level mouse hook, sent as wheel:up / wheel:down only while the desktop is in front with a wallpaper showing,
-    and every turn still goes on to Windows as it was."""
-    import ctypes
-    import ctypes.wintypes as W
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, W.WPARAM, W.LPARAM)
-
-    class MouseInfo(ctypes.Structure):
-        _fields_ = [("pt", W.POINT), ("mouseData", W.DWORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", ctypes.c_size_t)]
-    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, proc_type, W.HINSTANCE, W.DWORD]
-    user32.SetWindowsHookExW.restype = ctypes.c_void_p
-    user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, W.WPARAM, W.LPARAM]
-    user32.CallNextHookEx.restype = ctypes.c_ssize_t
-    kernel32.GetModuleHandleW.restype = W.HMODULE
-
-    @proc_type
-    def seen(code, wparam, lparam):
-        if code == 0 and wparam == 0x020A and DESK[0]:  # WM_MOUSEWHEEL
-            delta = ctypes.c_short(ctypes.cast(lparam, ctypes.POINTER(MouseInfo)).contents.mouseData >> 16).value
-            if delta:
-                pad_emit("wheel:up" if delta > 0 else "wheel:down", "helper")
-        return user32.CallNextHookEx(None, code, wparam, lparam)
-    WHEEL_HOOK.append(seen)
-    if not user32.SetWindowsHookExW(14, seen, kernel32.GetModuleHandleW(None), 0):  # WH_MOUSE_LL
-        return
-    msg = W.MSG()
-    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:  # a low-level hook is called through this thread's messages
-        pass
-
-
-WALLPAPER_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Ultra Front End</title>
-<style>html,body{margin:0;height:100%;background:#05070d;overflow:hidden}iframe{border:0;width:100%;height:100%;display:none}
-p{position:fixed;inset:auto 0 46%;text-align:center;font:600 2.2vh system-ui,sans-serif;color:#8aa0c0}</style></head>
-<body><iframe id="app" allow="autoplay"></iframe><p id="wait">Waiting for Ultra Front End…</p>
-<script>
-// Ultra Front End as the desktop's wallpaper: its page, once its helper answers (asked again every few seconds until then,
-// so a wallpaper that starts before the helper doesn't stop at an error page)
-const url = 'http://127.0.0.1:8137/';
-async function up() { try { await fetch(url + 'api/ping', { mode: 'no-cors', cache: 'no-store' }); return true; } catch { return false; } }
-async function start() {
-  if (!(await up())) return setTimeout(start, 3000);
-  const f = document.getElementById('app');
-  f.src = url + '?wallpaper=1'; f.style.display = 'block'; document.getElementById('wait').remove();
-  setInterval(async () => { if (!(await up())) location.reload(); }, 15000);  // the helper went away: wait for it again
-}
-start();
-</script></body></html>
-"""
-
-
-def wallpaper_project():
-    """A Wallpaper Engine project for the frontend, in the data folder: its folder, made or brought up to date."""
-    folder = os.path.join(DATA, "wallpaper-engine")
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
-        f.write(WALLPAPER_PAGE)
-    with open(os.path.join(folder, "project.json"), "w", encoding="utf-8") as f:
-        json.dump({"file": "index.html", "title": "Ultra Front End", "type": "web", "description": "Ultra Front End as your desktop. Needs Ultra Front End running (Settings › General › Start with Windows)."}, f, indent=2)
-    icon = os.path.join(APP, "icon.png")
-    if os.path.isfile(icon):
-        shutil.copyfile(icon, os.path.join(folder, "preview.png"))
-    return folder
-
-
-def wallpaper_engine_exe():
-    """Wallpaper Engine's program, in one of Steam's library folders, or None."""
-    sp = steam_path()
-    libs = [sp] if sp else []
-    try:
-        for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"))), "libraryfolders") or {}).values() if sp else []:
-            if isinstance(v, dict) and v.get("path"):
-                libs.append(v["path"])
-    except OSError:
-        pass
-    for lib in libs:
-        for name in ("wallpaper64.exe", "wallpaper32.exe"):
-            exe = os.path.join(lib, "steamapps", "common", "wallpaper_engine", name)
-            if os.path.isfile(exe):
-                return exe
-    return None
+        return {"seq": PAD["seq"], "actions": [a for n, a, o in PAD["events"] if n > after and o == overlay], "pads": PAD["pads"]}
 
 
 def watch_controller():
@@ -8455,21 +7982,13 @@ def watch_controller():
     user32 = ctypes.windll.user32
     held, last_fire, last_fg, last_open, front, repeat, combo, zoom_at = {}, 0.0, 0.0, 0.0, False, {}, {}, 0.0
     trig = {}  # which triggers are down, per pad
-    keys_down, keys_checked, keys_on = set(), 0.0, False
     while True:
-        time.sleep(0.016 if front or DESK[0] else 0.04)
+        time.sleep(0.016 if front else 0.04)
         now = time.time()
         n = user32.GetWindowTextLengthW(user32.GetForegroundWindow())
         title = ctypes.create_unicode_buffer(n + 1)
         user32.GetWindowTextW(user32.GetForegroundWindow(), title, n + 1)
         front = title.value.startswith("Ultra Front End") and frontend_in_front()
-        DESK[0] = not front and wallpaper_live() and desktop_in_front(user32)
-        # The keyboard, for the wallpaper: only if it's switched on (Settings › General › Type on the wallpaper), and only
-        # while the desktop is truly in front (desktop_in_front: Windows and the pointer both say so). Keys Wallpaper Engine
-        # passes on itself are never used: those reached it from other windows and went through to Shut down, 2026-11-11
-        if now - keys_checked > 1:
-            keys_checked, keys_on = now, bool(config().get("wallpaperKeys"))
-        keys_down = wallpaper_keys(user32, keys_down) if DESK[0] and keys_on else set()
         if front and now - last_fg > 2:  # the frontend is in front again: a game started through a link has ended
             last_fg = now
             session = open_session()
@@ -8502,7 +8021,7 @@ def watch_controller():
                 combo[i] = True
             if was & XINPUT_BACK and not b & XINPUT_BACK and not combo.pop(i, False) and front and not overlay_open():
                 pad_emit("system")  # View pressed on its own (not View + a bumper or Start): Quick Access
-            if not (front or overlay_open() or DESK[0]) or b & XINPUT_BACK:  # menus only while the frontend (or the wallpaper, on the desktop) has the screen; View+bumper is the capture combo
+            if not (front or overlay_open()) or b & XINPUT_BACK:  # menus only while the frontend has the screen; View+bumper is the capture combo
                 continue
             for bit, action in PAD_BUTTONS.items():
                 if pressed & bit:
@@ -8557,8 +8076,6 @@ def playing():
 
 def audio_volume(level=None, delta=None, mute=None):
     """The default speakers through Windows' Core Audio. Returns {"volume": 0-100, "muted": bool}. level, delta and mute change it first."""
-    if POSIX:
-        return PLAT.audio_volume(level, delta, mute)
     import ctypes
     from ctypes import wintypes as W
 
@@ -8621,8 +8138,6 @@ def _com():
 
 def sound_outputs():
     """The speakers, headsets and TVs Windows can play through, and which one it uses now: [{"id", "name", "on"}]."""
-    if not WIN:
-        return []
     ctypes, W, guid, call = _com()
 
     class PROPKEY(ctypes.Structure):
@@ -8688,8 +8203,6 @@ def set_sound_output(dev_id):
 
 def xinput_pads():
     """Each connected Xbox-style controller: its slot, battery ("empty", "low", "medium", "full", "wired" or None) and if it's wireless."""
-    if not WIN:
-        return []
     import ctypes
     try:
         xi = ctypes.WinDLL("xinput1_4")
@@ -8826,8 +8339,6 @@ def wlan_native(scan=False):
 
 def wifi_status():
     """The Wi-Fi network this PC is on and its signal (0-100), or None on a PC without Wi-Fi."""
-    if not WIN:
-        return None
     try:
         native = wlan_native()
         return native and native[0]
@@ -8855,8 +8366,6 @@ def wifi_status():
 
 def wifi_networks():
     """Wi-Fi networks in range, strongest first: [{"ssid", "signal", "secure", "saved", "on"}]. Saved ones connect with one press."""
-    if not WIN:
-        return []
     try:
         native = wlan_native(scan=True)
         return native[1] if native else []
@@ -8928,8 +8437,6 @@ BT_AUDIO = ("{0000110b-0000-1000-8000-00805f9b34fb}", "{0000111e-0000-1000-8000-
 
 def bt_audio_devices():
     """Paired Bluetooth headphones and speakers: [{"addr", "name", "connected"}]. None on a PC without Bluetooth."""
-    if not WIN:
-        return None
     try:
         ctypes, W, bt, DEVINFO, SEARCH = _bt()
     except OSError:
@@ -8988,8 +8495,6 @@ $radios | ForEach-Object { "$($_.Kind)=$($_.State)" }
 
 def radios(kind=None, on=None):
     """Windows' radios ({"WiFi": True, "Bluetooth": False}), switching one on or off first, as the taskbar's quick settings do."""
-    if not WIN:
-        return {}
     import tempfile
     path = os.path.join(tempfile.gettempdir(), "ufe-radio.ps1")
     with open(path, "w", encoding="utf-8") as f:
@@ -9170,8 +8675,6 @@ def do_not_disturb(on=None):
 
 def screen_brightness(level=None):
     """The built-in screen's brightness (0-100) on laptops and handhelds; None where Windows can't set it (most monitors and TVs)."""
-    if not WIN:
-        return None
     script = ("$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop; "
               + (f"Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=1; Brightness={int(level)}}} | Out-Null; " if level is not None else "")
               + "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness")
@@ -9202,17 +8705,16 @@ def handheld_info():
     """(name, controllers come off it) when this PC is a gaming handheld, else ("", False): from its firmware."""
     if HANDHELD[0] is None:
         HANDHELD[0] = ("", False)
-        if WIN:
-            import winreg
-            try:
-                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") as k:
-                    text = " ".join(str(winreg.QueryValueEx(k, v)[0]) for v in ("SystemManufacturer", "SystemFamily", "SystemProductName", "SystemVersion", "BaseBoardProduct") if _reg_has(k, v))
-                for pattern, name, detach in HANDHELDS:
-                    if re.search(pattern, text, re.I):
-                        HANDHELD[0] = (name, detach)
-                        break
-            except OSError:
-                pass
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") as k:
+                text = " ".join(str(winreg.QueryValueEx(k, v)[0]) for v in ("SystemManufacturer", "SystemFamily", "SystemProductName", "SystemVersion", "BaseBoardProduct") if _reg_has(k, v))
+            for pattern, name, detach in HANDHELDS:
+                if re.search(pattern, text, re.I):
+                    HANDHELD[0] = (name, detach)
+                    break
+        except OSError:
+            pass
     return HANDHELD[0]
 
 
@@ -9222,8 +8724,6 @@ def handheld_name():
 
 def system_battery():
     """This PC's own battery (a handheld's or a laptop's): {"level", "charging"}, or None without one."""
-    if not WIN:
-        return None
     import ctypes
 
     class SPS(ctypes.Structure):
@@ -9247,7 +8747,7 @@ def bt_batteries():
     """Battery levels Windows has for Bluetooth devices (headphones, controllers): [{"name", "level"}]. Reading them
     takes a few seconds, so it runs in the background at most every 2 minutes and Quick Access shows the last answer.
     Some devices (AirPods among them) don't tell Windows their battery at all."""
-    if WIN and not BT_BATTERY["busy"] and time.time() - BT_BATTERY["at"] > 120:
+    if not BT_BATTERY["busy"] and time.time() - BT_BATTERY["at"] > 120:
         BT_BATTERY["busy"] = True
 
         def read():
@@ -9276,7 +8776,7 @@ def bt_batteries():
 # AirPods (and Beats) keep sending a short Bluetooth Low Energy message for Apple devices near them: Apple's
 # manufacturer data (company 0x004C), message type 0x07. It holds each earbud's and the case's battery in tens of
 # percent and what's charging. Any PC can hear it without pairing or a driver; it's sent while the case is open or
-# they're in use. Written from the message's published layout (as Android's OpenPods reads it).
+# they're in use. Written from the message's published layout.
 PODS = {"seen": {}, "started": False}
 POD_MODELS = {0x2002: "AirPods", 0x200F: "AirPods", 0x2013: "AirPods", 0x2019: "AirPods 4", 0x201B: "AirPods 4",
               0x200E: "AirPods Pro", 0x2014: "AirPods Pro", 0x2024: "AirPods Pro", 0x2027: "AirPods Pro 3", 0x200A: "AirPods Max",
@@ -9300,7 +8800,7 @@ def pods_decode(data):
 
 def pods_watch():
     """Listens for AirPods' broadcasts in the background, from the first time Quick Access asks."""
-    if PODS["started"] or not WIN:
+    if PODS["started"]:
         return
     PODS["started"] = True
     try:
@@ -9344,8 +8844,6 @@ MEDIA_APP = ['']  # the app Windows' media controls last named (Spotify, a brows
 def audio_sessions(set_pids=None, level=None):
     """Each program playing sound on the speakers now: [{"pid", "name", "volume" 0-100, "muted"}], Windows' volume mixer.
     With set_pids and level, those programs' volume is set first (0-100)."""
-    if not WIN:
-        return []
     ctypes, W, guid, call = _com()
     enum, dev, mgr, sess_enum, out = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p(), []
     if ctypes.windll.ole32.CoCreateInstance(guid("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), None, 1, guid("{A95664D2-9614-4F35-A746-DE8DB63617E6}"), ctypes.byref(enum)):
@@ -9468,8 +8966,6 @@ def display_current():
 
 def display_view():
     """{current, modes: [{w, h, hz: [..]}] smallest first, keep: seconds left to keep a new mode}; None where it can't be set."""
-    if not WIN:
-        return None
     import ctypes
     current = display_current()
     if not current:
@@ -9547,7 +9043,7 @@ def game_display_save(game_id, w, h, hz):
 
 
 def game_display_start(game_id):
-    want = load(GAME_DISPLAY, {}).get(game_id) if WIN else None
+    want = load(GAME_DISPLAY, {}).get(game_id)
     if not want:
         return game_display_end()
     try:
@@ -9560,7 +9056,7 @@ def game_display_start(game_id):
 
 
 def game_display_end():
-    before = load(DISPLAY_BEFORE, None) if WIN else None
+    before = load(DISPLAY_BEFORE, None)
     if before:
         store(DISPLAY_BEFORE, None)
         try:
@@ -9576,8 +9072,6 @@ POWER_MODES = {"saver": "961cc777-2547-4f9d-8174-7d86181b8a7a", "balanced": "000
 
 def power_mode(want=None):
     """The mode now ('saver', 'balanced', 'performance'), after setting `want` if given; None where Windows has no such choice."""
-    if not WIN:
-        return None
     import ctypes
     import uuid
     guid = ctypes.c_ubyte * 16
@@ -9603,7 +9097,7 @@ def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
-                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("powermode", power_mode), ("padmouse", lambda: bool(config().get("padMouse")) if WIN else None)):
+                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("powermode", power_mode), ("padmouse", lambda: bool(config().get("padMouse")))):
         try:
             view[k] = fn()
         except Exception:
@@ -9613,8 +9107,6 @@ def qa_view():
 
 def system_power(action):
     """The power menu. Restart and shut down wait a few seconds, so the frontend can say what's happening."""
-    if POSIX:
-        return PLAT.system_power(action)
     if action == "sleep":
         import ctypes
         # SetSuspendState(hibernate=False). Through rundll32 its arguments are garbage, so a PC with hibernation on hibernates.
@@ -9770,8 +9262,6 @@ def steam_button_gesture():
 
 
 def foreground_title():
-    if POSIX:
-        return ""
     import ctypes
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -9786,56 +9276,6 @@ PAD_RAW = [b"", 0.0]  # the latest report, for the tester in Settings > Controll
 # Report 0x42: (byte, bit) of each menu control; the left stick is two signed words at bytes 10 and 12. D-pad directions repeat.
 STEAM_PAD = {"system": (3, 6), "ok": (2, 0), "back": (2, 1), "alt": (2, 2), "options": (2, 3), "start": (2, 6), "up": (3, 5), "down": (3, 2), "left": (3, 4), "right": (3, 3), "prevTab": (4, 3), "nextTab": (3, 1)}
 STEAM_ALIAS = {"start": "options"}  # Start (Menu), like Y: the game's menu
-
-
-def pad_motion(path, on):
-    """Steam leaves the controller's motion sensors off. SDL's Steam Controller driver sends this same setting: raw accelerometer and gyro."""
-    import ctypes
-    import ctypes.wintypes as W
-    k32, hid = ctypes.windll.kernel32, ctypes.windll.hid
-    k32.CreateFileW.restype = ctypes.c_void_p
-    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p]
-    k32.CloseHandle.argtypes = [ctypes.c_void_p]
-    hid.HidD_SetFeature.argtypes = [ctypes.c_void_p, ctypes.c_void_p, W.ULONG]
-    h = k32.CreateFileW(path, 0xC0000000, 3, None, 3, 0, None)
-    if h in (None, ctypes.c_void_p(-1).value):
-        return
-    hid.HidD_SetFeature(h, bytes([1, 0x87, 3, 48, 24 if on else 0]).ljust(64, bytes(1)), 64)
-    k32.CloseHandle(h)
-
-
-def wii_key(scan, down):
-    """Keys Dolphin takes as Wii Remote motion (see dolphin_shake_key): F13 shake, F14 tilt left, F15 tilt right. Scan codes, so DirectInput sees them."""
-    import ctypes
-    ctypes.windll.user32.keybd_event(0, scan, 8 if down else 10, OWN_KEYS)  # KEYEVENTF_SCANCODE, and KEYUP
-
-
-def dolphin_shake_key():
-    """With Wii motion on (Settings > Controllers): add F13 to Wii Remote 1's shake and F14/F15 to its tilt, keeping what is
-    mapped there; the helper presses those keys when the Steam Controller is shaken or tilted. The first change keeps a copy
-    of Dolphin's file as WiimoteNew.ini.bak. Run by the window process, which is the one that starts Dolphin."""
-    if not config().get("wiiMotion"):
-        return
-    p = os.path.join(os.environ.get("APPDATA", ""), "Dolphin Emulator", "Config", "WiimoteNew.ini")
-    try:
-        with open(p, encoding="utf-8", newline="") as f:
-            s = f.read()
-        if "F13" not in s and not os.path.exists(p + ".bak"):
-            shutil.copyfile(p, p + ".bak")
-        head, mark, rest = s.partition("[Wiimote2]")
-        lines = []
-        for line in head.splitlines(True):
-            if line.startswith("Shake/") and "F13" not in line:
-                line = line.rstrip() + " | `DInput/0/Keyboard Mouse:F13`" + chr(13) + chr(10)
-            if line.startswith("Options/") and "Tilt/Left" not in "".join(lines):
-                lines += ["Tilt/Left = `DInput/0/Keyboard Mouse:F14`" + chr(13) + chr(10), "Tilt/Right = `DInput/0/Keyboard Mouse:F15`" + chr(13) + chr(10)]
-            lines.append(line)
-        new = "".join(lines)
-        if new != head:
-            with open(p, "w", encoding="utf-8", newline="") as f:
-                f.write(new + mark + rest)
-    except OSError:
-        pass
 
 
 # ---------- Steam's desktop keys kept out of games Steam didn't start ----------
@@ -10006,7 +9446,6 @@ def steam_button_reader(path, active):
     buf, got = ctypes.create_string_buffer(256), W.DWORD()
     down, pressed, released, fired = False, 0.0, 0.0, False
     held, repeat, checked, menus = set(), {}, 0.0, False
-    motion, motion_sent, shake_until, tilt, roll = False, 0.0, 0.0, 0, 0.0
     while k32.ReadFile(h, buf, 256, ctypes.byref(got), None):  # waits for each report, about 260 a second
         if got.value >= 3 and buf.raw[0] == 0x43:  # battery report: charge state, then level in percent (SDL's Steam Controller driver)
             PAD_BATTERY[0], PAD_BATTERY[1] = buf.raw[2], time.time()
@@ -10016,38 +9455,7 @@ def steam_button_reader(path, active):
         now, on, r = time.time(), bool(buf.raw[4] & 1), buf.raw
         PAD_RAW[0], PAD_RAW[1] = r[:30], now
         if now - checked > 0.1:
-            checked, menus = now, overlay_open() or frontend_in_front() or DESK[0]  # (or the wallpaper, on the desktop)
-            dolphin = foreground_title().startswith("Dolphin") and not menus and bool(config().get("wiiMotion"))
-            if dolphin and now - motion_sent > 5:  # again every so often: Steam or a sleeping controller can turn it off
-                motion_sent = now
-                threading.Thread(target=pad_motion, args=[path, True], daemon=True).start()
-            elif motion and not dolphin:
-                motion_sent = 0.0
-                threading.Thread(target=pad_motion, args=[path, False], daemon=True).start()
-                if shake_until:
-                    shake_until = 0.0
-                    wii_key(0x64, False)
-                if tilt:
-                    wii_key(tilt, False)
-                    tilt = 0
-            motion = dolphin
-        if motion and got.value >= 46:
-            ax, ay, az, gx, gy, gz = struct.unpack_from("<6h", r, 34)  # 16384 is 1 g; 32768 is 2000 degrees a second
-            if ax * ax + ay * ay + az * az > 24576 ** 2 or gx * gx + gy * gy + gz * gz > 20000 ** 2:  # past 1.5 g, or a hard flick
-                if not shake_until:
-                    wii_key(0x64, True)
-                shake_until = now + 0.2
-            elif shake_until and now > shake_until:
-                shake_until = 0.0
-                wii_key(0x64, False)
-            roll += (ax - roll) * 0.05  # smoothed, so a shake doesn't read as a tilt. Right side down makes this negative
-            want = 0x66 if roll < -3300 else 0x65 if roll > 3300 else tilt if abs(roll) > 2400 else 0  # about 12 degrees, letting go at 8
-            if want != tilt and not shake_until:
-                if tilt:
-                    wii_key(tilt, False)
-                if want:
-                    wii_key(want, True)
-                tilt = want
+            checked, menus = now, overlay_open() or frontend_in_front()
         if menus:  # navigation: Steam leaves this controller as a mouse for anything it didn't launch itself
             lx, ly = int.from_bytes(r[10:12], "little", signed=True), int.from_bytes(r[12:14], "little", signed=True)
             state = {k for k, (byte, bit) in STEAM_PAD.items() if r[byte] >> bit & 1}
@@ -10221,8 +9629,6 @@ def unpacked_rom(game, L):
 
 def screen_size():
     """The main screen's real resolution in pixels (ignores Windows display scaling)."""
-    if POSIX:
-        return PLAT.screen_size()
     try:
         import ctypes
         user32, gdi32 = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
@@ -10241,7 +9647,7 @@ def run_emulator(game, L, rom):
     if re.search(r"kyty", os.path.basename(L["emu"]), re.I) and os.path.basename(rom).lower() == "eboot.bin":
         rom = os.path.dirname(rom)  # Kyty loads the whole game folder (eboot.bin, sce_sys, ...)
     args = launch_args(game, L, rom)
-    proc = spawn([program(L["emu"])] + args, os.path.dirname(L["emu"].rstrip("/")))
+    proc = spawn([L["emu"]] + args, os.path.dirname(L["emu"].rstrip("/")))
     RUNNING[game["id"]] = proc
     hold_until_fullscreen(game["id"], proc.pid)
     threading.Thread(target=wait_game, args=[game, proc, time.time()], daemon=True).start()
@@ -10255,7 +9661,7 @@ def launch(game):
         running_resume(game["id"])
         return "running"
     running = RUNNING.get(game["id"])
-    if running and WIN and game_tree(running.pid):  # already playing: bring it back instead of a second copy
+    if running and game_tree(running.pid):  # already playing: bring it back instead of a second copy
         focus_process(running.pid, timeout=5)
         return "running"
     if game["id"] in RUN_NOW:  # never a second copy, however this was asked for
@@ -10267,7 +9673,7 @@ def launch(game):
         raise ValueError("The selected program is missing. Change app location from the game menu.")
     if L["type"] == "emu" and not os.path.exists(L.get("emu") or ""):
         raise ValueError(f"The emulator for {game.get('system') or 'this console'} is missing. Choose it again in Settings › Systems.")
-    if L["type"] == "emu" and WIN and config().get("keepOnScreen", True):
+    if L["type"] == "emu" and config().get("keepOnScreen", True):
         try:
             make_borderless(L["emu"])  # exclusive fullscreen would pause the game whenever the in-game menu opens
         except Exception:
@@ -10290,7 +9696,7 @@ def launch(game):
 def start_game(game, L):
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
-        if WIN and L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
+        if L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
             LAUNCHING.add(game["id"])
             hold_steam_launch(game["id"])
             local_spawn([steam, "-silent", L["uri"]], os.path.dirname(steam))  # -silent: no main Steam window
@@ -10298,7 +9704,7 @@ def start_game(game, L):
             open_target(L["uri"])
         return
     if L["type"] == "exe":
-        cmd, cwd = [program(L["exe"]), *L.get("args", [])], L.get("cwd") or os.path.dirname(L["exe"].rstrip("/"))
+        cmd, cwd = [L["exe"], *L.get("args", [])], L.get("cwd") or os.path.dirname(L["exe"].rstrip("/"))
         if L.get("handoff"):
             # Battle.net or GOG Galaxy starts the game and stays open after it: the game is followed by its install
             # folder (watch_running), like a store link, never by the launcher's own process
@@ -10330,7 +9736,7 @@ def start_game(game, L):
         return run_emulator(game, L, rom)
     proc = spawn(cmd, cwd, console=console_program(L["exe"]))
     RUNNING[game["id"]] = proc
-    if WIN and re.search(r"[\\/]Ports[\\/]", L["exe"]):  # a port's folder is its own, unlike an emulator's shared install
+    if re.search(r"[\\/]Ports[\\/]", L["exe"]):  # a port's folder is its own, unlike an emulator's shared install
         PORT_DIRS[proc.pid] = cwd
     hold_until_fullscreen(game["id"], proc.pid)
     threading.Thread(target=wait_game, args=[game, proc, time.time()], daemon=True).start()
@@ -10339,14 +9745,10 @@ def start_game(game, L):
 def change_app_location(game_id, reset=False, body=None):
     if game_id not in STATE["byId"]:
         raise ValueError("Game not found")
-    exe = None if reset else chosen_path(body or {}, "path", "file", "Choose the game or launcher program" + ("" if POSIX else " (.exe)"))
+    exe = None if reset else chosen_path(body or {}, "path", "file", "Choose the game or launcher program (.exe)")
     if not reset and not exe:
         return {"cancelled": True}
-    if not reset and MAC and not (exe.lower().endswith(".app") or os.access(exe, os.X_OK)):
-        raise ValueError("Choose an app or a program")
-    if not reset and LINUX and not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
-        raise ValueError("Choose a program (an AppImage, a game's start script or its program)")
-    if not reset and WIN and (not os.path.isfile(exe) or not exe.lower().endswith(".exe")):
+    if not reset and (not os.path.isfile(exe) or not exe.lower().endswith(".exe")):
         raise ValueError("Choose an existing Windows program (.exe)")
     with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
         overrides = load("overrides.json", {})
@@ -10364,26 +9766,9 @@ def change_app_location(game_id, reset=False, body=None):
 
 # ---------------------------------------------------------------- native file pickers
 PICK_LOCK = threading.Lock()
-WINDOW_PICK = []  # Linux: frontend.py's file dialog, for systems without zenity or kdialog
-
-
-def pick_mac(kind, title):
-    q = title.replace("\\", "").replace('"', "'")
-    script = f'POSIX path of (choose {"folder" if kind == "dir" else "file"} with prompt "{q}")'
-    r = subprocess.run(["osascript", "-e", 'tell application "System Events" to activate', "-e", script], capture_output=True, text=True)
-    path = r.stdout.strip()
-    return path.rstrip("/") if r.returncode == 0 and path else None
 
 
 def pick(kind, title, filetypes=None):
-    if MAC:
-        with PICK_LOCK:
-            return pick_mac(kind, title)
-    if LINUX:
-        with PICK_LOCK:
-            if plat_linux.has_picker() or not WINDOW_PICK:
-                return plat_linux.pick(kind, title, filetypes)
-            return WINDOW_PICK[0](kind, title)  # no zenity or kdialog: the window's own (Qt) file dialog
     with PICK_LOCK:
         import tkinter as tk
         from tkinter import filedialog
@@ -10412,15 +9797,12 @@ BROWSE_MAX = 3000  # entries listed from one folder
 
 
 def browse_start():
-    """The first list: each drive (Windows) or the root, then the person's own folders."""
+    """The first list: each drive, then the person's own folders."""
     home = os.path.expanduser("~")
     places = [(n, os.path.join(home, n)) for n in ("Desktop", "Documents", "Downloads", "Pictures")]
-    if WIN:
-        import ctypes
-        bits = ctypes.windll.kernel32.GetLogicalDrives()
-        roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
-    else:
-        roots = [("Computer", "/")]
+    import ctypes
+    bits = ctypes.windll.kernel32.GetLogicalDrives()
+    roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
     return [{"name": n, "path": p} for n, p in [("Home", home), *places] if os.path.isdir(p)] + [{"name": n, "path": p} for n, p in roots]
 
 
@@ -10441,7 +9823,7 @@ def browse(path, exts=None):
         with os.scandir(path) as it:
             for e in it:
                 try:
-                    if e.name.startswith(".") or (WIN and e.stat().st_file_attributes & 0x6):  # hidden or system
+                    if e.name.startswith(".") or e.stat().st_file_attributes & 0x6:  # hidden or system
                         continue
                     if e.is_dir():
                         out["dirs"].append({"name": e.name, "path": e.path})
@@ -10481,7 +9863,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "wallpaperKeys", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS))
@@ -10626,8 +10008,6 @@ def scan_amazon(programs, cfg):
 
 def xbox_folders():
     """Each drive's XboxGames folder, where the Xbox app installs PC and Game Pass games."""
-    if not WIN:
-        return []
     import ctypes
     drives = ctypes.windll.kernel32.GetLogicalDrives()
     found = (chr(65 + i) + ":\\XboxGames" for i in range(2, 26) if drives >> i & 1)
@@ -10775,7 +10155,7 @@ def launcher_installed(lid):
 
 def queue_launcher(lid):
     entry = next((l for l in LAUNCHERS if l[0] == lid), None)
-    if not entry or not WIN:
+    if not entry:
         raise ValueError("No such launcher")
     with QUEUE_COND:
         if not any(j.get("launcher") == lid and j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
@@ -10871,15 +10251,14 @@ def settings_view():
     platforms = [system_view(p, cfg, chosen) for p in ROM_FOLDERS + extra]
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
-                        "wallpaperKeys": cfg.get("wallpaperKeys", False), "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
+                        "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
             "emuUpdates": {"checked": EMU_UPDATES["checked"], "list": [{"name": n, "to": i.get("to", ""), "systems": i["systems"], "installer": k == "winget"}
                                                                    for k in ("github", "winget") for n, i in EMU_UPDATES[k].items()]},
             "homeMove": (lambda m: {"roms": bool(m["roms"]), "emus": [os.path.basename(a) for a, _ in m["emus"]], "why": m["why"], "home": UFE_HOME})(home_move_plan(cfg)),
             "queue": queue_view(), "profile": profile(), "update": update_view(), "extras": extras_view(),
-            "launchers": launchers_view() if WIN else [], "autologon": autologon_view() if WIN else {"available": False},
-            **({"homeOpensUs": mac_home_opens_us()} if MAC else {})}
+            "launchers": launchers_view(), "autologon": autologon_view()}
 
 
 def profile(pid=None):
@@ -10895,7 +10274,7 @@ def profile(pid=None):
 
 def default_rom_root():
     """C:\\Ultra-Front-End\\ROMs, made if it isn't there: where setup puts ROMs unless you choose another folder."""
-    folder = os.path.join(UFE_HOME, "ROMs") if WIN else os.path.expanduser("~/ROMs")
+    folder = os.path.join(UFE_HOME, "ROMs")
     os.makedirs(folder, exist_ok=True)
     return folder
 
@@ -10943,8 +10322,6 @@ def home_move_plan(cfg=None):
     """What a move would do: {"roms": (from, to) or None, "emus": [(from, to)], "why": reason it can't, or ""}."""
     cfg = cfg or config()
     plan = {"roms": None, "emus": [], "why": ""}
-    if not WIN:
-        return plan
     root, target = cfg.get("romRoot") or "", os.path.join(UFE_HOME, "ROMs")
     if root and os.path.isdir(root) and not under(root, UFE_HOME):
         if os.path.splitdrive(os.path.abspath(root))[0].lower() != os.path.splitdrive(target)[0].lower():
@@ -11481,7 +10858,7 @@ def reg_value(key, name):
 
 
 def emu_running(exe):
-    return WIN and bool(folder_processes(real_dir(exe)))
+    return bool(folder_processes(real_dir(exe)))
 
 
 def backup_once(path):
@@ -11945,7 +11322,7 @@ APPLY_LOCK = threading.Lock()  # guards APPLY_LOCKS and APPLY_SOON
 def apply_bios(system, wait=True):
     """Set up the BIOS files found in this system's folder for its emulator, when there are any. wait=False (at launch):
     skipped while that emulator's files are already being set up."""
-    if system not in BIOS_APPLY or POSIX:  # (on a Mac the emulators' own settings hold their BIOS folders: not set up from here yet)
+    if system not in BIOS_APPLY:
         return
     cfg = config()
     folder = bios_dir(cfg, system)
@@ -12199,7 +11576,7 @@ def queue_install(systems):
     with QUEUE_COND:
         for s in systems:
             package = emu_table().get(s)
-            if not (WIN or POSIX) or not package or package[1] == "manual" or os.path.exists(emus.get(s, {}).get("path", "")):
+            if not package or package[1] == "manual" or os.path.exists(emus.get(s, {}).get("path", "")):
                 continue
             job = next((j for j in QUEUE["jobs"] if j["package"] == package and j["state"] in ("waiting", "installing")), None)
             if job:  # one emulator for several systems (ares, MAME...) installs once
@@ -12262,7 +11639,7 @@ def install_job(job):
         return
     try:
         connect_emulator(job["package"])  # already on this PC: nothing to download
-        if not all(os.path.exists(config().get("emulators", {}).get(s, {}).get("path", "")) for s in job["systems"]):  # (a Mac app is a folder)
+        if not all(os.path.exists(config().get("emulators", {}).get(s, {}).get("path", "")) for s in job["systems"]):
             install_emulator(job["systems"][0])
         emus = config().get("emulators", {})
         missing = [s for s in job["systems"] if not os.path.exists(emus.get(s, {}).get("path", ""))]
@@ -12448,8 +11825,6 @@ def check_emulator_updates():
 
 def emulator_running(folder):
     """A program from this emulator's folder is running (an update would fail on its files, or pull them from under it)."""
-    if not WIN:
-        return False
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                             "Get-Process | Where-Object { $_.Path } | ForEach-Object { $_.Path }"],
@@ -12530,8 +11905,6 @@ EMU_VERSIONS = {}  # (program, modified) -> what to show
 
 def exe_version(path):
     """The version written in a Windows program (its version resource), or ""."""
-    if not WIN:
-        return ""
     import ctypes
     import ctypes.wintypes as W
     ver = ctypes.windll.version
@@ -12946,8 +12319,6 @@ def autologon_script(on, blank):
 def set_autologon(on):
     """Turn signing in automatically on or off, after Windows' administrator prompt: 'on', 'off', or 'cancelled' when
     Windows' User Accounts window was closed without turning it on."""
-    if not WIN:
-        raise ValueError("Signing in automatically is a Windows setting")
     blank = blank_password() if on else None
     powershell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     encoded = base64.b64encode(autologon_script(on, blank).encode("utf-16-le")).decode()
@@ -13075,12 +12446,12 @@ def extras_view():
     exe = hud.presentmon(DATA)
     job = next((j for j in reversed(QUEUE["jobs"]) if j.get("extra") == "presentmon"), None)
     pm = {"installed": bool(exe), "version": (re.findall(r"\d+(?:\.\d+)+", os.path.basename(exe)) or [""])[0] if exe else "",
-          "job": job_info(job) if job else None, "available": WIN}
-    if exe and WIN:
+          "job": job_info(job) if job else None, "available": True}
+    if exe:
         pm["rights"] = presentmon_rights()
         pm["mode"] = hud_mode()  # Off, Compact or Full: chosen in Settings
     rjob = next((j for j in reversed(QUEUE["jobs"]) if j.get("extra") == "recorder"), None)
-    rec = {"installed": bool(own_ffmpeg()), "elsewhere": bool(not own_ffmpeg() and ffmpeg_path()), "job": job_info(rjob) if rjob else None, "available": WIN}
+    rec = {"installed": bool(own_ffmpeg()), "elsewhere": bool(not own_ffmpeg() and ffmpeg_path()), "job": job_info(rjob) if rjob else None, "available": True}
     return {"presentmon": pm, "recorder": rec}
 
 
@@ -13089,7 +12460,7 @@ def system_view(system, cfg, chosen):
     package, job = emu_table().get(system), job_for(system)
     view = {"name": system, "group": SYSTEM_GROUP.get(system, "Other"), "chosen": system in chosen, "count": STATE["counts"].get(f"ROMs/{system}", 0),
             "emulator": os.path.basename(emu), "emulatorDir": os.path.dirname(emu) if emu else "",
-            "emulatorVersion": emulator_version(emu, system) if emu and WIN else "", "install": package[0] if (WIN or POSIX) and package and package[1] != "manual" else None,
+            "emulatorVersion": emulator_version(emu, system) if emu else "", "install": package[0] if package and package[1] != "manual" else None,
             "recommended": emulator_for(system), "site": system_site(system), "steps": BIOS_STEPS.get(system),
             "job": job_info(job) if job else None}
     if system in chosen:  # (only these are looked through: hashing every console's folder would slow Settings down)
@@ -13111,10 +12482,6 @@ def page_version():
 
 def read_clipboard():
     """The clipboard's text, or "" when it holds none."""
-    if LINUX:
-        return plat_linux.read_clipboard()
-    if not WIN:
-        return subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5).stdout
     import ctypes
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     user32.GetClipboardData.restype = kernel32.GlobalLock.restype = ctypes.c_void_p
@@ -13151,10 +12518,6 @@ def log_error():
         pass
 
 
-# The one website allowed to show the app inside its page (its Launch button). UFE_FRAME_ANCESTORS adds a test copy of it.
-FRAME_ANCESTORS = " ".join(["https://ultrafrontend.app"] + os.environ.get("UFE_FRAME_ANCESTORS", "").split())
-
-
 class Handler(SimpleHTTPRequestHandler):
     timeout = 30  # a client that stops mid-request gives its thread back (long polls wait in our code, not on the socket)
 
@@ -13166,13 +12529,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", getattr(self, "cache", "no-store"))
-        # Never inside another site's page, except ultrafrontend.app, whose Launch button shows the app full screen in the
-        # browser. Wallpaper Engine's page is a file on this PC, so the page asked for as the wallpaper (?wallpaper=1) may
-        # also sit inside a local file. (Asking for it that way used to drop the rule altogether, which let any website
-        # frame the app.) Browsers that know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't
-        # sent: DENY would win in old ones.
-        wall = "wallpaper=1" in urllib.parse.urlparse(getattr(self, "path", "") or "").query.split("&")
-        self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS + (" file:" if wall else ""))
+        # Never inside another page: frame-ancestors for current browsers, X-Frame-Options for old ones
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         super().end_headers()
 
     def revalidate(self, f, immutable=False):
@@ -13262,7 +12621,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         path = urllib.parse.urlparse(self.path).path
         # Another website's page can't use the API through its own requests (an image tag or fetch to this address): it
-        # could use your accounts' keys or tell the helper a wallpaper is showing. Its pings are answered and change nothing.
+        # could use your accounts' keys. Its pings are answered and change nothing.
         cross = self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site")
         if cross and path.startswith("/api/") and path != "/api/ping":
             return self.send_error(403)
@@ -13283,17 +12642,7 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError:
                 after = 0
             return self.reply(pad_wait(after, bool(q.get("overlay"))))
-        if path == "/api/wallpaper":  # how Wallpaper mode is doing, to see why a wallpaper gets no controller or keys
-            ago = lambda t: round(time.time() - t, 1) if t else None
-            return self.reply({"version": VERSION, "wallpaperCheckedIn": ago(WALLPAPER["seen"]), "showing": wallpaper_live(),
-                               "desktopInFrontAgo": ago(WALLPAPER["desk"]), "desktopInFrontNow": DESK[0],
-                               "windowsInFront": WALLPAPER["fronts"], "wheelWatching": bool(WALLPAPER.get("wheel")), "controllers": PAD["pads"]})
         if path == "/api/ping":
-            if "wallpaper=1" in (urllib.parse.urlparse(self.path).query or "") and not cross:
-                WALLPAPER["seen"] = time.time()  # a wallpaper is showing: it gets the controller and keys on the desktop
-                if WIN and not WALLPAPER.get("wheel"):  # and the mouse wheel, from the first time one shows
-                    WALLPAPER["wheel"] = True
-                    threading.Thread(target=wallpaper_wheel, daemon=True).start()
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"]})
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
@@ -13370,7 +12719,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/running":
             paused = paused_games()
             return self.reply({"games": list(dict.fromkeys([*RUN_NOW, *paused])), "folders": len(RUN_DIRS[1]), "paused": list(paused),
-                               "quick": load(QUICK_GAMES, []) if WIN else []})
+                               "quick": load(QUICK_GAMES, [])})
         if path == "/api/downloads":
             return self.reply({"items": steam_downloads()})
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
@@ -13552,9 +12901,6 @@ class Handler(SimpleHTTPRequestHandler):
                     k in body and body[k] is not None and not isinstance(body[k], str) for k in TEXT_FIELDS) or ("pid" in body and not isinstance(body["pid"], int)):
                 raise ValueError("A field has the wrong type")
             path = urllib.parse.urlparse(self.path).path
-            if self.headers.get("X-Wallpaper") == "1" and (path in WALLPAPER_NEVER or re.search(r"/(remove|delete|uninstall|close)$", path)
-                                                          or (path == "/api/update" and body.get("action") == "install")):  # (it closes the frontend)
-                raise ValueError("That can't be done from the wallpaper: open Ultra Front End for it")
             if path == "/api/spawn/done":
                 spawn_done(body.get("id"), int(body.get("pid") or 0), str(body.get("error") or "")[:300])
                 return self.reply({"ok": True})
@@ -13609,14 +12955,6 @@ class Handler(SimpleHTTPRequestHandler):
                     threading.Thread(target=update_step, args=[body["action"]], daemon=True).start()
                     time.sleep(0.3)
                 return self.reply(update_view())
-            if path == "/api/mac/controller-settings" and MAC:  # Settings > Controllers: the home button's setting is Apple's
-                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.Game-Controller-Settings.extension"])
-                return self.reply({"ok": True})
-            if path == "/api/uninstall" and MAC:  # Settings > About > Uninstall: to the Trash, then the app quits
-                failed, data = uninstall_mac(bool(body.get("wipe")))
-                if not failed:
-                    threading.Timer(2.5, lambda: (data(), os._exit(0))).start()  # long enough for the page to say so
-                return self.reply({"ok": not failed, "failed": failed})
             if path == "/api/quit":  # a newer build is taking over
                 threading.Timer(0.2, QUIT[0]).start()
                 return self.reply({"ok": True})
@@ -13657,16 +12995,6 @@ class Handler(SimpleHTTPRequestHandler):
                     store("overrides.json", overrides)
                 g["hidden"] = bool(body.get("hidden"))
                 return self.reply({"ok": True})
-            if path == "/api/wallpaper":  # Settings › General: the frontend as a Wallpaper Engine wallpaper
-                if not WIN:
-                    raise ValueError("Wallpaper Engine runs on Windows")
-                folder = wallpaper_project()
-                exe = wallpaper_engine_exe()
-                if exe:  # Wallpaper Engine's own command line: use this project as the wallpaper now
-                    subprocess.Popen([exe, "-control", "openWallpaper", "-file", os.path.join(folder, "project.json")], creationflags=0x08000000)
-                else:
-                    open_target(folder)
-                return self.reply({"folder": folder, "opened": bool(exe)})
             if path == "/api/game/names":  # {query}: Wikipedia's games by that name, to pick from when renaming
                 return self.reply({"games": wiki_game_choices(" ".join(str(body.get("query") or "").split())[:120])})
             if path == "/api/game/rename":  # a name of the user's own; an empty one goes back to the game's own name
@@ -13732,14 +13060,6 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("That friend couldn't be found")
                 open_in_steam("steam://friends/message/" + sid, str(body.get("name") or "")[:100] or "Steam")
                 return self.reply({"ok": True})
-            if path == "/api/show" and LINUX:  # a second start of the app (frontend.py): the open window comes forward instead
-                threading.Thread(target=open_frontend, daemon=True).start()
-                return self.reply({"ok": True})
-            if path == "/api/introsound" and POSIX:
-                name = "outro.wav" if body.get("outro") else "intro.wav"  # the closing sound, or the opening one
-                own = os.path.join(DATA, name)
-                PLAT.play_sound(own if os.path.isfile(own) else os.path.join(APP, "assets", name)) if body.get("play") else PLAT.stop_sound()
-                return self.reply({"ok": True})
             if path == "/api/introsound":  # played here because a page can't start sound by itself
                 import winsound
                 if body.get("play"):
@@ -13761,7 +13081,7 @@ class Handler(SimpleHTTPRequestHandler):
                 state = set_autologon(bool(body.get("on")))
                 return self.reply({**settings_view(), "autologonState": state})
             if path in ("/api/extras/install", "/api/extras/remove", "/api/extras/permission"):
-                if body.get("name") not in EXTRAS or not WIN:
+                if body.get("name") not in EXTRAS:
                     raise ValueError("No such extra")
                 if path.endswith("install"):
                     queue_extra(body["name"])
@@ -14234,7 +13554,7 @@ def latest_tag():
     return ""
 UPDATE_LOCK = threading.Lock()
 UPDATE_EVERY = 3600  # GitHub is asked this often (fixes reach everyone within the hour); an unchanged answer (ETag) doesn't count against its hourly limit
-UPDATE_ASSET = "UltraFrontEnd-mac.zip" if MAC else plat_linux.update_asset() if LINUX else "UltraFrontEnd-Service.exe" if SERVICE else "UltraFrontEnd.exe"  # the release file tools/release.py uploads (the Mac app zipped)
+UPDATE_ASSET = "UltraFrontEnd.exe"  # the release file tools/release.py uploads
 
 
 def version_key(v):
@@ -14269,19 +13589,7 @@ def file_sha256(path):
 
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
-    if MAC:
-        bundle = mac_bundle() if getattr(sys, "frozen", False) else ""
-        if not bundle:
-            return "Only the downloaded app updates itself"
-        if "/AppTranslocation/" in bundle or bundle.startswith("/Volumes/"):
-            return "Move Ultra Front End into your Applications folder to get updates"
-        return "" if os.access(os.path.dirname(bundle), os.W_OK) else "macOS won't let it change the folder it's in. Move it to Applications to get updates"
-    if LINUX:
-        image = plat_linux.appimage()
-        if not image:
-            return "Only the downloaded AppImage updates itself"
-        return "" if os.access(os.path.dirname(image), os.W_OK) else "It can't change the folder its AppImage is in. Move it to a folder of your own to get updates"
-    if not (WIN and getattr(sys, "frozen", False)):
+    if not getattr(sys, "frozen", False):
         return "Only the downloaded exe updates itself"
     if os.path.isdir(os.path.join(ROOT, ".git")):
         return "This copy runs from the project folder: build it again to update"
@@ -14338,7 +13646,7 @@ def download_update(release):
                 UPDATE["got"] += len(chunk)
         with open(part, "rb") as f:
             head = f.read(2)
-        if head != (b"PK" if MAC else b"\x7fE" if LINUX else b"MZ") or os.path.getsize(part) != asset["size"] or digest.hexdigest() != asset["sha256"]:
+        if head != b"MZ" or os.path.getsize(part) != asset["size"] or digest.hexdigest() != asset["sha256"]:
             raise ValueError("the download didn't match the release, so it wasn't used")
         os.replace(part, ready)
     except BaseException:
@@ -14506,10 +13814,6 @@ def close_window(hwnd, seconds=10):
 def install_update(ready, version, reopen=False):
     """Swap the new exe in (the running one is renamed, which Windows allows) and start it; it asks this copy to quit once it
     has taken over. If it never gets that far, the old exe goes back."""
-    if MAC:
-        return install_update_mac(ready, version)
-    if LINUX:
-        return install_update_linux(ready, version)
     exe = frontend_exe()
     base = exe[:-4] if exe.lower().endswith(".exe") else exe
     old = base + ".old.exe"
@@ -14594,15 +13898,15 @@ def update_step(action=None):
             if action == "install":
                 UPDATE["error"] = "It installs once " + BUSY_UNTIL[busy]
             return
-        window = True if POSIX else frontend_window()  # (on a Mac and Linux the helper lives in the window: an update goes in when asked, or when idle)
+        window = frontend_window()
         if window and action != "install":
             return  # it goes in once the frontend is closed
         if file_sha256(ready) != digest:  # changed since it was downloaded
             os.remove(ready)
             raise ValueError("the downloaded update changed on disk, so it will be fetched again")
-        if window and not POSIX and not close_window(window):
+        if window and not close_window(window):
             raise ValueError("the frontend didn't close")
-        closed = bool(window) and not POSIX
+        closed = bool(window)
         UPDATE["state"] = "installing"
         install_update(ready, rel["version"], reopen=bool(window))
         if closed and not UPDATE["done"]:  # the new version didn't start and the old one was put back
@@ -14621,19 +13925,6 @@ def update_step(action=None):
 
 def clean_after_update():
     """The exes an update leaves beside this one (the previous version, a bad one, a broken download), once they're not in use."""
-    if MAC:
-        bundle = mac_bundle()
-        for f in ([bundle[:-4] + ".old.app", bundle[:-4] + ".new.app"] if bundle else []) + list(update_paths()[:1]):
-            (shutil.rmtree if os.path.isdir(f) else os.remove)(f) if os.path.exists(f) else None
-        return
-    if LINUX:
-        image = plat_linux.appimage()
-        for f in [image + ".old", image + ".download"] if image else []:
-            try:
-                os.remove(f)
-            except OSError:
-                pass
-        return
     exe = frontend_exe()
     base = exe[:-4] if exe.lower().endswith(".exe") else exe
     for f in glob.glob(glob.escape(base) + ".old*.exe") + glob.glob(glob.escape(base) + ".bad-*.exe") + [exe + ".download"]:
@@ -14676,513 +13967,14 @@ def update_view():
             "latest": rel.get("version") if newer else None, "notes": rel.get("notes", "") if newer else "", "updated": saved.get("updated")}
 
 
-# ---------- the Mac versions that need this module's state (the rest are in plat_mac) ----------
-def watch_running_mac():
-    """Which games have a window open, as watch_running does on Windows: by install folder, plus anything started from here.
-    The 'window' kept for each game is its pid, which running_resume brings to the front."""
-    me = os.getpid()
-    while True:
-        time.sleep(3)
-        try:
-            wins = PLAT.windows()
-            folders, now = game_folders(), {}
-            paths = {pid: PLAT.process_image(pid) for pid in {w[1] for w in wins} if pid != me}
-            for pid, path in paths.items():
-                hit = max((d for d in folders if path.startswith(d)), key=len, default=None)
-                if hit:
-                    now.setdefault(folders[hit], (pid, pid))
-            for game, proc in list(RUNNING.items()):
-                tree = game_tree(proc.pid)
-                if tree and game not in now:
-                    pid = next((w[1] for w in wins if w[1] in tree), proc.pid)
-                    now[game] = (pid, pid)
-            RUN_NOW.clear()
-            RUN_NOW.update(now)
-        except Exception:
-            pass
-
-
-def focus_process_mac(pid, timeout=120):
-    """Bring a launched game to the front once it has a window (a launcher hands over to the game itself)."""
-    FOCUS[0] += 1
-    token = FOCUS[0]
-
-    def run():
-        deadline = time.time() + timeout
-        while time.time() < deadline and FOCUS[0] == token:
-            tree = game_tree(pid) or PLAT.process_tree(pid)
-            hit = next((w[1] for w in PLAT.windows() if w[1] in tree), None)
-            if hit:
-                PLAT.activate(hit)
-                return
-            time.sleep(0.5)
-    threading.Thread(target=run, daemon=True).start()
-
-
-def trash_mac(path):
-    """To the Trash, so anything deleted from the album can be brought back (no Finder permission needed)."""
-    trash = os.path.expanduser("~/.Trash")
-    name, ext = os.path.splitext(os.path.basename(path))
-    dest, n = os.path.join(trash, name + ext), 1
-    while os.path.exists(dest):
-        n += 1
-        dest = os.path.join(trash, f"{name} {n}{ext}")
-    try:
-        shutil.move(path, dest)
-        return True
-    except OSError:
-        return False
-
-
-# ---------- Mac: the app bundle, updating it, opening at login, the controller, emulators from their own projects ----------
-def mac_bundle():
-    """The .app this program runs from (…/Ultra Front End.app), or "" when it isn't in one (a source run)."""
-    d = sys.executable
-    while d and os.path.dirname(d) != d:
-        if d.endswith(".app"):
-            return d
-        d = os.path.dirname(d)
-    return ""
-
-
 def update_paths():
-    """Where an update is downloaded (part) and kept once checked (ready): beside the exe on Windows, beside the .app on a Mac."""
-    if MAC:
-        bundle = mac_bundle() or frontend_exe()
-        return bundle + ".download", bundle + ".new.zip"
+    """Where an update is downloaded (part) and kept once checked (ready): beside the exe."""
     exe = frontend_exe()
     return exe + ".download", exe + ".new"
 
 
-def install_update_mac(ready, version):
-    """Unpack the new .app beside this one, check it, swap the two, open the new one and leave. The old one stays beside it
-    as "Ultra Front End.old.app" until the new one has run (clean_after_update), so it can be put back by hand if need be."""
-    import plistlib
-    import tempfile
-    bundle = mac_bundle()
-    if not bundle:
-        raise ValueError("this copy doesn't run from an app bundle")
-    parent, name = os.path.dirname(bundle), os.path.basename(bundle)
-    new, old = os.path.join(parent, name[:-4] + ".new.app"), os.path.join(parent, name[:-4] + ".old.app")
-    with tempfile.TemporaryDirectory(prefix="ufe-update-", dir=parent) as staging:
-        if subprocess.run(["/usr/bin/ditto", "-x", "-k", ready, staging], capture_output=True, timeout=300).returncode:
-            raise ValueError("the update couldn't be unpacked")
-        apps = [os.path.join(staging, f) for f in os.listdir(staging) if f.endswith(".app")]
-        if len(apps) != 1:
-            raise ValueError("the update isn't one app")
-        with open(os.path.join(apps[0], "Contents", "Info.plist"), "rb") as f:
-            got = str(plistlib.load(f).get("CFBundleShortVersionString") or "")
-        if got != version or not os.access(os.path.join(apps[0], "Contents", "MacOS", "Ultra Front End"), os.X_OK):
-            raise ValueError(f"the update says it's version {got or '?'}, not {version}")
-        shutil.rmtree(new, ignore_errors=True)
-        os.rename(apps[0], new)
-    subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", new], capture_output=True)
-    shutil.rmtree(old, ignore_errors=True)
-    os.rename(bundle, old)
-    try:
-        os.rename(new, bundle)
-    except OSError:
-        os.rename(old, bundle)
-        raise
-    store("update.json", {**load("update.json", {}), "installing": version, "from": VERSION, "reopen": True})
-    try:
-        os.remove(ready)
-    except OSError:
-        pass
-    UPDATE["done"], UPDATE["state"] = version, "installed"
-    subprocess.Popen(["/bin/sh", "-c", 'sleep 1.5; open -n "$0"', bundle], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    threading.Timer(0.3, lambda: os._exit(0)).start()  # the window lives in this process: it goes, and the new copy opens
-
-
-def install_update_linux(ready, version):
-    """Put the new AppImage where this one is (a running AppImage can be replaced: it runs from its own mount), then open it
-    and leave. This one stays beside it as <name>.old until the new one has run (clean_after_update). In the Deck's Game Mode
-    the new copy isn't opened from here (gamescope only shows what Steam starts): Steam's library opens it next time."""
-    image = plat_linux.appimage()
-    if not image:
-        raise ValueError("this copy doesn't run from an AppImage")
-    os.chmod(ready, 0o755)
-    old = image + ".old"
-    try:
-        os.remove(old)
-    except OSError:
-        pass
-    try:  # (a second name for the same file: the replace below then leaves it as the old version)
-        os.link(image, old)
-    except OSError:
-        shutil.copy2(image, old)
-    os.replace(ready, image)
-    store("update.json", {**load("update.json", {}), "installing": version, "from": VERSION, "reopen": True})
-    UPDATE["done"], UPDATE["state"] = version, "installed"
-    if not plat_linux.game_mode():
-        plat_linux.popen(["/bin/sh", "-c", 'sleep 1.5; exec "$0"', image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    threading.Timer(0.3, lambda: os._exit(0)).start()  # the window lives in this process: it goes, and the new copy opens
-
-
-LAUNCH_AGENT = os.path.expanduser("~/Library/LaunchAgents/com.imsammyttv.ultrafrontend.plist")
-
-
-def set_autostart_mac(mode):
-    """Open at login: a LaunchAgent that opens the app (there's no background helper or tray on a Mac)."""
-    import plistlib
-    if mode == "open" and mac_bundle():
-        os.makedirs(os.path.dirname(LAUNCH_AGENT), exist_ok=True)
-        with open(LAUNCH_AGENT, "wb") as f:
-            plistlib.dump({"Label": "com.imsammyttv.ultrafrontend", "ProgramArguments": ["/usr/bin/open", "-a", mac_bundle()],
-                           "RunAtLoad": True, "ProcessType": "Interactive"}, f)
-    else:
-        try:
-            os.remove(LAUNCH_AGENT)
-        except OSError:
-            pass
-
-
-def uninstall_mac(wipe):
-    """Settings > About > Uninstall on a Mac: the app, its leftover update copies and its open-at-login entry go to the
-    Trash (so they can be put back), and with wipe its settings, artwork, captures and WebKit data too. Emulators it
-    installed are apps of their own and stay. Returns what couldn't be moved and a function that trashes the data: the
-    caller runs it as the app quits, so nothing writes a new data folder after it's gone."""
-    from Foundation import NSFileManager, NSURL
-    bundle = mac_bundle()
-    if not bundle or "/AppTranslocation/" in bundle or bundle.startswith("/Volumes/"):
-        return ["Ultra Front End is running from the disk image, not Applications. Quit it and drag it from Applications to the Trash"], None
-    ident = "com.imsammyttv.ultrafrontend"
-    lib = os.path.expanduser("~/Library")
-    paths = [LAUNCH_AGENT, bundle, *update_paths(), bundle[:-4] + ".old.app"]
-    data = []
-    if wipe:
-        data = [DATA, os.path.join(lib, "WebKit", ident), os.path.join(lib, "Caches", ident), os.path.join(lib, "HTTPStorages", ident),
-                  os.path.join(lib, "Saved Application State", ident + ".savedState"), os.path.join(lib, "Preferences", ident + ".plist")]
-    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{ident}"], capture_output=True)  # loaded at sign-in; harmless if not
-    fm = NSFileManager.defaultManager()
-
-    def trash(items):
-        failed = []
-        for p in items:
-            if os.path.lexists(p):
-                ok, _, _ = fm.trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(p), None, None)
-                if not ok:
-                    failed.append(os.path.basename(p))
-        return failed
-    return trash(paths), lambda: trash(data)
-
-
-def mac_home_opens_us():
-    """Does the controller's Xbox / home button open this app? (System Settings > Game Controllers > Press Home Button to Open)"""
-    try:
-        r = subprocess.run(["defaults", "read", "com.apple.GameController", "homeButtonLongPressAction"], capture_output=True, text=True, timeout=5)
-        return r.stdout.strip() == "com.imsammyttv.ultrafrontend"
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-# The controller, read through macOS' GameController framework (any pad the Mac knows: Xbox, PlayStation, Switch Pro, MFi).
-# Like the XInput reader on Windows: the frontend's menus while it's in front, the home button to bring it forward.
-MAC_BUTTONS = {"a": "ok", "b": "back", "y": "options", "menu": "options", "l1": "prevTab", "r1": "nextTab"}
-
-
-def watch_controller_mac():
-    try:
-        from GameController import GCController
-    except Exception:
-        return
-    try:  # presses reach this app from behind other apps too, so the Xbox button can bring the frontend forward
-        GCController.setShouldMonitorBackgroundEvents_(True)
-    except Exception:
-        pass
-    held, repeat, combo, last_open, claimed = {}, {}, {}, 0.0, set()
-    while True:
-        front = frontend_in_front()
-        time.sleep(0.016 if front else 0.05)
-        now = time.time()
-        pads, dirs = 0, set()
-        try:
-            pads_now = list(GCController.controllers())
-        except Exception:
-            pads_now = []
-        for i, c in enumerate(pads_now):
-            g = c.extendedGamepad()
-            if g is None:
-                continue
-            pads += 1
-            if id(c) not in claimed:  # while the frontend is in front, the Xbox button is ours, not macOS' Games app (2 = disabled)
-                claimed.add(id(c))
-                try:
-                    g.buttonHome().setPreferredSystemGestureState_(2)
-                except Exception:
-                    pass
-            try:
-                b = {"a": g.buttonA(), "b": g.buttonB(), "x": g.buttonX(), "y": g.buttonY(), "menu": g.buttonMenu(), "view": g.buttonOptions(),
-                     "home": g.buttonHome(), "l1": g.leftShoulder(), "r1": g.rightShoulder()}
-                b = {k: bool(v is not None and v.isPressed()) for k, v in b.items()}
-                dp, lx, ly = g.dpad(), g.leftThumbstick().xAxis().value(), g.leftThumbstick().yAxis().value()
-                d = {"up": dp.up().isPressed() or ly > .55, "down": dp.down().isPressed() or ly < -.55,
-                     "left": dp.left().isPressed() or lx < -.55, "right": dp.right().isPressed() or lx > .55}
-            except Exception:
-                continue
-            was = held.get(i, {})
-            held[i] = b
-            pressed = {k for k, v in b.items() if v and not was.get(k)}
-            if not front and config().get("guideOpens") and ("home" in pressed or (b["view"] and b["menu"])) and now - last_open > 2:
-                last_open = now
-                open_frontend()
-            if b["view"] and pressed - {"view"}:
-                combo[i] = True
-            if was.get("view") and not b["view"] and not combo.pop(i, False) and front:
-                pad_emit("system", "mac")  # View on its own: Quick Access
-            if not front or b["view"]:
-                continue
-            for k, action in MAC_BUTTONS.items():
-                if k in pressed:
-                    pad_emit(action, "mac")
-            dirs |= {k for k, v in d.items() if v}
-        PAD["pads"] = pads
-        for d in ("up", "down", "left", "right"):  # held directions repeat like a key: once, then steadily after a pause
-            if d not in dirs:
-                repeat.pop(d, None)
-            elif d not in repeat:
-                repeat[d] = now + 0.38
-                pad_emit(d, "mac")
-            elif now >= repeat[d]:
-                repeat[d] = now + 0.09
-                pad_emit(d, "mac")
-
-
-# The controller on Linux, read from evdev (plat_linux.Pads): any pad the kernel knows, and on a Steam Deck the one Steam
-# Input presents (Game Mode starts the frontend as a non-Steam game, so Steam gives it a virtual Xbox pad). As on a Mac:
-# the frontend's menus while it's in front, the home button (or View + Menu) to bring it forward.
-def watch_controller_linux():
-    pads = plat_linux.Pads()
-    held, repeat, combo, last_open = {}, {}, {}, 0.0
-    while True:
-        front = frontend_in_front()
-        time.sleep(0.016 if front else 0.05)
-        now = time.time()
-        dirs = set()
-        try:
-            states = pads.states()
-        except Exception:
-            states = []
-        for i, (_, b, d) in enumerate(states):
-            was = held.get(i, {})
-            held[i] = b
-            pressed = {k for k, v in b.items() if v and not was.get(k)}
-            if not front and config().get("guideOpens") and ("home" in pressed or (b["view"] and b["menu"])) and now - last_open > 2:
-                last_open = now
-                open_frontend()
-            if b["view"] and pressed - {"view"}:
-                combo[i] = True
-            if was.get("view") and not b["view"] and not combo.pop(i, False) and front:
-                pad_emit("system", "evdev")  # View on its own: Quick Access
-            if not front or b["view"]:
-                continue
-            for k, action in MAC_BUTTONS.items():
-                if k in pressed:
-                    pad_emit(action, "evdev")
-            dirs |= {k for k, v in d.items() if v}
-        PAD["pads"] = len(states)
-        for d in ("up", "down", "left", "right"):  # held directions repeat like a key: once, then steadily after a pause
-            if d not in dirs:
-                repeat.pop(d, None)
-            elif d not in repeat:
-                repeat[d] = now + 0.38
-                pad_emit(d, "evdev")
-            elif now >= repeat[d]:
-                repeat[d] = now + 0.09
-                pad_emit(d, "evdev")
-
-
-# Emulators on a Mac: each from its own project's downloads (GitHub releases, or Dolphin's own site), into ~/Applications.
-# (emulator, "mac") installs from MAC_DOWNLOADS; "manual" only shows the project page (Homebrew or the site has it).
-_MAC_MANUAL = lambda name: (name, "manual")
-EMU_INSTALL_MAC = {
-    "PS1": ("DuckStation", "mac"), "PS2": ("PCSX2", "mac"), "PS3": ("RPCS3", "mac"), "PS4": ("shadPS4", "mac"), "PS5": ("KytyPS5", "mac"),
-    "PSP": ("PPSSPP", "mac"), "PS Vita": ("Vita3K", "mac"), "Switch 2": ("Eglantine", "mac"), "Switch": _MAC_MANUAL("Eden"),
-    "Wii U": ("Cemu", "mac"), "Wii": ("Dolphin", "mac"), "GameCube": ("Dolphin", "mac"), "N64": ("ares", "mac"), "SNES": ("Mesen", "mac"),
-    "3DS": ("Azahar", "mac"), "DS": ("melonDS", "mac"), "GBA": ("mGBA", "mac"), "GBC": ("mGBA", "mac"), "Game Boy": ("mGBA", "mac"),
-    "Xbox 360": _MAC_MANUAL("Xenia Canary"), "Xbox": ("xemu", "mac"),
-    **{s: ("Mesen", "mac") for s in ("NES", "FDS", "PC Engine", "PC Engine CD", "WonderSwan", "SG-1000")},
-    **{s: _MAC_MANUAL("Mednafen") for s in ("Virtual Boy", "Neo Geo Pocket", "Atari Lynx", "PC-FX")},
-    **{s: ("ares", "mac") for s in ("Genesis", "Sega CD", "32X", "Master System", "Game Gear", "64DD")},
-    **{s: ("Flycast", "mac") for s in ("Dreamcast", "NAOMI", "NAOMI 2", "Atomiswave")},
-    **{s: _MAC_MANUAL("MAME") for s in ("Atari 7800", "Arcade", "Neo Geo", "Neo Geo CD", "CD-i", "Intellivision", "Vectrex", "Odyssey 2", "Game & Watch")},
-    **{s: ("openMSX", "mac") for s in ("ColecoVision", "MSX")},
-    **{s: _MAC_MANUAL("Atari800") for s in ("Atari 5200", "Atari 8-bit")},
-    **{s: _MAC_MANUAL("VICE") for s in ("C64", "VIC-20")},
-    "Saturn": ("Ymir", "mac"), "Model 3": ("Supermodel", "mac"), "Atari 2600": ("Stella", "mac"), "Atari Jaguar": _MAC_MANUAL("BigPEmu"),
-    "Atari ST": _MAC_MANUAL("Hatari"), "3DO": ("RetroArch", "retroarch:opera"), "Pokemon Mini": ("RetroArch", "retroarch:pokemini"),
-    "Amstrad CPC": ("RetroArch", "retroarch:cap32"), "N-Gage": ("EKA2L1", "mac"), "Amiga": ("Amiberry", "mac"), "ZX Spectrum": ("ZEsarUX", "mac"),
-    "DOS": ("DOSBox Staging", "mac"), "ScummVM": _MAC_MANUAL("ScummVM"), "Apple II": _MAC_MANUAL("AppleWin"), "Flash": ("Ruffle", "mac"),
-}
-# name: (GitHub repo, pattern for an Apple Silicon or universal download, pattern for an Intel one (Rosetta), the app's name)
-# A download with no checksum on GitHub is only taken from the project's own address.
-MAC_DOWNLOADS = {
-    "DuckStation": ("stenzek/duckstation", r"^duckstation-mac-release\.zip$", None, "DuckStation.app"),
-    "PCSX2": ("PCSX2/pcsx2", r"^pcsx2-v[\d.]+-macos-Qt\.tar\.xz$", None, "PCSX2*.app"),
-    "RPCS3": ("RPCS3/rpcs3-binaries-mac-arm64", r"_macos_arm64\.7z$", ("RPCS3/rpcs3-binaries-mac", r"_macos\.7z$"), "RPCS3.app"),
-    "shadPS4": ("shadps4-emu/shadPS4", r"^shadps4-macos-sdl-[\d.]+\.zip$", None, "shadps4*"),
-    "KytyPS5": ("KytyPS5/KytyPS5", None, r"-macOS-x86_64\.zip$", "Kyty*"),
-    "PPSSPP": ("hrydgard/ppsspp", r"^PPSSPPSDL-macOS-v[\d.]+\.zip$", None, "PPSSPP*.app"),
-    "Vita3K": ("Vita3K/Vita3K", r"^macos-arm64-latest\.dmg$", r"^macos-latest\.dmg$", "Vita3K.app"),
-    "Eglantine": ("Eglantine-Community/Eglantine", r"^eglantine-macos-arm64\.zip$", None, "Eglantine*.app"),
-    "Cemu": ("cemu-project/Cemu", None, r"^cemu-[\d.]+-macos-\d+-x64\.dmg$", "Cemu.app"),
-    "Dolphin": ("https://dl.dolphin-emu.org/releases/2609a/dolphin-2609a-universal.dmg", None, None, "Dolphin.app"),  # its own site, as on Windows
-    "ares": ("ares-emulator/ares", r"^ares-macos-universal\.zip$", None, "ares.app"),
-    "Mesen": ("nesdev-org/MesenCE", r"^Mesen_[\d.]+_macOS_ARM64_AppleSilicon\.zip$", r"^Mesen_[\d.]+_macOS_x64_Intel\.zip$", "Mesen.app"),
-    "Azahar": ("azahar-emu/azahar", r"^azahar-macos-universal-[\d.]+\.zip$", None, "Azahar*.app"),
-    "melonDS": ("melonDS-emu/melonDS", r"^melonDS-[\d.]+-macOS-universal\.zip$", None, "melonDS.app"),
-    "mGBA": ("mgba-emu/mgba", r"^mGBA-[\d.]+-macos\.dmg$", None, "mGBA.app"),
-    "xemu": ("xemu-project/xemu", r"^xemu-[\d.]+-macos-universal\.zip$", None, "xemu.app"),
-    "Flycast": ("flyinghead/flycast", r"^flycast-macOS-[\d.]+\.zip$", None, "Flycast.app"),
-    "Supermodel": ("trzy/Supermodel", r"-macos\.tar\.gz$", None, "supermodel*"),
-    "Stella": ("stella-emu/stella", r"^Stella-[\d.]+[a-z]?-macos\.dmg$", None, "Stella.app"),
-    "Ymir": ("StrikerX3/Ymir", r"^ymir-macos-arm64-v[\d.]+\.zip$", r"^ymir-macos-x64-v[\d.]+\.zip$", "Ymir*.app"),
-    "openMSX": ("openMSX/openMSX", r"^openmsx-[\d.]+-mac-aarch64-bin\.dmg$", r"^openmsx-[\d.]+-mac-x86_64-bin\.dmg$", "openMSX.app"),
-    "EKA2L1": ("EKA2L1/EKA2L1", r"^EKA2L1-MacOS-arm64\.dmg$", None, "EKA2L1.app"),
-    "Amiberry": ("BlitterStudio/amiberry", r"^Amiberry-[\d.]+-macOS-universal\.dmg$", None, "Amiberry.app"),
-    "ZEsarUX": ("chernandezba/zesarux", r"^ZEsarUX_macos-silicon-[\d.]+\.dmg$", r"^ZEsarUX_macos-intel-[\d.]+\.dmg$", "ZEsarUX.app"),
-    "DOSBox Staging": ("dosbox-staging/dosbox-staging", r"^dosbox-staging-macOS-v[\d.]+\.dmg$", None, "DOSBox Staging.app"),
-    "Ruffle": ("ruffle-rs/ruffle", r"-macos-universal\.tar\.gz$", None, "Ruffle.app"),
-}
-
-
-# Emulators on Linux (a Steam Deck first): from Flathub for this user ("flatpak:<app id>", no password asked), RetroArch from
-# Flathub plus one core where there's no standalone emulator there, "manual" where only the project's page has it.
-_LINUX_MANUAL = lambda name: (name, "manual")
-EMU_INSTALL_LINUX = {
-    "PS1": ("RetroArch", "retroarch:swanstation"), "PS2": ("PCSX2", "flatpak:net.pcsx2.PCSX2"), "PS3": ("RPCS3", "flatpak:net.rpcs3.RPCS3"),
-    "PS4": _LINUX_MANUAL("shadPS4"), "PS5": _LINUX_MANUAL("KytyPS5"), "PSP": ("PPSSPP", "flatpak:org.ppsspp.PPSSPP"),
-    "PS Vita": _LINUX_MANUAL("Vita3K"), "Switch 2": _LINUX_MANUAL("Eglantine"), "Switch": _LINUX_MANUAL("Eden"),
-    "Wii U": ("Cemu", "flatpak:info.cemu.Cemu"), "Wii": ("Dolphin", "flatpak:org.DolphinEmu.dolphin-emu"),
-    "GameCube": ("Dolphin", "flatpak:org.DolphinEmu.dolphin-emu"), "N64": ("ares", "flatpak:dev.ares.ares"),
-    "SNES": ("Snes9x", "flatpak:com.snes9x.Snes9x"), "3DS": ("Azahar", "flatpak:org.azahar_emu.Azahar"),
-    "DS": ("melonDS", "flatpak:net.kuribo64.melonDS"), **{s: ("mGBA", "flatpak:io.mgba.mGBA") for s in ("GBA", "GBC", "Game Boy")},
-    "Xbox 360": _LINUX_MANUAL("Xenia Canary"), "Xbox": ("xemu", "flatpak:app.xemu.xemu"),
-    "NES": ("RetroArch", "retroarch:mesen"), "FDS": ("RetroArch", "retroarch:mesen"),
-    **{s: _LINUX_MANUAL("Mesen") for s in ("PC Engine", "PC Engine CD", "WonderSwan", "SG-1000")},
-    **{s: _LINUX_MANUAL("Mednafen") for s in ("Virtual Boy", "Neo Geo Pocket", "Atari Lynx", "PC-FX")},
-    **{s: ("ares", "flatpak:dev.ares.ares") for s in ("Genesis", "Sega CD", "32X", "Master System", "Game Gear", "64DD")},
-    **{s: ("Flycast", "flatpak:org.flycast.Flycast") for s in ("Dreamcast", "NAOMI", "NAOMI 2", "Atomiswave")},
-    **{s: ("MAME", "flatpak:org.mamedev.MAME") for s in ("Atari 7800", "Arcade", "Neo Geo", "Neo Geo CD", "CD-i", "Intellivision", "Vectrex", "Odyssey 2", "Game & Watch")},
-    **{s: _LINUX_MANUAL("openMSX") for s in ("ColecoVision", "MSX")},
-    **{s: _LINUX_MANUAL("Atari800") for s in ("Atari 5200", "Atari 8-bit")},
-    **{s: _LINUX_MANUAL("VICE") for s in ("C64", "VIC-20")},
-    "Saturn": ("RetroArch", "retroarch:mednafen_saturn"), "Model 3": _LINUX_MANUAL("Supermodel"),
-    "Atari 2600": ("Stella", "flatpak:io.github.stella_emu.Stella"), "Atari Jaguar": _LINUX_MANUAL("BigPEmu"), "Atari ST": _LINUX_MANUAL("Hatari"),
-    "3DO": ("RetroArch", "retroarch:opera"), "Pokemon Mini": ("RetroArch", "retroarch:pokemini"), "Amstrad CPC": ("RetroArch", "retroarch:cap32"),
-    "N-Gage": _LINUX_MANUAL("EKA2L1"), "Amiga": _LINUX_MANUAL("Amiberry"), "ZX Spectrum": _LINUX_MANUAL("ZEsarUX"),
-    "DOS": ("DOSBox Staging", "flatpak:io.github.dosbox-staging"), "ScummVM": ("ScummVM", "flatpak:org.scummvm.ScummVM"),
-    "Apple II": _LINUX_MANUAL("AppleWin"), "Flash": _LINUX_MANUAL("Ruffle"),
-}
-
-
 def emu_table():
-    return EMU_INSTALL_MAC if MAC else EMU_INSTALL_LINUX if LINUX else EMU_INSTALL
-
-
-def mac_asset(name):
-    """The download for this Mac: (url, file name, GitHub's checksum or "", size)."""
-    import platform
-    repo, arm, intel, _ = MAC_DOWNLOADS[name]
-    if repo.startswith("https://"):
-        return repo, repo.rsplit("/", 1)[1], "", 0
-    choices = []
-    if platform.machine() == "arm64" and arm:
-        choices.append((repo, arm))
-    if intel:
-        choices.append(intel if isinstance(intel, tuple) else (repo, intel))
-    elif arm and platform.machine() != "arm64":
-        choices.append((repo, arm))  # universal builds run on both
-    for r, pattern in choices:
-        try:
-            releases = http_json(f"https://api.github.com/repos/{r}/releases?per_page=20", timeout=30)
-        except (urllib.error.URLError, ValueError):
-            continue
-        found = sorted(((rel.get("published_at") or "", a) for rel in releases if not rel.get("draft")
-                        for a in rel.get("assets", []) if re.search(pattern, a["name"])), key=lambda x: x[0], reverse=True)
-        if found:
-            a = found[0][1]
-            url = a["browser_download_url"]
-            if not on_project(url, r):
-                raise ValueError(f"{name}'s download isn't on its own project")
-            return url, a["name"], str(a.get("digest") or ""), a.get("size") or 0
-    raise ValueError(f"{name} has no Mac download right now. Its project page may have one.")
-
-
-def install_mac_app(name):
-    """Download the emulator and put its app in ~/Applications (a program with no app bundle goes in ~/Applications/<name>)."""
-    import tempfile
-    url, filename, digest, size = mac_asset(name)
-    app_pattern = MAC_DOWNLOADS[name][3]
-    apps_dir = os.path.expanduser("~/Applications")
-    os.makedirs(apps_dir, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="ufe-emu-") as staging:
-        archive = os.path.join(staging, filename)
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(archive, "wb") as output:
-            copy_progress(response, output, size)
-        if digest.startswith("sha256:") and file_sha256(archive) != digest[7:].lower():
-            raise ValueError(f"The {name} download was damaged. Try again.")
-        job_progress("Unpacking")
-        unpacked = os.path.join(staging, "unpacked")
-        os.makedirs(unpacked)
-        low = filename.lower()
-        if low.endswith(".dmg"):
-            mount = os.path.join(staging, "mount")
-            os.makedirs(mount)
-            r = subprocess.run(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, archive],
-                               input=b"yes\n", capture_output=True, timeout=300)  # "yes": a licence some images show first
-            if r.returncode:
-                raise ValueError(f"The {name} download couldn't be opened")
-            try:
-                found = find_mac_program(mount, app_pattern)
-                if not found:
-                    raise ValueError(f"The {name} download has no app in it")
-                target = os.path.join(apps_dir, os.path.basename(found))
-                job_progress("Setting up")
-                copy_mac_program(found, target)
-            finally:
-                subprocess.run(["/usr/bin/hdiutil", "detach", mount, "-force"], capture_output=True, timeout=120)
-        else:
-            cmd = ["/usr/bin/ditto", "-x", "-k", archive, unpacked] if low.endswith(".zip") else ["/usr/bin/tar", "-xf", archive, "-C", unpacked]
-            if subprocess.run(cmd, capture_output=True, timeout=600).returncode:
-                raise ValueError(f"The {name} download couldn't be unpacked")
-            found = find_mac_program(unpacked, app_pattern)
-            if not found:
-                raise ValueError(f"The {name} download has no app in it")
-            target = os.path.join(apps_dir, os.path.basename(found)) if found.endswith(".app") else os.path.join(apps_dir, name, os.path.basename(found))
-            job_progress("Setting up")
-            copy_mac_program(found, target)
-    subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", target], capture_output=True)
-    return target
-
-
-def find_mac_program(folder, pattern):
-    """The .app (or program file) matching the pattern, nearest the top."""
-    import fnmatch
-    hits = []
-    for root, dirs, files in os.walk(folder):
-        depth = root[len(folder):].count(os.sep)
-        for d in list(dirs):
-            if d.endswith(".app"):
-                if fnmatch.fnmatch(d.lower(), pattern.lower()):
-                    hits.append((depth, os.path.join(root, d)))
-                dirs.remove(d)  # never inside an app
-        if not pattern.endswith(".app"):
-            for f in files:
-                p = os.path.join(root, f)
-                if fnmatch.fnmatch(f.lower(), pattern.lower()) and os.access(p, os.X_OK) and not f.endswith((".dylib", ".txt", ".md")):
-                    hits.append((depth + 1, p))
-        if depth >= 3:
-            dirs[:] = []
-    return min(hits)[1] if hits else None
-
-
-def copy_mac_program(src, dst):
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if subprocess.run(["/usr/bin/ditto", src, dst], capture_output=True, timeout=600).returncode:  # keeps a bundle whole (signatures, links)
-        raise ValueError("The emulator couldn't be copied into Applications")
+    return EMU_INSTALL
 
 
 def keep_running(fn):
@@ -15202,13 +13994,7 @@ def keep_running(fn):
 def main():
     def start():
         # the controller first: the Xbox button works while the first scan (with its slow online lookups) runs
-        if PORT == 8137 and MAC:
-            keep_running(watch_running_mac)
-            keep_running(watch_controller_mac)
-        if PORT == 8137 and LINUX:
-            keep_running(watch_running_mac)  # (the same watcher: windows through plat_linux)
-            keep_running(watch_controller_linux)
-        if PORT == 8137 and WIN:  # only the real helper (a test copy would fire every shortcut twice); XInput is Windows-only
+        if PORT == 8137:  # only the real helper (a test copy would fire every shortcut twice)
             keep_running(watch_controller)
             keep_running(watch_steam_button)
             keep_running(watch_running)
@@ -15238,9 +14024,7 @@ def main():
                     log_error()
                 time.sleep(86400)
         threading.Thread(target=tidy_art, daemon=True).start()
-        if PORT == 8137 and (MAC or LINUX):
-            sync_autostart()
-        if PORT == 8137 and WIN:
+        if PORT == 8137:
             keep_running(watch_emulator_updates)  # the app's own emulators, kept up to date
             threading.Thread(target=sync_keep_on_screen, daemon=True).start()  # Settings › General › Keep games on screen
             try:
@@ -15261,7 +14045,7 @@ def main():
         threading.Thread(target=watchdog, daemon=True).start()
     try:
         class Server(ThreadingHTTPServer):
-            allow_reuse_address = not WIN  # on Windows that lets a second helper bind the same port beside the first
+            allow_reuse_address = False  # on Windows that lets a second helper bind the same port beside the first
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
         print(f"Port {PORT} is busy; the frontend helper is probably already running.")

@@ -13,7 +13,7 @@ import urllib.request
 
 import webview  # noqa: E402
 
-if __name__ == "__main__" and os.name == "nt":  # Setup and Uninstall (Windows): their own window, before the helper is imported (it sets up a data folder)
+if __name__ == "__main__":  # Setup and Uninstall (Windows): their own window, before the helper is imported (it sets up a data folder)
     import setup_ui
     if setup_ui.is_setup() or "--uninstall" in sys.argv or setup_ui.first_start_of_download():
         setup_ui.main("uninstall" if "--uninstall" in sys.argv else "install")
@@ -31,7 +31,7 @@ def webview_args():
     """Trailers start with sound, like they do in Edge, and no pinch zoom on touch screens. For this process's WebView2 only
     (games started from here inherit the environment), added to any value of the user's own. Returns the undo, for once
     WebView2 has started."""
-    var = "QTWEBENGINE_CHROMIUM_FLAGS" if server.LINUX else WEBVIEW_ARGS  # (Linux builds show the page in Qt's Chromium)
+    var = WEBVIEW_ARGS
     own = os.environ.get(var)
     os.environ[var] = " ".join(filter(None, [own, "--autoplay-policy=no-user-gesture-required --disable-pinch"]))
 
@@ -41,33 +41,6 @@ def webview_args():
         else:
             os.environ[var] = own
     return undo
-
-
-def linux_already_open():
-    """Linux has no single-instance rule of its own: a second start brings the open window forward and leaves. The window
-    holds a lock on data/window.lock while it's open."""
-    import fcntl
-    try:
-        LOCK["file"] = open(os.path.join(server.DATA, "window.lock"), "w")
-        fcntl.flock(LOCK["file"], fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return False
-    except OSError:
-        try:
-            req = urllib.request.Request(URL + "/api/show", data=b"{}", headers={"X-Frontend": "1", "Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=3).close()
-        except OSError:
-            pass
-        return True
-
-
-LOCK = {}
-
-
-def window_pick(window, kind):
-    """A file or folder picker from the window itself (Qt's), where Linux has no zenity or kdialog."""
-    found = window.create_file_dialog(webview.FileDialog.FOLDER if kind == "dir" else webview.FileDialog.OPEN, directory=os.path.expanduser("~"))
-    path = (found[0] if isinstance(found, (list, tuple)) else found) if found else None
-    return path.rstrip("/") or "/" if path else None
 
 
 def helper_up():
@@ -91,7 +64,7 @@ def replace_old_helper():
     launch code. A helper from another build (or one too old to say) is stopped so this one can take over: True once it's
     gone. Not while it has a game going (its playtime and in-game menu would go with it), and one run from source
     (pythonw server.py) is left alone."""
-    if not (server.WIN and getattr(sys, "frozen", False)):
+    if not getattr(sys, "frozen", False):
         return False
     ping = helper_get("/api/ping")
     if not ping or ping.get("build") in (server.BUILD, "source"):
@@ -465,8 +438,6 @@ def spawn_games():
                 continue
             pid, error = 0, ""
             try:
-                if "dolphin" in str(job["cmd"]).lower():
-                    server.dolphin_shake_key()  # only with Wii motion on
                 pid = server.local_spawn(job["cmd"], job["cwd"], bool(job.get("console"))).pid
             except Exception as e:  # (the prompt cancelled, say): said as it is, so the helper doesn't try again itself
                 error = str(e) or "The game didn't start"
@@ -924,49 +895,6 @@ def serving(helper):
     return helper.is_alive()
 
 
-def move_to_applications_mac():
-    """Opened straight from the disk image (macOS then runs it from a hidden read-only copy), it couldn't update itself:
-    offer to copy it to Applications and open it from there. True when it did, so this copy leaves."""
-    import glob
-    import shutil
-    bundle = server.mac_bundle()
-    if not (bundle.startswith("/Volumes/") or "/AppTranslocation/" in bundle):
-        return False
-    name = os.path.basename(bundle)
-    source = bundle if bundle.startswith("/Volumes/") else next(iter(glob.glob(os.path.join("/Volumes", "*", name))), "")
-    if not source:
-        return False
-    from AppKit import NSAlert, NSApplication
-    NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
-    alert = NSAlert.alloc().init()
-    alert.setMessageText_("Move Ultra Front End to Applications?")
-    alert.setInformativeText_("It's running from the disk image, so it can't update itself and won't be in your Applications "
-                              "folder next time. It's moved, then opens from there.")
-    alert.addButtonWithTitle_("Move to Applications")
-    alert.addButtonWithTitle_("Not Now")
-    if alert.runModal() != 1000:  # NSAlertFirstButtonReturn
-        return False
-    apps = "/Applications" if os.access("/Applications", os.W_OK) else os.path.expanduser("~/Applications")
-    dest = os.path.join(apps, name)
-    try:
-        os.makedirs(apps, exist_ok=True)
-        if os.path.exists(dest):  # an older copy: to the Trash, so it can be put back
-            from Foundation import NSFileManager, NSURL
-            NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(dest), None, None)
-            if os.path.exists(dest):
-                shutil.rmtree(dest)
-        subprocess.run(["/usr/bin/ditto", source, dest], check=True, capture_output=True)
-        # the person already allowed this app to open; the copy shouldn't ask again
-        subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", dest], capture_output=True)
-    except (OSError, subprocess.CalledProcessError) as e:
-        window_log(f"move to Applications failed: {e}")
-        return False
-    window_log(f"moved to {dest}")
-    subprocess.Popen(["/bin/sh", "-c", 'sleep 1; open -n "$0"', dest], start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return True
-
-
 def main():
     logging.getLogger("pywebview").addHandler(WindowLogHandler(logging.WARNING))
     window_log(f"start {' '.join(sys.argv[1:]) or '(window)'} from parent {os.getppid()}")
@@ -986,97 +914,41 @@ def main():
             server.note_start()
             if "--open" in sys.argv:  # started at sign-in to open the frontend too
                 threading.Thread(target=open_at_sign_in, daemon=True).start()
-            if server.WIN and tray_icon():
+            if tray_icon():
                 TRAY["quit"].wait()
             else:
                 threading.Event().wait()
         return
-    if server.WIN and already_open():
+    if already_open():
         return
-    if server.MAC and move_to_applications_mac():
-        return
-    if server.LINUX and linux_already_open():
-        return window_log("already open: brought it forward")
     took_over = helper_up() and replace_old_helper()
     own = not helper_up()  # one already running (in the background, or pythonw server.py) is reused, unless it was an older build
-    if own and server.WIN and getattr(sys, "frozen", False) and (start_helper() or helper_up()):
+    if own and getattr(sys, "frozen", False) and (start_helper() or helper_up()):
         own = False
     window_log(f"helper: {'took over from an older build, ' if took_over else ''}{'in this process' if own else 'its own program'}; opening the window")
-    if own:  # the helper lives in this process (from source, on a Mac, or if it couldn't start on its own)
+    if own:  # the helper lives in this process (from source, or if it couldn't start on its own)
         threading.Thread(target=server.main, daemon=True).start()
         deadline = time.time() + 15
         while not helper_up() and time.time() < deadline:
             time.sleep(0.1)
-        if server.WIN:
-            tray_icon()
-    if server.WIN:
-        threading.Thread(target=spawn_games, daemon=True).start()
-        if took_over:
-            threading.Thread(target=bring_forward, daemon=True).start()
+        tray_icon()
+    threading.Thread(target=spawn_games, daemon=True).start()
+    if took_over:
+        threading.Thread(target=bring_forward, daemon=True).start()
     undo_args = webview_args()
     full = "--windowed" not in sys.argv
-    if server.MAC and full:
-        # macOS full screen leaves the strip beside the notch black, so cover the whole screen with a borderless window instead
-        # hidden until it covers the screen: shown at its first size it flashes a light border
-        window = webview.create_window("Ultra Front End", URL, frameless=True, easy_drag=False, background_color="#070c1a", hidden=True, js_api=Api())
-        webview.start(cover_screen_mac, window, private_mode=False, storage_path=os.path.join(server.DATA, "webview"))
-    else:
-        # on Linux also the screen's size and corner: a session with no window manager to honour full screen (a kiosk, or
-        # some Game Mode set-ups) still gets the whole screen
-        size = dict(zip(("width", "height"), server.screen_size()), x=0, y=0) if server.LINUX and full else {}
-        window = webview.create_window("Ultra Front End", URL, fullscreen=full, background_color="#070c1a", js_api=Api(), **size)
-        window.events.loaded += lambda: (undo_args(), window_log("page loaded"))
-        if server.LINUX:
-            server.WINDOW_PICK[:] = [lambda kind, title: window_pick(window, kind)]
-        # the Linux build carries Qt's web engine (SteamOS has no WebKitGTK to rely on); from source, whichever is installed
-        gui = "qt" if server.LINUX and getattr(sys, "frozen", False) else None
-        if gui:  # X11 first (on a Wayland desktop through XWayland), so plat_linux can see and raise windows; Wayland if that's all there is
-            os.environ.setdefault("QT_QPA_PLATFORM", "xcb;wayland")
-        webview.start(gui=gui, private_mode=False, storage_path=os.path.join(server.DATA, "webview"))
+    window = webview.create_window("Ultra Front End", URL, fullscreen=full, background_color="#070c1a", js_api=Api())
+    window.events.loaded += lambda: (undo_args(), window_log("page loaded"))
+    webview.start(private_mode=False, storage_path=os.path.join(server.DATA, "webview"))
     window_log("window closed")
-    if server.WIN and TRAY.get("mutex"):  # window closed: if this stays in the tray, the next start must be free to open one
+    if TRAY.get("mutex"):  # window closed: if this stays in the tray, the next start must be free to open one
         import ctypes
         ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(TRAY["mutex"]))
     if own and TRAY["icon"] and not TRAY["quit"].is_set():  # window closed: stay in the tray until Exit there
         TRAY["quit"].wait()
-    elif own and server.config().get("guideOpens") and server.WIN:  # keep listening for the Xbox button after the window closes (a Mac or Linux app just quits)
+    elif own and server.config().get("guideOpens"):  # keep listening for the Xbox button after the window closes
         threading.Event().wait()
     os._exit(0)  # window closed: stop the helper threads too
-
-
-def cover_screen_mac(window):
-    """Hide the menu bar and Dock and stretch the window over the whole screen, notch strip included."""
-    import AppKit
-    from PyObjCTools import AppHelper
-
-    window.events.loaded.wait(20)  # the window is hidden until this has run, so "shown" never comes first
-
-    def apply():
-        w, app = window.native, AppKit.NSApplication.sharedApplication()
-        app.setPresentationOptions_(AppKit.NSApplicationPresentationHideDock | AppKit.NSApplicationPresentationHideMenuBar)
-        w.setStyleMask_(AppKit.NSWindowStyleMaskBorderless)
-        w.setHasShadow_(False)
-        w.setBackgroundColor_(AppKit.NSColor.colorWithRed_green_blue_alpha_(7 / 255, 12 / 255, 26 / 255, 1))
-        w.setFrame_display_((w.screen() or AppKit.NSScreen.mainScreen()).frame(), True)
-        content = w.contentView()
-        for view in content.subviews():  # the page keeps its first size unless it's told to fill the window
-            view.setFrame_(content.bounds())
-            view.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
-        app.activateIgnoringOtherApps_(True)
-        if hasattr(app, "activate"):  # macOS 14 and later ignore the call above
-            app.activate()
-        w.makeKeyAndOrderFront_(None)
-        window_log(f"window {w.frame().size.width:.0f}x{w.frame().size.height:.0f}; page {[f'{v.frame().size.width:.0f}x{v.frame().size.height:.0f}' for v in content.subviews()]}; "
-                   f"screen {(w.screen() or AppKit.NSScreen.mainScreen()).frame().size.height:.0f} high; key {w.isKeyWindow()}")  # for checking the result remotely
-    AppHelper.callAfter(apply)
-    time.sleep(3)
-    try:  # what the page itself measures, for checking the result remotely (the web view can size its page apart from the window)
-        window_log("page sees " + str(window.evaluate_js(
-            "JSON.stringify({inner: innerWidth + 'x' + innerHeight, doc: document.documentElement.clientHeight, screen: screen.width + 'x' + screen.height,"
-            " dpr: devicePixelRatio, body: getComputedStyle(document.body).height, layers: [...document.querySelectorAll('#sky,#far,#near,#water,#buttons')]"
-            ".map(e => e.id + ':' + Math.round(e.getBoundingClientRect().bottom)).join(' ')})")))
-    except Exception as e:
-        window_log(f"page size: couldn't ask ({e})")
 
 
 if __name__ == "__main__":
