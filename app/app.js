@@ -1661,7 +1661,7 @@ function detailsBack() {
 function backTo(from) {
   const l = from?.lib || (from?.page === 'lib' && from);
   if (l) {
-    openLibraryPage();
+    openLibraryPage(l.mode);
     if (!LP.open) return;
     LP.f = l.f || {}; LP.cat = Math.max(0, LP.cats.findIndex(c => c.name === l.cat)); LP.sort = l.sort; LP.zone = 'grid';
     LP.i = Math.max(0, lpItems().findIndex(g => g.id === l.id));
@@ -1674,7 +1674,7 @@ function backTo(from) {
     if (r >= 0) { SR.zone = 'res'; SR.r = r; searchFocus(); }
   }
 }
-const lpState = () => ({ page: 'lib', cat: LP.cats[LP.cat]?.name, sort: LP.sort, f: LP.f, id: (LP.shown || lpItems())[LP.i]?.id });
+const lpState = () => ({ page: 'lib', mode: LP.mode, cat: LP.cats[LP.cat]?.name, sort: LP.sort, f: LP.f, id: (LP.shown || lpItems())[LP.i]?.id });
 // Posts without a picture borrow one of the game's screenshots.
 function newsImage(n, i) {
   const shots = D.data?.screenshots || [];
@@ -2894,7 +2894,7 @@ const LP_SORTS = [[T('A–Z'), (a, b) => a.title.localeCompare(b.title)], [T('Re
   [T('Most played'), (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)],
   [T('Recently added'), (a, b) => (b.firstSeen || 0) - (a.firstSeen || 0) || a.title.localeCompare(b.title)],  // when the helper first saw it (0 for games it already had)
   [T('Status'), (a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.title.localeCompare(b.title)]];
-const lpBase = () => LIB.filter(g => !g.hidden);
+const lpBase = () => LIB.filter(g => !g.hidden && (LP.mode !== 'emu' || g.source === 'Emulators'));  // (the Emulators page: emulated games only)
 // Filters: {installed: 'yes'|'no', played: 'yes'|'never', favourites: true, status: [ids], source: [store or console names], collection: [names]}.
 // Different kinds must all match; several values of one kind (two stores) match any. Saved ones are kept by the helper with the profile.
 const lpStores = g => g.copies ? g.copies.map(c => c.source) : [g.source];  // a game owned on several stores counts for each
@@ -2924,10 +2924,11 @@ function lpCategories() {
   return cats;
 }
 const lpItems = () => lpBase().filter(lpMatch(LP.f)).filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
-function openLibraryPage(mode) {  // 'emu' (Home's Emulators button): the same page, opened on the first console
+function openLibraryPage(mode) {  // 'emu' (Home's Emulators button): the same page with only the emulated games, a category per console
   if (!LIB.length) return toast(T('No games yet. Open Settings to add your libraries and accounts.'));
-  const cats = lpCategories(), first = mode === 'emu' ? cats.findIndex(c => c.platform) : 0;
-  if (first < 0) return toast(T('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves'), 6000);
+  LP.mode = mode === 'emu' ? 'emu' : '';
+  const cats = lpCategories(), first = 0;
+  if (LP.mode && !lpBase().length) return toast(T('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves'), 6000);
   Object.assign(LP, { open: true, cat: first, i: 0, zone: 'grid', h: 0, cats, f: {} });
   if (API) api('/api/filters').then(r => { LP.saved = r.filters || []; }).catch(() => {});
   document.body.classList.add('lib-open'); tick(600, .07); renderLibraryPage();
@@ -3012,7 +3013,7 @@ function lpSavedActions(s) {
 }
 function renderLibraryPage() {
   const items = LP.shown = lpItems(), cat = LP.cats[LP.cat];  // (LP.shown: what's drawn, which a rescan doesn't change)
-  $('#libpage .lp-head').innerHTML = `<div><h1>${T('Library')}</h1>
+  $('#libpage .lp-head').innerHTML = `<div><h1>${LP.mode === 'emu' ? T('Emulators') : T('Library')}</h1>
       <div class="np-sub">${Tn(items.length, '{n} game', '{n} games')}${cat && cat.name !== 'All' ? ` · ${esc(cat.label || cat.name)}` : ''} · ${T('{lb} and {rb} change category', { lb: btn('lb'), rb: btn('rb') })}</div>
       ${lpFilterOn() ? `<div class="np-sub lp-filt">${esc(lpSummary())} · <u class="lp-clear">${T('Clear filters')}</u></div>` : ''}</div>
     <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}${T('Search')}</div><div class="lp-btn lp-sort"><b>${btn('x')}</b> ${T('Sort: {order}', { order: LP_SORTS[LP.sort][0] })}</div></div>`;
@@ -3099,7 +3100,7 @@ function lpPage(dir) {
 }
 const LP_PAGING = { pageUp: () => lpPage(-1), pageDown: () => lpPage(1) };
 function lpOpen() {
-  if (LP.zone === 'head') return LP.h === 0 ? openSearch() : lpSort();
+  if (LP.zone === 'head') return LP.h === 0 ? openSearch(LP.mode || null) : lpSort();
   if (LP.zone === 'cats') { LP.zone = 'grid'; tick(700, .03); return lpFocus(); }
   const g = lpGame();
   if (g) openFromPage(g);
@@ -3120,7 +3121,7 @@ $('#libpage').addEventListener('click', e => {
   else if (h) { LP.zone = 'grid'; LP.i = +h.dataset.i; lpOpen(); }
   else if (e.target.closest('.lp-clear')) { LP.f = {}; lpRedraw(); }
   else if (e.target.closest('.lp-sort')) lpSort();
-  else if (e.target.closest('.lp-find')) openSearch();
+  else if (e.target.closest('.lp-find')) openSearch(LP.mode || null);
 });
 $('#libpage').addEventListener('contextmenu', e => {
   const h = e.target.closest('.lp-hit'); if (!h) return;
@@ -5930,7 +5931,7 @@ addEventListener('keydown', e => {
   }
   // Quick Access over the Library page or Search takes the keys itself
   if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key)
-      && k !== S.optKey) { e.preventDefault(); openSearch(); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included
+      && k !== S.optKey) { e.preventDefault(); openSearch(LP.mode || null); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included
   if (SR.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.key === 'Backspace') { e.preventDefault(); searchType('Delete'); return afterKey(); }
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
