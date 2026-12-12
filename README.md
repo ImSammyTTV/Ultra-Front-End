@@ -23,220 +23,36 @@
 
 <p align="center">
   <a href="https://ultrafrontend.app"><b>Website</b></a> ·
-  <a href="#feels-like-a-console"><b>Features</b></a> ·
   <a href="#install"><b>Install</b></a> ·
-  <a href="#controls"><b>Controls</b></a> ·
-  <a href="#the-store"><b>Store</b></a> ·
-  <a href="#roms-and-bios"><b>ROMs and BIOS</b></a> ·
-  <a href="#help"><b>Help</b></a> ·
   <a href="wiki/Home.md"><b>Wiki</b></a> ·
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/issues/new"><b>Report a bug</b></a>
 </p>
 
 <p align="center">
-  <img src="assets/readme/tour.webp" alt="A tour of Ultra Front End: the home screen and its platform tabs, a game's page, the game menu, Quick Access, the Library and Settings" width="100%">
+  <img src="assets/readme/tour.webp" alt="A tour of Ultra Front End: the home screen and its platform tabs, a game's page, the game menu, Quick Access, the Library, Settings and the languages to download" width="100%">
 </p>
 
 ---
 
-## Feels like a console
-
-Every screen is made for a controller and a TV. These are the ones you'll use most.
+## What it does
 
 <table>
 <tr>
-<td width="45%" valign="top">
-
-### A home screen for all your games
-Your games sit in one row of covers, and the selected game's artwork can fill the screen behind them. Tabs along the bottom choose which games the row shows.
-
-- PC and each emulated system get their own tab
-- Recently played games come first
-- Round buttons open the Library, Emulators, Album, Search, Store, News, your web browser and Settings
-
-</td>
-<td width="55%" valign="top"><img src="site/img/fe-home.jpg" alt="The home screen: a row of game covers over the selected game's artwork, with round buttons below"></td>
+<td width="50%" valign="top"><img src="site/img/fe-home.jpg" alt="The home screen: a row of game covers over the selected game's artwork, with round buttons below"><br><b>One home screen</b> for every game, with a tab for PC and each emulated system.</td>
+<td width="50%" valign="top"><img src="site/img/fe-details.jpg" alt="A game's page: its logo, description, playtime and screenshots"><br><b>A page for each game</b> with its trailer, screenshots, playtime and achievements.</td>
 </tr>
 <tr>
-<td width="45%" valign="top">
-
-### A page for every game
-Press **A** on a game to open its page. Read what it's about, watch the trailer, then play or install it from there.
-
-- Playtime, last played and achievements
-- Screenshots and trailers on the same page
-- Its Metacritic score, when it has one
-
-</td>
-<td width="55%" valign="top"><img src="site/img/fe-details.jpg" alt="A game's page: its logo, Metacritic score, description, playtime and screenshots"></td>
-</tr>
-<tr>
-<td width="45%" valign="top">
-
-### Make each game your own
-Press **Y** on any game for its menu. Add it to your favourites or a collection, rename it, change its artwork, or hide it.
-
-- Favourites get their own tab on the home screen
-- Collections are groups you make yourself
-- Hidden games come back from **Settings › Hidden games**
-
-</td>
-<td width="55%" valign="top"><img src="site/img/fe-gamemenu.jpg" alt="The game menu open beside the home screen"></td>
-</tr>
-<tr>
-<td width="45%" valign="top">
-
-### Quick Access, from anywhere
-Press **View** for Quick Access. It has the things you'd otherwise go to Windows for: sound, batteries, Wi-Fi and display, friends, music and power.
-
-- Volume, sound output and Bluetooth headphones
-- Controller batteries, Wi-Fi, resolution and refresh rate
-- Sleep, restart or shut down the PC
-
-</td>
-<td width="55%" valign="top"><img src="site/img/fe-quickaccess.jpg" alt="Quick Access open beside the home screen"></td>
-</tr>
-<tr>
-<td width="45%" valign="top">
-
-### Your whole library
-The Library shows your PC games as a grid, and Emulators does the same for your emulated games. Filter them by category, sort them, or search.
-
-- Categories for favourites, collections, stores and genres
-- Sort by name, recently played or most played
-- Start typing on a keyboard to search
-
-</td>
-<td width="55%" valign="top"><img src="site/img/fe-library.jpg" alt="The Library page: game covers in a grid, with category filters and Search and Sort buttons above"></td>
+<td width="50%" valign="top"><img src="site/img/fe-quickaccess.jpg" alt="Quick Access open beside the home screen"><br><b>Quick Access</b> for sound, Wi-Fi, Bluetooth, batteries and power, on Home and over your game.</td>
+<td width="50%" valign="top"><img src="site/img/fe-library.jpg" alt="The Library page: game covers in a grid, with category filters above"><br><b>Your whole library</b> in a grid you can filter, sort and search.</td>
 </tr>
 </table>
 
----
-
-## Every game in one place
-
-Games you've installed from these launchers show up by themselves. Each still starts through its own launcher, so
-sign-in, updates and cloud saves keep working. Connect Steam or Epic to see the games you own but haven't installed.
-
-**Steam · Epic Games · EA app · Ubisoft Connect · GOG · Rockstar Games · Battle.net · Amazon Games · Xbox · your own
-folders · your ROMs**
-
-<table>
-<tr>
-<td width="33%" valign="top">
-
-### Emulators installed for you
-Choose from about 70 systems, and each one's emulator is installed for you from its own project. Put your games in
-that system's folder and they join your home screen. Add systems any time in **Settings › Systems**.
-
-</td>
-<td width="33%" valign="top">
-
-### A menu over your game
-Press the **Xbox** button while you play for **volume, music, screenshots, video recording** and **Close game**. While
-the menu is open, your controller works the menu, not the game.
-
-</td>
-<td width="33%" valign="top">
-
-### Artwork that fills itself in
-Covers, backgrounds and descriptions are looked up for you. Connect **SteamGridDB** (free, optional) to choose any
-game's cover, logo and background yourself, with animated covers and backgrounds too.
-
-</td>
-</tr>
-</table>
-
----
-
-## Ready when you pick up the controller
-
-<table>
-<tr>
-<td width="45%" valign="top">
-
-It can start with Windows and wait in the background. Press the **Xbox** button and you're on your home screen.
-
-- Starts with Windows, if you want it to
-- Opens with the **Xbox** button, or by holding **View** and **Start**
-- Can keep Windows notifications hidden while you play
-
-</td>
-<td width="55%" valign="top"><img src="site/img/settings.jpg" alt="Settings › General, with options such as Start with Windows and Open with the Xbox button"></td>
-</tr>
-</table>
-
----
-
-## Controls
-
-**Built for the controller.** Every screen works with a controller, and text fields open an on-screen keyboard. A
-keyboard (arrow keys, **Enter**, **Esc**), a mouse and touch screens work too.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-**On the home screen**
-
-| Button | Does |
-|---|---|
-| **A** / **B** | Select and Back |
-| **Y** or **Start** | Game menu |
-| **View** | Quick Access |
-| **LB** / **RB** | Change tab |
-| **Xbox** or **Steam** | Open the app |
-
-</td>
-<td width="50%" valign="top">
-
-**In a game**
-
-| Button | Does |
-|---|---|
-| **Xbox** or **Steam** | In-game menu |
-| **View + Start** | In-game menu |
-| **View + RB** | Screenshot |
-| **View + LB** | Start or stop recording |
-
-</td>
-</tr>
-</table>
-
----
-
-## The Store
-
-**Find what to play next.** Browse games, prices and release dates with the controller. Ultra Front End doesn't sell
-anything: when you choose to buy, the shop itself opens.
-
-<table>
-<tr>
-<td width="45%" valign="top">
-
-### Discover, compare and plan
-Every game in the Store has its own page, with screenshots, trailers and its price. From there you can compare prices or open it in the shop.
-
-- **Discover:** picks based on the Steam games you've played, plus top sellers, new releases and this week's free games on Epic
-- **Prices:** what each shop charges and a year of price history, with your own free [IsThereAnyDeal](https://isthereanydeal.com/) key
-- **Calendar and Wishlist:** upcoming games on their release day, and your Steam wishlist with its discounts
-
-</td>
-<td width="55%" valign="top"><img src="site/img/discover.jpg" alt="The Store's Discover page: a featured game, with a row of games picked for you"></td>
-</tr>
-</table>
-
----
-
-## The small things, included
-
-They all come with the app. Video recording is an optional download, added in the setup guide or in Settings.
-
-| | | |
-|---|---|---|
-| **Performance overlay**<br>FPS, frame times, CPU and GPU use while you play. | **Controller tester**<br>See every button, trigger and stick respond as you press it. | **Achievements**<br>Steam achievements, and RetroAchievements for emulated games, once you connect your accounts. |
-| **Game news**<br>The latest news from your Steam games, on one page. | **Album**<br>Your screenshots and recordings, grouped by game. Trim a video or export it to share. | **Quick Resume**<br>Freeze a game and carry on later, while the PC stays on. You turn it on per game. |
-| **Resolution and refresh rate**<br>Change them from Quick Access, or set them for each game. | **Windows power mode**<br>Choose Efficiency, Balanced or Performance from Quick Access. | **Updates itself**<br>New versions download in the background and install when you're not playing. |
+- **Every game in one place.** Steam, Epic Games, EA app, Ubisoft Connect, GOG, Rockstar Games, Battle.net, Amazon Games, Xbox, your own folders and your ROMs. Each game still starts through its own launcher.
+- **Emulators installed for you.** Pick from about 70 systems, put your games in that system's folder, and they join your home screen.
+- **Artwork that fills itself in,** or choose your own with a free SteamGridDB key.
+- **A Store to find what to play next,** with prices, release dates and your Steam wishlist. It doesn't sell anything.
+- **Profiles** for each person, an **add-on store**, and **33 languages**.
+- **Starts with Windows** and opens with the **Xbox** button. Every screen works with a controller; see [the controls](wiki/Getting-around.md#controls).
 
 ---
 
@@ -269,22 +85,8 @@ now. Once the listing is live, winget skips the "protected your PC" message.
 
 ## ROMs and BIOS
 
-The setup guide makes a folder for each system you choose. Put your games in the right one:
-
-```
-C:\Ultra-Front-End\ROMs
-├── PS2
-│   ├── BIOS          ← the console's BIOS files (see the README.txt inside)
-│   └── My Game.iso
-├── GameCube
-│   └── …
-└── PS1
-    ├── BIOS          ← scph5501.bin and the other PS1 BIOS files
-    └── …
-```
-
-Each `BIOS` folder's `README.txt` lists the files that console needs, and they're copied to the emulator for you.
-Zipped games are unpacked when you play them.
+The setup guide makes a folder for each system you choose in `C:\Ultra-Front-End\ROMs`. Put your games in it, and the
+console's BIOS files in its `BIOS` folder (its `README.txt` lists them). [More about emulators and ROMs](wiki/Emulators-and-ROMs.md).
 
 > [!IMPORTANT]
 > **Bring your own games.** Ultra Front End doesn't come with any games, ROMs, BIOS files or console keys, and never
@@ -296,58 +98,15 @@ Zipped games are unpacked when you play them.
 
 ## Help
 
-<details>
-<summary><b>A game is missing</b></summary>
-
-Installed games from the supported stores are found by themselves. For Steam games you haven't installed, and for
-Epic, connect the account in **Settings › Accounts**. For anything else, add its folder (or a single game) in
-**Settings › Libraries**.
-</details>
-
-<details>
-<summary><b>An emulated game won't start</b></summary>
-
-Open **Settings › Systems** and choose the console. Its page says whether the emulator is installed and which BIOS files
-are missing. Some consoles (PS1, PS2, Saturn and others) can't start any game without them.
-</details>
-
-<details>
-<summary><b>The in-game menu doesn't open</b></summary>
-
-It opens over games started from the frontend. Check that **Settings › General › Open with the Xbox button** is on.
-With a Steam Controller, press the Steam button once in the game.
-</details>
-
-<details>
-<summary><b>Custom artwork</b></summary>
-
-Go to **Settings › Accounts › SteamGridDB**, choose **Open SteamGridDB**, sign in (or make a free account), choose
-**Generate API Key** and paste it into the frontend. Then press **Y** on any game and choose **Artwork**.
-</details>
-
-<details>
-<summary><b>Where are my settings and logs?</b></summary>
-
-In `C:\Ultra-Front-End\App\data`. `errors.log` holds any errors and `emulator-install.log` any emulator install that
-failed. Updating never removes them.
-</details>
-
-More help, and a page for each part of the app, is in the **[wiki](wiki/Home.md)**.
-
-**Found a bug or have an idea?** [Open an issue](https://github.com/ImSammyTTV/Ultra-Front-End/issues/new). Say what
-you expected and what happened, and attach `errors.log` if there is one.
+Something not working? See [Troubleshooting](wiki/Troubleshooting.md), or [open an issue](https://github.com/ImSammyTTV/Ultra-Front-End/issues/new)
+with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\App\data` if there is one.
 
 ---
 
-## Yours to use, read and change
-
-Ultra Front End is made by one developer, ImSammyTTV, and the source is public.
-
-| | | | |
-|---|---|---|---|
-| **Open source**<br>Released under the MIT license. All the code is right here. | **No account**<br>Ultra Front End has no account of its own. Connecting your store accounts is optional, and your library stays on your PC. | **No ads or tracking**<br>No ads, analytics or tracking. See below for what it connects to. | **Free**<br>It costs nothing. If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy). |
-
 ## Privacy and your PC
+
+Free and open source (MIT), made by one developer, ImSammyTTV. No account, ads, analytics or tracking, and your library
+stays on your PC. If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
 
 <details>
 <summary><b>What it connects to</b></summary>
@@ -362,7 +121,8 @@ There is no account, analytics or tracking, and your library stays on your PC.
   GitHub), only when you install one.
 - **Your accounts.** It connects to SteamGridDB and RetroAchievements only if you add your own API key, and to Epic
   Games only if you sign in to your Epic account (for your library, its artwork and friends).
-- **Updates.** It checks GitHub for updates.
+- **Updates and languages.** It checks GitHub for updates, and downloads a language other than English from this
+  project's GitHub page when you choose it, or when Windows is set to it.
 - **The Store.** The Store page asks Steam for games, prices and release dates, using your Windows country. With Steam
   connected it reads your wishlist, and it asks about your recently played Steam games to suggest others.
 - **Store › Prices** is optional. With your own [IsThereAnyDeal](https://isthereanydeal.com/) API key it sends
