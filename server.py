@@ -7713,7 +7713,7 @@ def hud_installed():
     return bool(hud.presentmon(DATA))
 
 
-def hud_view():
+def perf_mode_view():
     """The performance overlay for Quick Access: its mode, or None while PresentMon isn't installed."""
     import hud
     return {"mode": hud_mode()} if hud.presentmon(DATA) else None
@@ -11456,7 +11456,7 @@ def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
-                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("hdr", hdr_view), ("powermode", power_mode), ("proc", proc_view), ("padmouse", lambda: bool(config().get("padMouse"))), ("perf", hud_view)):
+                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("hdr", hdr_view), ("powermode", power_mode), ("proc", proc_view), ("padmouse", lambda: bool(config().get("padMouse"))), ("perf", perf_mode_view)):
         try:
             view[k] = fn()
         except Exception:
