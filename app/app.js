@@ -37,6 +37,7 @@ const ICONS = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>',
   bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   album: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
+  mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -3235,10 +3236,10 @@ function sysRows() {
     { ic: 'friends', id: 'fold-friends', label: 'Friends', sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
     // the controller's own things, folded under one row like the other categories
     ...group('Controller', [
-      ...(SP.qa?.padmouse != null ? [{ ic: 'pad', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
-      { ic: 'pad', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right', run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
-      ...(API ? [{ ic: 'pad', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
-      { ic: 'settings', label: 'Controller settings', sub: 'The quick-menu button and more', run: () => { closeSys(); closePages(); openPanel('pad'); } },
+      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
+      { ic: 'info', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right', run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
+      ...(API ? [{ ic: 'controllers', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
+      { ic: 'sliders', label: 'Controller settings', sub: 'The quick-menu button and more', run: () => { closeSys(); closePages(); openPanel('pad'); } },
     ]),
     { ic: 'settings', label: 'Settings', run: () => { closeSys(); closePages(); openPanel(); } },
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
