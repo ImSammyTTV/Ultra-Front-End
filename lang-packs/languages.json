@@ -33,6 +33,14 @@
    "texts": 2275
   },
   {
+   "code": "hr",
+   "name": "Hrvatski",
+   "english": "Croatian",
+   "size": 196319,
+   "sha256": "9d66efce9286388c664552cfd1cdb6d11a9c220f410e26a3fb552dd12e3d8a18",
+   "texts": 2275
+  },
+  {
    "code": "cs",
    "name": "Čeština",
    "english": "Czech",
