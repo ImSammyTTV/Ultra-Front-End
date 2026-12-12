@@ -51,7 +51,7 @@ UFE.addon({
       } catch {}
       const own = Object.entries(mine).find(([name]) => name.trim().toLowerCase() === key)?.[1];
       const id = String(own || '').match(/(?:v=|youtu\.be\/|^)([A-Za-z0-9_-]{11})(?:[&?#]|$)/)?.[1];
-      return id ? { id, title: 'Your pinned song' } : PINNED[key] || null;
+      return id ? { id, title: T('Your pinned song') } : PINNED[key] || null;
     };
     const playYouTube = async (g, mine, preview) => {
       const pin = preview ? null : await pinned(g), mineSong = picks()[g.id];  // (a preview plays that song, not the saved one)
@@ -105,37 +105,37 @@ UFE.addon({
     };
     // the song was wrong: the next result for this game, remembered from now on
     const next = async (g, quiet) => {
-      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(`${g.title} has a chosen song (game ⋯ menu › Reset theme song to change it)`, 4500); return; }  // (a pinned song that can't play stays silent)
+      if (picks()[g.id]?.chosen || await pinned(g)) { if (!quiet) api.toast(T('{game} has a chosen song (game ⋯ menu › Reset theme song to change it)', { game: g.title }), 4500); return; }  // (a pinned song that can't play stays silent)
       const was = picks()[g.id], n = (was?.n || 0) + 1;
       const pick = await find(g, n);
       if (!pick) return;
       api.store.set('picks', { ...picks(), [g.id]: { id: pick.id, title: pick.title, n, t: g.title } });
-      if (!quiet) api.toast(`Theme for ${g.title}: ${pick.title}`, 3500);
+      if (!quiet) api.toast(T('Theme for {game}: {song}', { game: g.title, song: pick.title }), 3500);
       if (current === g.id) { current = ''; play(g); }
     };
     // Settings: pick the song yourself from YouTube's results for this game; it's kept and beats the automatic choice
     const choose = async g => {
-      api.toast(`Looking for songs for ${g.title}…`, 2500);
+      api.toast(T('Looking for songs for {game}…', { game: g.title }), 2500);
       const lists = await Promise.all([`${g.title} main theme OST`, `${g.title} soundtrack`, `${g.title} theme song`].map(q => api.youtube(q)));
       const seen = new Set(), results = lists.flat().filter(r => r.seconds >= 30 && r.seconds <= 1200 && !seen.has(r.id) && seen.add(r.id)).slice(0, 9);
-      if (!results.length) return api.toast('No songs found. Check your internet connection.', 3500);
+      if (!results.length) return api.toast(T('No songs found. Check your internet connection.'), 3500);
       const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      const show = () => sysMenu(`Song for ${g.title}`, results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'), run: () => listen(r) })));
+      const show = () => sysMenu(T('Song for {game}', { game: g.title }), results.map(r => ({ label: `${r.title} · ${r.channel} · ${clock(r.seconds)}`, ic: icon('music'), run: () => listen(r) })));
       // selecting a song plays it at once; then keep it, go back to the list (it keeps playing), or leave things as they were
       const listen = r => {
         stop(); const mine = ++token; current = g.id;
         playYouTube(g, mine, { id: r.id, title: r.title });
         sysMenu(r.title, [
-          { label: 'Keep this song', ic: icon('music'), run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } }); api.toast(`Theme for ${g.title}: ${r.title}`, 3500); } },
-          { label: 'Back to the songs', ic: icon('library'), run: show },
-          { label: 'Cancel', ic: icon('close'), run: () => { current = ''; play(g); } },
+          { label: T('Keep this song'), ic: icon('music'), run: () => { api.store.set('picks', { ...picks(), [g.id]: { id: r.id, title: r.title, n: 0, chosen: true } }); api.toast(T('Theme for {game}: {song}', { game: g.title, song: r.title }), 3500); } },
+          { label: T('Back to the songs'), ic: icon('library'), run: show },
+          { label: T('Cancel'), ic: icon('close'), run: () => { current = ''; play(g); } },
         ]);
       };
       show();
     };
     this.choose = choose;
-    api.gameMenu(g => [{ label: 'Choose theme song', run: () => choose(g) },
-      ...(picks()[g.id]?.chosen ? [{ label: 'Reset theme song', run: () => this.reset(g) }] : [])]);
+    api.gameMenu(g => [{ label: T('Choose theme song'), run: () => choose(g) },
+      ...(picks()[g.id]?.chosen ? [{ label: T('Reset theme song'), run: () => this.reset(g) }] : [])]);
     this.reset = g => { const all = { ...picks() }; delete all[g.id]; api.store.set('picks', all); if (current === g.id) current = ''; play(g); };
     this.next = next;
     this.last = null;
@@ -156,17 +156,17 @@ UFE.addon({
   },
   unmount() { this.stop?.(); },
   options(api) {
-    const s = api.settings(), vols = [['low', 'Low'], ['mid', 'Medium'], ['high', 'High']];
+    const s = api.settings(), vols = [['low', T('Low')], ['mid', T('Medium')], ['high', T('High')]];
     const at = Math.max(0, vols.findIndex(([k]) => k === (s.volume || 'mid')));
     const last = this.last, pick = last && (api.store.get('picks', {})[last.id]);
     return [
-      { kind: 'row', label: 'Play themes', value: s.off ? 'Off' : 'On', sub: "On a game's page", act: () => { api.saveSettings({ off: !s.off }); renderPanel(); } },
-      { kind: 'row', label: 'Save songs on this PC', value: s.save ? 'On' : 'Off', sub: 'Each theme is saved the first time it plays, then plays from your PC with no data',
+      { kind: 'row', label: T('Play themes'), value: s.off ? T('Off') : T('On'), sub: T("On a game's page"), act: () => { api.saveSettings({ off: !s.off }); renderPanel(); } },
+      { kind: 'row', label: T('Save songs on this PC'), value: s.save ? T('On') : T('Off'), sub: T('Each theme is saved the first time it plays, then plays from your PC with no data'),
         act: () => { api.saveSettings({ save: !s.save }); renderPanel(); } },
-      { kind: 'row', label: 'Data saver', value: s.saver ? 'On' : 'Off', sub: 'Lowest quality, plays once, stops after a minute. Your own songs use no data',
+      { kind: 'row', label: T('Data saver'), value: s.saver ? T('On') : T('Off'), sub: T('Lowest quality, plays once, stops after a minute. Your own songs use no data'),
         act: () => { api.saveSettings({ saver: !s.saver }); renderPanel(); } },
-      { kind: 'row', label: 'Volume', value: vols[at][1], act: () => { api.saveSettings({ volume: vols[(at + 1) % vols.length][0] }); renderPanel(); } },
-      ...(last ? [{ kind: 'row', label: `Next song for ${last.title}`, sub: pick ? `Now: ${pick.title}` : 'Tries another theme if this one is wrong',
+      { kind: 'row', label: T('Volume'), value: vols[at][1], act: () => { api.saveSettings({ volume: vols[(at + 1) % vols.length][0] }); renderPanel(); } },
+      ...(last ? [{ kind: 'row', label: T('Next song for {game}', { game: last.title }), sub: pick ? T('Now: {song}', { song: pick.title }) : T('Tries another theme if this one is wrong'),
         act: () => this.next?.(last).then(() => renderPanel()) }] : []),
     ];
   },

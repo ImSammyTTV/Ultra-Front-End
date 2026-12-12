@@ -96,6 +96,17 @@
 <script>
 const $ = s => document.querySelector(s);
 const api = () => window.pywebview.api;
+// The language: setup_ui.py puts {lang, dict} (app/lang/<code>.json, as the app's own page has it) in the braces below.
+// English where a text has no translation, and when this page is opened by itself.
+const L10N = {/*L10N*/};
+const Tv = (en, v) => (L10N.dict?.[en] || en).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m);
+const T = Tv;  // (Tv() translates any text; T() is for a literal, which tools/lang_check.py reads)
+document.documentElement.lang = L10N.lang || 'en';
+if (L10N.lang && L10N.lang !== 'en') {  // the words written in this page's own HTML, translated in place
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) { const s = n.nodeValue.trim(); if (/[a-z]/.test(s) && n.parentNode.nodeName !== 'SCRIPT') n.nodeValue = n.nodeValue.replace(s, Tv(s)); }
+  document.querySelectorAll('[title]').forEach(e => e.setAttribute('title', Tv(e.getAttribute('title'))));
+}
 let MODE = 'install';
 
 function show(id) {
@@ -106,14 +117,14 @@ function show(id) {
 async function start() {
   const i = await api().info();
   MODE = i.mode;
-  $('#ver').textContent = i.mode === 'uninstall' ? 'Uninstall' : 'Version ' + i.version;
-  $('#foot').textContent = i.mode === 'uninstall' ? i.target : `Installs to ${i.target}`;
+  $('#ver').textContent = i.mode === 'uninstall' ? T('Uninstall') : T('Version {version}', { version: i.version });
+  $('#foot').textContent = i.mode === 'uninstall' ? i.target : T('Installs to {folder}', { folder: i.target });
   if (i.mode === 'uninstall') return show('uninstall');
   $('#intro').innerHTML = i.installed
-    ? (i.installed === i.version ? `Version ${i.version} is already installed. <b>Install it again?</b> Your settings, games and captures stay as they are.`
-       : `Version ${i.installed} is installed. <b>Update it to ${i.version}?</b> Your settings, games and captures stay as they are.`)
-    : `Your games, emulators and ROMs on one console-style screen. <b>Installs just for ${i.user}</b>: no administrator prompt, and it keeps itself up to date.`;
-  $('#go').textContent = i.installed ? (i.installed === i.version ? 'Install again' : 'Update') : 'Install';
+    ? (i.installed === i.version ? T('Version {version} is already installed. <b>Install it again?</b> Your settings, games and captures stay as they are.', { version: i.version })
+       : T('Version {installed} is installed. <b>Update it to {version}?</b> Your settings, games and captures stay as they are.', { installed: i.installed, version: i.version }))
+    : T('Your games, emulators and ROMs on one console-style screen. <b>Installs just for {user}</b>: no administrator prompt, and it keeps itself up to date.', { user: i.user });
+  $('#go').textContent = i.installed ? (i.installed === i.version ? T('Install again') : T('Update')) : T('Install');
   show('install');
 }
 
@@ -132,20 +143,20 @@ async function follow(doneView) {
 }
 
 $('#go').onclick = async () => {
-  $('#workText').textContent = 'Installing Ultra Front End…';
+  $('#workText').textContent = T('Installing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
   await api().install($('#desktop').checked);
-  follow(s => { $('#doneText').innerHTML = `<b>All set.</b> Ultra Front End is in the Start menu${$('#desktop').checked ? ' and on your desktop' : ''}.`; show('done'); });
+  follow(s => { $('#doneText').innerHTML = $('#desktop').checked ? T('<b>All set.</b> Ultra Front End is in the Start menu and on your desktop.') : T('<b>All set.</b> Ultra Front End is in the Start menu.'); show('done'); });
 };
 $('#retry').onclick = () => MODE === 'uninstall' ? $('#remove').onclick() : $('#go').onclick();
 $('#open').onclick = () => api().open_app();
 $('#finish').onclick = () => api().close();
 $('#x').onclick = () => api().close();
 $('#remove').onclick = async () => {
-  $('#workText').textContent = 'Removing Ultra Front End…';
+  $('#workText').textContent = T('Removing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
   await api().uninstall($('#wipe').checked);
-  follow(s => { $('#removedText').innerHTML = `<b>Ultra Front End has been removed.</b> ${s.kept ? 'Your settings and captures were kept, so they’re there if you install it again.' : ''}`; show('removed'); });
+  follow(s => { $('#removedText').innerHTML = T('<b>Ultra Front End has been removed.</b>') + (s.kept ? ' ' + T('Your settings and captures were kept, so they’re there if you install it again.') : ''); show('removed'); });
 };
 $('#keep').onclick = () => api().close();
 $('#bye').onclick = () => api().close();

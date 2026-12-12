@@ -160,6 +160,34 @@ is asked each time the menu opens, and may return an empty list. They are taken 
 
 A row in `options()` looks like `{ kind: 'row', label: 'Show humidity', value: 'On', act: () => { ... } }`.
 
+### Your add-on's language
+
+The app speaks English, Spanish (`es`), Brazilian Portuguese (`pt-BR`), French (`fr`) and German (`de`). `api.lang` is the
+code of the one in use. Write your texts in English, and give `api.T` the ones people read:
+
+```js
+UFE.addon({
+  id: 'today',
+  translations: {                       // optional: your own translations, by language code
+    de: { 'Games started today': 'Heute gestartete Spiele', '{n} today': '{n} heute' },
+    fr: { 'Games started today': 'Jeux lancés aujourd’hui' },
+  },
+  mount(api) {
+    api.quickAccess(() => [{ icon: 'pad', label: api.T('Games started today'), value: api.T('{n} today', { n: 3 }) }]);
+  },
+});
+```
+
+`api.T(text, { name: value })` looks your text up in your `translations` for the language in use, then in the app's own
+words (so `'Cancel'`, `'On'` and `'Off'` are translated for you), and shows your English text when neither has it. Keep
+`{placeholders}` exactly as they are. The text is the key, so write it the same everywhere you use it.
+
+The title and description people see in **Settings › Add-ons** are translated the same way, from a `translations` entry in
+`addon.json` (or `catalog.json`): `"translations": { "de": { "Weather": "Wetter", "What it does, in one sentence.": "Was es tut, in einem Satz." } }`.
+An add-on with no translations stays in the language you wrote it in. The app never translates an add-on written by
+someone else. Add-ons that ship with the app keep their texts in `app/lang/<code>.json` like the rest of the app
+(`python tools/lang_check.py` reads their scripts and `catalog.json`; write their texts as `T('...')`).
+
 ## An example
 
 A small add-on that counts how many games you've started today and shows it by the clock:
