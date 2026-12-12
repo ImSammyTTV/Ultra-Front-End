@@ -78,13 +78,11 @@ const STEAM_KEY_STEPS = ['1. Choose “Open Steam’s API key page” below and 
   '4. Copy the Key it shows, come back here, select the box below and choose Paste on the keyboard (or press Ctrl+V), then Connect.',
   'Steam only gives keys to accounts that have bought something on Steam.'].join(String.fromCharCode(10));
 const BUTTONS = [
-  { name: 'Library', icon: 'library', run: () => openLibraryPage('pc') },
-  { name: 'Emulators', icon: 'pad', run: () => openLibraryPage('emu') },
+  { name: 'Library', icon: 'library', run: () => openLibraryPage() },
   { name: 'Album', icon: 'album', run: () => openAlbum() },
   { name: 'Search', icon: 'search', run: () => openSearch() },
   { name: 'Store', icon: 'shopfront', run: () => openStorePage() },
   { name: 'News', icon: 'news', run: () => openNewsPage() },
-  ...(API && /Windows/.test(navigator.userAgent) ? [{ name: 'Browser', icon: 'webglobe', run: () => api('/api/browser', {}).then(() => toast('Left stick moves, A clicks, Y keyboard, View comes back', 6000), e => toast(e.message)) }] : []),
   { name: 'Settings', icon: 'settings', run: () => openPanel() },
 ];
 
@@ -1083,27 +1081,7 @@ function detailActions() {
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
   ];  // no Back button: B (or Esc) goes back
 }
-function moreItems() {
-  const g = D.game;
-  return [
-    { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', run: () => setFavorite(g, !g.favorite) },
-    { label: 'Collections', run: () => openCollections(g) },
-    { label: 'Rename', run: () => renameGame(g) },  // also here, not only in the game menu (Y / hold), so it's found
-    ...(g.renamed ? [{ label: 'Restore original name', run: () => setGameName(g, '') }] : []),
-    ...(g.source === 'Emulators' ? [] : [{ label: 'Change app location', run: () => changeAppLocation(g) }]),  // a ROM's program is its console's emulator
-    ...(g.appPath ? [{ label: 'Restore default app location', run: () => changeAppLocation(g, true) }] : []),
-    { label: 'Change cover', run: () => openGame(g, 'cover') },
-    { label: 'Change logo', run: () => openGame(g, 'logo') },
-    ...(g.customLogo ? [{ label: 'Reset logo', run: () => resetArt(g, 'logo') }] : []),
-    { label: 'Change background', run: () => openGame(g, 'hero') },
-    ...(g.custom ? [{ label: 'Reset cover', run: () => resetArt(g, 'cover') }] : []),
-    ...(g.customHero ? [{ label: 'Reset background', run: () => resetArt(g, 'hero') }] : []),
-    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', run: () => gameDisplay(g) },
-      { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
-    ...addonGameItems(g),  // add-ons' own items (Theme music: Choose theme song)
-    { label: g.hidden ? 'Unhide this game' : 'Hide this game', run: () => setHidden(g, !g.hidden) },
-  ];
-}
+const moreItems = () => gameItems(D.game);  // the ⋯ menu on the details page: the same list as the Y menu
 // A resolution and refresh rate of this game's own: set as it starts, put back when it ends
 async function gameDisplay(g) {
   let d;
@@ -1121,6 +1099,12 @@ async function gameDisplay(g) {
 async function afterLibraryChange() {
   await loadLibrary(); renderTabs(); buildRow(false);
   if (D.open) D.game = LIB.find(x => x.id === D.game.id) || D.game;  // the ⋯ and Y menus read it
+  refreshPages();
+}
+// The Library and Search pages drawn again after a game changed under them (favourite, new name, hidden)
+function refreshPages() {
+  if (LP.open) lpRefresh();
+  if (SR.open && !SR.prompt) searchRun();
 }
 // A name of your own for a game, typed on the on-screen keyboard (or a real one), starting from the name it has now
 // then, which game it is: Wikipedia's games by that name to pick from, so its details come from the right article
@@ -1172,7 +1156,7 @@ async function setCollection(g, name, member) {
 }
 async function setHidden(g, hidden) {
   if (!API) return toast('Start the frontend with Start Frontend.bat to hide games');
-  const i = idx();
+  const i = idx(), from = D.open ? D.from : null;  // the page the details were opened from
   try { await api('/api/game/hide', { id: g.id, hidden }); } catch (e) { return toast(e.message); }
   if (D.open) closeDetails();
   if (P.open) closePanel();
@@ -1180,6 +1164,10 @@ async function setHidden(g, hidden) {
   buildRow(false);
   if (game()?.id !== g.id || hidden) { select(clamp(i, 0, S.list.length - 1)); update(); }  // stay near where the game was
   toast(hidden ? `${g.title} hidden. Bring it back from Settings › Hidden games.` : `${g.title} is back in your library`, 3000);
+  refreshPages();
+  const l = from?.lib || (from?.page === 'lib' && from);
+  if (l && hidden) { const shown = LP.shown || [], k = shown.findIndex(x => x.id === g.id); l.id = (shown[k + 1] || shown[k - 1])?.id; }  // the Library comes back on the game beside it
+  if (from) backTo(from);
 }
 // Trailers first, then screenshots.
 function mediaItems() {
@@ -1387,7 +1375,7 @@ function detailsBack() {
 function backTo(from) {
   const l = from?.lib || (from?.page === 'lib' && from);
   if (l) {
-    openLibraryPage(l.mode);
+    openLibraryPage();
     if (!LP.open) return;
     LP.cat = Math.max(0, LP.cats.findIndex(c => c.name === l.cat)); LP.sort = l.sort; LP.zone = 'grid';
     LP.i = Math.max(0, lpItems().findIndex(g => g.id === l.id));
@@ -1400,7 +1388,7 @@ function backTo(from) {
     if (r >= 0) { SR.zone = 'res'; SR.r = r; searchFocus(); }
   }
 }
-const lpState = () => ({ page: 'lib', mode: LP.mode, cat: LP.cats[LP.cat]?.name, sort: LP.sort, id: (LP.shown || lpItems())[LP.i]?.id });
+const lpState = () => ({ page: 'lib', cat: LP.cats[LP.cat]?.name, sort: LP.sort, id: (LP.shown || lpItems())[LP.i]?.id });
 // Posts without a picture borrow one of the game's screenshots.
 function newsImage(n, i) {
   const shots = D.data?.screenshots || [];
@@ -2434,10 +2422,12 @@ const normT = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '');
 // With a prompt the same keys name something instead of searching: Done hands the text to the prompt.
 // With an entry (a Settings or setup text field) they type it exactly as shown, starting from what the field holds.
 function openSearch(scope = null, prompt = null, entry = null) {
+  const under = SR.open && !SR.prompt ? $('#srq').value : null;  // a search that's open (its game's menu asks for a name): it comes back when this closes
+  SR.under = under;
   SR.open = true; SR.zone = 'kb'; SR.row = 1; SR.col = 0; SR.r = 0; SR.scope = scope; SR.prompt = prompt; SR.entry = entry; SR.shift = false; SR.sym = false; SR.reveal = false; SR.typed = false;
   $('#srq').type = entry?.secret ? 'password' : 'text';  // dots until Show is chosen
   $('#srq').placeholder = entry ? entry.label : prompt ? 'Name your collection' : scope === 'pc' ? 'Search your PC games' : scope === 'emu' ? 'Search your ROMs' : 'Search your games';
-  document.body.classList.add('search-open'); $('#search').classList.toggle('entry', !!entry);
+  document.body.classList.add('search-open'); $('#search').classList.toggle('entry', !!entry); $('#search').classList.toggle('asks', !!(entry || prompt));
   kbDraw();
   $('#srq').value = entry ? val(entry.id) : ''; searchRun(); tick(600, .07);
 }
@@ -2448,11 +2438,12 @@ function kbDraw() {
       : k.length > 1 ? k : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it
 }
 function closeSearch() {
-  const entry = SR.entry;
-  SR.open = false; SR.prompt = null; SR.entry = null; document.body.classList.remove('search-open'); tick(420, .06);
+  const entry = SR.entry, under = SR.under;
+  SR.under = null; SR.open = false; SR.prompt = null; SR.entry = null; document.body.classList.remove('search-open'); tick(420, .06);
   $('#srq').blur();  // (left focused, the hidden box would keep taking Left, Right and letter keys from the home screen)
   watchAnims($('#search .sr-results'), false);  // hidden, not gone: its animated covers would keep playing
   if (entry && P.open) renderPanel();  // back on the field's row
+  if (under != null) { openSearch(); $('#srq').value = under; searchRun(); }
 }
 // A text field in Settings or the setup guide, chosen with a controller or the mouse: Done writes the text into it, B leaves it as it was
 function fieldKeyboard(it) {
@@ -2501,6 +2492,8 @@ function searchRun() {
     : `<div class="d-empty">${words.length ? 'No games match that.' : 'Start typing to find a game.'}</div>`;
   searchFocus();
 }
+// Y (or a right-click) on a result: that game's menu, the same as on Home
+function searchMenu() { const g = SR.zone === 'res' && !SR.prompt && SR.results[SR.r]; if (g) openQuick(g); }
 function searchFocus() {
   document.querySelectorAll('#search .sr-key').forEach(e => e.classList.toggle('sel', SR.zone === 'kb' && +e.dataset.r === SR.row && +e.dataset.c === SR.col));
   document.querySelectorAll('#search .sr-hit').forEach(e => e.classList.toggle('sel', SR.zone === 'res' && +e.dataset.i === SR.r));
@@ -2538,9 +2531,14 @@ function searchEnter() { if (!(SR.typed && lastSrc === 'key' && SR.zone === 'kb'
 function searchOk() {
   if (SR.zone === 'kb') return searchType(kbRow(SR.row)[SR.col]);
   const g = SR.results[SR.r];
-  if (!g) return;
-  const from = { page: 'search', scope: SR.scope, q: $('#srq').value, id: g.id, lib: LP.open ? lpState() : null };
-  closeSearch();
+  if (g) openFromPage(g);
+}
+// Details for a game chosen on the Search or Library page: the page closes, the game is selected in the row behind, and B comes back
+function openFromPage(g) {
+  const lib = LP.open ? lpState() : null;
+  const from = SR.open ? { page: 'search', scope: SR.scope, q: $('#srq').value, id: g.id, lib } : lib;
+  if (!from) return openDetails(g);
+  if (SR.open) closeSearch();
   if (LP.open) closeLibraryPage();
   showInRow(g);
   openDetails(g, from);
@@ -2551,6 +2549,10 @@ function showInRow(g) {
   S.sel[TABS[S.tab].name] = g.id;
   S.zone = 0; buildRow(false);
 }
+$('#search').addEventListener('contextmenu', e => {
+  const h = e.target.closest('.sr-hit'); if (!h || SR.prompt) return;
+  e.preventDefault(); SR.zone = 'res'; SR.r = +h.dataset.i; searchFocus(); searchMenu();
+});
 $('#search').addEventListener('click', e => {
   const k = e.target.closest('.sr-key'), h = e.target.closest('.sr-hit');
   if (k) { SR.zone = 'kb'; SR.row = +k.dataset.r; SR.col = +k.dataset.c; searchOk(); }
@@ -2558,36 +2560,33 @@ $('#search').addEventListener('click', e => {
 });
 
 // ---------- library / emulators pages ----------
-// A full grid of your PC games (Library) or ROMs (Emulators). LB/RB pick a category (installed, a store or console,
-// a genre), Y changes the order, A opens the game's details.
-const LP = { open: false, mode: 'pc', cat: 0, sort: 0, i: 0, cats: [], zone: 'grid', h: 0 };  // zone 'head': the Search / Sort buttons
+// A full grid of your games, PC and emulated. LB/RB pick a category (installed, a store or console, a genre), X changes
+// the order, Y is the game's menu, A opens its details.
+const LP = { open: false, cat: 0, sort: 0, i: 0, cats: [], zone: 'grid', h: 0 };  // zone 'head': the Search / Sort buttons
 const LP_SORTS = [['A–Z', (a, b) => a.title.localeCompare(b.title)], ['Recently played', byRecent],
   ['Most played', (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)]];
-const lpBase = () => LIB.filter(g => !g.hidden && (LP.mode === 'emu' ? g.source === 'Emulators' : g.source !== 'Emulators'));
+const lpBase = () => LIB.filter(g => !g.hidden);
 function lpCategories() {
   const base = lpBase(), cats = [{ name: 'All', has: () => true }];
   const count = f => base.filter(f).length;
   if (count(g => g.favorite)) cats.push({ name: 'Favourites', has: g => g.favorite });
   [...new Set(base.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b)).forEach(n => cats.push({ name: n, has: g => (g.collections || []).includes(n) }));
-  if (LP.mode === 'pc') {
-    if (count(g => g.installed !== false) && count(g => g.installed === false)) cats.push({ name: 'Installed', has: g => g.installed !== false });
-    [...new Set(base.map(g => g.source))].sort((a, b) => count(g => g.source === b) - count(g => g.source === a))
-      .forEach(src => cats.push({ name: src, has: g => g.source === src }));
-  } else {
-    const rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;
-    [...new Set(base.map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).forEach(sys => cats.push({ name: sys, has: g => platformOf(g) === sys }));
-  }
+  if (count(g => g.installed !== false) && count(g => g.installed === false)) cats.push({ name: 'Installed', has: g => g.installed !== false });
+  const pc = base.filter(g => g.source !== 'Emulators'), roms = base.filter(g => g.source === 'Emulators');
+  [...new Set(pc.map(g => g.source))].sort((a, b) => pc.filter(g => g.source === b).length - pc.filter(g => g.source === a).length)
+    .forEach(src => cats.push({ name: src, has: g => g.source === src }));
+  const rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;  // then a category for each console
+  [...new Set(roms.map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).forEach(sys => cats.push({ name: sys, has: g => g.source === 'Emulators' && platformOf(g) === sys, platform: true }));
   const genres = {};
   base.forEach(g => (g.genres || []).forEach(x => genres[x] = (genres[x] || 0) + 1));
   Object.entries(genres).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).forEach(([x]) => cats.push({ name: x, has: g => (g.genres || []).includes(x), genre: true }));
   return cats;
 }
 const lpItems = () => lpBase().filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
-function openLibraryPage(mode) {
+function openLibraryPage() {
   if (!LIB.length) return toast('No games yet. Open Settings to add your libraries and accounts.');
-  Object.assign(LP, { open: true, mode, cat: 0, i: 0, zone: 'grid', h: 0 });
+  Object.assign(LP, { open: true, cat: 0, i: 0, zone: 'grid', h: 0 });
   LP.cats = lpCategories();
-  if (mode === 'emu' && LP.cats.length < 2 && !lpBase().length) { LP.open = false; return toast('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves', 6000); }
   document.body.classList.add('lib-open'); tick(600, .07); renderLibraryPage();
 }
 function closeLibraryPage() {
@@ -2601,16 +2600,16 @@ function lpCat(dir) {
 function lpSort() { LP.sort = (LP.sort + 1) % LP_SORTS.length; LP.i = 0; tick(680, .04); renderLibraryPage(); toast(`Sorted: ${LP_SORTS[LP.sort][0]}`, 1400); }
 function renderLibraryPage() {
   const items = LP.shown = lpItems(), cat = LP.cats[LP.cat];  // (LP.shown: what's drawn, which a rescan doesn't change)
-  $('#libpage .lp-head').innerHTML = `<div><h1>${LP.mode === 'emu' ? 'Emulators' : 'Library'}</h1>
+  $('#libpage .lp-head').innerHTML = `<div><h1>Library</h1>
       <div class="np-sub">${items.length} game${items.length === 1 ? '' : 's'}${cat && cat.name !== 'All' ? ` · ${esc(cat.name)}` : ''} · ${btn('lb')} and ${btn('rb')} change category</div></div>
-    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}Search</div><div class="lp-btn lp-sort"><b>${btn('y')}</b> Sort: ${LP_SORTS[LP.sort][0]}</div></div>`;
+    <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}Search</div><div class="lp-btn lp-sort"><b>${btn('x')}</b> Sort: ${LP_SORTS[LP.sort][0]}</div></div>`;
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
-      c.genre ? '' : LP.mode === 'emu' && i ? tabIcon(c.name) : ''}${LP.mode === 'emu' && i && !c.genre && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
+      c.platform ? tabIcon(c.name) : ''}${c.platform && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
       <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
-      <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(LP.mode === 'emu' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
-    : `<div class="d-empty">${LP.mode === 'pc' && !lpBase().length && LIB.some(g => g.source === 'Emulators') ? 'No PC games yet. Your emulated games are on the Emulators page.' : 'No games here.'}</div>`;
+      <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(g.source === 'Emulators' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
+    : '<div class="d-empty">No games here.</div>';
   lpFocus();
 }
 // A cover over the game's name, which shows when there's no art or it fails to load (as on the home row)
@@ -2677,19 +2676,29 @@ function lpMove(dx, dy) {
 function lpOpen() {
   if (LP.zone === 'head') return LP.h === 0 ? openSearch(LP.mode) : lpSort();
   if (LP.zone === 'cats') { LP.zone = 'grid'; tick(700, .03); return lpFocus(); }
-  const g = (LP.shown || lpItems())[LP.i];  // the game drawn there, even if the library reloaded since
-  if (!g) return;
-  const from = lpState();
-  closeLibraryPage();
-  showInRow(g);
-  openDetails(g, from);
+  const g = lpGame();
+  if (g) openFromPage(g);
+}
+const lpGame = () => (LP.shown || lpItems())[LP.i];  // the game drawn there, even if the library reloaded since
+// Y (or a right-click) on a tile: that game's menu, the same as on Home
+function lpMenu() { const g = LP.zone === 'grid' && lpGame(); if (g) openQuick(g); }
+// The page drawn again after the library changed under it, on the same category if it's still there
+function lpRefresh() {
+  const name = LP.cats[LP.cat]?.name;
+  LP.cats = lpCategories(); LP.cat = Math.max(0, LP.cats.findIndex(c => c.name === name));
+  LP.i = clamp(LP.i, 0, Math.max(0, lpItems().length - 1));
+  renderLibraryPage();
 }
 $('#libpage').addEventListener('click', e => {
   const c = e.target.closest('.al-tab'), h = e.target.closest('.lp-hit');
   if (c) { LP.cat = +c.dataset.c; LP.i = 0; renderLibraryPage(); }
   else if (h) { LP.zone = 'grid'; LP.i = +h.dataset.i; lpOpen(); }
   else if (e.target.closest('.lp-sort')) lpSort();
-  else if (e.target.closest('.lp-find')) openSearch(LP.mode);
+  else if (e.target.closest('.lp-find')) openSearch();
+});
+$('#libpage').addEventListener('contextmenu', e => {
+  const h = e.target.closest('.lp-hit'); if (!h) return;
+  e.preventDefault(); LP.zone = 'grid'; LP.i = +h.dataset.i; lpFocus(); lpMenu();
 });
 
 // ---------- album: Still screenshots and recordings taken while playing ----------
@@ -2893,7 +2902,15 @@ function quickItems(g) {
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
     ...(canPause(g) ? [{ label: 'Pause game', ic: svg('bolt'), run: () => pauseGame(g) }] : []),
     ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? `Press ${btn('a')} again to close` : 'Close game', ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
-    ...(D.open ? [] : [{ label: 'Game details', ic: svg('info'), run: () => openDetails(g) }]),
+    ...(D.open ? [] : [{ label: 'Game details', ic: svg('info'), run: () => openFromPage(g) }]),
+    ...gameItems(g),
+  ];
+}
+// What both game menus offer for a game, in the same words: Y (a side menu, with icons) and ⋯ on the details page (a
+// small list that uses the labels). Each adds its own rows around these (Pause, Close game, Game details).
+function gameItems(g) {
+  const svg = icon;
+  return [
     { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
     { label: 'Collections', ic: svg('library'), run: () => openCollections(g) },
     // a PC port added from its program: it can keep itself up to date from its own GitHub project
@@ -2902,6 +2919,9 @@ function quickItems(g) {
     { label: 'Rename', ic: svg('keyboard'), run: () => renameGame(g) },
     ...(g.renamed ? [{ label: 'Restore original name', ic: svg('reset'), run: () => setGameName(g, '') }] : []),
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: 'App location', ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
+    ...(API && /Windows/.test(navigator.userAgent) ? [{ label: 'Display mode', ic: svg('sliders'), run: () => gameDisplay(g) },
+      { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
+    ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide game' : 'Hide game', ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
   ];
 }
@@ -4623,7 +4643,7 @@ function input(action) {
   if (SP.open) return ({ up: () => sysMove(-1), down: () => sysMove(1), left: () => sysSide(-1), right: () => sysSide(1), ok: sysOk, back: () => SP.view || SP.fold ? sysView('') : closeSys(), system: closeSys, options: () => SP.rows[SP.i]?.opt ? SP.rows[SP.i].opt() : sysDnd() })[action]?.();
   if (action === 'system') return Q.open || V.open || P.open ? undefined : openSys();
   const kb = { up: () => searchMove(0, -1), down: () => searchMove(0, 1), left: () => searchMove(-1, 0), right: () => searchMove(1, 0), ok: searchEnter, back: closeSearch,
-    options: () => searchType('Delete') };
+    options: searchMenu, alt: () => searchType('Delete') };
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
     : P.open
     ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack }
@@ -4650,7 +4670,7 @@ function input(action) {
       ? { up: () => hubMove(0, -1), down: () => hubMove(0, 1), left: () => hubMove(-1, 0), right: () => hubMove(1, 0), ok: hubOpen, back: closeHub }
     : LP.open
       ? { up: () => lpMove(0, -1), down: () => lpMove(0, 1), left: () => lpMove(-1, 0), right: () => lpMove(1, 0), ok: lpOpen, back: closeLibraryPage,
-          prevTab: () => lpCat(-1), nextTab: () => lpCat(1), options: lpSort }
+          prevTab: () => lpCat(-1), nextTab: () => lpCat(1), options: lpMenu, alt: lpSort }
     : AL.open
       ? { up: () => albumMove(0, -1), down: () => albumMove(0, 1), left: () => albumMove(-1, 0), right: () => albumMove(1, 0), ok: albumOpen, back: closeAlbum,
           prevTab: () => albumTab(-1), nextTab: () => albumTab(1), options: () => albumMore() }
@@ -4666,8 +4686,8 @@ function input(action) {
 // handler, change its line here, or the bar tells people something untrue.
 function hintsFor() {
   if (INTRO.open || S.busy || PT.open || SC.shown && !SC.mini || R.open) return [];  // (the reader has its own Zoom chip, in the same corner)
-  const ok = l => ['a', l], back = (l = 'Back') => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l];
-  const kb = () => [ok(SR.zone === 'res' ? 'Open' : 'Type'), y('Delete'), back(SR.entry || SR.prompt ? 'Cancel' : 'Back')];
+  const ok = l => ['a', l], back = (l = 'Back') => ['b', l], tabs = l => [['lb', 'rb'], l], y = l => ['y', l], x = l => ['x', l];
+  const kb = () => [ok(SR.zone === 'res' ? 'Open' : 'Type'), ...(SR.zone === 'res' ? [y('Menu')] : []), x('Delete'), back(SR.entry || SR.prompt ? 'Cancel' : 'Back')];
   if (SP.open) return [ok('Select'), ...(SP.rows[SP.i]?.opt ? [y('Forget')] : [y('Do not disturb')]), back(SP.view || SP.fold ? 'Back' : 'Close')];
   if (SR.entry) return kb();
   if (P.open) return P.mapping ? [back('Cancel')] : P.confirm ? [ok('Confirm'), back('Cancel')] : [ok(P.side ? 'Open' : 'Select'), back()];
@@ -4684,7 +4704,7 @@ function hintsFor() {
   }
   if (SR.open) return kb();
   if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? 'Connect' : 'Open')] : []), back()];
-  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? 'Sort' : 'Search') : LP.zone === 'cats' ? 'Browse' : 'Open'), y('Sort'), tabs('Category'), back()];
+  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? 'Sort' : 'Search') : LP.zone === 'cats' ? 'Browse' : 'Open'), ...(LP.zone === 'grid' && lpGame() ? [y('Menu')] : []), x('Sort'), tabs('Category'), back()];
   if (AL.open) return [...(albumItems().length ? [ok('Open'), y('More')] : []), tabs('Views'), back()];
   if (D.open) {
     if (D.menu) return [ok('Select'), back('Close')];
@@ -4761,7 +4781,7 @@ addEventListener('keydown', e => {
   }
   // Quick Access over the Library page or Search takes the keys itself
   if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key) && k !== S.optKey
-      && (e.isTrusted || !LETTER_KEYS[k])) { e.preventDefault(); openSearch(LP.mode); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included; only a key the wallpaper forwards (not trusted) stays a button
+      && (e.isTrusted || !LETTER_KEYS[k])) { e.preventDefault(); openSearch(); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included; only a key the wallpaper forwards (not trusted) stays a button
   if (SR.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.key === 'Backspace') { e.preventDefault(); searchType('Delete'); return afterKey(); }
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
