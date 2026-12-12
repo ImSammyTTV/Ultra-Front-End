@@ -105,6 +105,14 @@
    "texts": 2275
   },
   {
+   "code": "pt-PT",
+   "name": "Português (Portugal)",
+   "english": "Portuguese (Portugal)",
+   "size": 200940,
+   "sha256": "13032ef79031600f3b38c71bf333ffdeb4512106d2c9d29a54dc9bdbefd75b6e",
+   "texts": 2275
+  },
+  {
    "code": "ru",
    "name": "Русский",
    "english": "Russian",
