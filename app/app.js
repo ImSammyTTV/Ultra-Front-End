@@ -128,7 +128,7 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const uiScale = () => S.uiScale ?? 1;
@@ -570,20 +570,32 @@ function animPlan(root) {
 // and in Search. Cloud entries (a streaming service's app or site) play with nothing installed, so they are never marked.
 const needsInstall = g => g.installed === false && g.source !== 'Cloud';
 const dlBadge = g => needsInstall(g) ? `<i class="dl-badge" title="${esc(T('Not installed'))}">${icon('download')}</i>` : '';
+// The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
+// and in Search. Settings › General › Store badge on covers switches it off. A game from a store with no logo gets none.
+const STORE_LOGOS = [[/^steam$/i, 'steam'], [/epic/i, 'epicgames'], [/^gog/i, 'gogdotcom'], [/xbox|microsoft/i, 'xbox'], [/^ea\b/i, 'ea'], [/ubisoft/i, 'ubisoft'],
+  [/blizzard|battle/i, 'battledotnet'], [/rockstar/i, 'rockstargames']];
+const storeLogo = g => g.source === 'Emulators' ? PLATFORM_LOGO[platformOf(g)] : STORE_LOGOS.find(s => s[0].test(g.source || ''))?.[1];
+function storeBadge(g) {
+  const logo = S.storeBadge === false ? '' : storeLogo(g);
+  return logo ? `<i class="st-badge" title="${esc(g.source === 'Emulators' ? platformOf(g) : g.source)}"><b style="--logo:url(assets/platforms/${logo}.svg);--r:${WORDMARK[logo] || 1}"></b></i>` : '';
+}
+// A game's completion status, set from its menu and never by itself. The ids are kept (and compared) in English
+const STATUS_LIST = [['want', N('Want to play')], ['playing', N('Playing')], ['finished', N('Finished')], ['dropped', N('Dropped')]];
+const statusLabel = k => Tv(STATUS_LIST.find(s => s[0] === k)?.[1] || '');
 function tileHTML(g, i, animate) {
   // The title card underneath shows whenever a cover is missing or fails to load.
   return `<div class="tile${animate ? ' in' : ''}${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(Math.abs(i - idx()), 12) * 45}ms;--c:${colorOf(g)}${g.cover ? `;--cover:url(&quot;${esc(g.cover)}&quot;)` : ''}">
     <div class="art"><div class="ph"><span>${esc(g.title)}</span></div>
     ${g.cover ? `<img src="${esc(g.cover)}" alt="" draggable="false" loading="lazy" onerror="coverRetry(this)">` : ''}</div>
     ${g.coverAnim ? `<img class="anim-cover" data-anim="${esc(g.coverAnim)}" alt="" draggable="false" onerror="this.remove()">` : ''}
-    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? T('Paused') : T('Running')}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
+    ${g.favorite ? `<i class="fav">${icon('star')}</i>` : ''}${dlBadge(g)}${storeBadge(g)}${RUN.has(g.id) ? `<i class="runtag">${PAUSED.has(g.id) ? T('Paused') : T('Running')}</i>` : ''}<div class="mirror"></div><div class="frame"></div></div>`;
 }
 let rowKey = '';
 function buildRow(animate) {
   S.list = LIB.filter(TABS[S.tab].has).sort(byRecent);
   select(idx());
   // A refresh that changed nothing (back from a game, a rescan) keeps the tiles, so no cover reloads or decodes again
-  const key = S.tab + '\n' + S.list.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, RUN.has(g.id), PAUSED.has(g.id)].join('\t')).join('\n');
+  const key = S.tab + '\n' + S.list.map(g => [g.id, g.title, g.cover, g.installed, g.color, g.favorite, S.storeBadge, RUN.has(g.id), PAUSED.has(g.id)].join('\t')).join('\n');
   if (animate || key !== rowKey) {
     strip.innerHTML = S.list.map((g, i) => tileHTML(g, i, animate)).join('')
       || `<div class="empty"><b>${API ? T('No games yet') : T('No games here yet')}</b>${API ? `<span>${T('Open Settings to add your libraries and accounts.')}</span>` : ''}</div>`;
@@ -1264,6 +1276,16 @@ async function setCollection(g, name, member) {
   await afterLibraryChange();
   toast(member ? T('{title} added to {collection}', { title: g.title, collection: name }) : T('{title} removed from {collection}', { title: g.title, collection: name }));
 }
+function openStatusMenu(g) {
+  const mine = g.status || '', pick = (k, label) => ({ label: label + (mine === k ? '  ✓' : ''), ic: icon('target'), run: () => setStatus(g, k) });
+  sysMenu(T('Status'), [pick('', Tv(N('Not set'))), ...STATUS_LIST.map(([k, label]) => pick(k, Tv(label)))], g.title);
+}
+async function setStatus(g, status) {
+  try { await api('/api/game/status', { id: g.id, status }); } catch (e) { return toast(e.message); }
+  await afterLibraryChange();
+  if (D.open) renderStats();
+  toast(status ? T('{title}: {status}', { title: g.title, status: statusLabel(status) }) : T('{title}: no status', { title: g.title }));
+}
 async function setHidden(g, hidden) {
   if (!API) return toast(T('Start the frontend with Start Frontend.bat to hide games'));
   const i = idx(), from = D.open ? D.from : null;  // the page the details were opened from
@@ -1427,6 +1449,7 @@ function renderStats() {
   const stats = [[N('Playtime'), fmtTime(g.minutes || 0)], [N('Last played'), fmtDate(g.lastPlayed)]];
   if (d?.achievements?.total > 0) stats.push([N('Achievements'), `${d.achievements.done} / ${d.achievements.total}`]);
   if (d?.released) stats.push([N('Released'), d.released]);
+  if (g.status) stats.push([N('Status'), statusLabel(g.status)]);
   if (D.players?.id === g.id && D.players.n != null) stats.push([N('Playing now'), D.players.n.toLocaleString(LOC('en-US'))]);
   else if (API && D.players?.id !== g.id) {
     D.players = { id: g.id, n: null };  // Steam's live count, filled in when it arrives
@@ -1501,7 +1524,7 @@ function backTo(from) {
   if (l) {
     openLibraryPage();
     if (!LP.open) return;
-    LP.cat = Math.max(0, LP.cats.findIndex(c => c.name === l.cat)); LP.sort = l.sort; LP.zone = 'grid';
+    LP.f = l.f || {}; LP.cat = Math.max(0, LP.cats.findIndex(c => c.name === l.cat)); LP.sort = l.sort; LP.zone = 'grid';
     LP.i = Math.max(0, lpItems().findIndex(g => g.id === l.id));
     renderLibraryPage();
   }
@@ -1512,7 +1535,7 @@ function backTo(from) {
     if (r >= 0) { SR.zone = 'res'; SR.r = r; searchFocus(); }
   }
 }
-const lpState = () => ({ page: 'lib', cat: LP.cats[LP.cat]?.name, sort: LP.sort, id: (LP.shown || lpItems())[LP.i]?.id });
+const lpState = () => ({ page: 'lib', cat: LP.cats[LP.cat]?.name, sort: LP.sort, f: LP.f, id: (LP.shown || lpItems())[LP.i]?.id });
 // Posts without a picture borrow one of the game's screenshots.
 function newsImage(n, i) {
   const shots = D.data?.screenshots || [];
@@ -2651,7 +2674,7 @@ function searchRun() {
   SR.r = Math.min(SR.r, Math.max(0, SR.results.length - 1));
   if (!SR.results.length && SR.zone === 'res') SR.zone = 'kb';
   $('#search .sr-results').innerHTML = SR.results.length ? SR.results.map((g, i) => `<div class="sr-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}">
-      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}${storeBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(platformOf(g))}</div></div>`).join('')
     : `<div class="d-empty">${words.length ? T('No games match that.') : T('Start typing to find a game.')}</div>`;
   searchFocus();
@@ -2726,10 +2749,24 @@ $('#search').addEventListener('click', e => {
 // ---------- library / emulators pages ----------
 // A full grid of your games, PC and emulated. LB/RB pick a category (installed, a store or console, a genre), X changes
 // the order, Y is the game's menu, A opens its details.
-const LP = { open: false, cat: 0, sort: 0, i: 0, cats: [], zone: 'grid', h: 0 };  // zone 'head': the Search / Sort buttons
+const LP = { open: false, cat: 0, sort: 0, i: 0, cats: [], zone: 'grid', h: 0, f: {}, saved: [] };  // zone 'head': the Search / Sort buttons; f: the filter in use, saved: the saved ones
+const STATUS_RANK = { playing: 0, want: 1, finished: 2, dropped: 3 };  // Status order: what's being played first, games with no status last
 const LP_SORTS = [[T('A–Z'), (a, b) => a.title.localeCompare(b.title)], [T('Recently played'), byRecent],
-  [T('Most played'), (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)]];
+  [T('Most played'), (a, b) => (b.minutes || 0) - (a.minutes || 0) || a.title.localeCompare(b.title)],
+  [T('Recently added'), (a, b) => (b.firstSeen || 0) - (a.firstSeen || 0) || a.title.localeCompare(b.title)],  // when the helper first saw it (0 for games it already had)
+  [T('Status'), (a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.title.localeCompare(b.title)]];
 const lpBase = () => LIB.filter(g => !g.hidden);
+// Filters: {installed: 'yes'|'no', played: 'yes'|'never', favourites: true, status: [ids], source: [store or console names], collection: [names]}.
+// Different kinds must all match; several values of one kind (two stores) match any. Saved ones are kept by the helper with the profile.
+const lpStores = g => g.copies ? g.copies.map(c => c.source) : [g.source];  // a game owned on several stores counts for each
+const lpMatch = f => g => (!f.installed || (f.installed === 'yes') === (g.installed !== false))
+  && (!f.played || (f.played === 'yes') === !!(g.minutes || g.lastPlayed)) && (!f.favourites || !!g.favorite)
+  && (!f.status || f.status.includes(g.status)) && (!f.collection || f.collection.some(n => (g.collections || []).includes(n)))
+  && (!f.source || f.source.some(s => lpStores(g).includes(s) || g.source === 'Emulators' && platformOf(g) === s));
+const lpFilterOn = (f = LP.f) => Object.keys(f).some(k => k !== 'name');
+// "Installed · Never played · Steam": the filter in words
+const lpSummary = (f = LP.f) => [f.installed && (f.installed === 'yes' ? T('Installed') : T('Not installed')), f.favourites && T('Favourites'), f.played && (f.played === 'yes' ? T('Played') : T('Never played')),
+  ...(f.status || []).map(statusLabel), ...(f.source || []), ...(f.collection || [])].filter(Boolean).join(' · ');
 function lpCategories() {
   const base = lpBase(), cats = [{ name: 'All', label: T('All'), has: () => true }];
   const count = f => base.filter(f).length;
@@ -2747,12 +2784,13 @@ function lpCategories() {
   Object.entries(genres).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).forEach(([x]) => cats.push({ name: x, has: g => (g.genres || []).includes(x), genre: true }));
   return cats;
 }
-const lpItems = () => lpBase().filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
+const lpItems = () => lpBase().filter(lpMatch(LP.f)).filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
 function openLibraryPage(mode) {  // 'emu' (Home's Emulators button): the same page, opened on the first console
   if (!LIB.length) return toast(T('No games yet. Open Settings to add your libraries and accounts.'));
   const cats = lpCategories(), first = mode === 'emu' ? cats.findIndex(c => c.platform) : 0;
   if (first < 0) return toast(T('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves'), 6000);
-  Object.assign(LP, { open: true, cat: first, i: 0, zone: 'grid', h: 0, cats });
+  Object.assign(LP, { open: true, cat: first, i: 0, zone: 'grid', h: 0, cats, f: {} });
+  if (API) api('/api/filters').then(r => { LP.saved = r.filters || []; }).catch(() => {});
   document.body.classList.add('lib-open'); tick(600, .07); renderLibraryPage();
 }
 function closeLibraryPage() {
@@ -2763,19 +2801,89 @@ function lpCat(dir) {
   const n = clamp(LP.cat + dir, 0, LP.cats.length - 1);
   if (n !== LP.cat) { LP.cat = n; LP.i = 0; tick(760, .04); renderLibraryPage(); $('#libpage .lp-grid').scrollTop = 0; }
 }
-function lpSort() { LP.sort = (LP.sort + 1) % LP_SORTS.length; LP.i = 0; tick(680, .04); renderLibraryPage(); toast(T('Sorted: {order}', { order: LP_SORTS[LP.sort][0] }), 1400); }
+// X (or the Sort button): the order, and Filter at the top, which has its own menu
+function lpSort() {
+  sysMenu(T('Sort and filter'), [
+    { label: T('Filter'), ic: icon('sliders'), run: () => lpFilterMenu() },
+    ...LP_SORTS.map(([name], j) => ({ label: name + (j === LP.sort ? '  ✓' : ''), ic: icon('library'), run: () => { LP.sort = j; LP.i = 0; tick(680, .04); renderLibraryPage(); toast(T('Sorted: {order}', { order: name }), 1400); } })),
+  ], lpFilterOn() ? lpSummary() : '');
+}
+const FILTER_ON = '  ✓';
+// The filter menu: each row switches one thing on or off and the menu stays open, ticks showing what is on. Choosing the
+// other of a pair (Installed only / Not installed) swaps. Saved filters and "Save this filter" are at the top.
+function lpFilterItems(base) {
+  const f = LP.f, on = (k, v) => v === undefined ? !!f[k] : Array.isArray(f[k]) ? f[k].includes(v) : f[k] === v;
+  const flip = (k, v, multi) => { const n = { ...f }; if (multi) { const l = (n[k] || []).includes(v) ? n[k].filter(x => x !== v) : [...(n[k] || []), v]; if (l.length) n[k] = l; else delete n[k]; } else if (v === true ? n[k] : n[k] === v) delete n[k]; else n[k] = v; LP.f = n; };
+  const row = (k, v, label, multi, ic = 'sliders') => ({ label: label + (on(k, v === true ? undefined : v) ? FILTER_ON : ''), ic: icon(ic), stay: true, run: () => { flip(k, v, multi); lpFilterChanged(); } });
+  const sources = [...new Set(base.flatMap(lpStores).filter(s => s !== 'Emulators').concat(base.filter(g => g.source === 'Emulators').map(platformOf)))],
+    names = [...new Set(base.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b));
+  return [
+    ...(lpFilterOn() ? [{ label: T('Clear filters'), ic: icon('close'), stay: true, run: () => { LP.f = {}; lpFilterChanged(); } },
+      { label: T('Save this filter'), ic: icon('star'), run: lpSaveFilter }] : []),
+    ...(LP.saved.length ? [{ label: T('Saved filters'), ic: icon('library'), run: () => lpSavedMenu() }] : []),
+    row('installed', 'yes', T('Installed only')), row('installed', 'no', T('Not installed')), row('favourites', true, T('Favourites'), false, 'star'),
+    row('played', 'never', T('Never played')), row('played', 'yes', T('Played')),
+    ...STATUS_LIST.map(([k, label]) => row('status', k, Tv(label), true, 'target')),
+    ...sources.map(s => row('source', s, s, true, 'pad')),
+    ...names.map(n => row('collection', n, n, true, 'library')),
+  ];
+}
+// (the same menu drawn again in place after a row changed it, the highlight staying on the row it was on even when
+// Clear filters and Save this filter appear or go above it)
+function lpFilterMenu() {
+  const items = lpFilterItems(lpBase()), meta = lpFilterOn() ? lpSummary() : '';
+  if (Q.open && Q.game?.lpf) {
+    Q.i = clamp(Q.i + items.length - Q.items.length, 0, items.length - 1); Q.items = items;
+    $('#quick .q-list').innerHTML = items.map((it, j) => `<div class="q-item${it.warn ? ' warn' : ''}" data-i="${j}">${it.ic}<span>${esc(it.label)}</span></div>`).join('');
+    $('#quick .q-meta').textContent = meta;
+    return quickFocus();
+  }
+  sysMenu(T('Filter'), items, meta); Q.game.lpf = true;
+}
+function lpRedraw() { LP.i = 0; renderLibraryPage(); $('#libpage .lp-grid').scrollTop = 0; }
+function lpFilterChanged() { lpRedraw(); lpFilterMenu(); }
+async function lpStoreFilters(list) {
+  try { LP.saved = (await api('/api/filters', { filters: list })).filters; return true; } catch (e) { toast(e.message); return false; }
+}
+// "Save this filter": a name from the on-screen keyboard; the same name again replaces that filter
+function lpSaveFilter() {
+  if (!API) return toast(T('Start the frontend with Start Frontend.bat first'));
+  openSearch(null, async text => {
+    const name = text.split(/\s+/).filter(Boolean).join(' ');
+    if (!name) return toast(T('Type a name first'));
+    if (await lpStoreFilters([...LP.saved.filter(s => s.name.toLowerCase() !== name.toLowerCase()), { ...LP.f, name }])) toast(T('Saved the filter {name}', { name }));
+  }, { id: 'filtername', label: T('Name this filter'), max: 40 });
+}
+function lpSavedMenu() {
+  sysMenu(T('Saved filters'), LP.saved.map(s => ({ label: s.name, ic: icon('sliders'), run: () => lpSavedActions(s) })));
+}
+function lpSavedActions(s) {
+  sysMenu(s.name, [
+    { label: T('Apply'), ic: icon('sliders'), run: () => { const { name, ...f } = s; LP.f = f; lpRedraw(); } },
+    { label: T('Rename'), ic: icon('keyboard'), run: () => {
+      openSearch(null, async text => {
+        const to = text.split(/\s+/).filter(Boolean).join(' ');
+        if (!to) return toast(T('Type a name first'));
+        if (await lpStoreFilters(LP.saved.filter(x => x.name !== s.name && x.name.toLowerCase() !== to.toLowerCase()).concat({ ...s, name: to }))) toast(T('Renamed to {name}', { name: to }));
+      }, { id: 'filtername', label: T('New name for {title}', { title: s.name }), max: 40 });
+      $('#srq').value = s.name; searchRun();
+    } },
+    { label: T('Delete'), ic: icon('close'), warn: true, run: async () => { if (await lpStoreFilters(LP.saved.filter(x => x.name !== s.name))) toast(T('Deleted the filter {name}', { name: s.name })); } },
+  ]);
+}
 function renderLibraryPage() {
   const items = LP.shown = lpItems(), cat = LP.cats[LP.cat];  // (LP.shown: what's drawn, which a rescan doesn't change)
   $('#libpage .lp-head').innerHTML = `<div><h1>${T('Library')}</h1>
-      <div class="np-sub">${Tn(items.length, '{n} game', '{n} games')}${cat && cat.name !== 'All' ? ` · ${esc(cat.label || cat.name)}` : ''} · ${T('{lb} and {rb} change category', { lb: btn('lb'), rb: btn('rb') })}</div></div>
+      <div class="np-sub">${Tn(items.length, '{n} game', '{n} games')}${cat && cat.name !== 'All' ? ` · ${esc(cat.label || cat.name)}` : ''} · ${T('{lb} and {rb} change category', { lb: btn('lb'), rb: btn('rb') })}</div>
+      ${lpFilterOn() ? `<div class="np-sub lp-filt">${esc(lpSummary())} · <u class="lp-clear">${T('Clear filters')}</u></div>` : ''}</div>
     <div class="lp-btns"><div class="lp-btn lp-find">${icon('search')}${T('Search')}</div><div class="lp-btn lp-sort"><b>${btn('x')}</b> ${T('Sort: {order}', { order: LP_SORTS[LP.sort][0] })}</div></div>`;
   $('#libpage .lp-cats').innerHTML = LP.cats.map((c, i) => `${c.genre && !LP.cats[i - 1]?.genre ? '<span class="lp-sep"></span>' : ''}<div class="al-tab${i === LP.cat ? ' sel' : ''}" data-c="${i}">${
-      c.platform ? tabIcon(c.name) : ''}${c.platform && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.label || c.name)}</span>`}<span>${lpBase().filter(c.has).length}</span></div>`).join('');
+      c.platform ? tabIcon(c.name) : ''}${c.platform && isWordmark(c.name) ? '' : `<span class="lp-name">${esc(c.label || c.name)}</span>`}<span>${lpBase().filter(lpMatch(LP.f)).filter(c.has).length}</span></div>`).join('');
   $('#libpage .lp-cats .al-tab.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   $('#libpage .lp-grid').innerHTML = items.length ? items.map((g, i) => `<div class="sr-hit lp-hit${needsInstall(g) ? ' dl' : ''}" data-i="${i}" style="animation-delay:${Math.min(i, 20) * 18}ms">
-      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}</div>
+      <div class="sr-cover">${coverHTML(g)}${dlBadge(g)}${storeBadge(g)}</div>
       <div class="sr-name">${esc(g.title)}</div><div class="sr-plat">${esc(g.source === 'Emulators' ? platformOf(g) : g.source)}${g.minutes ? ' · ' + fmtTime(g.minutes) : ''}</div></div>`).join('')
-    : `<div class="d-empty">${T('No games here.')}</div>`;
+    : lpFilterOn() ? `<div class="d-empty"><b>${T('No games match')}</b><br>${T('Press {button} and choose Filter, then Clear filters', { button: btn('x') })}</div>` : `<div class="d-empty">${T('No games here.')}</div>`;
   lpFocus();
 }
 // A cover over the game's name, which shows when there's no art or it fails to load (as on the home row)
@@ -2871,6 +2979,7 @@ $('#libpage').addEventListener('click', e => {
   const c = e.target.closest('.al-tab'), h = e.target.closest('.lp-hit');
   if (c) { LP.cat = +c.dataset.c; LP.i = 0; renderLibraryPage(); }
   else if (h) { LP.zone = 'grid'; LP.i = +h.dataset.i; lpOpen(); }
+  else if (e.target.closest('.lp-clear')) { LP.f = {}; lpRedraw(); }
   else if (e.target.closest('.lp-sort')) lpSort();
   else if (e.target.closest('.lp-find')) openSearch();
 });
@@ -3092,6 +3201,7 @@ function gameItems(g) {
   return [
     { label: g.favorite ? T('Remove from Favourites') : T('Add to Favourites'), ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
     { label: T('Collections'), ic: svg('library'), run: () => openCollections(g) },
+    { label: T('Status'), ic: svg('target'), run: () => openStatusMenu(g) },
     ...(g.copies?.length > 1 ? [{ label: T('Play from'), ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
     // a PC port added from its program: it can keep itself up to date from its own GitHub project
     ...(g.port ? [{ label: T('Updates from GitHub'), ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
@@ -4054,6 +4164,7 @@ function panelItems() {
     { kind: 'row', label: T('Dim when idle'), value: dimMinutes() ? Tn(dimMinutes(), '{n} minute', '{n} minutes') : T('Off'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       adjust: dx => setDim(dx), act: () => setDim(1, true) },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
+    { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge !== false), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge === false; save(); buildRow(false); refreshPages(); renderPanel(); } },
     { kind: 'row', label: T('Button hints'), value: onOff(S.hints !== false), sub: T('What the buttons do, at the bottom right of every screen'), act: () => { S.hints = S.hints === false; save(); renderPanel(); hintsDraw(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
@@ -5155,7 +5266,7 @@ function hintsFor() {
   }
   if (SR.open) return kb();
   if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), back()];
-  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? T('Sort') : T('Search')) : LP.zone === 'cats' ? T('Browse') : T('Open')), ...(LP.zone === 'grid' && lpGame() ? [y(T('Menu'))] : []), x(T('Sort')), tabs(T('Category')), back()];
+  if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? T('Sort and filter') : T('Search')) : LP.zone === 'cats' ? T('Browse') : T('Open')), ...(LP.zone === 'grid' && lpGame() ? [y(T('Menu'))] : []), x(T('Sort and filter')), tabs(T('Category')), back()];
   if (AL.open) return [...(albumItems().length ? [ok(T('Open')), y(T('More'))] : []), tabs(T('Views')), back()];
   if (D.open) {
     if (D.menu) return [ok(T('Select')), back(T('Close'))];
