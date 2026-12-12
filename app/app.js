@@ -1228,7 +1228,7 @@ function playOutro(done = () => {}) {
 }
 window.playOutro = playOutro;  // the tray's Exit asks for it too
 let toastT;
-function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+function toast(msg, ms = 2200) { const t = $('#toast'); t.innerHTML = padText(esc(msg)); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 async function activate() {
   if (S.busy) return;
   if (S.zone === 2) { S.zone = 0; return update(); }
@@ -2047,7 +2047,7 @@ function openReader(n, image) {
       : b.t === 'h' ? `<h2>${esc(b.text)}</h2>` : b.t === 'li' ? `<li>${esc(b.text)}</li>` : `<p>${esc(b.text)}</p>`).join('') || `<p>${esc(n.summary)}</p>`}</div>`;
   $('#reader .r-scroll').scrollTop = 0;
   readerZoom(0);
-  document.querySelectorAll('#reader .r-zoom span').forEach((s, i) => { s.textContent = btn(i ? 'rb' : 'lb'); });  // the zoom buttons, as this controller (or keyboard) names them
+  document.querySelectorAll('#reader .r-zoom span').forEach((s, i) => { s.textContent = btnName(i ? 'rb' : 'lb'); });  // the zoom buttons, as this controller (or keyboard) names them
   R.open = true; R.update = n.state === 'update';  // a newer release: A installs it
   document.body.classList.add('reader-open');
   tick(600, .07);
@@ -3641,7 +3641,7 @@ function yearStep(d) {
 const hubBack = () => { if (!HUB.yr) return closeHub(); HUB.yr = null; tick(420, .06); renderHub(); };
 // "Your year  LB 2026 RB": the year being shown, with the buttons that step to the years either side
 function yearHead(Y) {
-  const i = Y.years.indexOf(Y.y), arrow = (k, on, n) => `<span class="yr-arrow${on ? '' : ' off'}" data-d="${n}">${btn(k)}</span>`;
+  const i = Y.years.indexOf(Y.y), arrow = (k, on, n) => `<span class="yr-arrow${on ? '' : ' off'}" data-d="${n}">${btnName(k)}</span>`;
   return esc(T('Your year')) + (Y.y ? `<span class="yr-head">${arrow('lb', i > 0, -1)}<b>${Y.y}</b>${arrow('rb', i >= 0 && i < Y.years.length - 1, 1)}</span>` : '');
 }
 function yearHTML(Y) {
@@ -3907,14 +3907,14 @@ function panelItems() {
   if (P.br) return brItems();
   const d = P.data;
   if (P.view === 'pad') return [
-    { kind: 'note', label: T('Press buttons on your controller to check it’s detected. {y} opens a game’s quick menu and {a} selects, unless you move them below.', { y: btn('y', 0, 1), a: btn('a', 0, 1) }) },
+    { kind: 'note', narrow: true, label: T('Press buttons on your controller to check it’s detected. {y} opens a game’s quick menu and {a} selects, unless you move them below.', { y: btn('y', 0, 1), a: btn('a', 0, 1) }) },
     { kind: 'row', label: T('Set the quick-menu button'), primary: P.mapping === true,
       sub: P.mapping === true ? T('Press the button you want now (for example {button})…  Esc cancels', { button: btn('y', 0, 1) }) : T('If {button} does nothing, choose this, then press {button}', { button: btn('y', 0, 1) }),
       value: S.optKey ? T('Key: {key}', { key: S.optKey === ' ' ? T('Space') : S.optKey }) : `${btn('y', 0, 1)} / O`, act: () => { P.mapping = true; renderPanel(); } },
-    { kind: 'html', html: `<div id="padlive" class="pnote padlive">${T('Checking…')}</div>` },
+    { kind: 'html', html: `<div class="pnote padlive pn-narrow">${T('Checking…')}</div>` },
     ...(API ? [{ kind: 'row', ic: icon('pad'), label: T('Controller tester'), sub: T('See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others'), act: openPadTester }] : []),
     { kind: 'head', label: T('Buttons') },
-    { kind: 'note', label: T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.') },
+    { kind: 'note', narrow: true, label: T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.') },
     ...PAD_ACTS.map(([a, label]) => ({ kind: 'row', key: `pm-${a}`, label, primary: P.mapping === a, vhtml: glyph(PM[a], 1),
       sub: P.mapping === a ? T('Press the button you want…  Esc or {button} cancels', { button: btn('b', 0, 1) }) : PAD_NOTES[a] || '', act: () => { P.mapping = a; renderPanel(); } })),
     { kind: 'row', key: 'pm-swap', label: T('Swap Select and Back'), sub: T('The usual swap of A and B, for pads whose letters sit the other way round'), vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
@@ -5349,26 +5349,27 @@ function renderPanel() {
       : `<img src="${esc(it.thumb)}" alt="" loading="lazy">`)}${it.badge ? `<b class="pbadge">${esc(it.badge)}</b>` : ''}</div>${P.items[i + 1]?.kind === 'thumb' ? '' : '</div>'}`;
     if (it.kind === 'head') return `<div class="phead">${esc(it.label)}</div>`;
     if (it.kind === 'html') return it.html;
-    if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}">${esc(it.label)}</div>`;
+    if (it.kind === 'note') return `<div class="pnote${it.warn ? ' warn' : ''}${it.narrow ? ' pn-narrow' : ''}">${esc(it.label)}</div>`;
     if (it.kind === 'input') return `<label class="prow pinput${on}" data-i="${i}"><span>${esc(it.label)}<i class="pkb">${icon('keyboard')}${T('{button} opens the keyboard', { button: btn('a') })}</i></span><input data-id="${it.id}"${it.secret ? ' type="password"' : ''} value="${esc(typed[it.id] ?? it.value)}" placeholder="${esc(it.placeholder)}"${it.max ? ` maxlength="${it.max}"` : ''} spellcheck="false" autocomplete="off"></label>`;
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
     return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
   };
-  const plain = draw(-1);
+  const plain = padText(draw(-1));
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
-  else { list.innerHTML = draw(selI); P.listPlain = plain; }
+  else { list.innerHTML = padText(draw(selI)); P.listPlain = plain; }
   $('#panel .pbusy').classList.toggle('on', P.working);
   // Settings shows one explanation at a time, under the list: the highlighted row's, or the category's while choosing one
   // (a box beside the list on a wide screen, with the row's name, icon and value; a line under it on a narrow one)
   const helpOf = P.items[selI], help = $('#panel .phelp'), helpCat = SETTINGS.find(c => c.id === catOf(P.view));
   const helpNow = helpOf?.vhtml || (helpOf?.value ? esc(helpOf.value) : '');
   const helpIc = inSide || !helpOf ? (helpCat ? icon(helpCat.icon) : '') : helpOf.ic || icon(helpOf.kind === 'input' ? 'keyboard' : rowIcon(helpOf.label));
-  const helpHTML = !page ? '' : inSide || !helpOf
+  const helpHTML = !page ? '' : padText(inSide || !helpOf
     ? (helpCat ? `${rowPreview(null, helpIc, helpCat.id)}<b class="ph-t">${helpCat.label}</b><span class="ph-d">${esc(helpCat.about || '')}</span>` : '')
     : `${rowPreview(helpOf, helpIc)}<b class="ph-t">${esc(helpOf.label || '')}</b><span class="ph-d">${esc(helpOf.sub || '')}</span>` +
-      (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : '');
+      (P.view === 'pad' && !P.br ? (/^pm-/.test(helpOf.key || '') ? `<span class="ph-x">${esc(T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.'))}</span>` : `<span class="ph-x padlive">${T('Checking…')}</span>`) : '') +
+      (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : ''));
   if (P.helpHTML !== helpHTML || (helpHTML && !help.firstChild)) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; mountPreview(help.querySelector('.ph-stage')); }
   help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
   // on the page's own clock (startTime 0), so the bar slides on smoothly when the rows are drawn again
@@ -5549,7 +5550,7 @@ async function mountPreview(st) {
     const day = k => new Date(Date.now() - k * 864e5).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'short' });
     extra += `<div class="pvx-saves">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<div>${[0, 1, 2].map(k => `<div class="pvx-save" style="--i:${k + 1}">${ic}<span>${esc(day(k))}</span></div>`).join('')}</div></div>`;
   }
-  if (scene === 'padtest') extra += `<div class="pvx-pad">${icon('pad')}<div class="pvx-keys">${['a', 'b', 'x', 'y'].map((b, i) => `<b style="--i:${i}">${btn(b)}</b>`).join('')}</div></div>`;
+  if (scene === 'padtest') extra += `<div class="pvx-pad">${icon('pad')}<div class="pvx-keys">${['a', 'b', 'x', 'y'].map((b, i) => `<b style="--i:${i}">${btnName(b)}</b>`).join('')}</div></div>`;
   if (scene === 'intro') {  // the app's own intro (its still form: the logo's bars flying in over the wave), played again and again over the home screen
     const play = () => { pvs.querySelector('#intro')?.remove();
       pvs.insertAdjacentHTML('beforeend', '<div id="intro" class="flat"><div id="intrologo"><s class="t1"></s><s class="t2"></s><s class="t3"></s><img class="b1" src="assets/logo-bar1.png" alt=""><img class="b2" src="assets/logo-bar2.png" alt=""><img class="b3" src="assets/logo-bar3.png" alt=""><b></b><i></i></div></div>'); };
@@ -5902,7 +5903,7 @@ let PM = padMapOk(S.padMap) ? S.padMap : PAD_DEFAULT;
 // A button's name for the pad in use ('a' gives A, or Cross on a PlayStation pad), or its key when the last press was on the
 // keyboard. Buttons are named by place: a face button is 'a' at the bottom, 'b' to the right, 'x' left, 'y' at the top.
 // both: a text that also names the key for people on a keyboard ("A / Enter") says so; the keyboard's own name stands alone.
-function btn(k, both, padOnly, raw) {  // padOnly: a text about something only a controller does (never the keyboard's key); raw: k is the button itself, not the action it usually does (a game's own combos)
+function btnName(k, both, padOnly, raw) {  // padOnly: a text about something only a controller does (never the keyboard's key); raw: k is the button itself, not the action it usually does (a game's own combos)
   const key = k === 'y' && S.optKey ? S.optKey.toUpperCase() : KEY_OF[k];
   if (lastSrc === 'key' && !padOnly && !raw) return key;
   const p = raw ? k : PM[ACT_OF[k]] || k;  // the button that does it now
@@ -5913,9 +5914,19 @@ function btn(k, both, padOnly, raw) {  // padOnly: a text about something only a
 }
 // The face buttons of a PlayStation pad are drawn as their shapes; the others are a round chip with the letter, or a pill
 const PS_SHAPES = { a: '<path d="M7 7l10 10M17 7L7 17"/>', b: '<circle cx="12" cy="12" r="5.6"/>', x: '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1.2"/>', y: '<path d="M12 5.8l6.4 11.2H5.6z"/>' };
+// A button named in a sentence: its name, marked (invisibly) so that padText() can draw it as the pad's own coloured button
+// where the sentence is shown as HTML. Anywhere else the marks show nothing and the plain letter stays.
+const BTN_HTML = new Map();
+function btn(k, both, padOnly, raw) {
+  const n = btnName(k, both, padOnly, raw);
+  if (both || (lastSrc === 'key' && !padOnly && !raw)) return n;
+  BTN_HTML.set(n, glyph(k, raw || padOnly));
+  return '\u2063' + n + '\u2063';
+}
+const padText = html => String(html).replace(/\u2063([^\u2063]*)\u2063/g, (m, n) => BTN_HTML.get(n) || n);
 function glyph(k, raw) {  // raw, as for btn(): drawn as the pad's button even when the keyboard was used last
   const pad = raw || lastSrc !== 'key', p = raw ? k : PM[ACT_OF[k]] || k, ps = pad && padKind.startsWith('ps'), face = pad && 'abxy'.includes(p);
-  return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${p}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[p]}</svg>` : esc(btn(k, 0, 0, raw))}</i>`;
+  return `<i class="hg${face ? ` face ${ps ? 'p' : padKind.startsWith('sw') ? 'n' : 'x'}-${p}` : ''}">${face && ps ? `<svg viewBox="0 0 24 24">${PS_SHAPES[p]}</svg>` : esc(btnName(k, 0, 0, raw))}</i>`;
 }
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
 // The bar of button hints at the bottom right is no longer shown (hintsFor is kept: it still says what each button does).
@@ -6193,15 +6204,16 @@ function poll() {
 // Controllers screen: shows what the browser sees, to sort out controllers with unusual button layouts.
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Guide'];
 function padLive() {
-  const el = $('#padlive'); if (!el) return;
+  const els = document.querySelectorAll('#panel .padlive'); if (!els.length) return;
   const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean);
   const keys = `<br><br><b>${T('Keys received:')}</b> ${recentKeys.length ? recentKeys.map(esc).join(', ') : T('none yet')}`;
-  el.innerHTML = !pads.length
+  const html = !pads.length
     ? T('<b>No controller seen directly.</b> If pressing its buttons adds entries below, Steam is turning your controller into keyboard keys (Steam Input desktop mode). Add the frontend to Steam as a non-Steam game and open it from there, or use “Set the quick-menu button” above for Y.') + keys
     : pads.map(p => {
       const down = p.buttons.map((x, i) => x.pressed ? `${i}${p.mapping === 'standard' && PAD_NAMES[i] ? ` (${PAD_NAMES[i]})` : ''}` : null).filter(Boolean);
       return `<b>${esc(p.id)}</b><br>${p.mapping === 'standard' ? T('Standard layout') : T('Non-standard layout: buttons may be mixed up')} · ${T('{n} buttons', { n: p.buttons.length })}<br>${T('Pressed now: {list}', { list: down.length ? down.join(', ') : T('nothing') })}`;
     }).join('<br><br>') + keys;
+  els.forEach(el => { if (el.innerHTML !== html) el.innerHTML = html; });
 }
 function clock() { $('#clock').textContent = $('#dimclock').textContent = timeIn(PROFILE.timezone); }
 // ---------- status icons by the clock ----------

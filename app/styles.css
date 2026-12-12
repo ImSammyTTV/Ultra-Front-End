@@ -328,6 +328,7 @@ body.settings-page .phelp :is(.ph-t, .ph-v) { display: none; }
 body.settings-page .phelp .ph-d { white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 body.settings-page .phelp.warn .ph-d { color: #ffb4a8; }
 body.settings-page .phelp .ph-stage { display: none; }
+body.settings-page .phelp .ph-x { display: none; }
 /* a screen with the width for it: the list takes the left half and the explanation the right, as a tall box that opens
    with a small moving picture of what the setting does, then its name, what it does and how it is set now */
 @media (min-aspect-ratio: 3/2) {
@@ -344,6 +345,9 @@ body.settings-page .phelp .ph-stage { display: none; }
   body.settings-page .phelp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)), rgba(6, 14, 32, .08); backdrop-filter: blur(1.4vh) saturate(1.2);
     -webkit-mask-image: linear-gradient(to right, transparent, #000 5vh, #000 calc(100% - 5vh), transparent), linear-gradient(to bottom, transparent, #000 5vh, #000 calc(100% - 5vh), transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   body.settings-page .phelp:empty { visibility: hidden; }
+  body.settings-page .plist .pn-narrow { display: none; }  /* said in the box beside the list instead */
+  body.settings-page .phelp .ph-x { display: block; flex: 0 1 auto; min-height: 0; overflow: hidden; margin-top: 1.6vh; padding-top: 1.6vh; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 1.8vh; line-height: 1.5; color: rgba(238, 244, 255, .6); }
+  body.settings-page .phelp .ph-x b { color: rgba(255, 255, 255, .92); font-weight: 600; }
   body.settings-page .phelp .ph-t { display: block; margin-top: 3vh; font-size: 3.3vh; font-weight: 700; line-height: 1.2; letter-spacing: -.005em; color: #fff; }
   body.settings-page .phelp .ph-d { display: block; flex: none; margin-top: 1.2vh; font-size: 2.15vh; line-height: 1.5; color: rgba(238, 244, 255, .72); -webkit-line-clamp: unset; overflow: hidden; }
   body.settings-page .phelp .ph-d:empty { display: none; }
@@ -362,6 +366,7 @@ body.settings-page .phelp .ph-stage { display: none; }
 .pvs { position: absolute; inset: 0; overflow: hidden; text-align: start; line-height: normal; white-space: normal; font-weight: 400; letter-spacing: normal; color: var(--text); }
 .pvc { position: absolute; inset: 0; transform-origin: 50% 50%; isolation: isolate; }  /* (its own layer, so what a scene adds always sits in front of the copy) */
 .pvs :is(#world, header, main, footer) { opacity: 1; visibility: visible; filter: none; }
+.pvs #intro.flat { background: #000; animation: none; }  /* the intro as it plays: the logo on black */
 .pvg { position: absolute; inset: 0; overflow: hidden; background: #0a0f1e; }
 /* (the panel's own frosting misdraws as a pale strip at the edge of a scaled copy; the backdrop behind it is already blurred, so a plain tint looks the same) */
 .pvs #syspanel .sp-box { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(20, 22, 26, .8); }
@@ -476,6 +481,8 @@ body.settings-page .plist .prow { margin-inline: 5.9vh 3.4vh; padding-left: .5vh
 body.settings-page .prow.sel .pv { color: #fff; opacity: 1; background: none; }
 body.settings-page .pgroup > .prow.pinput { border-radius: 3vh; }
 body.settings-page .pinput input { border-radius: 99px; padding: 1.2vh 2.2vh; }
+body.settings-page .pinput.sel input { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .28); }  /* one glowing ring: the row's */
+:is(.phelp, .pnote, .pkb, .prow, #toast, .sp-list) .hg { vertical-align: middle; margin: -.5vh .15vh -.3vh; }  /* a button drawn inside a sentence */
 body.settings-page .phead { margin: 3.4vh 8.5vh 1vh; color: var(--accent-soft); opacity: .8; }
 body.settings-page .phead:first-child { margin-top: .6vh; }
 /* everything that isn't a row (a header, a note, the profile card, a block of its own) starts where the rows' icons start */
@@ -483,7 +490,8 @@ body.settings-page .pnote { margin: .4vh 8.5vh 1.8vh; }
 body.settings-page .pprofile { margin: .6vh 8.5vh 2.4vh; }
 body.settings-page .plist .prow.pinput { padding-inline: 2.6vh 5.1vh; }
 body.settings-page .plist .prow.info { margin-inline: 5.9vh 3.4vh; }
-body.settings-page .padlive { border-radius: 2.6vh; padding: 2vh 2.6vh; }
+body.settings-page .padlive { padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 1.9vh; line-height: 1.55; color: rgba(238, 244, 255, .72); }  /* what the controller reports reads as a note, like the ones around it: no box */
+body.settings-page .padlive b { color: #fff; }
 body.settings-page .ptitle { font-size: 2.35vh; font-weight: 600; letter-spacing: .28em; text-indent: .28em; text-transform: uppercase; color: var(--accent-soft); text-align: center; }
 body.settings-page .plist { min-height: 0; }
 body.settings-page .plist { animation: pageIn .4s var(--ease); }
@@ -746,6 +754,7 @@ body.news-open #newspage { opacity: 1; pointer-events: auto; }
 .pthumbs { padding: 1.2vh; }
 
 .plogo.steamgriddb { width: 5vh; }
+body.settings-page .prow .plogo.steamgriddb { width: 3.4vh !important; height: 3.4vh; margin: 0; }  /* in the icon slot, in line with the icons above it */
 /* Account marks share Steam's visual height; wide wordmarks get more room. */
 .picon-slot > .plogo.steam,
 .picon-slot > .plogo.epicgames,
@@ -1534,6 +1543,13 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 .addon-weather b { font-weight: 400; font-size: 1em; }
 .addon-weather small { opacity: .65; font-size: 1em; }
 .pic:has(.paddon) { width: 4.4vh; height: 4.4vh; }
+/* an add-on's picture sits in a glass tile, like an app's icon; without a picture the tile carries a star */
+.pic:has(.paddon-t) { width: 5.2vh; height: 5.2vh; margin-inline: -.9vh; }
+.paddon-t { position: relative; display: grid; place-items: center; width: 5.2vh; height: 5.2vh; border-radius: 1.5vh; overflow: hidden; background: linear-gradient(150deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .04)), rgb(var(--accent-rgb) / .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 .6vh 1.6vh rgba(0, 0, 0, .3); }
+.paddon-t svg { width: 2.6vh; height: 2.6vh; color: var(--accent-soft); opacity: 1; }
+.paddon-t .paddon { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+.paddon-t .paddon.gone { display: none; }
+.prow.sel .paddon-t { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3), 0 0 2vh var(--accent-glow); }
 
 .addon-home { position: fixed; inset: 0; z-index: 5; pointer-events: none; }  /* add-ons draw over the home screen here */
 .addon-home > * { pointer-events: auto; }

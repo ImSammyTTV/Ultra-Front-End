@@ -179,7 +179,7 @@ function addonRows() {
     return [
       { kind: 'head', label: addonWord(a, 'title') },
       // installed: A opens or closes its settings (and Remove, at the end of them); not installed: A installs it
-      { kind: 'row', key: 'addon-' + a.id, ic: `<img class="paddon" src="${esc(a.icon)}" alt="">`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
+      { kind: 'row', key: 'addon-' + a.id, ic: `<span class="paddon-t">${icon('star')}<img class="paddon" src="${esc(a.icon)}" alt=""></span>`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.own ? ' · ' + T('from your add-ons folder') : ''}`,
         value: on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
         act: () => { if (!on) return addonSet(a, true); ADDONS.open = ADDONS.open === a.id ? '' : a.id; renderPanel(); } },
       ...(on && ADDONS.open === a.id ? [
@@ -209,3 +209,5 @@ async function addonScan(first) {
 }
 fetch('addons/catalog.json').then(r => r.json()).catch(() => []).then(list => { BUILTIN = list; return addonScan(true); })
   .then(() => setInterval(() => { if (document.visibilityState !== 'hidden') addonScan(false); }, 3000));
+// An add-on whose picture can't be loaded shows the tile's own mark instead of a broken image
+document.addEventListener('error', e => { if (e.target?.classList?.contains('paddon')) e.target.classList.add('gone'); }, true);
