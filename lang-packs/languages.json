@@ -73,6 +73,14 @@
    "texts": 2275
   },
   {
+   "code": "el",
+   "name": "Ελληνικά",
+   "english": "Greek",
+   "size": 280028,
+   "sha256": "012fd13c4029015e428035149091edbf70152c8d95118462635c806514951bad",
+   "texts": 2275
+  },
+  {
    "code": "hu",
    "name": "Magyar",
    "english": "Hungarian",
