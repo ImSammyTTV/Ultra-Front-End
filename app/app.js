@@ -40,6 +40,7 @@ const ICONS = {
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
   speakerbox: '<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/>',
   bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+  target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
   controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -3241,7 +3242,7 @@ function sysRows() {
     ...group('Controller', [
       ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
       { ic: 'info', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right', run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
-      ...(API ? [{ ic: 'controllers', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
+      ...(API ? [{ ic: 'target', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
       { ic: 'sliders', label: 'Controller settings', sub: 'The quick-menu button and more', run: () => { closeSys(); closePages(); openPanel('pad'); } },
     ]),
     { ic: 'settings', label: 'Settings', run: () => { closeSys(); closePages(); openPanel(); } },
