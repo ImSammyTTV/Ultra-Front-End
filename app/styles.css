@@ -141,6 +141,7 @@ body.zone-2 .tab.sel::after { left: min(.8vw, 1.92vh); right: min(.8vw, 1.92vh);
 body.details-open #details { opacity: 1; pointer-events: auto; }
 body.details-open main, body.details-open footer { opacity: 0; transition: opacity .3s; }
 main, footer { transition: opacity .4s; }
+body.locked :is(main, footer, header .status, .addon-home) { visibility: hidden; }  /* the lock screen: the backdrop, the name at the top left and its menu */
 .d-hero { position: absolute; inset: 0; transform: scale(1.08); transition: transform 1.6s var(--ease); }
 body.details-open .d-hero { transform: scale(1); }
 .d-hero .xf { background-size: cover; background-position: center 30%; filter: saturate(1.2) contrast(1.04); }
