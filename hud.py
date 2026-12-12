@@ -17,7 +17,7 @@ from collections import deque
 
 MODES = ["off", "compact", "bar", "detailed"]
 ALIASES = {"full": "detailed"}  # the old name of the detailed panel, still in older hud.json files
-STATS = {"cpu": 0.0, "cores": [], "mhz": [], "gpu": 0.0, "vram": None, "ram": 0.0, "ram_total": 0.0, "battery": None}
+STATS = {"cpu": 0.0, "cores": [], "mhz": [], "gpu": None, "vram": None, "ram": 0.0, "ram_total": 0.0, "battery": None}
 MODE = ["off"]
 LOOK = [lambda: {}]  # the helper's: {"size": the HUD's scale, "place": where it goes}
 BATTERY = [lambda: None]  # the helper's: this PC's battery when it should be shown, or None
@@ -28,7 +28,7 @@ ACCENT = ["blue"]
 
 
 def mode_of(name):
-    name = ALIASES.get(name, name)
+    name = ALIASES.get(name, name) if isinstance(name, str) else None
     return name if name in MODES else "off"
 
 
@@ -111,7 +111,7 @@ def _sample_loop(should_show):
             m = re.search(r"luid_\w+?_phys", name)
             if m:
                 adapters[m.group(0)] = adapters.get(m.group(0), 0.0) + value
-        STATS["gpu"] = min(100.0, max(adapters.values(), default=0.0))
+        STATS["gpu"] = min(100.0, max(adapters.values(), default=0.0)) if "gpu" in handles else None  # None: "--"
         memory = get("vram")  # each graphics adapter's own memory in use, by every program: Task Manager's Dedicated GPU memory
         STATS["vram"] = max(memory.values()) / 2 ** 30 if memory else None
         m = _Memory()
@@ -129,16 +129,19 @@ def _sample_loop(should_show):
 # Each present is counted once, from the first of these that reports it for the game's process: DXGI's Present start (42;
 # 55 for multiplane overlay presents), for Direct3D 10, 11 and 12, or Direct3D 9's (1), the moment the game calls Present;
 # or for a process that sends neither (OpenGL, Vulkan), the graphics kernel's Present (184), logged as the frame is handed
-# to Windows. Once a process has sent a DXGI or Direct3D 9 event its kernel events are ignored, so no frame counts twice.
+# to Windows. While a process sends DXGI or Direct3D 9 events its kernel events are ignored, so no frame counts twice; two
+# seconds without them and its kernel events count again. DXGI's test presents (DXGI_PRESENT_TEST, which show nothing) aren't
+# frames, so they're skipped. A pause (another window in front, a new session) never counts as one long frame.
 SESSION = "UltraFrontEndHud"  # the app's own; one left behind by a crash is stopped and started afresh
 PROVIDERS = (("ca11c036-0102-4a2d-a6ad-f03cfed5d3c9", 0x2, (42, 55)),  # Microsoft-Windows-DXGI, keyword Events
              ("783aca0a-790e-4d7f-8451-aa850511c6b9", 0x2, (1,)),  # Microsoft-Windows-D3D9, keyword Events
              ("802ec45a-1e99-4b83-9920-87c98277ba9d", 0x8000000, (184,)))  # Microsoft-Windows-DxgKrnl, keyword Present
-KERNEL = 0x802ec45a  # the first part of DxgKrnl's id, which is all the callback compares
+KERNEL, DXGI = 0x802ec45a, 0xca11c036  # the first part of DxgKrnl's and DXGI's ids, which is all the callback compares
 TIMES = deque(maxlen=20000)  # (when in seconds, milliseconds since the previous present) of the game in front
 FRAMES = {"pid": 0, "state": "off", "errors": 0}  # pid: whose frames are wanted; state: off, on, denied or failed
-_CUR = {"pid": 0, "runtime": False, "last": 0.0, "count": 0}  # the process being counted, on the callback's own thread
-_HEAD = struct.Struct("<12xIqI")  # EVENT_RECORD's header: ProcessId, TimeStamp, the first part of ProviderId
+_CUR = {"pid": 0, "runtime": 0.0, "last": 0.0, "count": 0}  # the process being counted (runtime: its last DXGI or D3D9 present)
+_HEAD = struct.Struct("<4xH6xIqI")  # EVENT_RECORD's header: Flags, ProcessId, TimeStamp, the first part of ProviderId
+_USER = struct.Struct("<H8xQ")  # from UserDataLength: it, then (past ExtendedData) the UserData pointer
 _FREQ = [0]
 
 
@@ -194,24 +197,41 @@ class _Logfile(ctypes.Structure):  # EVENT_TRACE_LOGFILEW
                 ("Context", ctypes.c_void_p)]
 
 
+def _afresh(pid):
+    _CUR.update(pid=pid, runtime=0.0, last=0.0, count=0)
+    TIMES.clear()
+
+
+def _test_present(rec, flags):
+    """A DXGI Present start's Flags (after the swap chain pointer: 4 bytes from a 32-bit process, else 8) has DXGI_PRESENT_TEST."""
+    size, data = _USER.unpack(ctypes.string_at(rec + 86, 18))
+    ptr = 4 if flags & 0x20 else 8  # EVENT_HEADER_FLAG_32_BIT_HEADER
+    return size >= ptr + 4 and bool(struct.unpack("<I", ctypes.string_at(data + ptr, 4))[0] & 1)
+
+
 def _on_event(rec):
     """Windows calls this for each event, on ProcessTrace's thread: other processes' events go at once, and no error gets out."""
     try:
-        pid, ts, provider = _HEAD.unpack(ctypes.string_at(rec, 28))
+        flags, pid, ts, provider = _HEAD.unpack(ctypes.string_at(rec, 28))
         if pid != FRAMES["pid"] or not pid:
             return
-        cur = _CUR
-        if cur["pid"] != pid:  # another game in front: counted afresh
-            cur.update(pid=pid, runtime=False, last=0.0, count=0)
-            TIMES.clear()
+        cur, t = _CUR, ts / _FREQ[0]
+        if cur["pid"] != pid:  # another game in front, or the same one back after a pause: counted afresh
+            _afresh(pid)
         if provider == KERNEL:
             if cur["runtime"]:
+                if t - cur["runtime"] < 2:
+                    return
+                _afresh(pid)  # its DXGI or D3D9 presents stopped: its kernel ones count again
+        else:
+            if provider == DXGI and _test_present(rec, flags):
                 return
-        elif not cur["runtime"]:  # its DXGI or Direct3D 9 events from now on: what its kernel events gave so far goes
-            cur.update(runtime=True, last=0.0, count=0)
+            if not cur["runtime"]:  # its DXGI or Direct3D 9 events from now on: what its kernel events gave so far goes
+                _afresh(pid)
+            cur["runtime"] = max(cur["runtime"], t)
+        if cur["last"] and t - cur["last"] >= 1:  # a second or more without a frame is a pause: started afresh
             TIMES.clear()
-        t = ts / _FREQ[0]
-        if cur["last"] and t > cur["last"]:
+        elif cur["last"] and t > cur["last"]:
             TIMES.append((t, (t - cur["last"]) * 1000))
         cur["last"] = max(cur["last"], t)
         cur["count"] += 1
@@ -288,7 +308,8 @@ def _session(should_show, user32):
             time.sleep(0.25)
             p = ctypes.c_ulong()
             user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(p))
-            FRAMES["pid"] = p.value
+            if p.value != FRAMES["pid"]:  # another window in front: whoever presents next is counted afresh
+                FRAMES["pid"], _CUR["pid"] = p.value, 0
             adv.ControlTraceW(handle, None, ctypes.byref(_props()), 3)  # flush: what's buffered comes now rather than once a second
             hidden = 0.0 if should_show() else hidden or time.time()
             if MODE[0] == "off" or (hidden and time.time() - hidden > 30):  # off, or no game for a while (not just the in-game menu)
@@ -303,7 +324,7 @@ def _session(should_show, user32):
         if thread:
             thread.join(2)
         FRAMES.update(pid=0, state="off" if FRAMES["state"] == "on" else FRAMES["state"])
-        TIMES.clear()
+        _afresh(0)
 
 
 def _frames_loop(should_show):
@@ -494,7 +515,7 @@ def draw_bar(stats, frames, screen_h, size=1.0):
     if stats.get("vram") is not None:
         sections.append(("VRAM", [(num(stats["vram"], "{:.1f}"), " GB", "00.0")], None))
     if stats.get("battery"):
-        widths = {"%": "100", " W": "+00.0", "": "0:00"}
+        widths = {"%": "100", " W": "+00.0", "": "00:00"}
         sections.append(("BATT", [(text, u, widths[u]) for text, u in _battery_parts(stats["battery"])], "battery"))
     graph_w = round(7 * rem)
     plan, x = [], side
@@ -509,7 +530,8 @@ def draw_bar(stats, frames, screen_h, size=1.0):
             plan.append(("battery", x))
             x += 1.7 * rem * 20.5 / 12 + space
         for j, (text, u, widest) in enumerate(figures):
-            x += (space if j else 0) + _tabw(widest, value)
+            x += (space if j else 0) + max(_tabw(widest, value), _tabw(text, value))  # its usual widest, or more for a rare longer value
+            u = u if text != "--" else ""  # no data: no unit either
             plan.append(("figure", x, text, u))
             x += unit_f.getlength(u)
         if extra == "graph":
@@ -541,7 +563,8 @@ def draw_bar(stats, frames, screen_h, size=1.0):
 
 def draw_detailed(stats, frames, screen_h, clock="", size=1.0, max_cores=16):
     """A narrow column: the time, GPU, CPU and each logical core (load and clock), memory, the battery, then FPS with a
-    frame-time graph and its shortest, average and longest. More than 16 cores: the 16 busiest, and how many more."""
+    frame-time graph and its shortest, average and longest. More than 16 cores: the 16 busiest, and how many more. It goes
+    in the top right corner unless the HUD's place says otherwise."""
     from PIL import Image, ImageDraw
     rem = max(screen_h / 118, 8) * size  # the add-ons' card's unit, kept readable on a small screen
     white, quiet, faint, accent = (246, 247, 250, 255), (255, 255, 255, 150), (255, 255, 255, 34), accent_rgba()
@@ -567,6 +590,7 @@ def draw_detailed(stats, frames, screen_h, clock="", size=1.0, max_cores=16):
             _tab(d, x1, y_ + 1.7 * rem, clock, font(round(1.6 * rem)), quiet)
 
     def metric(y_, name, text, u="", bar=None):
+        u = u if text != "--" else ""
         _label(d, x0, y_ + 1.75 * rem, name, label_f, quiet)
         right = x1 - unit_f.getlength(u)
         _tab(d, right, y_ + 1.75 * rem, text, value_f, white)
@@ -581,7 +605,7 @@ def draw_detailed(stats, frames, screen_h, clock="", size=1.0, max_cores=16):
     num = lambda v, fmt: fmt.format(v) if v is not None else "--"
     head(y)
     y += round(3.6 * rem)
-    metric(y, "GPU", num(stats["gpu"], "{:.0f}"), "%", stats["gpu"])
+    metric(y, "GPU", num(stats["gpu"], "{:.0f}"), "%", stats["gpu"] or 0)
     y += round(3.6 * rem)
     metric(y, "CPU", num(stats["cpu"], "{:.0f}"), "%", stats["cpu"])
     y += round(3.6 * rem)
@@ -670,21 +694,34 @@ def draw(mode, stats, frames, screen_h, clock="", screen_w=None, size=1.0):
     for i, (label, value) in enumerate((("CPU", stats["cpu"]), ("GPU", stats["gpu"]))):
         y = round((1.5 + i * 3.4) * u)
         d.text((round(13 * u), y), label, font=font(round(1.9 * u)), fill=quiet)
-        text = f"{value:.0f}%"
+        text = f"{value:.0f}%" if value is not None else "--"
         d.text((width - pad - d.textlength(text, font=font(round(2.2 * u), True)), y - round(.1 * u)), text, font=font(round(2.2 * u), True), fill=white)
     return im
 
 
 def place(mode, im, sw, sh, look):
     """Where the panel goes: Compact in the top right corner as always; the bar along the top edge and the detailed column
-    in the top left corner, unless the HUD's place says otherwise (the add-ons' card's margins)."""
+    in the top right corner (clear of the add-ons' card, top left by default), unless the HUD's place says otherwise; the
+    add-ons' card's margins, and never off the screen."""
     if mode == "compact":
         margin = int(2 * unit(sh, sw))
         return sw - im.width - margin, margin
-    where = look.get("place") or ("top" if mode == "bar" else "top-left")
+    where = look.get("place") or ("top" if mode == "bar" else "top-right")
     m = int(sh * .025)
     x = m if "left" in where else sw - im.width - m if "right" in where else (sw - im.width) // 2
-    return x, sh - im.height - m * 2 if where.startswith("bottom") else m
+    return max(0, x), max(0, sh - im.height - m * 2 if where.startswith("bottom") else m)
+
+
+def picture(mode, stats, frames, sw, sh, clock, size):
+    """The panel for this screen: the bar or the detailed column drawn smaller when at the HUD's size it wouldn't fit."""
+    im = draw(mode, stats, frames, sh, clock, sw, size)
+    for _ in range(3):
+        room_w, room_h = sw - int(sh * .05), sh - int(sh * .075)
+        if mode == "compact" or (im.width <= room_w and im.height <= room_h):
+            break
+        size *= min(room_w / im.width, room_h / im.height) * .98
+        im = draw(mode, stats, frames, sh, clock, sw, size)
+    return im
 
 
 def _window_loop(should_show):
@@ -725,7 +762,8 @@ def _window_loop(should_show):
         while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
             user32.DispatchMessageW(ctypes.byref(msg))
         try:
-            show = MODE[0] != "off" and should_show()
+            mode = MODE[0]  # once per pass: it can change meanwhile
+            show = mode != "off" and should_show()
             if show != shown:
                 user32.ShowWindow(hwnd, 4 if show else 0)  # SW_SHOWNOACTIVATE
                 shown = show
@@ -735,8 +773,8 @@ def _window_loop(should_show):
             if time.time() - looked > 2:  # the HUD's size and place, which can be changed while it's up
                 look, looked = LOOK[0]() or {}, time.time()
             sw, sh = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-            im = draw(MODE[0], STATS, frame_stats(), sh, time.strftime("%H:%M"), sw, look.get("size") or 1.0)
-            x, y = place(MODE[0], im, sw, sh, look)
+            im = picture(mode, STATS, frame_stats(), sw, sh, time.strftime("%H:%M"), look.get("size") or 1.0)
+            x, y = place(mode, im, sw, sh, look)
         except Exception:  # skip this frame rather than lose the display until a restart
             time.sleep(1)
             continue

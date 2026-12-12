@@ -7715,7 +7715,7 @@ def perf_mode_view():
 
 def hud_mode(cycle=False, mode=None):
     import hud
-    if mode in hud.MODES or mode in hud.ALIASES:  # one chosen from the list in Settings ("full" is the detailed panel's old name)
+    if isinstance(mode, str) and (mode in hud.MODES or mode in hud.ALIASES):  # one chosen from the list in Settings ("full" is the detailed panel's old name)
         hud.MODE[0] = hud.mode_of(mode)
         store("hud.json", {**load("hud.json", {}), "mode": hud.MODE[0]})
     elif cycle:
@@ -7726,7 +7726,7 @@ def hud_mode(cycle=False, mode=None):
 
 def hud_look():
     """The performance overlay's size (data/hud-card.json, as the add-ons' card) and place (data/hud.json: one of
-    HUD_PLACES; none: the bar along the top edge, the detailed panel in the top left corner)."""
+    HUD_PLACES; none: the bar along the top edge, the detailed panel in the top right corner)."""
     size, where = load("hud-card.json", {}).get("size", 1), load("hud.json", {}).get("place")
     return {"size": max(.5, min(2.0, float(size))) if isinstance(size, (int, float)) else 1, "place": where if where in HUD_PLACES else ""}
 
@@ -19227,6 +19227,11 @@ def main():
             try:
                 import hud
                 hud.T = T  # the panel's words in the language the page last reported
+                for old in glob.glob(os.path.join(DATA, "tools", "PresentMon*.exe")):  # the frame tool older versions downloaded, no longer used
+                    try:
+                        os.remove(old)
+                    except OSError:
+                        pass
                 hud.start(hud_visible, load("hud.json", {}).get("mode"), hud_look, hud_battery)
             except Exception:
                 log_error()
