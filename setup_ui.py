@@ -153,6 +153,41 @@ def clear_keep_on_screen():
     ctypes.windll.user32.SendMessageTimeoutW(ctypes.c_void_p(0xFFFF), 0x001A, 0, "Environment", 0x0002, 3000, ctypes.byref(result))
 
 
+HOME_APP_KEY = r"Software\Ultra Front End\Home app"  # (server.py HOME_APP_NAME, HOME_APP_KEY, HOME_APP_DIR)
+
+
+def remove_home_app():
+    """Uninstall: the experimental full-screen mode home app, if it was added (Settings › General). Windows' registration
+    of the package for this account goes (a fixed command for the package's own name: no administrator rights), then the
+    values its stub reads and the package's copy in the data folder. A package Windows won't remove keeps its files, so
+    it isn't left broken."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HOME_APP_KEY) as k:
+            folder = str(winreg.QueryValueEx(k, "Folder")[0])
+    except OSError:
+        folder = ""
+    script = ("$ProgressPreference = 'SilentlyContinue'; Get-AppxPackage -Name 'UltraFrontEnd.HomeApp' | Remove-AppxPackage; "
+              "if (Get-AppxPackage -Name 'UltraFrontEnd.HomeApp') { exit 1 }")
+    try:
+        if subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()],
+                          capture_output=True, timeout=120, creationflags=NO_WINDOW).returncode:
+            return
+    except (OSError, subprocess.SubprocessError):
+        return
+    if (folder and os.path.basename(folder.rstrip("\\/")).lower() == "windows-home-app"
+            and os.path.isfile(os.path.join(folder, "AppxManifest.xml"))):
+        shutil.rmtree(folder, ignore_errors=True)
+    for key in (HOME_APP_KEY, os.path.dirname(HOME_APP_KEY)):
+        try:
+            if key != HOME_APP_KEY:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                    if winreg.QueryInfoKey(k)[:2] != (0, 0):  # (anything else in it, and it stays)
+                        continue
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+        except OSError:
+            pass
+
+
 class Work:
     """What the page shows while Setup or Uninstall runs."""
     def __init__(self):
@@ -292,6 +327,8 @@ class Api:
             pass
         self._say("Undoing Keep games on screen…", 0.68)
         clear_keep_on_screen()
+        self._say("Removing the full-screen mode home app, if it was added…", 0.7)
+        remove_home_app()
         if wipe:
             self._say("Deleting your settings…", 0.75)
             # the settings can live outside the app's folder (an older download's, or the user's app data when the
