@@ -3638,9 +3638,7 @@ function panelItems() {
       sub: P.mapping ? 'Press the button you want now (for example Y)…  Esc cancels' : 'If Y does nothing, choose this, then press Y',
       value: S.optKey ? `Key: ${S.optKey === ' ' ? 'Space' : S.optKey}` : 'Y / O', act: () => { P.mapping = true; renderPanel(); } },
     { kind: 'html', html: '<div id="padlive" class="pnote padlive">Checking…</div>' },
-    ...(API ? [{ kind: 'row', ic: icon('pad'), label: 'Controller tester', sub: 'See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others', act: openPadTester },
-      { kind: 'row', label: 'Wii Remote motion from the Steam Controller', value: onOff(P.data?.options?.wiiMotion),
-        sub: 'Shake and tilt in Dolphin. Adds keys to Wii Remote 1 in Dolphin’s settings (a copy of them is kept)', act: () => setOpt('wiiMotion').then(renderPanel) }] : []),
+    ...(API ? [{ kind: 'row', ic: icon('pad'), label: 'Controller tester', sub: 'See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others', act: openPadTester }] : []),
   ];
   if (P.view === 'about') return [
     { kind: 'head', label: 'Ultra Front End' },

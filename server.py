@@ -254,7 +254,7 @@ PROFILE["id"] = next((p for p in profile_ids() if p == load("profiles.json", {})
 
 
 DEFAULT_CONFIG = {"guideOpens": True, "startup": "background", "steamLocal": True, "onlineCovers": True, "showUninstalled": True, "artBackground": False, "showScore": True, "scoreSteam": True, "scoreUsers": True, "scoreOpenCritic": True, "libraries": [],
-                  "eaLocal": True, "ubisoftLocal": True, "battlenetLocal": True, "wiiMotion": False}
+                  "eaLocal": True, "ubisoftLocal": True, "battlenetLocal": True}
 
 
 def config():
@@ -9278,56 +9278,6 @@ STEAM_PAD = {"system": (3, 6), "ok": (2, 0), "back": (2, 1), "alt": (2, 2), "opt
 STEAM_ALIAS = {"start": "options"}  # Start (Menu), like Y: the game's menu
 
 
-def pad_motion(path, on):
-    """Steam leaves the controller's motion sensors off. SDL's Steam Controller driver sends this same setting: raw accelerometer and gyro."""
-    import ctypes
-    import ctypes.wintypes as W
-    k32, hid = ctypes.windll.kernel32, ctypes.windll.hid
-    k32.CreateFileW.restype = ctypes.c_void_p
-    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p]
-    k32.CloseHandle.argtypes = [ctypes.c_void_p]
-    hid.HidD_SetFeature.argtypes = [ctypes.c_void_p, ctypes.c_void_p, W.ULONG]
-    h = k32.CreateFileW(path, 0xC0000000, 3, None, 3, 0, None)
-    if h in (None, ctypes.c_void_p(-1).value):
-        return
-    hid.HidD_SetFeature(h, bytes([1, 0x87, 3, 48, 24 if on else 0]).ljust(64, bytes(1)), 64)
-    k32.CloseHandle(h)
-
-
-def wii_key(scan, down):
-    """Keys Dolphin takes as Wii Remote motion (see dolphin_shake_key): F13 shake, F14 tilt left, F15 tilt right. Scan codes, so DirectInput sees them."""
-    import ctypes
-    ctypes.windll.user32.keybd_event(0, scan, 8 if down else 10, OWN_KEYS)  # KEYEVENTF_SCANCODE, and KEYUP
-
-
-def dolphin_shake_key():
-    """With Wii motion on (Settings > Controllers): add F13 to Wii Remote 1's shake and F14/F15 to its tilt, keeping what is
-    mapped there; the helper presses those keys when the Steam Controller is shaken or tilted. The first change keeps a copy
-    of Dolphin's file as WiimoteNew.ini.bak. Run by the window process, which is the one that starts Dolphin."""
-    if not config().get("wiiMotion"):
-        return
-    p = os.path.join(os.environ.get("APPDATA", ""), "Dolphin Emulator", "Config", "WiimoteNew.ini")
-    try:
-        with open(p, encoding="utf-8", newline="") as f:
-            s = f.read()
-        if "F13" not in s and not os.path.exists(p + ".bak"):
-            shutil.copyfile(p, p + ".bak")
-        head, mark, rest = s.partition("[Wiimote2]")
-        lines = []
-        for line in head.splitlines(True):
-            if line.startswith("Shake/") and "F13" not in line:
-                line = line.rstrip() + " | `DInput/0/Keyboard Mouse:F13`" + chr(13) + chr(10)
-            if line.startswith("Options/") and "Tilt/Left" not in "".join(lines):
-                lines += ["Tilt/Left = `DInput/0/Keyboard Mouse:F14`" + chr(13) + chr(10), "Tilt/Right = `DInput/0/Keyboard Mouse:F15`" + chr(13) + chr(10)]
-            lines.append(line)
-        new = "".join(lines)
-        if new != head:
-            with open(p, "w", encoding="utf-8", newline="") as f:
-                f.write(new + mark + rest)
-    except OSError:
-        pass
-
-
 # ---------- Steam's desktop keys kept out of games Steam didn't start ----------
 # Steam turns a controller into keyboard and mouse for any program it didn't launch itself (its Desktop Layout: B is
 # Escape, A is Enter, the d-pad arrow keys...). An emulator started from here reads the controller itself and got those
@@ -9496,7 +9446,6 @@ def steam_button_reader(path, active):
     buf, got = ctypes.create_string_buffer(256), W.DWORD()
     down, pressed, released, fired = False, 0.0, 0.0, False
     held, repeat, checked, menus = set(), {}, 0.0, False
-    motion, motion_sent, shake_until, tilt, roll = False, 0.0, 0.0, 0, 0.0
     while k32.ReadFile(h, buf, 256, ctypes.byref(got), None):  # waits for each report, about 260 a second
         if got.value >= 3 and buf.raw[0] == 0x43:  # battery report: charge state, then level in percent (SDL's Steam Controller driver)
             PAD_BATTERY[0], PAD_BATTERY[1] = buf.raw[2], time.time()
@@ -9507,37 +9456,6 @@ def steam_button_reader(path, active):
         PAD_RAW[0], PAD_RAW[1] = r[:30], now
         if now - checked > 0.1:
             checked, menus = now, overlay_open() or frontend_in_front()
-            dolphin = foreground_title().startswith("Dolphin") and not menus and bool(config().get("wiiMotion"))
-            if dolphin and now - motion_sent > 5:  # again every so often: Steam or a sleeping controller can turn it off
-                motion_sent = now
-                threading.Thread(target=pad_motion, args=[path, True], daemon=True).start()
-            elif motion and not dolphin:
-                motion_sent = 0.0
-                threading.Thread(target=pad_motion, args=[path, False], daemon=True).start()
-                if shake_until:
-                    shake_until = 0.0
-                    wii_key(0x64, False)
-                if tilt:
-                    wii_key(tilt, False)
-                    tilt = 0
-            motion = dolphin
-        if motion and got.value >= 46:
-            ax, ay, az, gx, gy, gz = struct.unpack_from("<6h", r, 34)  # 16384 is 1 g; 32768 is 2000 degrees a second
-            if ax * ax + ay * ay + az * az > 24576 ** 2 or gx * gx + gy * gy + gz * gz > 20000 ** 2:  # past 1.5 g, or a hard flick
-                if not shake_until:
-                    wii_key(0x64, True)
-                shake_until = now + 0.2
-            elif shake_until and now > shake_until:
-                shake_until = 0.0
-                wii_key(0x64, False)
-            roll += (ax - roll) * 0.05  # smoothed, so a shake doesn't read as a tilt. Right side down makes this negative
-            want = 0x66 if roll < -3300 else 0x65 if roll > 3300 else tilt if abs(roll) > 2400 else 0  # about 12 degrees, letting go at 8
-            if want != tilt and not shake_until:
-                if tilt:
-                    wii_key(tilt, False)
-                if want:
-                    wii_key(want, True)
-                tilt = want
         if menus:  # navigation: Steam leaves this controller as a mouse for anything it didn't launch itself
             lx, ly = int.from_bytes(r[10:12], "little", signed=True), int.from_bytes(r[12:14], "little", signed=True)
             state = {k for k, (byte, bit) in STEAM_PAD.items() if r[byte] >> bit & 1}
@@ -9945,7 +9863,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "wiiMotion", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS))

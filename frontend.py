@@ -438,8 +438,6 @@ def spawn_games():
                 continue
             pid, error = 0, ""
             try:
-                if "dolphin" in str(job["cmd"]).lower():
-                    server.dolphin_shake_key()  # only with Wii motion on
                 pid = server.local_spawn(job["cmd"], job["cwd"], bool(job.get("console"))).pid
             except Exception as e:  # (the prompt cancelled, say): said as it is, so the helper doesn't try again itself
                 error = str(e) or "The game didn't start"
