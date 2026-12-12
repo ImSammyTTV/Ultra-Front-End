@@ -176,7 +176,8 @@ function sysRows() {
   const back = { ic: 'back', label: T('Back'), run: () => sysView('') };
   if (SP.view === 'output') return [{ head: T('Sound output') }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
     label: shortDev(o.name), value: o.on ? '✓' : '', run: () => o.on ? sysView('') : qaDo({ action: 'output', id: o.id }).then(() => toast(T('Sound plays on {device}', { device: shortDev(o.name) }), 2500)) })), back];
-  if (SP.view === 'bt') return [{ head: T('Bluetooth audio · paired devices') }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? T('Connected') : '',
+  if (SP.view === 'bt') return [{ head: T('Bluetooth audio · paired devices') },
+    { ic: 'bluetooth', label: T('Bluetooth is on'), value: T('On'), sub: T('{button} turns it off', { button: btn('a') }), run: () => btRadio(false) }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? T('Connected') : '',
     sub: SP.confirm === 'forget' + d.addr ? T('Press {button} again to forget it', { button: btn('y') }) : d.connected ? T('Paired and connected · {a} disconnects · {y} forgets', { a: btn('a'), y: btn('y') }) : T('Paired · {a} connects · {y} forgets', { a: btn('a'), y: btn('y') }),
     run: () => btToggle(d), opt: () => SP.confirm === 'forget' + d.addr ? qaDo({ action: 'btforget', addr: d.addr }).then(() => toast(T('Forgot {name}: search to pair it again', { name: d.name }), 3500)) : (SP.confirm = 'forget' + d.addr, renderSys()) })),
     ...(SP.btFound === undefined ? [] : SP.btFound === null ? [{ ic: 'search', label: T('Searching for devices…'), sub: T('Put it in pairing mode now') }]
@@ -220,6 +221,8 @@ function sysRows() {
     ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speakerbox', label: T('Sound output'),
       id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || T('Choose one')), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
     // paired Bluetooth headphones and speakers: A opens them, and A on one connects or disconnects it
+    // Windows' Bluetooth switched off: the row stays, and A turns it on
+    ...(SP.qa?.btOff ? [{ ic: 'bluetooth', id: 'fold-bt', label: T('Bluetooth audio'), value: T('Off'), sub: T('{button} turns it on', { button: btn('a') }), run: () => btRadio(true) }] : []),
     ...(SP.qa?.bt ? [{ ic: 'bluetooth', label: T('Bluetooth audio'), sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? T('{n} paired', { n: SP.qa.bt.length }) : T('Nothing paired yet')), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
     ]),
     ...group(N('Batteries'), [
@@ -448,6 +451,13 @@ async function wifiJoin(n) {
 function askWifiPassword(n, join) {
   if (!QA_HOST.ask) return toast(T('Open Ultra Front End to type its password'), 4000);
   QA_HOST.ask(n, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(T('Connected to {name}', { name: n.ssid }), 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }));
+}
+// Windows' Bluetooth switch: on, the paired headphones and speakers show under the row; off, the row says so
+async function btRadio(on) {
+  toast(on ? T('Turning Bluetooth on…') : T('Turning Bluetooth off…'), 4000);
+  if (!on && SP.fold === 'bt') SP.fold = '';
+  await qaDo({ action: 'btradio', on });
+  if (on && !SP.qa?.bt) toast(T('Bluetooth didn’t turn on. Try it from Windows’ Bluetooth settings'), 4000);
 }
 async function btScan() {
   SP.btFound = null; renderSys();

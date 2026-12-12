@@ -9843,6 +9843,17 @@ def radios(kind=None, on=None):
     return {k: v == "On" for k, _, v in (l.strip().partition("=") for l in r.stdout.splitlines()) if v}
 
 
+BT_RADIO = [0.0, None]  # when Windows' Bluetooth switch was last read, and what it said: True (on), False (off), None (no Bluetooth)
+
+
+def bt_radio_on(fresh=False):
+    """Windows' Bluetooth switch: True, False, or None on a PC without Bluetooth. Read only when the Bluetooth list can't be
+    (the switch is off, or there's none), and kept a minute, as it takes PowerShell a second or two to say."""
+    if fresh or time.time() - BT_RADIO[0] > 60:
+        BT_RADIO[:] = [time.time(), radios().get("Bluetooth")]
+    return BT_RADIO[1]
+
+
 def wifi_join_new(ssid, password):
     """Joins a network this PC hasn't been on: a Windows Wi-Fi profile is made with the password typed in, then used."""
     net = next((n for n in wifi_networks() if n["ssid"] == ssid), None)
@@ -12138,6 +12149,11 @@ def qa_view():
                   ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("hdr", hdr_view), ("powermode", power_mode), ("proc", proc_view), ("padmouse", lambda: bool(config().get("padMouse"))), ("perf", perf_mode_view)):
         try:
             view[k] = fn()
+        except Exception:
+            log_error()
+    if view["bt"] is None:  # no Bluetooth list: the switch is off (Quick Access offers to turn it on), or there's no Bluetooth
+        try:
+            view["btOff"] = bt_radio_on() is False
         except Exception:
             log_error()
     view["steamBattery"] = PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None
@@ -17209,6 +17225,10 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.reply({**qa_view(), "networks": wifi_networks() if body.get("on") else []})
                 elif act == "wifinew":
                     return self.reply({**qa_view(), "joined": wifi_join_new(str(body.get("ssid") or ""), str(body.get("password") or ""))})
+                elif act == "btradio":  # {on}: Windows' Bluetooth switch, as the taskbar's quick settings turn it
+                    radios("Bluetooth", bool(body.get("on")))
+                    BT_RADIO[0] = 0.0
+                    time.sleep(2)  # the paired devices take a moment to show after switching on
                 elif act == "btscan":
                     return self.reply({**qa_view(), "found": bt_scan()})
                 elif act == "mix":
