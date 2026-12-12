@@ -3737,7 +3737,9 @@ function panelItems() {
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
     { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
     ...(API ? pinRows(prof) : []),
-    { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.') },
+    { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
+    { kind: 'info', label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
+    { kind: 'info', label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
     ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
   if (P.view === 'avatar') return [
