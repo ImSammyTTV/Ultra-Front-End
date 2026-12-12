@@ -5599,14 +5599,30 @@ async function mountPreview(st) {
     let k = 0; PV.timer = setInterval(() => { L.classList.toggle('on', ++k % 10 >= 2 && k % 10 < 8); if (!host.isConnected) clearInterval(PV.timer); }, 500);
   }
   if (scene === 'detail' || scene === 'art') {  // the real game page, filled in for the game on the home row
-    const D2 = $('#details').cloneNode(true), known = D.game?.id === g?.id ? D.data : null;
-    D2.querySelector('.d-hero').innerHTML = g?.cover ? `<div class="xf" style="position:absolute;inset:0;background:url(&quot;${esc(g.cover)}&quot;) center 30%/cover no-repeat"></div>` : '';
-    D2.querySelector('.d-logo').innerHTML = `<h1>${esc(g?.title || '')}</h1>`;
-    D2.querySelector('.d-meta').innerHTML = `<span class="d-mt">${esc([g?.system || g?.group, ...(g?.genres || []).slice(0, 3)].filter(Boolean).join('   ·   '))}</span><span class="d-mc good">${known?.metacritic || '··'}<small>Metacritic</small></span>`;
-    D2.querySelector('.d-desc').textContent = known?.description || '';
-    D2.querySelector('.d-stats').innerHTML = [[N('Playtime'), fmtTime(g?.minutes || 0)], [N('Last played'), fmtDate(g?.lastPlayed)]].map(([k, v]) => `<div class="d-stat"><b>${esc(v)}</b><span>${Tv(k)}</span></div>`).join('');
-    D2.querySelector('.d-actions').innerHTML = `<div class="d-btn primary sel"><span>${T('Play')}</span></div>`;
-    for (const c of ['.d-shots', '.d-news', '.d-dlnote']) { const e = D2.querySelector(c); if (e) e.innerHTML = ''; }
+    // (what the app already knows of the game: its art, logo, description, figures, pictures and news. Asked for when it isn't, and drawn when it arrives)
+    const D2 = $('#details').cloneNode(true), q = c => D2.querySelector(c), kept = !P.setup && g ? detailsFor(g) : null;
+    const fill = (d, news) => {
+      const hero = d?.hero || g?.cover || '', logo = d?.logo && !g?.renamed ? d.logo : '';
+      q('.d-hero').innerHTML = hero ? `<div class="xf" style="position:absolute;inset:0;background:url(&quot;${esc(hero)}&quot;) center 30%/cover no-repeat"></div>` : '';
+      q('.d-logo').innerHTML = logo ? `<img src="${esc(logo)}" alt="${esc(g?.title || '')}">` : `<h1>${esc(g?.title || '')}</h1>`;
+      const mc = S.score !== false && d?.metacritic;
+      q('.d-meta').innerHTML = `<span class="d-mt">${esc([g?.system || g?.group, ...(d?.genres || (g?.genres || []).slice(0, 3)), d?.developer].filter(Boolean).join('   ·   '))}</span>`
+        + (mc ? `<span class="d-mc ${mc >= 75 ? 'good' : mc >= 50 ? 'mixed' : 'bad'}">${mc}<small>Metacritic</small></span>` : scene === 'detail' ? '<span class="d-mc good">··<small>Metacritic</small></span>' : '');
+      q('.d-desc').textContent = d?.description || '';
+      q('.d-stats').innerHTML = [[N('Playtime'), fmtTime(g?.minutes || 0)], [N('Last played'), fmtDate(g?.lastPlayed)], ...(d?.achievements?.total > 0 ? [[N('Achievements'), `${d.achievements.done} / ${d.achievements.total}`]] : []),
+        ...(d?.released ? [[N('Released'), d.released]] : [])].map(([k, v]) => `<div class="d-stat"><b>${esc(v)}</b><span>${Tv(k)}</span></div>`).join('');
+      q('.d-actions').innerHTML = `<div class="d-btn primary sel"><span>${T('Play')}</span></div>`;
+      const media = [...(d?.trailers || []).map(t => [t.thumb, 1]), ...(d?.screenshots || []).map(x => [x.thumb, 0])].filter(m => m[0]).slice(0, 6);
+      q('.d-shots').innerHTML = media.map(([thumb, video]) => `<div class="d-media${video ? ' video' : ''}"><img src="${esc(thumb)}" alt="">${video ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
+      const list = g?.source !== 'Emulators' && Array.isArray(news) ? news.slice(0, 4) : [], pic = (n, i) => n.image || media.filter(m => !m[1])[i % (media.filter(m => !m[1]).length || 1)]?.[0] || d?.hero || '';
+      q('.d-right').classList.toggle('no-content', !list.length);
+      q('.d-newshead').textContent = list.length ? T('News') : '';
+      q('.d-news').innerHTML = list.map((n, i) => `<div class="d-item">${pic(n, i) ? `<div class="ni" style="background-image:url(&quot;${esc(pic(n, i))}&quot;)"></div>` : ''}
+        <div class="nb"><div class="nd">${esc(fmtDate(n.date))}${n.source ? ' · ' + esc(n.source) : ''}</div><div class="nt">${esc(n.title)}</div><div class="ns">${esc(n.summary)}</div></div></div>`).join('');
+      const note = q('.d-dlnote'); if (note) note.innerHTML = '';
+    };
+    fill(kept?.d || (D.game?.id === g?.id ? D.data : null), kept?.newsD || (D.game?.id === g?.id ? D.data?.news : null));
+    if (kept && !(kept.d && kept.newsD)) Promise.allSettled([kept.info, kept.news]).then(() => { if (host.isConnected && kept.d) fill(kept.d, kept.newsD); });
     pvs.appendChild(D2); pvs.classList.add('details-open');
   }
   if (scene === 'stats') {  // the games played most, from the real play time
