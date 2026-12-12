@@ -5562,10 +5562,11 @@ def tidy_genres(raw):
 
 
 def public_games():
-    cfg, info, modes = config(), load("info-cache.json", {}), load(GAME_DISPLAY, {})
+    cfg, info, modes, opts = config(), load("info-cache.json", {}), load(GAME_DISPLAY, {}), launch_opts_all()
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
+             "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -5669,6 +5670,7 @@ def session_end(game_id=None, min_age=0):
         dnd_for_game(False)
         game_display_end()
     save_after_session([s["game"] for s in ended])  # a PC game's saves, backed up in the background when they changed
+    run_after([s["game"] for s in ended] + ([game_id] if game_id else []))  # its launch options' "after" program, in a thread
 
 
 def open_session():
@@ -6722,12 +6724,12 @@ def console_program(path):
         return False
 
 
-def local_spawn(cmd, cwd, console=False):
+def local_spawn(cmd, cwd, console=False, elevate=True):
     """Start a game. The packaged exe's unpack folder is on its DLL search path and children inherit it, so an emulator would
     load our vcruntime140.dll instead of the system's (RPCS3 refuses to run on it): clear that for the moment of starting."""
     bundle = getattr(sys, "_MEIPASS", None)
     if not bundle:
-        return start_program(cmd, cwd, console=console)
+        return start_program(cmd, cwd, console=console, elevate=elevate)
     import ctypes
     # nor where it was unpacked: Steam started from here would hand that on to the frontend it launches, which would then run
     # from this copy's unpack folder and lose it when this copy goes
@@ -6738,18 +6740,18 @@ def local_spawn(cmd, cwd, console=False):
     with SPAWN_LOCK:
         set_dir(None)
         try:
-            return start_program(cmd, cwd, env, console)
+            return start_program(cmd, cwd, env, console, elevate)
         finally:
             set_dir(bundle)
 
 
-def start_program(cmd, cwd, env=None, console=False):
+def start_program(cmd, cwd, env=None, console=False, elevate=True):
     """Popen, or for a program that insists on running as administrator (Windows refuses it with error 740), Windows'
-    "Run as administrator", which asks first. Either way the game is followed while it runs."""
+    "Run as administrator", which asks first (not with elevate=False: the error is raised). Either way the game is followed while it runs."""
     try:
         return subprocess.Popen(cmd, cwd=cwd, env=env, **({"creationflags": 0x10} if console else {}))  # CREATE_NEW_CONSOLE
     except OSError as e:
-        if getattr(e, "winerror", 0) != 740:
+        if getattr(e, "winerror", 0) != 740 or not elevate:
             raise
     return run_as_admin(cmd, cwd)
 
@@ -8053,10 +8055,13 @@ PAD_ACTIONS = ("ok", "back", "options", "alt", "prevTab", "nextTab", "pageUp", "
 PAD_BTN_NAMES = ("a", "b", "x", "y", "lb", "rb", "lt", "rt", "view", "start")
 
 
+def pad_map_ok(m):
+    return isinstance(m, dict) and set(m) == set(PAD_ACTIONS) and all(isinstance(v, str) and v in PAD_BTN_NAMES for v in m.values()) and len(set(m.values())) == len(m)
+
+
 def pad_map_set(m):
     """The page's button assignments (action: button) for the in-game menu; anything not one button per action is dropped (the defaults)."""
-    ok = isinstance(m, dict) and set(m) == set(PAD_ACTIONS) and all(isinstance(v, str) and v in PAD_BTN_NAMES for v in m.values()) and len(set(m.values())) == len(m)
-    PAD["map"] = {k: m[k] for k in PAD_ACTIONS} if ok else None
+    PAD["map"] = {k: m[k] for k in PAD_ACTIONS} if pad_map_ok(m) else None
 XSTATE = {}  # XInput slot: (when, buttons, lt, rt, lx, ly, rx, ry), the latest of each pad, for the controller tester
 
 
@@ -9217,6 +9222,282 @@ def game_display_end():
             log_error()
 
 
+# A game's own launch options (its menu › Launch options): extra arguments for a game this app starts as a program, a
+# program to run before it and one after it, and the in-game menu with Select and Back swapped. One file for the PC,
+# shared by every profile. It makes this app start programs, so all of it is checked when it's saved and again each time
+# it's read (whatever fails is ignored), only POST routes change it, and settings backups leave it out (BACKUP_SHARED):
+# a backup made somewhere else must never be able to plant a program to run here.
+LAUNCH_OPTS = "launch-games.json"
+LAUNCH_OPTS_LOCK = threading.Lock()
+LAUNCH_ARGS_MAX = 500
+HOOK_EXTS = (".exe", ".bat", ".cmd", ".ps1")
+HOOK_WAIT = 60  # seconds a game waits, at most, for a "before" program it's set to wait for
+AFTER_DUE = set()  # games started with an "after" program: it runs when that game's session ends
+BEFORE_WAITING = set()  # games waiting for their "before" program: not started a second time meanwhile
+HOOK_PROBLEM = {}  # (game, "before" or "after"): why it couldn't start the last time, for its row
+LAUNCH_NOTES = {}  # game: notes for the launch reply (a program that couldn't start, arguments not added)
+PAD_DEFAULT_MAP = {"ok": "a", "back": "b", "options": "y", "alt": "x", "prevTab": "lb", "nextTab": "rb", "pageUp": "lt", "pageDown": "rt", "system": "view"}
+OVERLAY_SWAP = {"at": 0.0, "on": False}  # whether the game being played has Select and Back swapped (looked up every 3 s at most)
+
+
+def launch_text_ok(text):
+    """Arguments as typed: at most 500 characters, with no control characters or line breaks."""
+    return isinstance(text, str) and len(text) <= LAUNCH_ARGS_MAX and not re.search("[\x00-\x1f\x7f-\x9f\u2028\u2029]", text)
+
+
+def launch_arg_list(text, script=False):
+    """Typed arguments split into separate items the way Windows splits a command line (CommandLineToArgvW). For a .bat
+    or .cmd file (script) no item may hold a quote or %: cmd.exe reads its command line, and would end the quoting or
+    put a variable in."""
+    if not launch_text_ok(text):
+        raise ValueError(T("Arguments can be up to {n} characters, with no line breaks", n=LAUNCH_ARGS_MAX))
+    args = command_args(text) if text.strip() else []
+    if script and any('"' in a or "%" in a for a in args):
+        raise ValueError(T("Arguments for a .bat or .cmd file can't contain \" or %"))
+    return args
+
+
+def hook_path_shaped(path):
+    """A before/after program's path as text: absolute on a drive letter (never a \\\\server share or \\\\?\\ path), already
+    normalised, with no . or .. in it, no stream (:) or wildcard, ending in .exe, .bat, .cmd or .ps1; a .bat or .cmd with no %."""
+    if not isinstance(path, str) or len(path) > 1000 or not re.fullmatch(r"[A-Za-z]:\\[^\x00-\x1f\"*?<>|/:]+", path):
+        return False
+    ext = os.path.splitext(path)[1].lower()
+    return (path == os.path.normpath(path) and not any(p in (".", "..") for p in path.split("\\")) and ext in HOOK_EXTS
+            and not (ext in (".bat", ".cmd") and "%" in path))
+
+
+def hook_problem(path):
+    """Why a before/after program can't be used now (None: it can): its path as hook_path_shaped wants, on one of this PC's
+    own drives (not a network drive with a letter), and the file there. Asked when it's chosen and again when it's run."""
+    if not hook_path_shaped(path):
+        return T("Choose a program (.exe) or a script (.bat, .cmd or .ps1) on this PC's own drives")
+    import ctypes
+    if ctypes.windll.kernel32.GetDriveTypeW(path[:3]) == 4:  # DRIVE_REMOTE
+        return T("Choose a program (.exe) or a script (.bat, .cmd or .ps1) on this PC's own drives")
+    if not os.path.isfile(path):
+        return T("{name} isn't there any more", name=os.path.basename(path))
+    return None
+
+
+def launch_opts_clean(v):
+    """One game's entry as it's read: only what passes the checks, the rest dropped."""
+    out = {}
+    if not isinstance(v, dict):
+        return out
+    if launch_text_ok(v.get("args")) and v["args"].strip():
+        out["args"] = v["args"]
+    for which in ("before", "after"):
+        h = v.get(which)
+        if not isinstance(h, dict) or not hook_path_shaped(h.get("path")):
+            continue
+        args = h.get("args", "")
+        try:
+            launch_arg_list(args, h["path"].lower().endswith((".bat", ".cmd")))
+        except ValueError:
+            continue
+        out[which] = {"path": h["path"], "args": args, **({"wait": True} if which == "before" and h.get("wait") is True else {})}
+    if v.get("buttons") == "swap":
+        out["buttons"] = "swap"
+    return out
+
+
+def launch_opts_all():
+    data = load(LAUNCH_OPTS, {})
+    if not isinstance(data, dict):
+        return {}
+    return {k: c for k, c in ((k, launch_opts_clean(v)) for k, v in data.items() if isinstance(k, str)) if c}
+
+
+def launch_opts(game_id):
+    return launch_opts_all().get(game_id, {})
+
+
+def launch_direct(game):
+    """A game this app starts as a program itself (a PC game's own program, a port, an emulator): extra arguments go on its
+    command line. One started through a store's launcher or opened by Windows has none of its own here."""
+    L = game.get("launch") or {}
+    return L.get("type") == "emu" or (L.get("type") == "exe" and not L.get("handoff"))
+
+
+def launch_opts_view(game_id):
+    g = STATE["byId"].get(game_id)
+    if not g:
+        raise ValueError(T("Game not found"))
+    o, L = launch_opts(game_id), g.get("launch") or {}
+    uri = L.get("uri") or ""
+    via = ("" if launch_direct(g) else T("Set launch options in Steam") if uri.startswith("steam://")
+           else T("{store} starts this game: set its launch options there", store=g.get("source") or g.get("group") or "")
+           if L.get("handoff") or re.match(r"[A-Za-z][\w+.-]+:", uri) else T("Windows opens this one, so no arguments can be added here"))
+
+    def hook(which):
+        h = o.get(which)
+        return h and {**h, "name": os.path.basename(h["path"]), "ps1": h["path"].lower().endswith(".ps1"),
+                      "problem": hook_problem(h["path"]) or HOOK_PROBLEM.get((game_id, which), "")}
+    return {"direct": not via, "via": via, "args": o.get("args", ""), "before": hook("before"), "after": hook("after"),
+            "buttons": o.get("buttons", "app"), "count": len(o)}
+
+
+def launch_opts_save(body):
+    """POST /api/launchopts: one change to a game's launch options ({id, field, ...}), checked before it's written."""
+    game_id, field = str(body.get("id") or ""), body.get("field")
+    if game_id not in STATE["byId"]:
+        raise ValueError(T("Game not found"))
+    with LAUNCH_OPTS_LOCK:  # (one change at a time: two at once would lose one)
+        data = load(LAUNCH_OPTS, {})
+        data = {k: c for k, c in ((k, launch_opts_clean(v)) for k, v in data.items() if isinstance(k, str)) if c} if isinstance(data, dict) else {}
+        o = data.get(game_id, {})
+        value = body.get("value")
+        if field == "args":
+            if not launch_direct(STATE["byId"][game_id]):
+                raise ValueError(T("This game starts through its store or Windows, so no arguments can be added here"))
+            launch_arg_list(value)  # (raises for text it won't take)
+            o["args"] = value.strip()
+        elif field in ("before", "after"):
+            path = body.get("path")
+            if not path:
+                o.pop(field, None)
+            else:
+                if not isinstance(path, str) or any(p in (".", "..") for p in re.split(r"[\\/]", path)) or path.startswith(("\\", "/")):
+                    raise ValueError(T("Choose a program (.exe) or a script (.bat, .cmd or .ps1) on this PC's own drives"))
+                path = os.path.normpath(path)
+                problem = hook_problem(path)
+                if problem:
+                    raise ValueError(problem)
+                o[field] = {"path": path, "args": ""}
+            HOOK_PROBLEM.pop((game_id, field), None)
+        elif field in ("beforeArgs", "afterArgs"):
+            h = o.get(field[:-4])
+            if not h:
+                raise ValueError(T("Choose the program first"))
+            launch_arg_list(value, h["path"].lower().endswith((".bat", ".cmd")))
+            h["args"] = value.strip()
+        elif field == "wait":
+            if not o.get("before"):
+                raise ValueError(T("Choose the program first"))
+            o["before"].pop("wait", None)
+            if value is True:
+                o["before"]["wait"] = True
+        elif field == "buttons":
+            if value not in ("app", "swap"):
+                raise ValueError(T("Choose one of the choices shown"))
+            o["buttons"] = value
+        elif field != "reset":
+            raise ValueError(T("Choose one of the choices shown"))
+        o = {} if field == "reset" else launch_opts_clean(o)
+        if o:
+            data[game_id] = o
+        else:
+            data.pop(game_id, None)
+        store(LAUNCH_OPTS, data)
+    OVERLAY_SWAP["at"] = 0.0
+    return launch_opts_view(game_id)
+
+
+def launch_extra(game, cmd):
+    """The game's extra arguments, to go after its command so far (cmd), for a game started here as a program. A game
+    that is a .bat or .cmd file is read by cmd.exe, which acts on & | % and the like: it gets them only when each is
+    plain (letters, digits and - _ . , : = + / \\ @ #), else none and a note says so."""
+    text = launch_opts(game["id"]).get("args")
+    if not text:
+        return []
+    args = command_args(text)
+    if cmd[0].lower().endswith((".bat", ".cmd")) and not all(re.fullmatch(r"[\w.,:=+/\\@#-]+", a) for a in args):
+        LAUNCH_NOTES.setdefault(game["id"], []).append(T("The extra arguments weren't added: this game starts from a .bat or .cmd file, which takes only letters, numbers and - _ . , : = + / \\ @ #"))
+        return []
+    return args
+
+
+def hook_command(path, args):
+    """How a before/after program is started, never through a shell that reads its arguments as commands.
+    A program: itself, its arguments as separate items. A .ps1: Windows PowerShell with -File, so the path and arguments
+    are values, not script, and the PC's own script policy decides whether it may run (not overridden here). A .bat or
+    .cmd: cmd.exe has to run it. It's given one line: /d (no AutoRun commands), /v:off (! stays as it is), /s /c and the
+    command in quotes, with the path and each argument in quotes of their own. None of them can hold a quote or %
+    (hook_path_shaped, launch_arg_list), so & | < > ^ ( ) in them are plain text. A string, because subprocess would
+    quote a list again in a way cmd.exe doesn't read."""
+    system = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32")
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".exe":
+        return [path, *args]
+    if ext == ".ps1":
+        return [os.path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-File", path, *args]
+    return '"%s" /d /v:off /s /c "%s"' % (os.path.join(system, "cmd.exe"), " ".join('"%s"' % a for a in [path, *args]))
+
+
+def run_hook(game_id, which):
+    """Starts a game's before or after program, in its own folder, never as administrator. A script's window stays
+    hidden; a program shows as it would from Explorer. Gives the process, or None with HOOK_PROBLEM saying why."""
+    h = launch_opts(game_id).get(which)
+    if not h:
+        return None
+    HOOK_PROBLEM.pop((game_id, which), None)
+    path, name = h["path"], os.path.basename(h["path"])
+    try:
+        problem = hook_problem(path)
+        if problem:
+            raise ValueError(problem)
+        ext = os.path.splitext(path)[1].lower()
+        cmd = hook_command(path, launch_arg_list(h.get("args", ""), ext in (".bat", ".cmd")))
+        return local_spawn(cmd, os.path.dirname(path), console=ext == ".exe" and console_program(path), elevate=False)
+    except ValueError as e:
+        HOOK_PROBLEM[(game_id, which)] = str(e)
+    except OSError as e:
+        log_error()
+        HOOK_PROBLEM[(game_id, which)] = T("{name} couldn't start: {error}", name=name, error=e.strerror or e)
+    return None
+
+
+def run_before(game_id):
+    """launch: the game's "before" program, waited for (60 seconds at most) when it's set to be. Whatever goes wrong is a
+    note on the launch reply: the game starts either way."""
+    h = launch_opts(game_id).get("before")
+    if not h:
+        return
+    proc = run_hook(game_id, "before")
+    if not proc:
+        LAUNCH_NOTES.setdefault(game_id, []).append(HOOK_PROBLEM.get((game_id, "before")) or "")
+        return
+    if h.get("wait"):
+        BEFORE_WAITING.add(game_id)
+        try:
+            proc.wait(timeout=HOOK_WAIT)
+        except subprocess.TimeoutExpired:
+            LAUNCH_NOTES.setdefault(game_id, []).append(T("{name} was still running after {n} seconds, so the game started anyway", name=os.path.basename(h["path"]), n=HOOK_WAIT))
+        finally:
+            BEFORE_WAITING.discard(game_id)
+
+
+def run_after(game_ids):
+    """session_end: the "after" program of each game whose session just ended, each in a thread of its own, so the end of
+    a session never waits on it. Not for a game Quick Resume paused (that ends its session too): when it really closes."""
+    if not AFTER_DUE:
+        return
+    paused = paused_games()
+    for game_id in dict.fromkeys(game_ids):
+        if game_id in paused:
+            continue
+        try:
+            AFTER_DUE.remove(game_id)  # (once, however many ends are seen at the same moment)
+        except KeyError:
+            continue
+        threading.Thread(target=run_hook, args=(game_id, "after"), daemon=True).start()
+
+
+def overlay_pad_map():
+    """The in-game menu's buttons for the game being played: the page's (PAD["map"]), with Select and Back swapped for a
+    game set to that in its launch options. Checked with the same rule as pad_map_set."""
+    now = time.time()
+    if now - OVERLAY_SWAP["at"] > 3:
+        s = open_session()
+        OVERLAY_SWAP.update(at=now, on=bool(s) and launch_opts(s.get("game")).get("buttons") == "swap")
+    if not OVERLAY_SWAP["on"]:
+        return PAD["map"]
+    m = dict(PAD["map"] or PAD_DEFAULT_MAP)
+    m["ok"], m["back"] = m["back"], m["ok"]
+    return m if pad_map_ok(m) else PAD["map"]
+
+
 # Windows' power mode (Settings › Power: best efficiency, balanced, best performance). No administrator needed.
 POWER_MODES = {"saver": "961cc777-2547-4f9d-8174-7d86181b8a7a", "balanced": "00000000-0000-0000-0000-000000000000",
                "performance": "ded574b5-45a0-4f42-8737-46345c09c238"}
@@ -9797,8 +10078,8 @@ def screen_size():
 def run_emulator(game, L, rom):
     if re.search(r"kyty", os.path.basename(L["emu"]), re.I) and os.path.basename(rom).lower() == "eboot.bin":
         rom = os.path.dirname(rom)  # Kyty loads the whole game folder (eboot.bin, sce_sys, ...)
-    args = launch_args(game, L, rom)
-    proc = spawn([L["emu"]] + args, os.path.dirname(L["emu"].rstrip("/")))
+    cmd = [L["emu"]] + launch_args(game, L, rom)
+    proc = spawn(cmd + launch_extra(game, cmd), os.path.dirname(L["emu"].rstrip("/")))  # (the game's extra arguments last)
     RUNNING[game["id"]] = proc
     hold_until_fullscreen(game["id"], proc.pid)
     threading.Thread(target=wait_game, args=[game, proc, time.time()], daemon=True).start()
@@ -9818,8 +10099,9 @@ def launch(game):
     if game["id"] in RUN_NOW:  # never a second copy, however this was asked for
         running_resume(game["id"])
         return "running"
-    if game["id"] in LAUNCHING:  # already on its way
+    if game["id"] in LAUNCHING or game["id"] in BEFORE_WAITING:  # already on its way
         return "running"
+    LAUNCH_NOTES.pop(game["id"], None)
     if L["type"] == "exe" and not os.path.exists(L["exe"]):
         raise ValueError(T("The selected program is missing. Change app location from the game menu."))
     if L["type"] == "emu" and not os.path.exists(L.get("emu") or ""):
@@ -9832,6 +10114,9 @@ def launch(game):
     if L["type"] != "uri" and not L.get("handoff"):
         LAUNCHING.add(game["id"])
     if game.get("installed", True):  # (not for a store's install link: time in its install dialog isn't play time)
+        run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
+        if launch_opts(game["id"]).get("after"):
+            AFTER_DUE.add(game["id"])
         session_start(game["id"])  # Still captures from now until it ends belong to this game
     try:
         started = start_game(game, L)
@@ -9861,6 +10146,7 @@ def start_game(game, L):
             # folder (watch_running), like a store link, never by the launcher's own process
             local_spawn(cmd, cwd)
             return
+        cmd += launch_extra(game, cmd)  # the game's extra arguments, after its own: separate items, never through a shell
     else:  # emulator: no shell, the ROM path is passed as a single argument
         rom = L["rom"]
         try:
@@ -13067,7 +13353,8 @@ class Handler(SimpleHTTPRequestHandler):
                 after = int((q.get("after") or ["0"])[0])
             except ValueError:
                 after = 0
-            return self.reply(pad_wait(after, bool(q.get("overlay"))))
+            r = pad_wait(after, bool(q.get("overlay")))
+            return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"]})
@@ -13116,6 +13403,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/gamedisplay":
             gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
             return self.reply({"modes": (display_view() or {}).get("modes", []), "set": load(GAME_DISPLAY, {}).get(gid_)})
+        if path == "/api/launchopts":  # read only: changed by POST /api/launchopts
+            return self.reply(launch_opts_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
         if path == "/api/padraw":
             return self.reply({"hex": PAD_RAW[0].hex(), "age": time.time() - PAD_RAW[1], "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None})
         if path == "/api/xinput":  # the controller tester, when the browser can't see an Xbox pad (Steam Input can hide it)
@@ -13354,6 +13643,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/gamedisplay":
                 game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))
                 return self.reply({"ok": True})
+            if path == "/api/launchopts":  # {id, field, value/path}: one change to a game's launch options
+                return self.reply(launch_opts_save(body))
             if path == "/api/wishlist":
                 wishlist_open(str(body.get("id") or ""))
                 return self.reply({"ok": True})
@@ -13404,7 +13695,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not g:
                     raise ValueError(T("Game not found"))
                 result = launch(g)
-                note, DISPLAY_NOTE[0] = DISPLAY_NOTE[0], ""
+                note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(g["id"], [])] if n), ""
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})
             if path == "/api/game/playfrom":  # {id, copy}: which store's copy of a game owned on several is played and installed
                 g = STATE["byId"].get(body.get("id"))
@@ -15342,6 +15633,7 @@ def save_write_member(zf, info, folder, rel, target):
 # (accounts.json) go in only when asked. A restore reads the zip into a staging folder and checks all of it before it changes
 # anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept), and writes with temp file + os.replace.
 BACKUP_FORMAT = 1
+# (Never launch-games.json: games' launch options name programs to run, and a backup made elsewhere mustn't plant one.)
 BACKUP_SHARED = ("config.json", "profiles.json", "display-games.json", "quickresume.json", "hud.json", "hud-card.json")
 BACKUP_OWN = ("overrides.json", "playlog.json", "sessions.json")  # each profile's own (accounts.json: only when asked)
 BACKUP_TYPES = {"config.json": dict, "profiles.json": dict, "display-games.json": dict, "quickresume.json": list, "hud.json": dict,
