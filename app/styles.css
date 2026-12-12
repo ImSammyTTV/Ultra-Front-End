@@ -1261,8 +1261,13 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 #backbtn svg { width: 3vh; height: 3vh; margin-left: -.2vh; }
 @media (hover: hover) { #backbtn:hover { background: #fff; color: var(--menu-ink); } }
 body.ptr:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
-/* the name and clock corner opens Quick Access */
+/* the name opens the profiles, the clock Quick Access; Up from the row highlights the name like a selected button */
 .user, .status { cursor: pointer; }
+.user .avatar, .user .uname { transition: transform .18s ease-out, box-shadow .25s, color .25s; }
+body.zone--1 .user .avatar { transform: scale(1.1); box-shadow: 0 0 0 .35vh var(--accent), 0 0 3vh var(--accent-glow); }
+body.zone--1 .user .uname { color: #fff; text-shadow: 0 0 1.5vh var(--accent-glow); }
+#quick .q-item .avatar { width: 4.6vh; height: 4.6vh; flex: none; font-size: 2vh; box-shadow: none; }  /* a profile's picture in its row */
+#quick.sys .q-item .av-ico svg { width: 55%; height: 55%; }
 /* faded platform tabs can't be hit by a stray tap; a touch at the bottom brings them back first */
 #tabs { pointer-events: none; }
 body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }

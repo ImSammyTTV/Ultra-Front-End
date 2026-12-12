@@ -161,6 +161,35 @@ async function saveProfile(patch) {
   try { PROFILE = await api('/api/profile', patch); } catch (e) { toast(e.message); throw e; }  // callers only move on (or say "saved") once it's saved
   renderProfile();
 }
+// ---------- profiles: the name at the top left (Up from the row, or a click) ----------
+// Each profile has its own accounts, favourites, collections, hidden games and play time; the settings are everyone's.
+// Choosing another reloads the page, so nothing of the last person's stays on screen.
+async function openProfiles() {
+  if (!API) return;
+  let r;
+  try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
+  const face = p => `<span class="avatar">${avatarHTML(p)}</span>`, others = r.profiles.filter(p => p.id && !p.active);
+  sysMenu('Profiles', [
+    ...r.profiles.map(p => ({ label: (p.name || 'Player') + (p.active ? '  ✓' : ''), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
+    { label: 'New profile', ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: 'Name of the new profile', max: NAME_MAX }) },
+    ...(others.length ? [{ label: 'Remove a profile', ic: icon('close'), warn: true, run: () => sysMenu('Remove which profile?', others.map(p => ({ label: p.name || 'Player', ic: face(p), run: () => removeProfile(p) }))) }] : []),
+  ]);
+}
+async function profileChange(url, body) {
+  try { await api(url, body); } catch (e) { return toast(e.message); }
+  profileReload();
+}
+// Another profile is in use: the page starts again. The last person's selected games and wishlist tab aren't kept for the
+// next one; sound, volume, size and hints stay with this screen.
+function profileReload() {
+  S.sel = {}; save();
+  try { localStorage.removeItem('fe-wish'); } catch {}
+  location.reload();
+}
+function removeProfile(p) {
+  sysMenu(`Remove ${p.name || 'Player'}?`, [{ label: 'Cancel', ic: icon('back'), run: () => {} }, { label: 'Remove profile', ic: icon('close'), warn: true,
+    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(`Removed ${p.name || 'Player'}`), e => toast(e.message)) }]);
+}
 
 // Everything that runs on Windows (Steam, Epic, folders, ports) is "PC"; emulated games use their console's name.
 // By maker, as the helper lists them (SYSTEM_GROUPS in server.py)
@@ -542,7 +571,7 @@ function setTitle(text) {
   raf2(() => n.classList.remove('enter'));
 }
 function update() {
-  document.body.className = document.body.className.replace(/zone-\d/g, '').trim() + ` zone-${S.zone}`;
+  document.body.className = document.body.className.replace(/zone--?\d/g, '').trim() + ` zone-${S.zone}`;
   [...strip.children].forEach((e, i) => {
     e.classList.toggle('sel', i === idx());
     const nearby = Math.abs(i - idx()) <= 10;
@@ -556,7 +585,7 @@ function update() {
   [...$('#buttons').children].forEach((e, i) => e.classList.toggle('sel', S.zone === 1 && i === S.btn));
   [...$('#tabs').children].forEach((e, i) => e.classList.toggle('sel', i === S.tab));
   const g = game();
-  setTitle(S.zone === 1 ? BUTTONS[S.btn].name : g ? g.title : LIB.length ? TABS[S.tab].name : 'Welcome');
+  setTitle(S.zone === 1 ? BUTTONS[S.btn].name : S.zone === -1 ? 'Profiles' : g ? g.title : LIB.length ? TABS[S.tab].name : 'Welcome');
   parallax();
   if (g && g.id !== lastSel) {  // Big Picture-style: the new cover pops and catches the light, the background follows
     lastSel = g.id;
@@ -730,10 +759,11 @@ function scheduleBackground(g, delay = 120) {
 function move(dx, dy) {
   if (S.busy) return;
   if (dy) {
-    const z = clamp(S.zone + dy, 0, 2);
+    const z = clamp(S.zone + dy, API ? -1 : 0, 2);  // -1: the profile corner above the row, 0 the row, 1 the buttons, 2 the tabs
     if (z === S.zone) return;
     S.zone = z; tick(420, .06); update(); return;
   }
+  if (S.zone === -1) return;
   if (S.zone === 0) {
     const n = clamp(idx() + dx, 0, S.list.length - 1);
     if (n === idx() || !S.list.length) return;
@@ -900,6 +930,7 @@ function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.c
 async function activate() {
   if (S.busy) return;
   if (S.zone === 2) { S.zone = 0; return update(); }
+  if (S.zone === -1) return openProfiles();
   if (S.zone === 1) {
     const b = BUTTONS[S.btn];
     tick(880, .08);
@@ -1055,6 +1086,7 @@ function scanHide() {
 async function watchLibrary() {
   let r;
   try { r = await api(WALLPAPER ? '/api/ping?wallpaper=1' : '/api/ping'); } catch { return; }  // (a wallpaper says it's showing)
+  if (r.profile != null && PROFILE.id != null && r.profile !== PROFILE.id) return profileReload();  // another screen chose another profile
   if (r.scan?.active) scanTick();
   // New page files: refresh by itself, but only on the plain home screen so nothing is interrupted
   if (r.page && pageStamp && r.page !== pageStamp) {
@@ -4755,6 +4787,7 @@ function input(action) {
   }
   if (SP.open) return ({ up: () => sysMove(-1), down: () => sysMove(1), left: () => sysSide(-1), right: () => sysSide(1), ok: sysOk, back: () => SP.view || SP.fold ? sysView('') : closeSys(), system: closeSys, options: () => SP.rows[SP.i]?.opt ? SP.rows[SP.i].opt() : sysDnd() })[action]?.();
   if (action === 'system') return Q.open || V.open || P.open ? undefined : openSys();
+  if (action === 'profiles') return Q.open || V.open || P.open ? undefined : openProfiles();  // the name at the top left, clicked
   const kb = { up: () => searchMove(0, -1), down: () => searchMove(0, 1), left: () => searchMove(-1, 0), right: () => searchMove(1, 0), ok: searchEnter, back: closeSearch,
     options: searchMenu, alt: () => searchType('Delete') };
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
@@ -4827,6 +4860,7 @@ function hintsFor() {
   }
   const tab = TABS.length > 1 ? [tabs('Tabs')] : [];
   if (S.zone === 2) return [ok('Done'), ...tab, back()];
+  if (S.zone === -1) return [ok('Profiles'), back()];
   if (S.zone === 1) return [ok('Open'), ...tab, back()];
   return game() ? [ok('Open'), y('Menu'), ...tab, ['view', 'Quick Access']] : [ok('Add games'), ...tab];
 }
@@ -4965,7 +4999,7 @@ $('#launch').addEventListener('click', e => { if (S.busy && e.detail < 2) cancel
 document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
 addEventListener('pointerdown', () => pointerUsed(true), { capture: true, passive: true });
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch
-$('header').addEventListener('click', e => { if (e.target.closest('.user, .status')) inputFrom('mouse', 'system'); });
+$('header').addEventListener('click', e => { if (e.target.closest('.user, .status')) inputFrom('mouse', e.target.closest('.user') ? 'profiles' : 'system'); });
 // The platform tabs fade when not in use and can't be tapped then: a touch or the mouse at the bottom brings them back
 function peekTabs() { document.body.classList.add('tabs-peek'); clearTimeout(tabsPeekT); tabsPeekT = setTimeout(() => document.body.classList.remove('tabs-peek'), 2500); }
 let tabsWereHidden = false;  // the touch that brings them back doesn't also pick one
