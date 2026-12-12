@@ -502,7 +502,7 @@ def overlay():
     def place():
         """Where the panel goes: the right of the game's screen, Quick Access's width (62% of the height)."""
         sx, sy, sw, sh = game_screen()
-        ow = min(int(sh * .62), sw)  # never wider than a portrait screen
+        ow = min(int(sh * .62 * OVL.get("scale", 1)), sw)  # wider at a larger UI scale, as Quick Access; never wider than a portrait screen
         at.update(screen=(sx, sy, sw, sh), rect=(sx + sw - ow, sy, ow, sh), game=user32.GetForegroundWindow())
     place()
     cover, still = None, None
@@ -567,6 +567,7 @@ def wait_for_wake(want):
             time.sleep(0.5)
             continue
         if answer.get(want):
+            OVL["scale"] = answer.get("scale", OVL.get("scale", 1))  # the page's UI scale, for the panel's width (place)
             return True
         if answer.get("quit"):
             return False

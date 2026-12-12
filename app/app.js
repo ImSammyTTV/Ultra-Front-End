@@ -44,66 +44,6 @@ const $ = q => document.querySelector(q);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const raf2 = f => requestAnimationFrame(() => requestAnimationFrame(f));
 
-const ICONS = {
-  speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>',
-  headset: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
-  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.5 12.5a9.5 9.5 0 0 1 13 0"/><path d="M8.7 16a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19.3" r="1"/>',
-  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-  bellOff: '<path d="M6 16V11a6 6 0 0 1 9.5-4.9"/><path d="M18 11v5l1.5 2H8"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  back: '<path d="M15 5l-7 7 7 7"/>',
-  exit: '<path d="M14 4h5v16h-5"/><path d="M4 12h10"/><path d="M10 8l4 4-4 4"/>',
-  power: '<path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
-  printer: '<path d="M7 9V4h10v5"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
-  download: '<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>',
-  more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
-  friends: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M15.5 5.3a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.6a6.5 6.5 0 0 1 3.5 5.4"/>',
-  volume: '<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19 6.5a8 8 0 0 1 0 11"/>',
-  mute: '<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M17 9.5l5 5"/><path d="M22 9.5l-5 5"/>',
-  music: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
-  news: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
-  library: '<path d="M4 4v16M8 4v16"/><rect x="11" y="4" width="4" height="16" rx="1"/><path d="M17.5 5.5l3 14"/>',
-  pad: '<rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="18" cy="13.8" r=".9" fill="currentColor"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
-  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5"/>',
-  shopfront: '<path d="M4.5 3h15L21.5 8.5H2.5zM2.5 8.5a3.17 3 0 0 0 6.33 0 3.17 3 0 0 0 6.34 0 3.17 3 0 0 0 6.33 0M4.5 11.5V21h15v-9.5M9.5 21v-5.5h5V21"/>',
-  webglobe: '<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.6" ry="10"/><path d="M12 2v20M2 12h20M4.7 5.2C9 8 15 8 19.3 5.2M4.7 18.8C9 16 15 16 19.3 18.8"/>',
-  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>',
-  bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
-  album: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
-  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
-  speakerbox: '<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/>',
-  bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
-  target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
-  mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
-  controllers: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 16H9l-2 2a2.2 2.2 0 0 1-3.8-.8l-1-3.4A4.5 4.5 0 0 1 6.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8" fill="currentColor"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
-  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
-  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  flame: '<path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-9-1 2-2 3-3 3 0-2-1-4-3-6 0 4-4 6-4 12a7 7 0 0 0 7 7z"/>',
-  crown: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
-  ghost: '<path d="M5 21V10a7 7 0 0 1 14 0v11l-3-2-2 2-2-2-2 2-2-2z"/><circle cx="9.5" cy="10" r=".9" fill="currentColor"/><circle cx="14.5" cy="10" r=".9" fill="currentColor"/>',
-  planet: '<circle cx="12" cy="12" r="5"/><path d="M3.5 16c2.5 2 15.5-4.5 17-9"/>',
-  rocket: '<path d="M12 2c4 3 5 8 4 13H8C7 10 8 5 12 2z"/><path d="M8 15l-3 4h4M16 15l3 4h-4"/><circle cx="12" cy="9" r="1.5"/>',
-  cat: '<path d="M5 4l3 4h8l3-4v10a7 7 0 0 1-14 0z"/><circle cx="9.5" cy="12" r=".9" fill="currentColor"/><circle cx="14.5" cy="12" r=".9" fill="currentColor"/>',
-  leaf: '<path d="M5 19C5 9 12 4 20 4c0 8-5 15-15 15z"/><path d="M5 19l8-8"/>',
-  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3 16l5-4 4 3 3-2 6 5"/>',
-  wide: '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M2 14l5-3 4 2.5 4-3 7 4"/>',
-  reset: '<path d="M4 4v6h6"/><path d="M5 15a8 8 0 1 0 2-9l-3 4"/>',
-  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3 3.6M6.6 7.6C4.2 9.2 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  eye: '<path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="3"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-};
-const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 
 // Games come from the local helper (server.py). Opened as a plain file, the placeholder library.js is used instead.
 const API = location.protocol.startsWith('http');
@@ -569,6 +509,7 @@ async function watchRunning() {
   if (same) return;
   PAUSED = paused;
   for (const gid of RUN) if (!next.has(gid)) window.addonEmit?.('game:exit', { game: LIB.find(g => g.id === gid) || { id: gid } });
+  if ([...next].some(gid => !RUN.has(gid))) sendPadMap();  // a game started: the in-game menu takes the UI scale and sounds from now
   RUN = next;
   window.addonEmit?.('game:running', { games: [...RUN] });
   showRunning();
@@ -1022,22 +963,6 @@ function setTab(n) {
 }
 function back() { if (S.zone !== 0) { S.zone = 0; tick(420, .06); update(); } else openSys(); }
 // B on the home screen: a small menu to leave the frontend
-// Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
-const POWER = [{ id: 'sleep', ic: 'moon', label: T('Sleep'), done: T('Going to sleep') }, { id: 'restart', ic: 'reset', label: T('Restart'), confirm: true },
-  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }];
-const powerChoices = () => API ? POWER : POWER.filter(p => p.id === 'exit');
-function powerPick(p) {
-  if (p.id === 'exit') return quitFrontend();
-  if (p.confirm && SP.confirm !== p.id) {
-    SP.confirm = p.id; renderSys();
-    clearTimeout(SP.confirmT); SP.confirmT = setTimeout(() => { SP.confirm = null; if (SP.open) renderSys(); }, 4000);
-    return;
-  }
-  closeSys(); powerAction(p.id, p.done || T('{action} in a few seconds', { action: p.label }));
-}
-async function powerAction(action, message) {
-  try { await api('/api/system', { action }); toast(message, 4000); } catch (e) { toast(e.message); }
-}
 // Beside the choices: the time, the song playing, friends online and the controller's battery. Anything missing is left out.
 const infoRow = (label, value, sub) => `<div class="si"><small>${esc(label)}</small><div>${esc(value)}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 // The side menu with no game cover beside it
@@ -3544,119 +3469,6 @@ function hubOpen() {
 }
 $('#hubpage').addEventListener('click', e => { const a = e.target.closest('.yr-arrow'); if (a) return yearStep(+a.dataset.d); const r = e.target.closest('.hub-row'); if (r) { HUB.i = +r.dataset.i; hubFocus(); hubOpen(); } else if (e.target.closest('.d-empty') && hubConnects()) connectSteam(); });
 
-// ---------- Quick Access: the Steam button (double-press or hold) or View, on the frontend ----------
-const SP = { open: false, i: 0, rows: [], volume: null, muted: false, song: null, active: 0, p: 0, m: 1, confirm: null, battery: null, friends: '' };
-// The music controls (previous, play/pause, next), as in the in-game menu: Windows' media keys, so any player answers them.
-// The player's album art stands in for the note when it has some.
-const ICON_MUSIC = icon('music');
-const MEDIA_ICONS = [
-  '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
-  ['<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>', '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'],
-  '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>'];
-async function sysMedia() {
-  const action = ['media-prev', 'media-play', 'media-next'][SP.m];
-  try { await api('/api/overlay', { action }); } catch (e) { return toast(e.message); }
-  if (action === 'media-play' && SP.song) { SP.song.playing = !SP.song.playing; renderSys(); }  // shown at once; Windows' word follows
-  clearTimeout(sysMedia.t);
-  sysMedia.t = setTimeout(() => api('/api/nowplaying').then(s => { if (SP.open) { SP.song = s?.title ? s : null; renderSys(); } }).catch(() => {}), 900);
-}
-function sysRows() {
-  // Friends opens inside Quick Access, like a console's friends list: A messages one, B goes back
-  const back = { ic: 'back', label: T('Back'), run: () => sysView('') };
-  if (SP.view === 'output') return [{ head: T('Sound output') }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
-    label: shortDev(o.name), value: o.on ? '✓' : '', run: () => o.on ? sysView('') : qaDo({ action: 'output', id: o.id }).then(() => toast(T('Sound plays on {device}', { device: shortDev(o.name) }), 2500)) })), back];
-  if (SP.view === 'bt') return [{ head: T('Bluetooth audio · paired devices') }, ...(SP.qa?.bt || []).map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', label: devName(d.name), value: d.connected ? T('Connected') : '',
-    sub: SP.confirm === 'forget' + d.addr ? T('Press {button} again to forget it', { button: btn('y') }) : d.connected ? T('Paired and connected · {a} disconnects · {y} forgets', { a: btn('a'), y: btn('y') }) : T('Paired · {a} connects · {y} forgets', { a: btn('a'), y: btn('y') }),
-    run: () => btToggle(d), opt: () => SP.confirm === 'forget' + d.addr ? qaDo({ action: 'btforget', addr: d.addr }).then(() => toast(T('Forgot {name}: search to pair it again', { name: d.name }), 3500)) : (SP.confirm = 'forget' + d.addr, renderSys()) })),
-    ...(SP.btFound === undefined ? [] : SP.btFound === null ? [{ ic: 'search', label: T('Searching for devices…'), sub: T('Put it in pairing mode now') }]
-      : SP.btFound.length ? SP.btFound.map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', over: T('New'), label: devName(d.name), sub: T('A pairs and connects it'), run: () => btPair(d) }))
-      : [{ ic: 'headset', label: T('Nothing new found'), sub: T('Check it’s in pairing mode, then search again') }]),
-    ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? T('Search again') : T('Search for new devices'), sub: T('Pairs headphones and speakers right here'), run: btScan }]), back];  // one row while it searches
-  if (SP.view === 'wifi') return [{ head: 'Wi-Fi' },
-    { ic: 'wifi', label: SP.qa?.wifi?.off ? T('Wi-Fi is off') : T('Wi-Fi is on'), value: SP.qa?.wifi?.off ? T('Off') : T('On'), sub: SP.qa?.wifi?.off ? T('{button} turns it on', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') }),
-      run: () => { SP.networks = SP.qa?.wifi?.off ? null : []; renderSys(); qaDo({ action: 'wifiradio', on: !!SP.qa?.wifi?.off }); } },
-    ...(SP.qa?.wifi?.off ? [] : SP.networks == null ? [{ ic: 'wifi', label: T('Looking for networks…') }]
-      : SP.networks.length ? SP.networks.map(n => ({ ic: 'wifi', label: n.ssid, value: n.on ? '✓' : `${n.signal}%`,
-          sub: n.on ? T('Connected') : n.saved ? T('Saved · A joins') : n.secure ? T('A joins: you type its password') : T('Open network · A joins'), run: () => n.on ? sysView('') : wifiJoin(n) }))
-        .concat([{ ic: 'reset', label: T('Look again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }])
-      : [{ ic: 'wifi', label: T('No networks in range'), sub: T('A looks again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }]), back];
-  if (SP.view === 'friends') return [{ head: T('Friends · {n} online', { n: (SP.friendItems || []).filter(f => f.online).length }) },
-    ...(SP.friendItems == null ? [{ ic: 'friends', label: T('Loading friends…') }] : !SP.friendItems.length ? [{ ic: 'friends', label: SP.friendsError || T('No friends to show yet'), sub: T('Connect Steam or Epic in Settings › Accounts') }]
-      : SP.friendItems.map(f => ({ face: f.avatar, ic: 'user', label: f.name, sub: f.status, dim: !f.online, run: () => messageFriend(f) }))),
-    { ic: 'back', label: T('Back'), run: () => sysView('') }];
-  const fold = v => { if (SP.fold !== v) return []; SP.view = v; const r = sysRows(); SP.view = ''; return r.slice(1, -1).map(x => ({ ...x, fold: true })); };
-  const chev = v => SP.fold === v ? '▴' : '▾';
-  const now = LIB.find(g => RUN.has(g.id));
-  // grouped like a console's quick menu: a heading over each set, skipped when moving
-  // each kind of setting folds under one row (A opens or closes it); all start closed
-  SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'music', Batteries: 'pad', Controller: 'pad', Network: 'globe', 'Network and display': 'globe', More: 'settings', Power: 'power' };
-  const group = (head, rows) => !rows.length ? [] : head === 'Games' ? rows : [
-    { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: Tv(head), value: SP.cats[head] ? '▴' : '▾',
-      run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
-    ...(SP.cats[head] ? rows.map(r => ({ ...r, cat: head })) : [])];  // in line with Volume, which isn't indented
-  return [
-    ...group(N('Games'), [
-    ...(now ? [{ ic: 'pad', label: now.title, sub: T('Running · A resumes'), run: () => { closeSys(); resumeGame(now); } }] : []),
-    ]),
-    ...group(N('Sound'), [
-    ...(SP.volume === null ? [] : [{ id: 'volume', run: () => { SP.mixOpen = !SP.mixOpen; SP.mixFresh = SP.mixOpen; tick(700, .04); renderSys(); SP.mixFresh = false; } }]),  // A opens the game, music and app volumes under it
-    // each kind of sound on its own, like a console's mixer: only the ones playing right now
-    ...(!SP.mixOpen ? [] : [
-      ...[['media', T('Music Volume')], ['game', T('Game Volume')]].filter(([k]) => SP.qa?.mixer?.[k] != null).map(([k, label]) => ({ id: 'mix-' + k, mix: k, label, run: () => {} })),
-      // the app's own sounds: their level, and A turns them off and on
-      { id: 'mix-ui', mix: 'ui', label: T('UI Volume'), run: () => { S.sound = !S.sound; save(); if (S.sound) tick(760, .08); renderSys(); } }]),
-    // where the sound plays: A opens the list of speakers, headsets and TVs (left and right still step through them)
-    ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speakerbox', label: T('Sound output'),
-      id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || T('Choose one')), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
-    // paired Bluetooth headphones and speakers: A opens them, and A on one connects or disconnects it
-    ...(SP.qa?.bt ? [{ ic: 'bluetooth', label: T('Bluetooth audio'), sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? T('{n} paired', { n: SP.qa.bt.length }) : T('Nothing paired yet')), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
-    ]),
-    ...group(N('Batteries'), [
-    // each controller's battery; a wireless Xbox-style one can be turned off from here
-    ...(SP.qa?.pads || []).map((p, n) => ({ ic: 'pad', label: SP.qa.handheld ? (SP.qa.detach ? T('{device} controllers', { device: SP.qa.handheld }) : T('{device} controls', { device: SP.qa.handheld })) : (SP.qa.pads.length > 1 ? T('Controller {n}', { n: n + 1 }) : T('Controller')), value: p.battery ? { empty: T('Empty'), low: T('Low'), medium: T('Medium'), full: T('Full'), wired: T('Wired') }[p.battery] || p.battery[0].toUpperCase() + p.battery.slice(1) : '',
-      sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? T('Press {button} again to turn it off', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') })) : p.battery === 'wired' ? T('Plugged in') : '',
-      run: p.wireless ? () => SP.confirm === 'pad' + p.slot ? qaDo({ action: 'padoff', slot: p.slot }).then(() => toast(T('Controller turned off'))) : (SP.confirm = 'pad' + p.slot, renderSys()) : null })),
-    // the handheld's (or laptop's) own battery
-    ...(SP.qa?.power ? [{ ic: 'bolt', label: SP.qa.handheld || T('This PC'), value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? T('Charging') : T('Battery') }] : []),
-    ...(SP.qa?.steamBattery != null ? [{ ic: 'pad', label: 'Steam Controller', value: `${SP.qa.steamBattery}%`, sub: T('Battery') }] : []),
-    // AirPods: from what they broadcast nearby (while the case is open or they're in use)
-    ...(SP.qa?.pods ? [{ ic: 'headset', label: SP.qa.pods.model, value: [SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null).length ? `${Math.min(...[SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null))}%` : '',
-      sub: [[T('L'), 'left'], [T('R'), 'right'], [T('Case'), 'case']].filter(([, k]) => SP.qa.pods[k] != null).map(([n, k]) => `${n} ${SP.qa.pods[k]}%${SP.qa.pods.charging[k] ? ' ⚡' : ''}`).join(' · ') }] : []),
-    // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
-    ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
-    ]),
-    ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported ? N('Network and display') : N('Network'), [
-    ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
-      sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
-      run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
-    ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: T('Brightness'), value: `${SP.qa.brightness}%`, sub: T('Left and right change it'), run: () => {} }] : []),
-    ...displayRows(),
-    // Windows' HDR switch for the screen the app is on, when that screen reports HDR
-    ...(SP.qa?.hdr?.supported ? [{ id: 'hdr', ic: 'monitor', label: T('HDR'), value: onOff(SP.qa.hdr.on), sub: SP.qa.hdr.on ? T('{button} turns it off', { button: btn('a') }) : T('{button} turns it on', { button: btn('a') }),
-      run: () => qaDo({ action: 'hdr', on: !SP.qa.hdr.on }) }] : []),
-    ]),
-    // Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on battery where there is one)
-    ...group(N('Power'), [
-    ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: T('Power mode'), value: POWER_NAMES[SP.qa.powermode], sub: T('Left and right change it'), run: () => {} }] : []),
-    ...procRows(),
-    ]),
-    // each add-on's rows fold under a row of their own, like the other categories
-    ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
-    // Friends and Settings on their own, outside the categories
-    { ic: 'friends', id: 'fold-friends', label: T('Friends'), sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
-    // the controller's own things, folded under one row like the other categories
-    ...group(N('Controller'), [
-      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: T('Controller mouse'), value: onOff(SP.qa.padmouse), sub: T('For launcher windows and sign-ins'), run: () => qaDo({ action: 'padmouse' }) }] : []),
-      ...(API ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); openPadTester(); } }] : []),
-      { ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); closePages(); openPanel('pad'); } },
-    ]),
-    { ic: 'settings', label: T('Settings'), run: () => { closeSys(); closePages(); openPanel(); } },
-    // the power choices, like the in-game menu; Restart and Shut down ask for A twice
-    { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
-    ...(SP.song ? [{ id: 'music', foot: true, run: sysMedia }] : []),  // the song that's playing, always last, pinned to the bottom
-  ];
-}
 // Quick Access can open over a full page (News, Library, Search, Album...). What it opens takes that page's place: left
 // underneath, the page would be drawn over it or take its input.
 function closePages() {
@@ -3667,222 +3479,21 @@ function closePages() {
   if (LP.open) closeLibraryPage();
   if (AL.open) closeAlbum();
 }
-function renderSys() {
-  SP.rows = sysRows();
-  SP.i = clamp(SP.i, 0, SP.rows.length - 1);
-  while (SP.rows[SP.i]?.head && SP.i < SP.rows.length - 1) SP.i++;
-  const z = PROFILE.timezone;
-  // Do not disturb is the bell up by the time: Y (or a click) turns it on and off
-  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z))}</span>`;
-  $('#syspanel .sp-dnd').onclick = sysDnd;
-  SP.p = clamp(SP.p || 0, 0, powerChoices().length - 1);
-  const html = SP.rows.map((r, i) => r.head ? `<div class="sp-head">${esc(r.head)}</div>` : r.mix
-    ? (() => { const ui = r.mix === 'ui', v = ui ? (S.uiVolume ?? 60) : SP.qa.mixer[r.mix];
-        return `<div class="sp-row sp-vol sp-mix${SP.mixFresh ? ' fresh' : ''}${ui && !S.sound ? ' off' : ''}" data-i="${i}" data-mix="${r.mix}">${icon(r.mix === 'game' ? 'pad' : r.mix === 'media' ? 'music' : 'volume')}<div class="sp-text"><div>${esc(r.label)}<b>${ui ? `${v}<em class="sp-toggle${S.sound ? ' on' : ''}"><i></i></em>` : v}</b></div><div class="hub-bar"><i style="width:${ui && !S.sound ? 0 : v}%"></i></div></div></div>`; })()
-    : r.id === 'volume'
-    ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>${T('Volume')}<b>${SP.muted ? T('Muted') : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
-    : r.id === 'music'
-    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
-      + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2]].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
-    : r.id === 'power'
-    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
-    : `<div class="sp-row${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
-  // the power choices and the song stay put at the bottom; the rest scrolls above them
-  $('#syspanel .sp-list').innerHTML = html.filter((h, i) => !SP.rows[i].foot).join('');
-  $('#syspanel .sp-foot').innerHTML = html.filter((h, i) => SP.rows[i].foot).join('');
-  // a new song: its art and name fade in
-  const songKey = SP.song ? `${SP.song.title}|${SP.song.artist}` : '';
-  if (songKey && SP.songKey && songKey !== SP.songKey) document.querySelectorAll('#syspanel .sp-music .sp-art, #syspanel .sp-music .sp-text').forEach(e => e.classList.add('song-in'));
-  SP.songKey = songKey;
-  // a category just opened: its rows fade in one after another
-  if (SP.catFresh || SP.foldFresh) { let n = 0; document.querySelectorAll('#syspanel .sp-row').forEach(e => { const r = SP.rows[+e.dataset.i];
-    if (r && (SP.catFresh ? r.cat === SP.catFresh : r.fold)) { e.classList.add('fade-in'); e.style.animationDelay = `${n++ * 35}ms`; } }); }
-  sysFocus();
-}
-function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
-function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); }
-async function openSys() {
-  window.addonEmit?.('quickaccess:open');
-  SP.open = true; SP.i = 0; SP.p = 0; SP.confirm = null; SP.view = ''; SP.fold = ''; SP.bell = false; SP.mixOpen = false; SP.dm = null;
-  document.body.classList.add('sys-open'); tick(600, .07); renderSys();
-  api('/api/padraw').then(r => { SP.battery = r.battery; if (SP.open) renderSys(); }).catch(() => {});
-  api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {});
-  // battery levels (Bluetooth devices, AirPods) are read in the background and arrive a few seconds later: ask again
-  setTimeout(() => SP.open && api('/api/qa').then(r => { if (SP.open) { SP.qa = { ...r, networks: SP.qa?.networks }; renderSys(); } }).catch(() => {}), 7000);
-  api('/api/friends').then(r => {
-    const on = (r.items || []).filter(f => f.online), busy = on.find(f => f.game);
-    SP.friends = !r.items?.length ? '' : busy ? T('{name} is playing {game}', { name: busy.name, game: busy.game }) : on.length ? T('{n} online', { n: on.length }) : T('Nobody online');
-    SP.friendItems = (r.items || []).slice().sort((x, y) => (y.online - x.online) || (!!y.game - !!x.game));
-    SP.friendsError = r.error || '';
-    if (SP.open) renderSys();
-  }).catch(() => { SP.friendItems ||= []; if (SP.open) renderSys(); });
-  const [vol, song, dl] = await Promise.all([api('/api/volume').catch(() => null), api('/api/nowplaying').catch(() => null), api('/api/downloads').catch(() => null)]);
-  if (!SP.open) return;
-  if (vol) { SP.volume = vol.volume; SP.muted = vol.muted; }
-  SP.song = song?.title ? song : null;
-  SP.active = dl?.items?.length || 0;
-  renderSys();
-}
-function closeSys() { if (SP.open) window.addonEmit?.('quickaccess:close'); SP.open = false; document.body.classList.remove('sys-open'); tick(420, .06); }
-function sysMove(dir) {
-  // up from the first row reaches the Do not disturb bell by the time; down comes back
-  if (SP.bell) { if (dir > 0) { SP.bell = false; tick(700, .03); sysFocus(); } return; }
-  if (dir < 0 && SP.i === 0) { SP.bell = true; tick(700, .03); sysFocus(); return; }
-  let n = clamp(SP.i + dir, 0, SP.rows.length - 1);
-  while (SP.rows[n]?.head && n > 0 && n < SP.rows.length - 1) n += dir;  // headings aren't stops
-  if (SP.rows[n]?.head) n = SP.i;
-  if (n !== SP.i) { SP.i = n; tick(700, .03); if (SP.confirm) { SP.confirm = null; renderSys(); } else sysFocus(); }
-}
-async function setSound(change) {
-  try { const r = await api('/api/volume', change); SP.volume = r.volume; SP.muted = r.muted; renderSys(); tick(700, .03); } catch (e) { toast(e.message); }
-}
-async function mixDo(group, delta) {
-  try { const r = await api('/api/qa', { action: 'mix', group, delta }); if (SP.qa) SP.qa.mixer = r.mixer; renderSys(); } catch (e) { toast(e.message); }
-}
-// 1 a step; held (repeats close together), 2, then 4
-function volStep(dir, row) {
-  const t = performance.now();
-  SP.volRun = t - (SP.volAt || 0) < 320 && SP.volDir === dir && SP.volRow === row ? (SP.volRun || 0) + 1 : 0;
-  SP.volAt = t; SP.volDir = dir; SP.volRow = row;
-  return SP.volRun < 6 ? 1 : SP.volRun < 16 ? 2 : 4;
-}
-function sysSide(dir) {
-  const row = SP.rows[SP.i]?.id;
-  if (row === 'mix-ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + dir * volStep(dir, row), 0, 100); S.sound = true; save(); tick(760, .05); return renderSys(); }
-  if (row?.startsWith('mix-')) return mixDo(row.slice(4), dir * volStep(dir, row));
-  if (row === 'volume') {  // 1 at a time; held, it speeds up (2, then 4 a step)
-    return setSound({ delta: dir * volStep(dir, row) });
-  }
-  if (row === 'fold-output') return sysOutput(dir);  // (the row's id is also how sysView finds it, so it can't be plain 'output')
-  if (row === 'bright') return qaDo({ action: 'brightness', level: clamp((SP.qa.brightness || 0) + dir * 10, 5, 100) });
-  if (row === 'res' || row === 'hz') return displayStep(row, dir);
-  if (row === 'powermode') { const keys = Object.keys(POWER_NAMES); return qaDo({ action: 'powermode', name: keys[clamp(keys.indexOf(SP.qa.powermode) + dir, 0, 2)] }); }
-  if (row?.startsWith('proc-max-')) {  // the next limit up or down from the one set now (which may be one of Windows' own, like 99%)
-    const dc = row.endsWith('-dc'), now = SP.qa.proc[dc ? 'maxDc' : 'maxAc'];
-    const to = dir > 0 ? PROC_LIMITS.find(v => v > now) : [...PROC_LIMITS].reverse().find(v => v < now);
-    return to == null ? undefined : qaDo({ action: 'proc', which: 'max', dc, value: to });
-  }
-  if (row?.startsWith('proc-boost-')) return SP.rows[SP.i].run();
-  if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
-  if (row !== 'power') return;
-  const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
-  if (n !== SP.p) { SP.p = n; SP.confirm = null; tick(700, .03); renderSys(); }
-}
-// Sound output, Bluetooth, Wi-Fi and Friends fold open under their row, like Volume, instead of a page of their own
-function sysView(v) {
-  { const was = SP.fold; SP.fold = v && SP.fold !== v ? v : ''; SP.view = '';
-    if (!SP.fold) { const k = SP.rows.findIndex(r => r.id === 'fold-' + was); if (k >= 0) SP.i = k; } else SP.i = SP.rows.findIndex(r => r.id === 'fold-' + v);
-    if (SP.fold === 'wifi') SP.networks = null; if (SP.fold === 'bt') SP.btFound = undefined; SP.foldFresh = !!SP.fold; tick(700, .04); renderSys(); SP.foldFresh = false; return; }
-  SP.view = v; SP.i = 0; if (v === 'wifi') SP.networks = null; if (v === 'bt') SP.btFound = undefined; tick(700, .05); renderSys(); }
-// A device's own name, tidied: "Sam’s AirPods Pro - Find My" -> "AirPods Pro" (no owner, no Find My)
-const devName = n => (n || '').replace(/\s*-\s*Find My\s*$/i, '').replace(/^[^’'\s]+[’']s\s+/, '').trim() || n;
-const shortDev = n => {  // "Speakers (EDIFIER QR65)" -> "EDIFIER QR65"; "2 - LG TV (AMD High Definition Audio Device)" -> "LG TV"
-  const m = n.replace(/^\d+\s*-\s*/, '').match(/^(.*?)\s*\(([^)]*)\)\s*$/);
-  return devName(!m ? n : /^(speakers?|headphones?|headset( earphone)?|digital audio.*|realtek.*)$/i.test(m[1]) ? m[2].replace(/^\d+\s*-\s*/, '') : m[1]);
-};
-async function btToggle(d) {
-  toast(d.connected ? T('Disconnecting {name}…', { name: d.name }) : T('Connecting {name}…', { name: d.name }), 3000);
-  await qaDo({ action: 'bt', addr: d.addr, connect: !d.connected });
-  setTimeout(() => api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {}), 4000);  // its sound output appears once it's connected
-}
-async function wifiJoin(n) {
-  const join = async body => {
-    toast(T('Joining {name}…', { name: n.ssid }), 8000);
-    try { const r = await api('/api/qa', body); SP.qa = r; if (r.joined === 'password') return askWifiPassword(n); toast(T('Connected to {name}', { name: n.ssid }), 3000); sysView(''); }
-    catch (e) { toast(e.message, 4000); }
-  };
-  if (!n.saved && n.secure) return askWifiPassword(n, join);
-  join({ action: 'wifijoin', ssid: n.ssid });
-}
-function askWifiPassword(n, join) {
-  closeSys();  // the keyboard takes the controller: Quick Access would hold on to it
-  openSearch(null, pw => (join || (b => api('/api/qa', b).then(r => { SP.qa = r; toast(T('Connected to {name}', { name: n.ssid }), 3000); sysView(''); }, e => toast(e.message, 4000))))({ action: 'wifinew', ssid: n.ssid, password: pw }),
-    { id: 'wifipw', label: T('Password for {name}', { name: n.ssid }), max: 63, secret: true });
-}
-async function btScan() {
-  SP.btFound = null; renderSys();
-  try { const r = await api('/api/qa', { action: 'btscan' }); SP.qa = r; SP.btFound = r.found || []; } catch (e) { SP.btFound = []; toast(e.message); }
-  if (SP.open) renderSys();
-}
-async function btPair(d) {
-  toast(T('Pairing {name}…', { name: d.name }), 8000);
-  await qaDo({ action: 'btpair', addr: d.addr });
-  SP.btFound = (SP.btFound || []).filter(x => x.addr !== d.addr);
-  setTimeout(() => api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {}), 4000);
-}
-async function qaDo(body) {
-  try { const r = await api('/api/qa', body); SP.qa = r; if (r.networks) SP.networks = r.networks; SP.confirm = null; tick(700, .03); renderSys(); } catch (e) { toast(e.message); }
-}
-// Resolution and refresh rate: left and right choose, A applies it, and A again keeps it (else it changes back by itself)
-const POWER_NAMES = { saver: T('Efficiency'), balanced: T('Balanced'), performance: T('Performance') };
-// The processor's limit and boost: written to the active Windows power plan, so the rows say they stay after the app closes
-const PROC_LIMITS = [50, 60, 70, 80, 90, 100];
-function procRows() {
-  const p = SP.qa?.proc;
-  if (!p) return [];
-  return [
-    ...(p.battery ? [[false, T('Plugged in · saved to power plan')], [true, T('On battery · saved to power plan')]] : [[false, T('Saved to your Windows power plan')]]).flatMap(([dc, sub]) => {
-      const max = p[dc ? 'maxDc' : 'maxAc'], boost = p[dc ? 'boostDc' : 'boostAc'], k = dc ? 'dc' : 'ac';
-      return [{ id: 'proc-max-' + k, ic: 'bolt', label: T('Processor limit'), value: max == null ? '' : `${max}%`, sub, run: () => {} },
-        { id: 'proc-boost-' + k, ic: 'bolt', label: T('Processor boost'), value: boost == null ? '' : onOff(boost > 0), sub,
-          run: () => boost != null && qaDo({ action: 'proc', which: 'boost', dc, value: !(boost > 0) }) }];
-    }),
-    ...(p.changed || p.maxAc < 100 || (p.battery && p.maxDc < 100) ? [{ id: 'proc-reset', ic: 'reset', label: T('Reset to Windows defaults'),
-      sub: T('Limit 100%, boost as it was before'), run: () => qaDo({ action: 'procreset' }) }] : []),
-  ];
-}
-const displayPick = () => SP.dm || SP.qa.display.current;
-function displayRows() {
-  const d = SP.qa?.display;
-  if (!d?.modes?.length) return [];
-  const p = displayPick(), keep = d.keep > 0, changed = p.w !== d.current.w || p.h !== d.current.h || p.hz !== d.current.hz;
-  const sub = keep ? T('Press {button} to keep it, or it changes back', { button: btn('a') }) : changed ? T('Press {button} to apply', { button: btn('a') }) : T('Left and right choose');
-  const run = () => keep ? qaDo({ action: 'displaykeep' }).then(() => toast(T('Display mode kept'))) : changed ? displayApply(p) : null;
-  return [{ id: 'res', ic: 'monitor', label: T('Resolution'), value: `${p.w} × ${p.h}`, sub, run }, { id: 'hz', ic: 'reset', label: T('Refresh rate'), value: `${p.hz} Hz`, sub, run }];
-}
-function displayStep(row, dir) {
-  const d = SP.qa?.display;
-  if (!d || d.keep > 0) return;
-  const p = displayPick(), at = d.modes.findIndex(m => m.w === p.w && m.h === p.h), mode = d.modes[at];
-  if (row === 'res') {
-    const n = d.modes[clamp(at + dir, 0, d.modes.length - 1)];  // (the nearest refresh rate that size has)
-    SP.dm = { w: n.w, h: n.h, hz: n.hz.reduce((a, b) => Math.abs(b - p.hz) < Math.abs(a - p.hz) ? b : a) };
-  } else if (mode) SP.dm = { w: p.w, h: p.h, hz: mode.hz[clamp(mode.hz.indexOf(p.hz) + dir, 0, mode.hz.length - 1)] };
-  tick(700, .03); renderSys();
-}
-async function displayApply(p) {
-  await qaDo({ action: 'display', w: p.w, h: p.h, hz: p.hz });
-  SP.dm = null; renderSys();
-  toast(T('Press {button} on Resolution to keep it', { button: btn('a') }), 6000);
-  // once the time to keep it has passed, show what the screen is now
-  setTimeout(async () => { try { SP.qa = await api('/api/qa'); renderSys(); } catch {} }, 16000);
-}
-function sysOutput(dir) {
-  const o = SP.qa?.outputs || [], at = o.findIndex(x => x.on), next = o[(at + dir + o.length) % o.length];
-  if (next) qaDo({ action: 'output', id: next.id }).then(() => toast(T('Sound plays on {device}', { device: next.name.replace(/\s*\([^)]*\)\s*$/, '') }), 2500));
-}
-function sysOk() { if (SP.bell) return sysDnd(); const r = SP.rows[SP.i]; if (r?.run) { tick(880, .08); r.run(); } }
-$('#syspanel').addEventListener('wheel', e => {
-  e.preventDefault();
-  const t = performance.now();
-  if (Math.abs(e.deltaY) <= 4) return;
-  const mix = e.target.closest('.sp-mix')?.dataset.mix;
-  if (mix === 'ui') { S.uiVolume = clamp((S.uiVolume ?? 60) + (e.deltaY < 0 ? 1 : -1), 0, 100); S.sound = true; save(); return renderSys(); }
-  if (mix) return mixDo(mix, e.deltaY < 0 ? 1 : -1);
-  if (e.target.closest('.sp-vol')) return setSound({ delta: e.deltaY < 0 ? 1 : -1 });  // over the volume: the wheel turns it up and down
-  if (t - (SP.wheelAt || 0) > 90) { SP.wheelAt = t; sysMove(Math.sign(e.deltaY)); }  // elsewhere it moves like up and down
-}, { passive: false });  // the mouse wheel moves like up and down
-$('#syspanel').addEventListener('click', e => {
-  const r = e.target.closest('.sp-row');
-  const pw = e.target.closest('.sp-pw'), bar = e.target.closest('.sp-vol:not(.sp-mix)') && !e.target.closest('svg') && $('#syspanel .sp-vol:not(.sp-mix) .hub-bar')?.getBoundingClientRect();  // (the mixer's rows do their own thing on A)
-  if (pw) SP.p = +pw.dataset.j;
-  const mb = e.target.closest('.sp-mb');
-  if (mb) SP.m = +mb.dataset.j;
-  if (bar && r) {  // a tap on the bar sets the level there (as a step from now, which every helper understands); on the icon, mute
-    SP.i = +r.dataset.i; sysFocus();
-    return setSound({ delta: Math.round(clamp((e.clientX - bar.left) / bar.width, 0, 1) * 100) - SP.volume, ...(SP.muted && { mute: false }) });
-  }
-  if (r) { SP.i = +r.dataset.i; sysFocus(); sysOk(); } else if (e.target.id === 'syspanel') closeSys();
+// ---------- Quick Access (quickaccess.js, shared with the in-game menu): what it does in the app ----------
+Object.assign(QA_HOST, {
+  helper: API, quit: quitFrontend, message: messageFriend,
+  games: () => { const now = LIB.find(g => RUN.has(g.id)); return now ? [{ ic: 'pad', label: now.title, sub: T('Running · A resumes'), run: () => { closeSys(); resumeGame(now); } }] : []; },
+  // the app's own sounds: their level, and A turns them off and on (changing the level while they're off switches them on)
+  ui: { on: () => S.sound, level: () => S.uiVolume ?? 60, toggle: () => { S.sound = !S.sound; save(); }, set: v => { S.uiVolume = v; S.sound = true; save(); } },
+  page: id => { if (id === 'tester') return openPadTester(); closePages(); if (id === 'pad') openPanel('pad'); else openPanel(); },
+  ask: (n, join) => {
+    closeSys();  // the keyboard takes the controller: Quick Access would hold on to it
+    openSearch(null, join, { id: 'wifipw', label: T('Password for {name}', { name: n.ssid }), max: 63, secret: true });
+  },
+  opened: () => {
+    api('/api/padraw').then(r => { SP.battery = r.battery; if (SP.open) renderSys(); }).catch(() => {});
+    api('/api/downloads').then(r => { SP.active = r?.items?.length || 0; }).catch(() => {});
+  },
 });
 
 // ---------- libraries & accounts panel ----------
@@ -5778,7 +5389,7 @@ function input(action) {
     if (action === 'back' || action === 'ok') { SC.mini = true; $('#scanbox')?.classList.add('mini'); }
     return;
   }
-  if (SP.open) return ({ up: () => sysMove(-1), down: () => sysMove(1), left: () => sysSide(-1), right: () => sysSide(1), ok: sysOk, back: () => SP.view || SP.fold ? sysView('') : closeSys(), system: closeSys, options: () => SP.rows[SP.i]?.opt ? SP.rows[SP.i].opt() : sysDnd() })[action]?.();
+  if (SP.open) return sysAct(action);
   if (action === 'system') return Q.open || V.open || P.open ? undefined : openSys();
   if (action === 'profiles') return Q.open || V.open || P.open ? undefined : openProfiles();  // the name at the top left, clicked
   const kb = { up: () => searchMove(0, -1), down: () => searchMove(0, 1), left: () => searchMove(-1, 0), right: () => searchMove(1, 0), ok: searchEnter, back: closeSearch,
@@ -6132,7 +5743,7 @@ function padAssign(p) {
 }
 function setPadMap(m) { if (m && !padMapOk(m)) return; if (m) S.padMap = PM = m; else { delete S.padMap; PM = PAD_DEFAULT; } save(); sendPadMap(); safely(hintsDraw); }
 // The in-game menu is its own page: the helper keeps the buttons for it (null: as they came). The accent colour goes along, for the helper's on-screen display.
-const sendPadMap = () => { if (API) api('/api/padmap', { map: PM === PAD_DEFAULT ? null : PM, accent: accentId() }).catch(() => { HP.mapSent = false; }); };
+const sendPadMap = () => { if (API) api('/api/padmap', { map: PM === PAD_DEFAULT ? null : PM, accent: accentId(), scale: uiScale(), sound: S.sound ? S.uiVolume ?? 60 : 0 }).catch(() => { HP.mapSent = false; }); };
 // Holding View and Start for 3 seconds puts the buttons back, from Home (or the Quick Access or quick menu those buttons opened)
 let chordAt = 0;
 function padChord(on, t) {

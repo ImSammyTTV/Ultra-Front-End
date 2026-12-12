@@ -5,231 +5,92 @@
 <title>Ultra Front End Overlay</title>
 <link rel="icon" href="icon.png">
 <script src="/api/lang.js?l=ui"></script>
+<link rel="stylesheet" href="quickaccess.css">
 <style>
-  /* The in-game menu is Quick Access over a game: the frontend's own Quick Access panel (styles.css, .sp-*), on the right of
-     the screen, with the game's own choices on top. 1rem is 1vh of the screen while the window is 62% of the screen height
-     wide (as Quick Access is), and less when a portrait screen makes it narrower, so the panel's contents scale to fit. */
-  * { box-sizing: border-box; }
-  html { font-size: min(1vh, 100vw / 62); }
-  html, body { height: 100%; margin: 0; overflow: hidden; cursor: none; }
+  /* The in-game menu is the frontend's Quick Access (quickaccess.js and .css) over a game, with the game's own choices on top.
+     The window is the panel: on the right of the game's screen, as wide as Quick Access (62% of the screen height), and it
+     slides itself in and out (frontend.py). Sized from the screen height like the frontend, with its UI scale (--scale). */
+  :root { --menu-bg: #1c1d1f; --menu-ink: #0e1014; --quiet: rgba(255, 255, 255, .62); --text: #eef4ff; --accent-rgb: 56 189 248; --accent: rgb(var(--accent-rgb));
+    --ease: cubic-bezier(.22, 1, .36, 1); --ui: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; touch-action: pan-x pan-y; }
+  html, body { height: 100%; overflow: hidden; cursor: none; color: var(--text); font-family: var(--ui); user-select: none; }
+  body { background: #1c1d1f; opacity: 0; transition: opacity .16s ease-out; }
   body.glass { background: #1c1d1f center / 100% 100% no-repeat; }  /* the game behind, frosted, kept up to date (frontend.py) */
-  body { background: #1c1d1f; color: #fff; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; opacity: 0; transition: opacity .16s ease-out;
-    --quiet: rgba(255, 255, 255, .62); --ink: #0e1014; }
   body.on { opacity: 1; }
-  #panel { position: absolute; inset: 0; padding: 5rem 1.6rem 4rem; display: flex; flex-direction: column; }  /* the window itself slides (frontend.py) */
-  h2 { margin: 0 3.6rem 1rem; font-size: 4.2rem; font-weight: 600; }
-  #time { margin: 0 3.6rem 2rem; font-size: 2.2rem; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #time b { font-weight: 600; color: #fff; margin-right: 1.2rem; }
-  #game { display: flex; align-items: center; gap: 3rem; padding: .6rem 3.6rem 2.4rem; }
-  #cover { width: 6.4rem; height: 8.6rem; object-fit: cover; border-radius: .9rem; background: rgba(255, 255, 255, .06); flex: none; }
-  #game .text { min-width: 0; }
-  #title { font-size: 3rem; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  #stats { font-size: 1.9rem; color: var(--quiet); margin-top: .4rem; }
-  #tip { margin: -1rem 3.6rem 2rem; padding: 1.2rem 1.6rem; border-radius: 1rem; font-size: 1.7rem; line-height: 1.4; color: #fff;
+  #syspanel, #toast { zoom: var(--scale, 1); }
+  #syspanel .sp-box { transition: none; }
+  /* a game's tip, once: where the frontend has its add-ons' place, under the time */
+  #tip { flex: none; margin: 0 3.6vh 2vh; padding: 1.2vh 1.6vh; border-radius: 1vh; font-size: 1.7vh; line-height: 1.4; color: #fff;
     background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
-  #menu { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
-  .row { display: flex; align-items: center; gap: 3rem; min-height: 6.6rem; padding: .6rem 3.6rem; border-radius: 3.8rem; font-size: 3rem; }
-  .row > svg { width: 4.6rem; height: 4.6rem; flex: none; }
-  .row.sel { background: #fff; color: var(--ink); }
-  .row.warn.sel { background: #dc2626; color: #fff; }  /* Close game: a red highlight, the label as the others */
-  .text { flex: 1; min-width: 0; }
-  .text > div { display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .text small { display: block; font-size: 1.9rem; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row.sel .text small { color: rgba(14, 16, 20, .62); }
-  .value { font-weight: 400; }
-  .row.sub { margin-left: 4rem; min-height: 5.6rem; font-size: 2.6rem; }  /* Volume's own rows, folded out under it */
-  .chev { font-style: normal; font-size: 1.6rem; opacity: .6; margin-left: 1rem; }
-  .bar { height: .4rem; margin-top: .8rem; border-radius: .2rem; background: rgba(255, 255, 255, .22); }
-  .bar i { display: block; height: 100%; border-radius: inherit; background: #fff; }
-  .sel .bar { background: rgba(14, 16, 20, .2); }
-  .sel .bar i { background: var(--ink); }
-  /* the song, at the bottom as in Quick Access: previous, play/pause, next */
-  .row.music { margin-top: auto; }
-  .row.music.sel { background: none; color: inherit; }
-  .row.music.sel .text small { color: var(--quiet); }
-  .mbtns { display: flex; gap: .6rem; flex: none; }
-  .art { width: 4.6rem; height: 4.6rem; flex: none; border-radius: .8rem; object-fit: cover; background: rgba(255, 255, 255, .08); }
-  .mb { width: 5.4rem; height: 4.6rem; border-radius: 2.3rem; display: grid; place-items: center; }
-  .mb svg { width: 2.2rem; height: 2.2rem; fill: currentColor; }
-  .row.music.sel .mb.on { background: #fff; color: var(--ink); }
-  .song-in { animation: songIn .5s ease backwards; }
-  @keyframes songIn { from { opacity: 0; } }
+  #tip:empty { display: none; }
+  #toast { position: fixed; left: 50%; bottom: 10vh; transform: translate(-50%, 1vh); max-width: 90%; padding: 1.2vh 3.2vh; border-radius: 99px; font-size: 1.9vh; text-align: center;
+    background: rgba(10, 20, 40, .8); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); backdrop-filter: blur(10px); opacity: 0; transition: opacity .3s, transform .3s var(--ease); pointer-events: none; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
-<body>
-<div id="panel">
-  <h2>Quick Access</h2>
-  <div id="time"></div>
-  <div id="game"><img id="cover" alt="" onerror="this.style.visibility='hidden'"><div class="text"><div id="title"></div><small id="stats"></small></div></div>
-  <div id="tip" style="display:none"></div>
-  <div id="menu"></div>
-</div>
+<body class="sys-open">
+<div id="syspanel"><div class="sp-box"><h2>Quick Access</h2><div class="sp-time"></div><div id="tip"></div><div class="sp-list"></div><div class="sp-foot"></div></div></div>
+<div id="toast"></div>
+<script src="quickaccess.js"></script>
 <script>
+// The page's side of Quick Access (quickaccess.js): its helpers, the game's choices, and the controller and keys
 const $ = q => document.querySelector(q);
 // Words in the frontend's language (Settings › General): the helper sends the dictionary the page last asked for
-const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {}, LOC = LANG === 'en' || LANG === 'xx' ? 'en-US' : LANG;
-const T = (en, v) => (DICT[en] || en).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m);
+const LANG = window.L10N?.lang || 'en', DICT = window.L10N?.dict || {}, LOC = LANG === 'en' || LANG === 'xx' ? 'en-US' : LANG, H12 = LOC === 'en-US' ? { hour12: true } : {};
+const Tv = (en, v) => (DICT[en] || en).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m), T = Tv, N = s => s;
 document.documentElement.lang = LANG === 'xx' ? 'en' : LANG;
-$('#panel h2').textContent = T('Quick Access');
+$('#syspanel h2').textContent = T('Quick Access');
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const onOff = v => v ? T('On') : T('Off');
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || T('Something went wrong ({status})', { status: r.status }));
+  return j;
+}
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), ms); }
+// The frontend's UI sounds at its level (Settings › General, sent along with the game's details; 0: off)
+let ac, uiLevel = 0;
+function tick(f, dur = .05, vol = .03) {
+  if (!uiLevel) return;
+  try {
+    ac = ac || new AudioContext();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(Math.min(.7, vol * uiLevel / 10), t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+  } catch {}
+}
+// The clock, in the profile's time zone as the frontend's
+let PROFILE = { timezone: 'auto' };
+const zoneOpt = z => { if (!z || z === 'auto') return {}; try { Intl.DateTimeFormat('en-US', { timeZone: z }); return { timeZone: z }; } catch { return {}; } };
+const timeIn = z => new Date().toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit', ...H12, ...zoneOpt(z) });
+const dateIn = z => new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', ...zoneOpt(z) });
+api('/api/profile').then(p => { PROFILE = p; if (SP.open) sysClock(); }).catch(() => {});
 // The backdrop: a frosted frame of the game, several a second. Each is decoded before it's shown, so it never flickers.
 function frost(url) {
   const img = new Image();
   img.onload = () => { document.body.classList.add('glass'); document.body.style.backgroundImage = `url(${url})`; };
   img.src = url;
 }
-let items = [], sel = 0, busy = false;
-const hm = m => m < 60 ? T('{n} min', { n: m }) : T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const post = action => fetch('/api/overlay', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify({ action }) });
-// The frontend's icons (app.js ICONS), so this reads as the same menu
-const line = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICON = {
-  back: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
-  volume: line('<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19 6.5a8 8 0 0 1 0 11"/>'),
-  mute: line('<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M17 9.5l5 5"/><path d="M22 9.5l-5 5"/>'),
-  save: line('<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>'),
-  load: line('<path d="M12 15V4"/><path d="M7 8.5l5-5 5 5"/><path d="M5 20h14"/>'),
-  shot: line('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3 16l5-4 4 3 3-2 6 5"/>'),
-  record: line('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>'),
-  home: line('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 10v9h12v-9"/>'),
-  pause: line('<path d="M9 5v14M15 5v14"/>'),
-  close: line('<path d="M6 6l12 12M18 6L6 18"/>'),
-  pad: line('<rect x="2.5" y="7" width="19" height="10" rx="5"/><path d="M7 10.5v3M5.5 12h3"/><circle cx="16" cy="11" r=".8"/><circle cx="18" cy="13" r=".8"/>'),
-  music: line('<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
-};
-const MEDIA = {
-  prev: '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
-  play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
-  pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
-  next: '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>'
-};
-// music: the song Windows shows ({title, artist, playing}) or null; mediaSel: previous, play/pause, next
-let music = null, mediaSel = 1, volume = null, muted = false;
-// Volume opens up (A) into the game's and the music's own volume and where the sound plays, as Quick Access does
-let qa = null, mixOpen = false;
-const qaPost = body => fetch('/api/qa', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify(body) }).then(r => r.json());
-const devName = n => (n || '').replace(/\s*-\s*Find My\s*$/i, '').replace(/^[^’'\s]+[’']s\s+/, '').trim() || n;
-const shortDev = n => { const m = (n || '').replace(/^\d+\s*-\s*/, '').match(/^(.*?)\s*\(([^)]*)\)\s*$/);
-  return devName(!m ? n : /^(speakers?|headphones?|headset( earphone)?|digital audio.*|realtek.*)$/i.test(m[1]) ? m[2].replace(/^\d+\s*-\s*/, '') : m[1]); };
-function mixItems() {
-  if (!mixOpen || !qa) return [];
-  return [...[['game', T('Game Volume')], ['media', T('Music Volume')]].filter(([k]) => qa.mixer?.[k] != null).map(([k, label]) => ({ mix: k, label })),
-    ...(qa.outputs?.length > 1 ? [{ output: true }] : [])];
-}
-// Batteries: one row that opens (A) into each controller's and headphone's level
-let battOpen = false;
-function battList() {
-  const pods = qa?.pods;
-  return [battery != null ? { name: T('Controller'), level: `${battery}%`, icon: 'pad' } : null,
-    pods ? { name: pods.model, level: [[T('L'), 'left'], [T('R'), 'right'], [T('Case'), 'case']].filter(([, k]) => pods[k] != null).map(([n, k]) => `${n} ${pods[k]}%`).join(' · '), icon: 'volume' } : null,
-    ...(qa?.batteries || []).filter(b => !/controller/i.test(b.name) || battery == null).map(b => ({ name: devName(b.name), level: `${b.level}%`, icon: /controller|pad/i.test(b.name) ? 'pad' : 'volume' }))].filter(Boolean);
-}
-function rebuild() {  // Volume's own rows follow it, then Batteries and its rows
-  const cur = items[sel];
-  items = items.filter(x => !x.mix && !x.output && !x.batt && !x.batts);
-  const at = items.findIndex(x => x.volume);
-  const list = battList();
-  if (list.length) items.splice(at >= 0 ? at + 1 : 1, 0, { batts: true }, ...(battOpen ? list.map(b => ({ batt: b })) : []));
-  if (at >= 0) items.splice(at + 1, 0, ...mixItems());
-  sel = Math.max(0, items.indexOf(cur));
-}
-function rowHTML(it, i) {
-  const on = i === sel ? ' sel' : '';
-  if (it.volume) return `<div class="row${on}" data-i="${i}">${muted ? ICON.mute : ICON.volume}<div class="text"><div>${T('Volume')}<span class="value">${muted ? T('Muted') : volume}<em class="chev">${mixOpen ? '▴' : '▾'}</em></span></div><div class="bar"><i style="width:${muted ? 0 : volume}%"></i></div></div></div>`;
-  if (it.mix) { const v = qa.mixer[it.mix]; return `<div class="row sub${on}" data-i="${i}">${it.mix === 'game' ? ICON.pad : ICON.music}<div class="text"><div>${esc(it.label)}<span class="value">${v}</span></div><div class="bar"><i style="width:${v}%"></i></div></div></div>`; }
-  if (it.output) { const o = qa.outputs.find(x => x.on); return `<div class="row sub${on}" data-i="${i}">${ICON.volume}<div class="text"><div>${T('Sound output')}<span class="value">${esc(shortDev(o?.name || ''))} ›</span></div></div></div>`; }
-  if (it.batts) { const l = battList(); return `<div class="row${on}" data-i="${i}">${ICON.pad}<div class="text"><div>${T('Batteries')}<span class="value">${esc(l[0]?.level.split(' · ')[0] || '')}<em class="chev">${battOpen ? '▴' : '▾'}</em></span></div></div></div>`; }
-  if (it.batt) return `<div class="row sub${on}" data-i="${i}">${ICON[it.batt.icon] || ''}<div class="text"><div>${esc(it.batt.name)}<span class="value">${esc(it.batt.level)}</span></div></div></div>`;
-  if (it.media) return `<div class="row music${on}" data-i="${i}">${music.art ? `<img class="art" src="${esc(music.art)}" alt="">` : ICON.music}<div class="text"><div>${esc(music.title)}</div><small>${esc([music.playing ? T('Now playing') : T('Paused'), music.artist].filter(Boolean).join(' · '))}</small></div>`
-    + `<div class="mbtns">${[MEDIA.prev, music.playing ? MEDIA.pause : MEDIA.play, MEDIA.next].map((svg, j) => `<span class="mb${j === mediaSel ? ' on' : ''}">${svg}</span>`).join('')}</div></div>`;
-  return `<div class="row${it.warn ? ' warn' : ''}${on}" data-i="${i}">${ICON[it.icon] || ''}<div class="text"><div>${esc(it.label)}${it.value ? `<span class="value">${esc(it.value)}</span>` : ''}</div></div></div>`;
-}
-function draw() {
-  $('#menu').innerHTML = items.map(rowHTML).join('');
-  // a new song: its art and name fade in
-  const key = music ? `${music.title}|${music.artist}` : '';
-  if (key && draw.key && key !== draw.key) document.querySelectorAll('.row.music .art, .row.music .text').forEach(e => e.classList.add('song-in'));
-  draw.key = key;
-}
-function media() {
-  const action = ['media-prev', 'media-play', 'media-next'][mediaSel];
-  post(action);
-  if (action === 'media-play') music.playing = !music.playing;  // shown straight away; Windows' own word follows
-  draw();
-  clearTimeout(media.t); media.t = setTimeout(song, 900);
-}
-// Close game asks twice, as the frontend does: the first A arms it for 4 seconds, the second closes
-function disarm() { items.forEach(it => { if (it.armed) { it.armed = false; it.label = it.base; clearTimeout(it.timer); } }); }
-function act(name) {
-  // stops at the ends (no wrapping), so Up from 'Back to game' can't land on 'Close game'; moving off an armed row disarms it
-  if (name === 'up' || name === 'down') { disarm(); sel = Math.max(0, Math.min(items.length - 1, sel + (name === 'up' ? -1 : 1))); }
-  else if (name === 'left' || name === 'right') {
-    const d = name === 'left' ? -1 : 1;
-    if (items[sel]?.mix) { const g = items[sel].mix; qaPost({ action: 'mix', group: g, delta: d * volumeStep() }).then(r => { qa.mixer = r.mixer; draw(); }).catch(() => {}); return; }
-    if (items[sel]?.output) return nextOutput(d);
-    if (items[sel]?.volume) setVolume((name === 'left' ? -1 : 1) * volumeStep());
-    else if (items[sel]?.media) { mediaSel = Math.max(0, Math.min(2, mediaSel + (name === 'left' ? -1 : 1))); draw(); }
-    return;
-  }
-  else if (name === 'ok') {
-    if (items[sel]?.volume) { mixOpen = !mixOpen; rebuild(); return draw(); }
-    if (items[sel]?.batts) { battOpen = !battOpen; rebuild(); return draw(); }
-    if (items[sel]?.batt) return;
-    if (items[sel]?.output) return nextOutput(1);
-    if (items[sel]?.mix) return;
-    return items[sel]?.media ? media() : go(items[sel]);
-  }
-  else if (name === 'back' || name === 'dismiss') return go(items[0]);  // dismiss: View + Start again, from the helper
-  draw();
-}
-// 1% a press. Held, the press repeats (about 9 a second) and the steps grow, so a long hold crosses the range in a few seconds.
-const volumeStep = () => {
-  const t = performance.now();
-  volumeStep.run = t - (volumeStep.at || 0) < 250 ? (volumeStep.run || 0) + 1 : 0;
-  volumeStep.at = t;
-  return volumeStep.run < 8 ? 1 : volumeStep.run < 20 ? 2 : 4;
-};
-function nextOutput(d) {
-  const o = qa?.outputs || [], at = o.findIndex(x => x.on), next = o[(at + d + o.length) % o.length];
-  if (!next) return;
-  o.forEach(x => x.on = x === next); draw();
-  qaPost({ action: 'output', id: next.id }).then(r => { qa = { ...qa, ...r }; draw(); }).catch(() => {});
-}
-async function loadQa() {
-  try { qa = await (await fetch('/api/qa', { cache: 'no-store' })).json(); rebuild(); draw(); clock(); } catch {}
-  clearTimeout(loadQa.t); loadQa.t = setTimeout(() => document.body.classList.contains('on') && loadQa(), 8000);  // batteries read in the background arrive a little later
-}
-async function setVolume(delta) {
-  try {
-    const r = await (await fetch('/api/volume', delta === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify({ delta }) })).json();
-    if (r.volume == null) return;
-    volume = r.volume; muted = !!r.muted;
-    if (!items.some(x => x.volume)) { items.splice(1, 0, { volume: true }); if (sel >= 1) sel++; }  // the highlight stays on the same item
-    draw();
-  } catch {}
-}
+// The game's choices: the menu stays open for save and load state; the others take it away first
 const slide = show => Promise.race([window.pywebview?.api?.slide?.(show), new Promise(r => setTimeout(r, 600))]).catch(() => {});
-async function go(it) {
-  if (busy || !it) return;
-  if (it.confirm && !it.armed) {  // the menu stays open, asking
-    it.armed = true; it.base ??= it.label; it.label = T('Select again to close');
-    clearTimeout(it.timer); it.timer = setTimeout(() => { disarm(); draw(); }, 4000);
-    return draw();
-  }
-  if (it.stay) {  // the menu stays open; say that it happened
-    post(it.action); it.base ??= it.label; it.label = it.done; draw();  // base: a second press mustn't keep 'State saved' as the label
-    clearTimeout(it.timer);
-    return it.timer = setTimeout(() => { it.label = it.base; draw(); }, 1500);
-  }
+let busy = false, awayTimer = 0;
+async function go(action) {
+  if (busy) return;
   busy = true;
   await slide(false);  // out of the way first, so it doesn't vanish all at once (or show up in a screenshot)
   // the helper closes this window; if it can't, come back rather than stay an invisible window on top, or close it here
   clearTimeout(awayTimer);
   awayTimer = setTimeout(() => window.pywebview?.api?.quit(), 5000);
-  post(it.action).then(r => { if (!r.ok) throw r; }).catch(() => { clearTimeout(awayTimer); busy = false; slide(true); });
+  api('/api/overlay', { action }).catch(() => { clearTimeout(awayTimer); busy = false; slide(true); });
 }
+Object.assign(QA_HOST, { helper: true, leave: go, stay: action => api('/api/overlay', { action }).catch(() => {}) });
+const hm = m => m < 60 ? T('{n} min', { n: m }) : T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 // The helper names a press by the button it was; the frontend's Settings › Controllers can move what a button does, and tells the
-// helper, which sends it along with each reply (null: as they came). Start is the game's menu unless it has another job.
+// helper, which sends it along with each reply (null: as they came), with Select and Back swapped for a game set to that.
+// Start is the game's menu unless it has another job.
 let padMap = null;
 const PAD_BTN = { ok: 'a', back: 'b', alt: 'x', options: 'y', start: 'start', prevTab: 'lb', nextTab: 'rb', pageUp: 'lt', pageDown: 'rt', system: 'view' };
 function padAct(name) {
@@ -238,13 +99,21 @@ function padAct(name) {
   if (!padMap) return p === 'start' ? 'options' : name;
   return Object.keys(padMap).find(a => padMap[a] === p) || (p === 'start' ? 'options' : '');
 }
+// A button's name in the texts ("A turns it off"): the one that does that now
+const btn = k => ({ a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'View', start: 'Menu' })[padMap?.[{ a: 'ok', b: 'back', x: 'alt', y: 'options' }[k]] || k] || k;
+function act(name) {
+  if (busy) return;
+  if (name === 'dismiss') return go('resume');  // View + Start again, from the helper
+  if (['up', 'down', 'left', 'right', 'ok', 'back', 'options'].includes(name)) sysAct(name);  // (B closes as it does in the frontend; View alone is the helper's)
+}
 async function padLoop() {
   let seq = 1e12;
   for (;;) {
     try {
       const r = await (await fetch(`/api/pad?overlay=1&after=${seq}`, { cache: 'no-store' })).json();
       padMap = r.map;
-      r.actions.forEach(a => { const n = padAct(a); n && once(n, 'pad') && act(n); }); seq = r.seq;
+      // (Start standing in for Y, when nothing else is on it, isn't Do not disturb here: it's a game's menu button)
+      r.actions.forEach(a => { const n = padAct(a); n && !(a === 'start' && n === 'options' && padMap?.options !== 'start') && once(n, 'pad') && act(n); }); seq = r.seq;
     } catch { await new Promise(res => setTimeout(res, 1000)); }
   }
 }
@@ -260,53 +129,38 @@ addEventListener('keydown', e => {
   const name = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back' }[e.key];
   if (name) { e.preventDefault(); if (!e.repeat && once(name, 'key')) act(name); }
 });
+// While it's up (both are read as it opens): the song every 5 seconds after, and the devices every 8 (batteries read in the
+// background arrive a little later)
+const shown = () => document.body.classList.contains('on');
 async function song() {  // one at a time: each asks Windows through a PowerShell that can be slow
   clearTimeout(song.t);
-  if (!document.body.classList.contains('on')) return song.t = setTimeout(song, 1000);  // hidden, waiting: nothing to ask
-  try {
-    const n = await (await fetch('/api/nowplaying', { cache: 'no-store' })).json();
-    music = n.title ? { title: n.title, artist: n.artist || '', playing: !!n.playing, art: n.art || '' } : null;  // a paused song stays, so it can be played again
-    const at = items.findIndex(x => x.media);
-    if (music && at < 0) items.push({ media: true });
-    if (!music && at >= 0) { items.splice(at, 1); if (sel >= items.length) sel = items.length - 1; }
-    draw();
-  } catch {} finally { song.t = setTimeout(song, 5000); }
+  if (!shown()) return song.t = setTimeout(song, 1000);
+  try { const n = await api('/api/nowplaying'); SP.song = n.title ? n : null; if (SP.open) renderSys(); } catch {} finally { song.t = setTimeout(song, 5000); }
 }
-let zone = {}, battery = null;  // the profile's time zone, as the frontend's clock uses
-const clock = () => {
-  const d = new Date();
-  $('#time').innerHTML = `<b>${esc(d.toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit', ...zone }))}</b>${esc(d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', ...zone }))}`;
-};
-fetch('/api/profile', { cache: 'no-store' }).then(r => r.json()).then(p => {
-  const z = p.timezone;
-  if (z && z !== 'auto') { try { Intl.DateTimeFormat('en-US', { timeZone: z }); zone = { timeZone: z }; clock(); } catch {} }
-}).catch(() => {});
+async function devices() {
+  clearTimeout(devices.t);
+  if (shown()) try { SP.qa = await api('/api/qa'); if (SP.open) renderSys(); } catch {}
+  devices.t = setTimeout(devices, 8000);
+}
 // Opened straight away, or (?warm) loaded ahead and kept hidden while the game runs, then woken when the menu is asked
 // for: the game's details are read then, and the controller is only listened to from then on.
-let started = false, awayTimer = 0;
+let started = false;
 // Put away by the helper (it waits, hidden, for the next time): nothing left to time out, and drawn afresh on wake
-window.hidden = () => { clearTimeout(awayTimer); busy = false; document.body.classList.remove('on'); };
+window.hidden = () => { clearTimeout(awayTimer); busy = false; SP.open = false; document.body.classList.remove('on'); };
 async function wake() {
-  sel = 0; busy = false;
-  const s = await fetch('/api/overlay?tip', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));  // the menu still works without the game's details
-  $('#title').textContent = s.title || '';
-  $('#tip').textContent = s.tip || ''; $('#tip').style.display = s.tip ? '' : 'none';  // once per game, then not again
-  $('#stats').textContent = s.session >= 0 ? (s.minutes ? T('This session {time} · Total {total}', { time: hm(s.session), total: hm(s.minutes) }) : T('This session {time}', { time: hm(s.session) })) : '';
-  $('#cover').style.display = $('#game').style.display = '';  // (shown again: this menu is kept for the whole game)
-  if (s.cover) $('#cover').src = s.cover; else $('#cover').style.display = 'none';
-  if (!s.title) $('#game').style.display = 'none';
-  battery = s.battery ?? null;
-  items = [{ label: T('Back to game'), action: 'resume', icon: 'back' },
-    ...(s.savestate ? [{ label: T('Save state'), action: 'savestate', stay: true, done: T('State saved'), icon: 'save' }, { label: T('Load state'), action: 'loadstate', stay: true, done: T('State loaded'), icon: 'load' }] : []),
-    { label: T('Take screenshot'), action: 'screenshot', icon: 'shot' },
-    { label: s.recording ? T('Stop recording') : T('Record video'), action: 'record', icon: 'record' },
-    ...(s.pause ? [{ label: T('Pause game'), action: 'pause', icon: 'pause' }] : []),
-    { label: T('Go to Ultra Front End'), action: 'frontend', icon: 'home' },
-    { label: T('Close game'), action: 'close', warn: true, confirm: true, icon: 'close' }];
-  mixOpen = false; battOpen = false;
-  draw(); clock(); setVolume(); loadQa();
+  busy = false;
+  const s = await api('/api/overlay?tip').catch(() => ({}));  // the menu still works without the game's details
+  $('#tip').textContent = s.tip || '';  // once per game, then not again
+  uiLevel = s.sound || 0;
+  document.documentElement.style.setProperty('--scale', s.scale || 1);
+  SP.game = { title: s.title || '', cover: s.cover || '', savestate: !!s.savestate, pause: !!s.pause, recording: !!s.recording,
+    stats: s.session >= 0 ? (s.minutes ? T('This session {time} · Total {total}', { time: hm(s.session), total: hm(s.minutes) }) : T('This session {time}', { time: hm(s.session) })) : '' };
+  SP.cats = { ...SP.cats, Game: true };  // it opens on the game's choices, Back to game highlighted
+  openSys();
+  SP.i = Math.max(0, SP.rows.findIndex(r => r.id === 'game-resume')); sysFocus();
   document.body.classList.add('on');
-  if (!started) { started = true; setInterval(clock, 5000); padLoop(); song(); }
+  clearTimeout(devices.t); devices.t = setTimeout(devices, 8000);
+  if (!started) { started = true; setInterval(() => SP.open && sysClock(), 5000); padLoop(); song.t = setTimeout(song, 5000); }
 }
 window.wake = wake;
 if (!new URLSearchParams(location.search).has('warm')) wake();
