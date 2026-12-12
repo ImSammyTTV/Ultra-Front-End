@@ -1001,6 +1001,7 @@ async function launchGame(g) {
         L.querySelector('.ls').textContent = 'Unpacking';
         watchUnpack(g);
       } else g.lastPlayed = Date.now() / 1000;
+      if (r.note) toast(r.note, 6000);  // e.g. the game's display mode couldn't be used
       if (D.open && D.game?.id === g.id) renderStats();
     }
     catch (e) {
@@ -1131,15 +1132,27 @@ function detailActions() {
   ];  // no Back button: B (or Esc) goes back
 }
 const moreItems = () => gameItems(D.game);  // the ⋯ menu on the details page: the same list as the Y menu
+// A game owned on several stores shows once: which store's copy Play and Install act on (the choice is kept)
+function playFromMenu(g) {
+  sysMenu('Play from', g.copies.map(c => ({ label: `${c.source}${c.installed ? ' · Installed' : ''}${c.id === g.id ? '  ✓' : ''}`, ic: icon('pad'), run: () => setPlayFrom(g, c) })));
+}
+async function setPlayFrom(g, c) {
+  if (c.id === g.id) return;
+  try { await api('/api/game/playfrom', { id: g.id, copy: c.id }); } catch (e) { return toast(e.message); }
+  if (D.open) D.game = { ...D.game, id: c.id };  // the entry shown is now the other copy's
+  await afterLibraryChange();
+  toast(`${g.title} plays from ${c.source}`);
+}
 // A resolution and refresh rate of this game's own: set as it starts, put back when it ends
 async function gameDisplay(g) {
   let d;
   try { d = await api('/api/gamedisplay?id=' + encodeURIComponent(g.id)); } catch (e) { return toast(e.message); }
   const save = (w, h, hz) => api('/api/gamedisplay', { id: g.id, w, h, hz })
+    .then(() => { g.display = w ? { w, h, hz } : null; const l = LIB.find(x => x.id === g.id); if (l) l.display = g.display; })
     .then(() => toast(w ? `${g.title}: ${w} × ${h} at ${hz} Hz` : `${g.title} keeps your usual display mode`, 3500), e => toast(e.message));
   const mark = on => icon(on ? 'star' : 'sun');
   sysMenu(d.set ? `Now ${d.set.w} × ${d.set.h}, ${d.set.hz} Hz` : 'Display mode', [
-    { label: 'Don’t change it', ic: mark(!d.set), run: () => save(0, 0, 0) },
+    { label: 'Same as the desktop', ic: mark(!d.set), run: () => save(0, 0, 0) },
     ...[...d.modes].reverse().map(m => ({ label: `${m.w} × ${m.h}`, ic: mark(d.set?.w === m.w && d.set?.h === m.h),
       run: () => sysMenu(`${m.w} × ${m.h}`, [...m.hz].reverse().map(hz => ({ label: `${hz} Hz`, ic: mark(d.set?.w === m.w && d.set?.h === m.h && d.set?.hz === hz), run: () => save(m.w, m.h, hz) }))) })),
   ]);
@@ -2674,8 +2687,9 @@ function lpCategories() {
   [...new Set(base.flatMap(g => g.collections || []))].sort((a, b) => a.localeCompare(b)).forEach(n => cats.push({ name: n, has: g => (g.collections || []).includes(n) }));
   if (count(g => g.installed !== false) && count(g => g.installed === false)) cats.push({ name: 'Installed', has: g => g.installed !== false });
   const pc = base.filter(g => g.source !== 'Emulators'), roms = base.filter(g => g.source === 'Emulators');
-  [...new Set(pc.map(g => g.source))].sort((a, b) => pc.filter(g => g.source === b).length - pc.filter(g => g.source === a).length)
-    .forEach(src => cats.push({ name: src, has: g => g.source === src }));
+  const stores = g => g.copies ? g.copies.map(c => c.source) : [g.source];  // a game owned on several stores is listed under each
+  [...new Set(pc.flatMap(stores))].sort((a, b) => pc.filter(g => stores(g).includes(b)).length - pc.filter(g => stores(g).includes(a)).length)
+    .forEach(src => cats.push({ name: src, has: g => stores(g).includes(src) }));
   const rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;  // then a category for each console
   [...new Set(roms.map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).forEach(sys => cats.push({ name: sys, has: g => g.source === 'Emulators' && platformOf(g) === sys, platform: true }));
   const genres = {};
@@ -3028,13 +3042,14 @@ function gameItems(g) {
   return [
     { label: g.favorite ? 'Remove from Favourites' : 'Add to Favourites', ic: svg('star'), run: () => setFavorite(g, !g.favorite) },
     { label: 'Collections', ic: svg('library'), run: () => openCollections(g) },
+    ...(g.copies?.length > 1 ? [{ label: 'Play from', ic: svg('pad'), run: () => setTimeout(() => playFromMenu(g), 0) }] : []),
     // a PC port added from its program: it can keep itself up to date from its own GitHub project
     ...(g.port ? [{ label: 'Updates from GitHub', ic: svg('download'), run: () => setTimeout(() => portUpdates(g), 0) }] : []),
     { label: 'Artwork', ic: svg('image'), run: () => openArtMenu(g) },
     { label: 'Rename', ic: svg('keyboard'), run: () => renameGame(g) },
     ...(g.renamed ? [{ label: 'Restore original name', ic: svg('reset'), run: () => setGameName(g, '') }] : []),
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: 'App location', ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
-    ...(API ? [{ label: 'Display mode', ic: svg('sliders'), run: () => gameDisplay(g) },
+    ...(API ? [{ label: `Display mode: ${g.display ? `${g.display.w} × ${g.display.h}, ${g.display.hz} Hz` : 'desktop'}`, ic: svg('sliders'), run: () => gameDisplay(g) },
       { label: QUICK.has(g.id) ? 'Quick Resume: On' : 'Quick Resume: Off', ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }] : []),
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? 'Unhide game' : 'Hide game', ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -3962,6 +3977,8 @@ function panelItems() {
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
       sub: acc.steam || acc.epic ? 'Owned games from your accounts' : 'Owned games from connected accounts (none connected)', act: () => setOpt('showUninstalled') },
+    { kind: 'row', label: 'Show a game once when you own it on several stores', value: onOff(d.options.groupCopies),
+      sub: 'A game from two stores (Steam and Epic, say) is one tile; its menu has Play from to choose the store', act: () => setOpt('groupCopies') },
     { kind: 'row', label: 'UI scale', value: `${Math.round(uiScale() * 100)}%`, sub: 'Press left or right to make everything bigger or smaller', bar: (uiScale() - SCALE.min) / (SCALE.max - SCALE.min) * 100,
       adjust: dx => setUiScale(dx * SCALE.step), act: () => setUiScale(uiScale() >= SCALE.max ? SCALE.min - uiScale() : SCALE.step) },
     { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: 'Accent colour', value: ACCENTS.find(a => a[0] === accentId())[1], sub: `Press left or right, or ${btn('a')}, to change the colour of the highlight`,
@@ -4433,7 +4450,7 @@ async function unhideFromList(g) {
 }
 // Only these options change which games there are (the helper rescans for them, and the home row is rebuilt); the rest just save,
 // and what they change on screen (the art background, the score badge) is done by the row that toggled them.
-const optChangesLibrary = k => /Local$|^cloud|^(onlineCovers|showUninstalled)$/.test(k);
+const optChangesLibrary = k => /Local$|^cloud|^(onlineCovers|showUninstalled|groupCopies)$/.test(k);
 async function setOpt(k) { await work(api('/api/options', { [k]: !P.data.options[k] }), null, null, !optChangesLibrary(k)); }
 // Settings › Systems: newer versions of the emulators the app installed. Downloaded ones update by themselves when nothing
 // is running; ones with an installer wait here, since their installers may ask Windows for permission.

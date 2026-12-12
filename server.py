@@ -5182,6 +5182,63 @@ def scan(only_if_never=False):
             SCAN_PROG.update(active=False, phase="")
 
 
+def copy_key(title):
+    """A title as the same game owned on two stores is matched by: no case, punctuation, trademark signs or spaces (letters
+    of any script stay: "Метро" isn't "Сталкер")."""
+    return re.sub(r"[\W_]", "", re.sub(r"[™®©]", "", title.lower()))
+
+
+COPY_FIELDS = ("favorite", "hidden", "collections", "cover", "hero", "logo")  # what a game's overrides keep for all its copies
+
+
+def group_copies(games, cfg):
+    """A PC game owned on several stores shows once: one entry with copies [{id, source, installed}]. Copies have the same
+    copy_key title and each a different source; emulated and cloud games are never grouped, nor one the user renamed, nor
+    a title two entries of one source share (Prey 2006 and 2017): a game merged by mistake is hidden, a duplicate only shown
+    twice. The entry shown is the copy chosen in "Play from", else the installed one (of several, the last played), else the
+    one with the most play time (a tie: the first found). It carries the sum of the play time and the latest last-played.
+    Favourite, hidden, collections and custom art are kept against the shown copy: when another copy becomes the shown one
+    they move across here, so writing to the shown copy's id is always the whole game's."""
+    if not cfg.get("groupCopies", True):
+        return
+    with OVERRIDES_LOCK:
+        overrides, changed, same = load("overrides.json", {}), False, {}
+        for g in games.values():
+            if g.get("source") not in ("Emulators", "Cloud") and not g.get("isFolder") and not (overrides.get(g["id"]) or {}).get("title"):
+                same.setdefault(copy_key(g["title"]), []).append(g)
+        for key, found in same.items():
+            if not key or len(found) < 2 or len({c.get("source") for c in found}) < len(found):
+                continue
+            pick, installed = (overrides.get("group:" + key) or {}).get("playFrom"), [c for c in found if c["installed"]]
+            shown = next((c for c in found if c["id"] == pick), None) or (
+                max(installed, key=lambda c: c["lastPlayed"]) if installed else max(found, key=lambda c: c["minutes"]))
+            mine = overrides.get(shown["id"]) or {}
+            for c in found:
+                theirs = overrides.get(c["id"]) or {}
+                for f in [f for f in COPY_FIELDS if c is not shown and f in theirs]:
+                    if f == "collections":
+                        mine[f] = mine.get(f, []) + [n for n in theirs[f] if n not in mine.get(f, [])]
+                    elif f in mine and f in ("cover", "hero", "logo"):
+                        continue  # the shown copy has art of its own: the other's stays with it
+                    else:
+                        mine[f] = theirs[f]
+                        if f == "cover" and "coverStill" in theirs:
+                            mine["coverStill"] = theirs.pop("coverStill")
+                    theirs.pop(f)
+                    changed = True
+                if c is not shown and not theirs:
+                    overrides.pop(c["id"], None)
+            if mine:
+                overrides[shown["id"]] = mine
+            shown["copies"] = [{"id": c["id"], "source": c.get("source"), "installed": c["installed"]} for c in found]
+            shown["minutes"], shown["lastPlayed"] = sum(c["minutes"] for c in found), max(c["lastPlayed"] for c in found)
+            for c in found:
+                if c is not shown:
+                    del games[c["id"]]
+        if changed:
+            store("overrides.json", overrides)
+
+
 def scan_all():
     cfg, accounts, gen = config(), load("accounts.json", {}), PROFILE["gen"]
     if setup_pending():  # no online cover lookups before setup is done: finishing it scans again (see /api/profile)
@@ -5264,6 +5321,17 @@ def scan_all():
         for g in remote:
             g["cover"] = art.get(g["appid"]) or g["cover"]
 
+    log, sessions, fixed = load("playlog.json", {}), load("sessions.json", []), False
+    for g in games.values():
+        p = log.get(g["id"])
+        if p:
+            if "seconds" not in p:  # a log from before 1.2.7: counted again from its sessions, once
+                p["minutes"], fixed = played_seconds(p, g["id"], sessions) // 60, True
+            g["lastPlayed"] = max(g["lastPlayed"], p.get("lastPlayed", 0))
+            g["minutes"] = max(g["minutes"], p.get("minutes", 0))
+    if fixed:
+        store("playlog.json", log)
+    group_copies(games, cfg)
     for game_id, o in load("overrides.json", {}).items():  # artwork the user picked
         g, f = games.get(game_id), o.get("cover") and os.path.join(ART_DIR, o["cover"])
         if g and f and os.path.isfile(f):
@@ -5306,16 +5374,6 @@ def scan_all():
             g["cover"] = libretro_cover(g) or g["fallbackCover"]
             scan_step()
 
-    log, sessions, fixed = load("playlog.json", {}), load("sessions.json", []), False
-    for g in games.values():
-        p = log.get(g["id"])
-        if p:
-            if "seconds" not in p:  # a log from before 1.2.7: counted again from its sessions, once
-                p["minutes"], fixed = played_seconds(p, g["id"], sessions) // 60, True
-            g["lastPlayed"] = max(g["lastPlayed"], p.get("lastPlayed", 0))
-            g["minutes"] = max(g["minutes"], p.get("minutes", 0))
-    if fixed:
-        store("playlog.json", log)
     # A game found by a launcher (EA app, Ubisoft, Battle.net) and again in a games folder added by hand is the same
     # game: keep the launcher's entry (it starts through the launcher) with the better playtime of the two.
     folders = {os.path.normcase(os.path.normpath(g["folder"])): g for g in games.values() if g.get("folder")}
@@ -5325,22 +5383,6 @@ def scan_all():
         if owner:
             owner["minutes"], owner["lastPlayed"] = max(owner["minutes"], g["minutes"]), max(owner["lastPlayed"], g["lastPlayed"])
             del games[game_id]
-    # A PC game owned twice (on two stores, or two Steam versions of it) shows once: the installed copy, else the one
-    # played most, else the latest played, else Steam's; it keeps the better playtime and last-played of the copies.
-    copies = {}
-    for g in games.values():
-        if g.get("source") != "Emulators":
-            key = re.sub(r"[\W_]", "", re.sub(r"[™®©]", "", g["title"].lower()))  # letters of any script: "Метро" isn't "Сталкер"
-            if key:
-                copies.setdefault(key, []).append(g)
-    for same in copies.values():
-        if len(same) > 1:
-            keep = max(same, key=lambda c: (c["installed"], c["minutes"], c["lastPlayed"], c.get("source") == "Steam"))
-            for c in same:
-                # two installed games from the same place are two games that share a name (Prey 2006 and 2017)
-                if c is not keep and not (c["installed"] and keep["installed"] and c.get("source") == keep.get("source")):
-                    keep["minutes"], keep["lastPlayed"] = max(keep["minutes"], c["minutes"]), max(keep["lastPlayed"], c["lastPlayed"])
-                    del games[c["id"]]
     for g in games.values():
         if g.get("renameTo"):
             g["title"], g["renamed"] = g.pop("renameTo"), True
@@ -5446,9 +5488,10 @@ def tidy_genres(raw):
 
 
 def public_games():
-    cfg, info = config(), load("info-cache.json", {})
+    cfg, info, modes = config(), load("info-cache.json", {}), load(GAME_DISPLAY, {})
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
+             "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -9042,25 +9085,42 @@ def game_display_save(game_id, w, h, hz):
     store(GAME_DISPLAY, modes)
 
 
+DISPLAY_NOTE = [""]  # a line for the page when a game's display mode wasn't used: the launch reply carries it
+
+
 def game_display_start(game_id):
+    """Switches to the game's own mode just before it starts. What to go back to is saved first, so a crash mid-game can't
+    leave the desktop in the game's mode (game_display_end puts it back, also at start-up). A mode the screen no longer
+    offers, or one Windows won't set, is skipped: the game starts in the current mode and DISPLAY_NOTE says so."""
+    DISPLAY_NOTE[0] = ""
     want = load(GAME_DISPLAY, {}).get(game_id)
     if not want:
         return game_display_end()
+    leftover = load(DISPLAY_BEFORE, None)
     try:
+        view = display_view()
+        if not view or not any(m["w"] == want["w"] and m["h"] == want["h"] and want["hz"] in m["hz"] for m in view["modes"]):
+            DISPLAY_NOTE[0] = f"This screen no longer offers {want['w']} × {want['h']} at {want['hz']} Hz, so the game starts in the current display mode"
+            return
+        if view["current"] == want:
+            return
         display_keep()  # a change waiting to be kept in Quick Access would otherwise undo itself mid-game
-        before = load(DISPLAY_BEFORE, None) or display_current()
+        store(DISPLAY_BEFORE, leftover or view["current"])
         display_apply(want["w"], want["h"], want["hz"])
-        store(DISPLAY_BEFORE, before)
-    except Exception:  # a screen that no longer offers it: the game still starts
+    except Exception:
         log_error()
+        if not leftover:
+            store(DISPLAY_BEFORE, None)  # nothing changed: nothing to put back
+        DISPLAY_NOTE[0] = "Couldn't change the display mode, so the game starts in the current one"
 
 
 def game_display_end():
+    """Puts the display back as it was before a game's own mode, if one is waiting to be put back."""
     before = load(DISPLAY_BEFORE, None)
     if before:
-        store(DISPLAY_BEFORE, None)
         try:
             display_apply(before["w"], before["h"], before["hz"])
+            store(DISPLAY_BEFORE, None)  # (kept if Windows wouldn't: the next game's end or the next start-up tries again)
         except Exception:
             log_error()
 
@@ -9863,10 +9923,10 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
-RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs") + tuple(p + "Local" for p in SERVICE_SCANS))
+RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
 SERVICE_APPS = {
     "amazon": [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "App", "Amazon Games.exe")],
     "xbox": [],  # a Store app with no program to point at: seen by its games folders (service_app)
@@ -12969,7 +13029,18 @@ class Handler(SimpleHTTPRequestHandler):
                 if not g:
                     raise ValueError("Game not found")
                 result = launch(g)
-                return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking"})
+                note, DISPLAY_NOTE[0] = DISPLAY_NOTE[0], ""
+                return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})
+            if path == "/api/game/playfrom":  # {id, copy}: which store's copy of a game owned on several is played and installed
+                g = STATE["byId"].get(body.get("id"))
+                if not g or body.get("copy") not in [c["id"] for c in g.get("copies", [])]:
+                    raise ValueError("Game not found")
+                with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
+                    overrides = load("overrides.json", {})
+                    overrides["group:" + copy_key(g["title"])] = {"playFrom": body["copy"]}  # (kept by title: it outlives a change of the shown copy)
+                    store("overrides.json", overrides)
+                scan()
+                return self.reply({"ok": True})
             if path == "/api/game/app-location":
                 return self.reply(change_app_location(body.get("id"), bool(body.get("reset")), body))
             if path == "/api/ports/updates":  # {id, repo}: a PC game added by hand updates from its GitHub project (no repo: stops)
@@ -14007,6 +14078,7 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
+        threading.Thread(target=lambda: (time.sleep(15), open_session() or game_display_end()), daemon=True).start()  # a game's display mode left by a crash
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)
             os.remove(os.path.join(DATA, "egg.json"))
