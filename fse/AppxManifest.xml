@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ultra Front End as a home app for Windows' full-screen gaming mode. Experimental, and not supported by Microsoft: see
+  wiki/Full-screen-mode.md. Settings › General › Windows full-screen mode home app copies this folder into the app's data
+  folder and registers it for the current Windows account (Add-AppxPackage -Register), which needs Developer Mode on.
+  The package holds only UltraFrontEndHome.exe (fse/stub.py), which starts the installed UltraFrontEnd.exe and exits.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap4="http://schemas.microsoft.com/appx/manifest/uap/windows10/4"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap4 uap10 desktop6 rescap">
+
+  <Identity Name="UltraFrontEnd.HomeApp" Publisher="CN=ImSammyTTV" Version="1.0.0.0" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Ultra Front End</DisplayName>
+    <PublisherDisplayName>ImSammyTTV</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <!-- Whatever runs from this package writes to the real AppData and HKEY_CURRENT_USER, so Ultra Front End finds and
+         keeps its settings in the same places however it was started. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <!-- An ordinary desktop program at the person's own (medium) rights, not in an app container. -->
+    <Application Id="App" Executable="UltraFrontEndHome.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="Ultra Front End" Description="Opens Ultra Front End"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- The extension Windows' full-screen mode looks for to list a home app under "Choose home app". -->
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="windows.gamingApp" Id="App" DisplayName="Ultra Front End" Description="Ultra Front End as the home app" />
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <!-- Granted by CustomCapability.SCCD beside this file, written from Microsoft's documentation of SCCD files (the
+         Hardware Support App steps on learn.microsoft.com). It is NOT signed by Microsoft: its Catalog is the placeholder
+         that documentation gives for trying an app in Developer Mode, so Windows accepts it only while Developer Mode is
+         on. Working without Developer Mode would need one signed by Microsoft, which Ultra Front End doesn't have. -->
+    <uap4:CustomCapability Name="Microsoft.appCategory.gamingHome_8wekyb3d8bbwe" />
+  </Capabilities>
+</Package>
