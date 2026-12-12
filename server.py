@@ -6527,6 +6527,225 @@ def sync_keep_on_screen():
         keep_on_screen(config().get("keepOnScreen", True))
 
 
+# ---------- Windows full-screen mode home app (experimental) ----------
+# Settings › General › Windows full-screen mode home app. On PCs where Windows' full-screen gaming mode has "Choose home
+# app", a small package can make Ultra Front End one of the choices: fse/ holds its manifest, its capability file and
+# UltraFrontEndHome.exe (fse/stub.py), which starts this app and exits. Microsoft doesn't support this: the capability file
+# isn't signed by Microsoft, so Windows accepts the package only in Developer Mode. This code never turns Developer Mode
+# on, never asks for administrator rights and never touches a certificate. Reading the page changes nothing; the package
+# is added or removed for this Windows account only when the person presses Add or Remove, and nothing is retried. Each
+# PowerShell command is fixed text: the one path or package name it needs goes in an environment variable, as data.
+HOME_APP_NAME = "UltraFrontEnd.HomeApp"  # the package's identity name (fse/AppxManifest.xml)
+HOME_APP_KEY = r"Software\Ultra Front End\Home app"  # Path: the UltraFrontEnd.exe the stub starts; Folder: HOME_APP_DIR (fse/stub.py, setup_ui.py)
+HOME_APP_DIR = os.path.join(DATA, "windows-home-app")  # the package's files, registered where they are
+HOME_APP_SOURCE = os.path.join(BUNDLE, "fse")  # where they come from: inside the built exe (Game Frontend.spec)
+HOME_APP_FILES = ("AppxManifest.xml", "CustomCapability.SCCD", "UltraFrontEndHome.exe",
+                  os.path.join("Assets", "StoreLogo.png"), os.path.join("Assets", "Square44x44Logo.png"), os.path.join("Assets", "Square150x150Logo.png"))
+HOME_APP_BUILD = 26100  # Windows 11 24H2, the first with the full-screen mode
+POWERSHELL = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+HOME_APP_PS = {
+    "query": "Get-AppxPackage -Name 'UltraFrontEnd.HomeApp' | Select-Object -First 1 PackageFullName, PackageFamilyName, InstallLocation | ConvertTo-Json -Compress",
+    "add": "Add-AppxPackage -Register -Path $env:UFE_HOME_APP_ARG",  # the copied AppxManifest.xml
+    "remove": "Remove-AppxPackage -Package $env:UFE_HOME_APP_ARG",  # the full name Get-AppxPackage gave for HOME_APP_NAME
+}
+HOME_APP_LOCK = threading.Lock()  # one Add or Remove at a time
+
+
+def home_app_command(action):
+    """The command line for one of HOME_APP_PS: always the same text for the same action. Windows' message comes back as
+    plain text on the error output (the try/catch), with no progress records mixed in."""
+    script = ("$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+              f"try {{ {HOME_APP_PS[action]} }} catch {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}")
+    return [POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()]
+
+
+def home_app_ps(action, arg=None):
+    """One of HOME_APP_PS, hidden, with arg handed over as data. Returns (exit code, output, Windows' message)."""
+    env = {k: v for k, v in os.environ.items() if k.upper() != "UFE_HOME_APP_ARG"}
+    if arg is not None:
+        env["UFE_HOME_APP_ARG"] = arg
+    try:
+        r = subprocess.run(home_app_command(action), capture_output=True, timeout=300, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return -1, "", T("Windows didn't answer within 5 minutes")
+    text = lambda b: re.sub(r"#< CLIXML\s*<Objs.*?</Objs>", "", (b or b"").decode("utf-8", "replace"), flags=re.S).strip()
+    return r.returncode, text(r.stdout), text(r.stderr)
+
+
+def windows_build():
+    try:
+        return sys.getwindowsversion().build
+    except AttributeError:
+        return 0
+
+
+def developer_mode():
+    """Windows' Developer Mode switch (Settings › System › For developers), read only."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            return winreg.QueryValueEx(k, "AllowDevelopmentWithoutDevLicense")[0] == 1
+    except OSError:
+        return False
+
+
+def gaming_home_setting():
+    """What Windows keeps for this account's full-screen mode home app (GamingHomeApp, the name of the setting PC makers
+    set it with), or None when there's none: a sign the full-screen mode is on this PC, not proof."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\GamingConfiguration") as k:
+            value = winreg.QueryValueEx(k, "GamingHomeApp")[0]
+        return value if isinstance(value, str) else None
+    except OSError:
+        return None
+
+
+def home_app_package():
+    """Our package as Windows has it registered for this account ({full, family, location}), or None. Raises ValueError
+    with Windows' message when PowerShell can't say."""
+    code, out, err = home_app_ps("query")
+    if code:
+        raise ValueError(T("Windows couldn't list its app packages: {error}", error=err or code))
+    try:
+        p = json.loads(out) if out else None
+    except ValueError:
+        p = None
+    full = str((p or {}).get("PackageFullName") or "")
+    if not re.fullmatch(re.escape(HOME_APP_NAME) + r"_[0-9A-Za-z._~-]+", full):
+        return None
+    return {"full": full, "family": str(p.get("PackageFamilyName") or ""), "location": str(p.get("InstallLocation") or "")}
+
+
+def running_in_home_app():
+    """Whether this process runs with the home app package's identity (started from the full-screen mode, through the
+    stub): removing the package then could close the app mid-way, so Remove waits for a start from the Start menu."""
+    import ctypes
+    try:
+        n = ctypes.c_uint32(0)
+        if ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) != 122:  # (15700: no package at all)
+            return False
+        buf = ctypes.create_unicode_buffer(n.value + 1)
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), buf) == 0 and buf.value.startswith(HOME_APP_NAME + "_")
+    except (AttributeError, OSError):
+        return False
+
+
+def home_app_exe():
+    """The UltraFrontEnd.exe the stub is to start: this copy, when it's the built app under that name (not a test copy)."""
+    exe = os.path.abspath(sys.executable)
+    if getattr(sys, "frozen", False) and "--port" not in sys.argv and os.path.basename(exe).lower() == "ultrafrontend.exe":
+        return exe
+    return None
+
+
+def home_app_noted():
+    """The Path and Folder values the app wrote when the home app was added ({} when there are none)."""
+    import winreg
+    out = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HOME_APP_KEY) as k:
+            for name in ("Path", "Folder"):
+                try:
+                    out[name.lower()] = str(winreg.QueryValueEx(k, name)[0])
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def home_app_note(exe):
+    """Writes where this app is (for the stub) and where the package's copy is (for Remove and the uninstaller)."""
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, HOME_APP_KEY) as k:
+        winreg.SetValueEx(k, "Path", 0, winreg.REG_SZ, exe)
+        winreg.SetValueEx(k, "Folder", 0, winreg.REG_SZ, HOME_APP_DIR)
+
+
+def home_app_forget():
+    """Takes away the values the stub reads (HOME_APP_KEY, and its parent when nothing else is in it)."""
+    import winreg
+    for key in (HOME_APP_KEY, os.path.dirname(HOME_APP_KEY)):
+        try:
+            if key != HOME_APP_KEY:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                    if winreg.QueryInfoKey(k)[:2] != (0, 0):  # (subkeys, values: anything else in it, and it stays)
+                        continue
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+        except OSError:
+            pass
+
+
+def home_app_view():
+    """The page's checklist, read from Windows without changing anything."""
+    build, dev, files = windows_build(), developer_mode(), all(os.path.isfile(os.path.join(HOME_APP_SOURCE, f)) for f in HOME_APP_FILES)
+    setting = gaming_home_setting()
+    error, pkg = "", None
+    try:
+        pkg = home_app_package()
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        error = str(e)
+    noted, exe = home_app_noted(), home_app_exe()
+    blockers = [why for bad, why in (
+        (build < HOME_APP_BUILD, T("Windows 11 24H2 (build 26100) or newer is needed")),
+        (not dev, T("Developer Mode is off")),
+        (not files, T("This copy of Ultra Front End doesn't include the home app files (they come with the installed app)")),
+        (not exe, T("Only the installed Ultra Front End (UltraFrontEnd.exe) can be added")),
+        (bool(error), T("Windows couldn't say whether the home app is added")),
+    ) if bad]
+    return {"build": build, "buildOk": build >= HOME_APP_BUILD, "devMode": dev, "settingSeen": setting is not None,
+            "chosen": bool(pkg and pkg["family"] and (setting or "").startswith(pkg["family"] + "!")),
+            "registered": bool(pkg), "leftovers": bool(noted or os.path.isdir(HOME_APP_DIR)), "inside": running_in_home_app(),
+            "elsewhere": bool(pkg and exe and noted.get("path") and os.path.normcase(noted["path"]) != os.path.normcase(exe)),
+            "ready": not pkg and not blockers, "blockers": [] if pkg else blockers, "error": error}
+
+
+def home_app_install():
+    """Add: notes this exe for the stub, copies the package files into HOME_APP_DIR and registers them for this Windows
+    account (no administrator rights; Windows refuses it without Developer Mode). Undone again when Windows says no."""
+    with HOME_APP_LOCK:
+        view = home_app_view()
+        if not view["ready"]:
+            raise ValueError(view["blockers"][0] if view["blockers"] else T("The home app is added already"))
+        if os.path.isdir(HOME_APP_DIR):  # (an earlier copy, not registered: the checklist says so)
+            shutil.rmtree(HOME_APP_DIR)
+        for f in HOME_APP_FILES:
+            os.makedirs(os.path.dirname(os.path.join(HOME_APP_DIR, f)), exist_ok=True)
+            shutil.copyfile(os.path.join(HOME_APP_SOURCE, f), os.path.join(HOME_APP_DIR, f))
+        home_app_note(home_app_exe())
+        code, _out, err = home_app_ps("add", os.path.join(HOME_APP_DIR, "AppxManifest.xml"))
+        if code:
+            try:
+                still = home_app_package()
+            except (ValueError, OSError, subprocess.SubprocessError):
+                still = True  # (can't tell: the files stay, so a package that did get registered keeps working)
+            if not still:
+                shutil.rmtree(HOME_APP_DIR, ignore_errors=True)
+                home_app_forget()
+            raise ValueError(T("Windows didn't add the home app. It said: {error}", error=err) if err
+                             else T("Windows didn't add the home app (PowerShell ended with code {code})", code=code))
+    return home_app_view()
+
+
+def home_app_remove():
+    """Remove: unregisters our package (by the full name Windows gives for HOME_APP_NAME, nothing else), then deletes the
+    copied files and the values the stub reads."""
+    with HOME_APP_LOCK:
+        if running_in_home_app():
+            raise ValueError(T("Ultra Front End was started by the full-screen mode, so removing the home app now would close it. Open Ultra Front End from the Start menu or desktop and remove it there"))
+        pkg = home_app_package()
+        if pkg:
+            code, _out, err = home_app_ps("remove", pkg["full"])
+            if code:
+                raise ValueError(T("Windows didn't remove the home app. It said: {error}", error=err) if err
+                                 else T("Windows didn't remove the home app (PowerShell ended with code {code})", code=code))
+        shutil.rmtree(HOME_APP_DIR, ignore_errors=True)
+        home_app_forget()
+    return home_app_view()
+
+
 # ---------- emulators in borderless fullscreen ----------
 # A game in exclusive fullscreen minimizes as the in-game menu takes the focus (the game pauses while the menu opens).
 # Just before an emulator starts (its settings file closed), a setting that allows exclusive fullscreen is switched to
@@ -13319,6 +13538,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(save_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
         if path == "/api/saves/settings":
             return self.reply(save_settings_view())
+        if path == "/api/homeapp":  # Settings › General › Windows full-screen mode home app: the checklist (reads only)
+            return self.reply(home_app_view())
         if path == "/api/discover":
             return self.reply(discover())
         if path == "/api/calendar":
@@ -13838,6 +14059,16 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(T("Choose 3, 5 or 10"))
                 return self.reply(save_set(on=body["on"] if isinstance(body.get("on"), bool) else None, keep=keep,
                                            find=body["find"] if isinstance(body.get("find"), bool) else None))
+            if path == "/api/homeapp":  # the home app page's buttons: Windows' own settings pages, or Add / Remove when pressed
+                act = body.get("action")
+                if act in ("devsettings", "fullscreen"):
+                    open_target({"devsettings": "ms-settings:developers", "fullscreen": "ms-settings:gaming-fullscreen"}[act])
+                    return self.reply({"ok": True})
+                if act == "install":
+                    return self.reply(home_app_install())
+                if act == "remove":
+                    return self.reply(home_app_remove())
+                raise ValueError(T("Unknown action"))
             if path == "/api/saves/open":  # the save backups folder in File Explorer (made if missing)
                 os.makedirs(save_root(), exist_ok=True)
                 open_target(save_root())

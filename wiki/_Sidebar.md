@@ -9,4 +9,5 @@
 - [Updates](Updates.md)
 - [Add-ons](Add-ons.md)
 - [Settings](Settings.md)
+- [Full-screen mode home app](Full-screen-mode.md)
 - [Troubleshooting](Troubleshooting.md)

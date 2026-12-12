@@ -3631,7 +3631,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts', homeapp: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -3779,6 +3779,7 @@ function panelItems() {
     ...backupRows(),
   ];
   if (P.view === 'saves') return saveRows();
+  if (P.view === 'homeapp') return homeAppRows();
   if (!API) return [{ kind: 'note', label: T('Start the frontend with "Start Frontend.bat" to add libraries and accounts. Opened as a plain file it can only show the demo games.') }];
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const acc = d.accounts;
@@ -4111,8 +4112,76 @@ function panelItems() {
     { kind: 'row', label: T('Rescan everything'), sub: T('Look for new games in every library and account'), act: () => work(api('/api/rescan', {}), T('Library updated')) },
     ...saveSettingRows(),
     ...(d.extras?.presentmon?.available || d.extras?.recorder?.available ? [{ kind: 'head', label: T('Extras') }, ...recorderRows(d), ...extraRows(d)] : []),
+    { kind: 'head', label: T('Experimental') },
+    { kind: 'row', key: 'homeapp', ic: icon('wide'), label: T('Windows full-screen mode home app'), value: HA.s?.registered ? T('Added') : '',
+      sub: T('Offer Ultra Front End as the home app of Windows’ full-screen gaming mode. Not supported by Microsoft; needs Developer Mode'), act: () => { HA.s = null; HA.error = ''; setView('homeapp'); } },
     ...d.errors.map(e => ({ kind: 'note', warn: true, label: e })),
   ];
+}
+// ---------- Settings › General › Windows full-screen mode home app (experimental) ----------
+// What the helper reads from Windows (server.py home_app_view: reading changes nothing), and Add / Remove, each pressed
+// twice. Developer Mode is only ever turned on by the person, in Windows' own settings. A failure shows Windows' message.
+const HA = { s: null, loading: false, busy: '', error: '' };
+function homeAppLoad() {
+  if (HA.loading) return;
+  HA.loading = true;
+  api('/api/homeapp').then(s => { HA.s = s; }, e => { HA.error = e.message; })
+    .finally(() => { HA.loading = false; if (P.open && P.view === 'homeapp') renderPanel(); });
+}
+async function homeAppDo(action) {
+  HA.busy = action; HA.error = ''; P.confirm = null; renderPanel();
+  try {
+    HA.s = await api('/api/homeapp', { action });
+    if (action === 'install') P.focusKey = 'ha-fs';  // the next step: choosing it in Windows' settings
+    toast(action === 'install' ? T('Added. Now open full-screen settings and choose Ultra Front End under “Choose home app”') : T('The home app is removed'), 6000);
+  } catch (e) { HA.error = e.message; }
+  finally { HA.busy = ''; if (P.open && P.view === 'homeapp') renderPanel(); }
+}
+function homeAppRows() {
+  const back = { kind: 'row', key: 'ha-back', ic: icon('back'), label: T('Back'), act: () => setView(subReturn()) };
+  const about = [
+    { kind: 'note', warn: true, label: T('Experimental, and not supported by Microsoft. It works only on PCs where Windows offers its full-screen gaming mode with a “Choose home app” setting, and a Windows update can stop it working at any time.') },
+    { kind: 'note', label: T('It needs Developer Mode, a Windows security setting: with it on, any app package can be installed on this PC without the Microsoft Store’s checks. Windows needs it on to add the home app, and may stop opening the home app if it’s turned off again. Ultra Front End never turns it on for you, and needs no administrator rights for this.') },
+  ];
+  if (!API) return [...about, back];
+  const s = HA.s;
+  if (!s) {
+    if (!HA.error) homeAppLoad();
+    return [...about, HA.error ? { kind: 'note', warn: true, label: HA.error } : { kind: 'note', label: T('Checking…') }, back];
+  }
+  const yes = ok => ok ? '✓' : '✗', busy = HA.busy;
+  const rows = [...about,
+    { kind: 'head', label: T('Checklist') },
+    { kind: 'info', label: T('Windows build {build}', { build: s.build }), value: yes(s.buildOk), sub: s.buildOk ? T('Windows 11 24H2 (build 26100) or newer') : T('Needs Windows 11 24H2 (build 26100) or newer') },
+    { kind: 'info', label: T('Developer Mode'), value: s.devMode ? T('On') : T('Off'), sub: s.devMode ? T('Turned on in Windows’ settings') : T('Turn it on yourself in Windows’ settings, below, if you accept what it allows') },
+    { kind: 'info', label: T('Full-screen mode’s home app setting'), value: s.settingSeen ? T('Seems available') : T('Not seen'),
+      sub: s.chosen ? T('Ultra Front End is the chosen home app') : s.settingSeen ? T('Windows keeps a home app choice for your account. Open full-screen settings to be sure “Choose home app” is there') : T('No home app choice found for your account. Windows may not offer the full-screen mode on this PC: open full-screen settings to check') },
+    { kind: 'info', label: T('Ultra Front End home app'), value: s.registered ? T('Added') : T('Not added'), sub: s.registered ? T('Added for your Windows account') : T('Nothing is installed until you press Add') },
+    { kind: 'head', label: T('Windows settings') },
+    { kind: 'row', key: 'ha-dev', ic: icon('settings'), label: T('Open Windows developer settings'), sub: T('Where you can turn Developer Mode on or off yourself. Come back and choose Check again after'),
+      act: () => api('/api/homeapp', { action: 'devsettings' }).then(() => toast(T('Opened Windows settings')), e => toast(e.message)) },
+    { kind: 'row', key: 'ha-fs', ic: icon('wide'), label: T('Open full-screen settings'), sub: s.registered ? T('Choose Ultra Front End under “Choose home app”') : T('Windows’ full-screen gaming mode page, to see whether it offers “Choose home app”'),
+      act: () => api('/api/homeapp', { action: 'fullscreen' }).then(() => toast(T('Opened Windows settings')), e => toast(e.message)) },
+    { kind: 'row', key: 'ha-check', ic: icon('bolt'), label: T('Check again'), sub: T('Reads the checklist from Windows again'), act: () => { HA.s = null; HA.error = ''; renderPanel(); } },
+    { kind: 'head', label: T('Home app') },
+    ...(HA.error || s.error ? [{ kind: 'note', warn: true, label: HA.error || s.error }] : []),  // (Windows' own words, beside the button)
+  ];
+  if (!s.registered) {
+    const sure = P.confirm === 'ha-add';
+    rows.push({ kind: 'row', key: 'ha-add', ic: icon('wide'), primary: s.ready && !busy, warn: sure, label: busy === 'install' ? T('Adding…') : T('Add Ultra Front End as a home app'),
+      value: s.ready ? '' : T('Not ready'), sub: !s.ready ? s.blockers.join('. ') : sure ? T('Press {button} again to add it', { button: btn('a', 1) }) : T('Registers a small app package for your Windows account. It only opens Ultra Front End'),
+      act: () => busy ? null : !s.ready ? toast(s.blockers[0] || T('Not ready'), 4000) : sure ? homeAppDo('install') : (P.confirm = 'ha-add', renderPanel()) });
+  }
+  if (s.registered || s.leftovers) {
+    const sure = P.confirm === 'ha-rm';
+    rows.push({ kind: 'row', key: 'ha-rm', warn: sure, label: busy === 'remove' ? T('Removing…') : T('Remove the home app'),
+      sub: s.inside ? T('Ultra Front End was started by the full-screen mode, so removing the home app now would close it. Open Ultra Front End from the Start menu or desktop and remove it there')
+        : sure ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Removes the package from Windows and deletes its files. Developer Mode stays as you set it'),
+      act: () => busy ? null : s.inside ? toast(T('Open Ultra Front End from the Start menu or desktop to remove it'), 4000) : sure ? homeAppDo('remove') : (P.confirm = 'ha-rm', renderPanel()) });
+  }
+  if (s.elsewhere) rows.push({ kind: 'note', label: T('The home app opens another copy of Ultra Front End. Remove it and add it again from this one to change that.') });
+  rows.push(back);
+  return rows;
 }
 const val = id => $(`#panel input[data-id="${id}"]`)?.value || '';
 // ---------- extras: optional tools that install through the emulator queue (Settings › General and the setup guide) ----------
@@ -4815,7 +4884,7 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), timezone: T('Time zone'), scores: T('Review scores'), system: P.system, 'add-system': T('Add a system'), homeapp: T('Windows full-screen mode home app'),
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
