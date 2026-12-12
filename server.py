@@ -6006,7 +6006,7 @@ def add_capture(entry):
 def take_capture(mode):
     """The frontend's own screenshots and video, kept in data/captures. Nothing here touches Still or any other capture tool."""
     session = open_session()
-    if not session:
+    if not session or profile_locked() and not (mode == "record" and RECORD["proc"]):  # (none for a locked profile; a recording can always be stopped)
         return
     if not (mode == "record" and RECORD["proc"]) and not game_focused(session["game"]):
         return  # something else is in front (stopping a recording is always allowed)
@@ -7659,6 +7659,8 @@ def toggle_overlay():
         pad_emit("dismiss", "helper")
         threading.Timer(3, lambda: OVERLAY["proc"] is proc and overlay_open() and overlay_action("resume")).start()
         return
+    if profile_locked():  # no game's menu for a locked profile (it shows the game and its play time): the lock screen instead
+        return open_frontend()
     adopt_game()
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
@@ -8379,8 +8381,9 @@ def watch_controller():
 
 def adopt_game():
     """A library game filling the screen with no session open (started outside the frontend, or still running when the
-    helper restarted): its session starts now, so the Steam button and View + Start open the overlay over it."""
-    if open_session():
+    helper restarted): its session starts now, so the Steam button and View + Start open the overlay over it. Not into a
+    locked profile's play time."""
+    if open_session() or profile_locked():
         return None
     pid = fullscreen_process()
     game = next((g for g, (_, p) in list(RUN_NOW.items()) if pid and p == pid), None)
@@ -11092,6 +11095,7 @@ def profile(pid=None):
     pic = glob.glob(os.path.join(profile_folder(pid), "avatar.*"))
     p["picture"] = f"/api/avatar?id={pid}&v={int(os.path.getmtime(pic[0]))}" if pic else ""
     p["saves"] = os.path.join(profile_folder(pid), "saves") if pid else ""  # its own emulator saves (see profile_saves)
+    p["pin"] = has_pin(pid)  # (see pin_check)
     return p
 
 
@@ -13646,6 +13650,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/lang.js":
             return self.send_lang()
         LAST_PING[0] = time.time()
+        if path.startswith("/api/") and path not in LOCKED_GET and profile_locked():
+            return self.reply(locked_reply(), 423)
         if path == "/api/library":
             if not STATE["scanned"]:
                 scan(only_if_never=True)
@@ -13667,7 +13673,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"]})
+                               "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"], "locked": profile_locked()})
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
             return self.reply({**scan_progress(), "scanned": STATE["scanned"]})
         if path == "/api/profile":
@@ -13937,6 +13943,8 @@ class Handler(SimpleHTTPRequestHandler):
                     k in body and body[k] is not None and not isinstance(body[k], str) for k in TEXT_FIELDS) or ("pid" in body and not isinstance(body["pid"], int)):
                 raise ValueError(T("A field has the wrong type"))
             path = urllib.parse.urlparse(self.path).path
+            if path not in LOCKED_POST and profile_locked():
+                return self.reply(locked_reply(), 423)
             if path == "/api/spawn/done":
                 spawn_done(body.get("id"), int(body.get("pid") or 0), str(body.get("error") or "")[:300])
                 return self.reply({"ok": True})
@@ -14300,12 +14308,20 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/profiles/create":  # a new profile; "switch": and use it now
                 create_profile(str(body.get("name") or ""), bool(body.get("switch")))
                 return self.reply(profiles_view())
-            if path == "/api/profiles/switch":
-                switch_profile(body.get("id") or "")
+            if path == "/api/profiles/switch":  # "pin": needed for a profile that has one
+                switch_profile(body.get("id") or "", body.get("pin"))
                 return self.reply(profiles_view())
             if path == "/api/profiles/remove":
-                remove_profile(body.get("id") or "")
+                remove_profile(body.get("id") or "", body.get("pin"))
                 return self.reply(profiles_view())
+            if path == "/api/profiles/unlock":  # the lock screen: the profile in use's PIN
+                pin_unlock(body.get("pin"))
+                return self.reply({"ok": True})
+            if path == "/api/profiles/pin":  # Settings › Profile: {action: set|remove, old, new} for the profile in use
+                return self.reply(pin_set(body.get("action"), body.get("old"), body.get("new")))
+            if path == "/api/profiles/folder":  # the profile in use's folder in File Explorer (where its pin.json is)
+                open_target(profile_folder(PROFILE["id"]))
+                return self.reply({"ok": True})
             if path == "/api/backup":  # Settings › About: one zip of the settings into a folder the picker chose
                 folder = chosen_path(body, "path", "dir", T("Choose where to save the backup"))
                 if not folder:
@@ -14316,7 +14332,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if action == "status":
                     return self.reply(backup_status())
                 if action == "undo":
-                    return self.reply(restore_undo())
+                    return self.reply(restore_undo(body.get("pin")))
                 if action not in ("inspect", "restore"):
                     raise ValueError(T("Send an action"))
                 zipped = chosen_path(body, "path", "file", T("Choose a backup to restore"), [(T("Backups"), "*.zip")])
@@ -14324,7 +14340,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.reply({"cancelled": True})
                 if not zipped.lower().endswith(".zip"):
                     raise ValueError(T("Choose a backup file (.zip)"))
-                return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped))
+                return self.reply(backup_inspect(zipped) if action == "inspect" else restore_backup(zipped, body.get("pin")))
             if path == "/api/saves/folder":  # a PC game's save folder, from the page's picker; "reset": found by itself again
                 if body.get("reset"):
                     return self.reply(save_choose(body.get("id") or "", reset=True))
@@ -14642,7 +14658,8 @@ class Handler(SimpleHTTPRequestHandler):
         except (urllib.error.URLError, TimeoutError):
             return self.reply({"error": T("Couldn't reach the internet service. Check your internet connection and try again.")}, 400)
         except (ValueError, KeyError, OSError) as e:
-            return self.reply({"error": str(e), **({"noEmulator": True} if isinstance(e, NoEmulator) else {})}, 400)
+            return self.reply({"error": str(e), **({"noEmulator": True} if isinstance(e, NoEmulator) else {}),
+                               **({"pin": e.kind} if isinstance(e, PinError) else {})}, 400)
         except Exception as e:  # a bug rather than bad input
             log_error()
             return self.reply({"error": T("Something went wrong ({error})", error=f"{type(e).__name__}: {e}")}, 500)
@@ -14812,9 +14829,10 @@ PROFILE_LOCK = threading.RLock()  # one new profile, switch or removal at a time
 
 
 def profiles_view():
-    """Every profile, for the list at the top left: the first, then the others oldest first."""
-    return {"profiles": [{"id": pid, "name": p["name"], "avatar": p["avatar"], "picture": p["picture"], "active": pid == PROFILE["id"]}
-                         for pid, p in ((pid, profile(pid)) for pid in ["", *profile_ids()])]}
+    """Every profile, for the list at the top left: the first, then the others oldest first. Names and pictures only (and
+    whether each has a PIN, so the page asks for it): this list is shown on the lock screen too."""
+    return {"profiles": [{"id": pid, "name": p["name"], "avatar": p["avatar"], "picture": p["picture"], "active": pid == PROFILE["id"],
+                          "pin": p["pin"]} for pid, p in ((pid, profile(pid)) for pid in ["", *profile_ids()])]}
 
 
 def forget_profile():
@@ -14831,10 +14849,10 @@ def forget_profile():
         DETAIL_ART.pop(key, None)
 
 
-def switch_profile(pid):
+def switch_profile(pid, pin=None):
     """Use another profile. Not while a game, a recording, an Album export or an install is under way: they write to the
     profile they began in. Sign-ins being refreshed and changes to the profile's files finish first; then the library is
-    scanned for the new profile."""
+    scanned for the new profile. A profile with a PIN needs it here, every time (see pin_check)."""
     with PROFILE_LOCK:
         if pid and pid not in profile_ids():
             raise ValueError(T("There's no such profile"))
@@ -14843,10 +14861,13 @@ def switch_profile(pid):
         busy = busy_with()
         if busy and busy != "scan":  # (a scan under way is left to finish: what it finds isn't kept, see scan_all)
             raise ValueError(Tv(BUSY_FIRST[busy]))
+        pin_check(pid, pin)
         with GOG_LOCK, EPIC_LOCK, OVERRIDES_LOCK, SESSION_LOCK, PLAYLOG_LOCK:
             listed = load("profiles.json", {})
             store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "active": pid})
             PROFILE.update(id=pid, gen=PROFILE["gen"] + 1)
+            PIN_OPEN.clear()  # (the last one's PIN is asked again when it's next used)
+            PIN_OPEN.add(pid)
             forget_profile()
     threading.Thread(target=scan, args=[True], daemon=True).start()  # (unless a page asking for the library started it first)
 
@@ -14873,10 +14894,11 @@ def create_profile(name, switch=False):
     return pid
 
 
-def remove_profile(pid):
+def remove_profile(pid, pin=None):
     """Deletes one of the other profiles with its own files, artwork and emulator saves (saves/ in its folder): never the
     first (the data folder itself), nor the one in use. Only a listed id, whose folder really is the one inside profiles/
-    and holds no link to a folder somewhere else (a save folder linked to the first profile's, say), is deleted."""
+    and holds no link to a folder somewhere else (a save folder linked to the first profile's, say), is deleted. One with a
+    PIN needs it; its pin.json goes with the folder."""
     with PROFILE_LOCK:
         if not pid:
             raise ValueError(T("The first profile can't be removed"))
@@ -14884,6 +14906,7 @@ def remove_profile(pid):
             raise ValueError(T("There's no such profile"))
         if pid == PROFILE["id"]:
             raise ValueError(T("Switch to another profile first"))
+        pin_check(pid, pin)
         folder = profile_folder(pid)
         if os.path.normcase(os.path.realpath(folder)) != os.path.normcase(os.path.join(os.path.realpath(DATA), "profiles", pid)):
             raise ValueError(T("That profile's folder is a link to somewhere else, so it's left alone"))
@@ -14898,6 +14921,125 @@ def remove_profile(pid):
                 os.remove(f)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- profile PINs
+# A profile can have a PIN of 4 to 8 digits. pin.json in its folder (the data folder for the first profile) holds a salted
+# PBKDF2 hash of it, never the PIN, and is never put in a settings backup (BACKUP_MEMBER doesn't allow it). It keeps other
+# people in the house out of that profile from inside the app: nothing is encrypted, and anyone who can open the PC's files
+# can read the profile's files, or delete pin.json to take the PIN away. The helper checks every PIN itself: a profile with
+# one is switched to only with it, and when the one in use at the start has one, it is locked until the PIN is entered (every
+# route but LOCKED_GET and LOCKED_POST is refused). Which profiles were unlocked, and the wrong tries, are kept in memory only.
+PIN_FILE, PIN_ROUNDS = "pin.json", 200_000
+PIN_TRIES, PIN_WAIT, PIN_WAIT_MAX = 5, 30, 900  # after 5 wrong tries in a row each wrong one shuts tries for 30 s, doubling up to 15 min
+PIN_LOCK = threading.Lock()  # one PIN check at a time, so tries sent side by side are still counted one by one
+PIN_OPEN = set()  # profile ids unlocked in this run: only the one in use (emptied when another is put in use)
+PIN_FAILS = {}  # profile id -> [wrong tries in a row, no tries until this pin_now()]
+# All that answers while the profile in use is locked (Handler checks before any route): the page's own files and /api/lang.js
+# (answered before this check), the profile list with names and pictures, unlocking or choosing another profile, the
+# controller's presses and button map, the intro sound, and the plumbing of the helper's own programs (the window's game
+# starter, the in-game menu waiting to be shown, the install helper), which only ever carries work a refused route starts.
+LOCKED_GET = frozenset({"/api/ping", "/api/profiles", "/api/avatar", "/api/pad", "/api/spawn/next", "/api/overlay/wake", "/api/broker/next"})
+LOCKED_POST = frozenset({"/api/profiles/unlock", "/api/profiles/switch", "/api/padmap", "/api/introsound", "/api/spawn/done",
+                         "/api/broker/out", "/api/broker/done"})
+
+
+class PinError(ValueError):
+    """A PIN that is missing ("needed"), wrong ("wrong"), not to be tried yet ("wait") or can't be checked ("damaged")."""
+    def __init__(self, kind, text):
+        super().__init__(text)
+        self.kind = kind
+
+
+def pin_now():
+    return time.monotonic()
+
+
+def has_pin(pid):
+    return os.path.isfile(os.path.join(profile_folder(pid), PIN_FILE))
+
+
+def profile_locked():
+    """The profile in use has a PIN that hasn't been entered in this run."""
+    pid = PROFILE["id"]
+    return pid not in PIN_OPEN and has_pin(pid)
+
+
+def locked_reply():
+    return {"locked": True, "error": T("This profile is locked. Enter its PIN first")}
+
+
+def pin_ok(pin):
+    return isinstance(pin, str) and re.fullmatch(r"[0-9]{4,8}", pin) is not None
+
+
+def pin_hash(pin, salt, rounds=PIN_ROUNDS):
+    return hashlib.pbkdf2_hmac("sha256", pin.encode("ascii"), salt, rounds)
+
+
+def pin_check(pid, pin):
+    """Nothing when `pin` is pid's PIN or pid has none; PinError otherwise. The PIN is never kept, logged or put in a text."""
+    import hmac
+    if not has_pin(pid):
+        return
+    if not isinstance(pin, str) or not pin:
+        raise PinError("needed", T("Enter this profile's PIN"))
+    with PIN_LOCK:
+        fails = PIN_FAILS.setdefault(pid, [0, 0.0])
+        wait = fails[1] - pin_now()
+        if wait > 0:
+            raise PinError("wait", pin_wait_text(wait))
+        saved = load(PIN_FILE, None, profile_folder(pid))
+        try:
+            salt, want, rounds = bytes.fromhex(saved["salt"]), bytes.fromhex(saved["hash"]), saved["n"]
+            readable = len(salt) >= 16 and len(want) == 32 and type(rounds) is int and 100_000 <= rounds <= 10_000_000
+        except (TypeError, KeyError, ValueError):
+            readable = False
+        if not readable:  # (never taken as no PIN: the way out is deleting the file, see the note in Settings › Profile)
+            raise PinError("damaged", T("This profile's PIN file can't be read. Delete pin.json in its folder to remove the PIN"))
+        if pin_ok(pin) and hmac.compare_digest(pin_hash(pin, salt, rounds), want):
+            PIN_FAILS.pop(pid, None)
+            return
+        fails[0] += 1
+        if fails[0] >= PIN_TRIES:
+            fails[1] = pin_now() + min(PIN_WAIT_MAX, PIN_WAIT * 2 ** min(fails[0] - PIN_TRIES, 10))
+            raise PinError("wait", pin_wait_text(fails[1] - pin_now()))
+        raise PinError("wrong", T("Wrong PIN"))
+
+
+def pin_wait_text(seconds):
+    s = max(1, math.ceil(round(seconds, 3)))  # (rounded first: 900.0000001 seconds is still 15 minutes)
+    return Tn(s, "Too many wrong PINs. Try again in {n} second", "Too many wrong PINs. Try again in {n} seconds") if s < 120 \
+        else Tn(math.ceil(s / 60), "Too many wrong PINs. Try again in {n} minute", "Too many wrong PINs. Try again in {n} minutes")
+
+
+def pin_set(action, old=None, new=None):
+    """The profile in use's PIN: "set" (a first one, or a new one after the old), or "remove" (after the old one)."""
+    import secrets
+    with PROFILE_LOCK:
+        pid = PROFILE["id"]
+        if action == "set" and not pin_ok(new):
+            raise ValueError(T("A PIN is 4 to 8 digits"))
+        if action == "remove" and not has_pin(pid):
+            raise ValueError(T("This profile has no PIN"))
+        if action not in ("set", "remove"):
+            raise ValueError(T("Unknown action"))
+        pin_check(pid, old)
+        if action == "remove":
+            os.remove(os.path.join(profile_folder(pid), PIN_FILE))
+        else:
+            salt = secrets.token_bytes(16)
+            store(PIN_FILE, {"salt": salt.hex(), "hash": pin_hash(new, salt).hex(), "n": PIN_ROUNDS}, profile_folder(pid))
+            PIN_OPEN.add(pid)  # (set from inside the profile: it stays open)
+    return profile(pid)
+
+
+def pin_unlock(pin):
+    """The lock screen: the profile in use's PIN, which opens it for the rest of this run."""
+    with PROFILE_LOCK:
+        pid = PROFILE["id"]
+        pin_check(pid, pin)
+        PIN_OPEN.add(pid)
 
 
 # ---------------------------------------------------------------- PC game save backups
@@ -16273,20 +16415,25 @@ def backup_missing(cfg):
 
 
 def backup_adopt(pid):
-    """What a profile switch does after the files change: the profile in use, and nothing kept in memory from the last one."""
+    """What a profile switch does after the files change: the profile in use, and nothing kept in memory from the last one.
+    Another profile put in use this way is locked if it has a PIN (its PIN wasn't asked for)."""
+    if pid != PROFILE["id"]:
+        PIN_OPEN.clear()
     PROFILE.update(id=pid, gen=PROFILE["gen"] + 1)
     forget_profile()
     threading.Thread(target=scan, args=[True], daemon=True).start()
 
 
-def restore_backup(path):
-    """Replaces the settings with a backup's. Everything is checked first; what is replaced is kept for an undo."""
+def restore_backup(path, pin=None):
+    """Replaces the settings with a backup's. Everything is checked first; what is replaced is kept for an undo. The profile
+    in use's PIN first, when it has one."""
     busy = busy_with()
     if busy:
         raise ValueError(Tv(BUSY_FIRST[busy]))
     stage = backup_stage_folder()
     try:
         with PROFILE_LOCK:
+            pin_check(PROFILE["id"], pin)
             info = backup_read(path, stage)
             with backup_locks():
                 busy = busy_with()
@@ -16396,12 +16543,13 @@ def backup_undo_apply(folder):
             replace_retry(tmp, dest)
 
 
-def restore_undo():
-    """Brings back the settings from before the last restore."""
+def restore_undo(pin=None):
+    """Brings back the settings from before the last restore (the profile in use's PIN first, when it has one)."""
     busy = busy_with()
     if busy:
         raise ValueError(Tv(BUSY_FIRST[busy]))
     with PROFILE_LOCK, backup_locks():
+        pin_check(PROFILE["id"], pin)
         found = backup_undo_folders()
         if not found:
             raise ValueError(T("There's no restore to undo"))

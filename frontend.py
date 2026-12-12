@@ -362,6 +362,12 @@ def tray_icon():
             req = urllib.request.Request(URL + "/api/rescan", data=b"{}", headers={"Content-Type": "application/json", "X-Frontend": "1"})
             urllib.request.urlopen(req, timeout=120)
             icon.notify("The library was rescanned.", "Ultra Front End")
+        except urllib.error.HTTPError as e:  # 423: the profile in use is locked until its PIN is entered (the helper says so in its own words)
+            try:
+                said = json.loads(e.read() or b"{}").get("error") if e.code == 423 else ""
+            except ValueError:
+                said = ""
+            icon.notify(said or "The helper didn't answer.", "Ultra Front End")
         except OSError:
             icon.notify("The helper didn't answer.", "Ultra Front End")
 

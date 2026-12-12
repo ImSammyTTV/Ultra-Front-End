@@ -152,7 +152,8 @@ async function api(path, body) {
   try { r = await fetch(path, body === undefined ? { headers: { 'X-Lang': LANG } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1', 'X-Lang': LANG }, body: JSON.stringify(body) }); }  // (X-Lang: the helper words its own messages in it)
   catch { throw new Error(T('The frontend helper isn’t running. Close Ultra Front End and open it again.')); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || T('Something went wrong ({status})', { status: r.status })), { noEmulator: !!j.noEmulator });  // (the helper flags what the page acts on: its text is translated)
+  if (r.status === 423 && j.locked) lockScreen();  // the profile in use has a PIN that wasn't entered: the helper refuses its data
+  if (!r.ok) throw Object.assign(new Error(j.error || T('Something went wrong ({status})', { status: r.status })), { noEmulator: !!j.noEmulator, locked: !!j.locked });  // (the helper flags what the page acts on: its text is translated)
   return j;
 }
 // ---------- profile: name, icon, time zone ----------
@@ -206,14 +207,55 @@ async function openProfiles() {
   try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
   const face = p => `<span class="avatar">${avatarHTML(p)}</span>`, others = r.profiles.filter(p => p.id && !p.active);
   sysMenu(T('Profiles'), [
-    ...r.profiles.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => p.active || profileChange('/api/profiles/switch', { id: p.id }) })),
+    ...r.profiles.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => p.active || profileSwitch(p) })),
     { label: '', ic: icon('user'), run: () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX }) },
     ...(others.length ? [{ label: T('Remove a profile'), ic: icon('close'), warn: true, run: () => sysMenu(T('Remove which profile?'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => removeProfile(p) }))) }] : []),
   ], '', true);
 }
 async function profileChange(url, body) {
-  try { await api(url, body); } catch (e) { return toast(e.message); }
+  try { await api(url, body); } catch (e) { return toast(e.message, body.pin ? 4000 : 2200); }
   profileReload();
+}
+// A profile with a PIN is switched to with it (the helper checks it)
+function profileSwitch(p) {
+  if (!p.pin) return profileChange('/api/profiles/switch', { id: p.id });
+  askPin(T('PIN for {name}', { name: p.name || T('Player') }), pin => profileChange('/api/profiles/switch', { id: p.id, pin }));
+}
+// A PIN on the on-screen keyboard, shown as dots: done(pin) once it is 4 to 8 digits (after the keyboard has closed)
+function askPin(label, done) {
+  openSearch(null, pin => /^[0-9]{4,8}$/.test(pin) ? setTimeout(() => done(pin)) : toast(T('A PIN is 4 to 8 digits')), { id: 'pin-entry', label, max: 8, secret: true });
+}
+// ---------- the lock screen: the profile in use has a PIN that wasn't entered since the helper started ----------
+// The helper refuses that profile's data until then (423 {locked}), so nothing of it is here to show: only the backdrop and
+// the name at the top left, with this menu over them. The right PIN starts the page again; so does another profile.
+const LOCK = { on: false, list: [], me: {}, sub: false };
+async function lockScreen() {
+  if (LOCK.on) return;
+  if (LIB.length || PROFILE.id != null) return location.reload();  // locked while open (a restore chose a profile with a PIN): nothing of it stays
+  LOCK.on = true; document.body.classList.add('locked');
+  try { LOCK.list = (await api('/api/profiles')).profiles; } catch {}
+  LOCK.me = LOCK.list.find(p => p.active) || {};
+  Object.assign(PROFILE, { name: LOCK.me.name || '', avatar: LOCK.me.avatar || '', picture: LOCK.me.picture || '' }); renderProfile();
+  setInterval(() => { if (!SR.open && !Q.open && !INTRO.open) lockMenu(); }, 400);  // (back after the keyboard or a menu closes)
+}
+function lockMenu() {
+  const others = LOCK.list.filter(p => !p.active), face = p => `<span class="avatar">${avatarHTML(p)}</span>`;
+  sysMenu(LOCK.me.name || T('Player'), [
+    { label: T('Enter PIN'), ic: face(LOCK.me), run: () => askPin(T('PIN for {name}', { name: LOCK.me.name || T('Player') }), lockUnlock) },
+    ...(others.length ? [{ label: T('Choose another profile'), ic: icon('user'), run: () => { sysMenu(T('Profiles'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => profileSwitch(p) }))); LOCK.sub = true; } }] : []),
+  ], T('Locked with a PIN'));
+  LOCK.sub = false;
+}
+// While locked a press only moves in these menus (B goes back from the profile list); anything else brings the lock menu back
+function lockInput(action) {
+  if (!Q.open) return lockMenu();
+  if (action === 'up' || action === 'down') return quickMove(action === 'up' ? -1 : 1);
+  if (action === 'ok') return quickActivate();
+  if (action === 'back' && LOCK.sub) lockMenu();
+}
+async function lockUnlock(pin) {
+  try { await api('/api/profiles/unlock', { pin }); } catch (e) { return toast(e.message, 4000); }
+  location.reload();
 }
 // Another profile is in use: the page starts again. The last person's selected games and wishlist tab aren't kept for the
 // next one; sound, volume, size and hints stay with this screen.
@@ -228,12 +270,33 @@ function profileReload() {
   try { localStorage.removeItem('fe-wish'); } catch {}
   location.reload();
 }
-// Its emulator saves are in its folder and go with it: said before the choice that removes it
+// Its emulator saves are in its folder and go with it: said before the choice that removes it. One with a PIN needs it.
 function removeProfile(p) {
   const who = p.name || T('Player');
+  const remove = pin => api('/api/profiles/remove', { id: p.id, pin }).then(() => toast(T('Removed {name}', { name: who })), e => toast(e.message, 4000));
   sysMenu(T('Remove {name}?', { name: who }), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Remove profile'), ic: icon('close'), warn: true,
-    run: () => api('/api/profiles/remove', { id: p.id }).then(() => toast(T('Removed {name}', { name: who })), e => toast(e.message)) }],
+    run: () => p.pin ? askPin(T('PIN for {name}', { name: who }), remove) : remove() }],
     T('This also deletes {name}’s emulator saves and save states. It can’t be undone.', { name: who }));
+}
+// Settings › Profile › Profile PIN: set one (typed twice), change it or remove it (the current one first). The helper checks it.
+function pinNew(old) {
+  askPin(T('New PIN (4 to 8 digits)'), pin => askPin(T('The new PIN again'), again => again === pin
+    ? pinSave({ action: 'set', old, new: pin }, old ? T('PIN changed') : T('PIN set')) : toast(T('The two PINs weren’t the same, so nothing changed'), 4000)));
+}
+const pinChange = () => askPin(T('Your current PIN'), old => api('/api/profiles/unlock', { pin: old }).then(() => pinNew(old), e => toast(e.message, 4000)));
+const pinRemove = () => askPin(T('Your current PIN'), old => pinSave({ action: 'remove', old }, T('PIN removed')));
+async function pinSave(body, done) {
+  const r = await work(api('/api/profiles/pin', body), done, null, true);
+  if (r) PROFILE = r;
+}
+function pinRows(prof) {
+  return [
+    { kind: 'row', key: 'pin', label: T('Profile PIN'), value: onOff(prof.pin), act: prof.pin ? pinChange : () => pinNew(),
+      sub: prof.pin ? T('Asked for when someone switches to this profile or the app starts on it. Select to change it') : T('Ask for a PIN before this profile can be used') },
+    ...(prof.pin ? [{ kind: 'row', key: 'pin-off', label: T('Remove PIN'), act: pinRemove },
+      { kind: 'row', key: 'pin-folder', ic: icon('folder'), label: T('Open this profile’s folder'), sub: T('Where its pin.json is'), act: () => api('/api/profiles/folder', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
+    { kind: 'note', label: T('A PIN keeps other people in your home out of this profile inside Ultra Front End. It doesn’t encrypt anything: anyone who can open this PC’s files can still read them. Forgot it? Delete pin.json in this profile’s folder to remove the PIN.') },
+  ];
 }
 
 // Everything that runs on Windows (Steam, Epic, folders, ports) is "PC"; emulated games use their console's name.
@@ -288,7 +351,7 @@ async function loadLibrary() {
       const told = Object.keys(notes).filter(k => !ACC_TOASTED.has(k)); told.forEach(k => ACC_TOASTED.add(k));
       const lines = [...told.map(k => notes[k]), ...fresh];
       if (lines.length) toast(lines.length > 1 ? T('{message} (and {n} more in Settings)', { message: lines[0], n: lines.length - 1 }) : lines[0]);
-    } catch (e) { toast(e.message); }
+    } catch (e) { if (!e.locked) toast(e.message); }  // (locked: the lock screen says so)
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
   }
@@ -1147,6 +1210,8 @@ function scanHide() {
 async function watchLibrary() {
   let r;
   try { r = await api('/api/ping'); } catch { return; }
+  if (r.locked) return lockScreen();
+  if (LOCK.on) return location.reload();  // unlocked, or another profile chosen, on another screen
   if (r.profile != null && PROFILE.id != null && r.profile !== PROFILE.id) return profileReload();  // another screen chose another profile
   if (r.scan?.active) scanTick();
   // New page files: refresh by itself, but only on the plain home screen so nothing is interrupted
@@ -3914,6 +3979,7 @@ function panelItems() {
     { kind: 'row', label: T('Profile icon'), sub: T('Pick an icon or your own picture'), value: T('Change'), act: () => setView('avatar') },
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
     { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
+    ...(API ? pinRows(prof) : []),
     { kind: 'info', label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME and ScummVM; other emulators share one set. PC games keep their saves with the store account signed in on this PC.') },
     ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
@@ -4527,8 +4593,11 @@ async function bkChoose() {
   try { BK.info = await api('/api/restore', { action: 'inspect', path }); BK.path = path; } catch (e) { return toast(e.message, 6000); }
   P.confirm = null; P.focusKey = 'bk-go'; renderPanel();  // (the rows it adds are below the screen: go to them)
 }
-async function bkRestore() {
-  const r = await work(api('/api/restore', { action: 'restore', path: BK.path }), null, null, true);
+// A restore and its undo ask for the profile in use's PIN first, when it has one (the helper checks it)
+const pinFirst = (fn, pin) => PROFILE.pin && pin === undefined && (askPin(T('PIN for {name}', { name: PROFILE.name || T('Player') }), fn), true);
+async function bkRestore(pin) {
+  if (pinFirst(bkRestore, pin)) return;
+  const r = await work(api('/api/restore', { action: 'restore', path: BK.path, pin }), null, null, true);
   if (!r) return;
   BK.info = null; BK.undo = { at: Date.now() / 1000 };
   const notes = [...(r.accounts ? [] : [T('Your accounts weren’t in the backup: connect them again in Settings › Accounts.')]),
@@ -4536,8 +4605,9 @@ async function bkRestore() {
   if (!notes.length) { toast(T('Settings restored')); return profileReload(); }
   BK.done = { title: T('Settings restored'), notes }; P.focusKey = 'bk-continue'; renderPanel();
 }
-async function bkUndo() {
-  const r = await work(api('/api/restore', { action: 'undo' }), null, null, true);
+async function bkUndo(pin) {
+  if (pinFirst(bkUndo, pin)) return;
+  const r = await work(api('/api/restore', { action: 'undo', pin }), null, null, true);
   if (r) { toast(T('Your settings from before the restore are back')); profileReload(); }
 }
 function backupRows() {
@@ -5310,6 +5380,7 @@ async function padTesterTick() {
   PT.timer = setTimeout(padTesterTick, 40);
 }
 function input(action) {
+  if (LOCK.on && !SR.open && !INTRO.open) return lockInput(action);  // the lock screen: nothing else (add-ons included) gets a press
   if (window.addonEmit?.('input', action)) return;  // an add-on took this press
   if (action.startsWith('zoom') && !R.open) return;  // the right stick only zooms a post; elsewhere it does nothing
   if (INTRO.open) return endIntro(true);  // any button skips the intro
@@ -5373,6 +5444,7 @@ function hintsFor() {
   const kb = () => [ok(SR.zone === 'res' ? T('Open') : T('Type')), ...(SR.zone === 'res' ? [y(T('Menu'))] : []), x(T('Delete')), back(SR.entry || SR.prompt ? T('Cancel') : T('Back'))];
   if (SP.open) return [];  // Quick Access fills that corner: no bar over its rows
   if (SR.entry) return kb();
+  if (LOCK.on) return Q.open ? [ok(T('Select')), ...(LOCK.sub ? [back()] : [])] : [];  // (as lockInput)
   if (P.open) return P.mapping ? [back(T('Cancel'))] : P.confirm ? [ok(T('Confirm')), back(T('Cancel'))] : [ok(P.side ? T('Open') : T('Select')), back()];
   if (Q.open) return [ok(T('Select')), back(T('Close'))];
   if (TR.open) return [ok(T('Play')), y(T('Export')), tabs(T('Skip 5 s')), back()];
