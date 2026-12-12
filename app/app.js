@@ -632,9 +632,10 @@ function floatFrame(now) {
   F.raf = requestAnimationFrame(floatFrame);
 }
 strip.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') F.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
-// Mouse motion anywhere acts like a stick: it tips the tile in the direction moved, then eases back.
+// Mouse motion over the empty screen acts like a stick: it tips the tile in the direction moved, then eases back.
+// (Not over the buttons, the tabs or the top corner: those answer the mouse themselves, and the cover stays still.)
 addEventListener('pointermove', e => {
-  if (e.pointerType === 'touch' || e.target.closest?.('#strip')) return;
+  if (e.pointerType === 'touch' || e.target.closest?.('#strip, #buttons, footer, header')) return;
   F.mv.x = clamp(F.mv.x + (e.movementX || 0) / 90, -1, 1);
   F.mv.y = clamp(F.mv.y + (e.movementY || 0) / 90, -1, 1);
 }, { passive: true });
