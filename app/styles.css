@@ -383,6 +383,14 @@ body.ready #hintbar.on { opacity: 1; visibility: visible; }
 body.ready.ptr #hintbar.on, body.ready.video-playing #hintbar.on { opacity: 0; visibility: hidden; }
 #hintbar span { display: flex; align-items: center; gap: .5vh; white-space: nowrap; }
 #hintbar b { margin-left: .5vh; font-weight: 500; }
+/* the status line: what the helper is working on, bottom left opposite the hints. It is cut short with an ellipsis before it reaches
+   them (--hintw is their width, kept by statusDraw) or the platform tabs in the middle, and only shows over Home and the Library. */
+#status { position: fixed; left: 2.4vh; bottom: 1.1vh; z-index: 10; display: flex; align-items: center; gap: 1.2vh; box-sizing: border-box; min-height: 4.2vh; max-width: min(34vw / var(--scale, 1), calc(100vw / var(--scale, 1) - var(--hintw, 0px) - 7.2vh)); padding: .8vh 2vh; border-radius: 99px; font-size: 1.8vh; line-height: 1;
+  color: rgba(255, 255, 255, .78); text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)), rgba(6, 12, 26, .5);
+  box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
+body.ready #status.on { opacity: 1; visibility: visible; }
+#status i { flex: none; width: .9vh; height: .9vh; border-radius: 50%; background: var(--accent); box-shadow: 0 0 1vh var(--accent-glow); animation: blink 1.8s ease-in-out infinite; }
+#status span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .3vh 0; margin: -.3vh 0; }  /* (room for the descenders the clipping would cut) */
 .hg { display: inline-grid; place-items: center; min-width: 2.6vh; height: 2.6vh; padding: 0 .9vh; border-radius: 99px; font: normal 700 1.4vh/1 var(--ui); letter-spacing: .02em; color: #fff;
   background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); text-shadow: none; }
 .hg.face { width: 2.6vh; padding: 0; border-radius: 50%; background: rgba(8, 14, 28, .75); }
@@ -713,6 +721,7 @@ body.album-open #albumpage { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .al-more { opacity: 1; } }
 .v-more { width: 4.4vh; height: 4.4vh; margin-left: auto; flex: none; }
 body.viewer-open.quick-open #quick { z-index: 9; }  /* its menu over the viewer */
+body.panel-open.quick-open #quick { z-index: 10; }  /* a Settings row's list of choices over Settings */
 
 /* RetroAchievements list in the details screen's right column */
 .d-ach { flex-direction: row; align-items: center; gap: 1.6vh; padding: 1.2vh 1.4vh; }
