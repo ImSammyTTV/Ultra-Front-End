@@ -10057,22 +10057,98 @@ def scan_battlenet(programs, cfg):
 
 
 AMAZON_DB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Amazon Games", "Data", "Games", "Sql", "GameInstallInfo.sqlite")
+AMAZON_FOUND = {"installed": 0, "missing": 0}   # what the last scan found, for Settings > Accounts
+_AMAZON_ID_COLS = ("id", "productid", "productidstr", "productasin", "asin")
+_AMAZON_TITLE_COLS = ("producttitle", "title", "name")
+
+
+def amazon_rows(db_path):
+    """Every game row found in one of Amazon's databases as (id, title, folder, installed). It is read, never written, and
+    uses only the tables and columns that are there, since the layout differs between versions of the Amazon Games app.
+    A database it can't open or make sense of gives no rows."""
+    import sqlite3
+    import tempfile
+
+    def read(path, uri):
+        db = sqlite3.connect(uri, uri=True, timeout=5)
+        try:
+            out = []
+            for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                cols = [r[1] for r in db.execute('PRAGMA table_info("' + table.replace('"', '""') + '")').fetchall()]
+                low = {c.lower(): c for c in cols}
+                idc = next((low[c] for c in _AMAZON_ID_COLS if c in low), None)
+                titlec = next((low[c] for c in _AMAZON_TITLE_COLS if c in low), None)
+                if not idc or not titlec:
+                    continue
+                dirc, instc = low.get("installdirectory"), low.get("installed")
+                sel = ", ".join('"%s"' % c for c in (idc, titlec, dirc, instc) if c)
+                for row in db.execute('SELECT ' + sel + ' FROM "' + table.replace('"', '""') + '"').fetchall():
+                    key, title = row[0], row[1]
+                    folder = row[2] if dirc else ""
+                    flag = row[-1] if instc else None
+                    if flag is None:  # no flag: it is installed when it has a folder that is there
+                        flag = 1 if dirc and folder and os.path.isdir(str(folder)) else 0
+                    if key and title:
+                        out.append((str(key), str(title), str(folder or ""), bool(flag) and str(flag).lower() not in ("0", "false")))
+            return out
+        finally:
+            db.close()
+
+    try:
+        return read(db_path, "file:" + urllib.request.pathname2url(db_path) + "?mode=ro&immutable=1")
+    except Exception:
+        pass
+    try:  # locked or in use: read a copy in a temp folder (with its journal, so it is as current as the original)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = os.path.join(tmp, "amazon.sqlite")
+            shutil.copyfile(db_path, copy)
+            for ext in ("-wal", "-shm"):
+                if os.path.isfile(db_path + ext):
+                    shutil.copyfile(db_path + ext, copy + ext)
+            return read(copy, "file:" + urllib.request.pathname2url(copy) + "?mode=ro")
+    except Exception:
+        return []
 
 
 def scan_amazon(programs, cfg):
-    """Amazon Games keeps what it has installed in a small database of its own, read here without changing it. Games start
-    through its amazon-games:// link."""
-    import sqlite3
-    if not os.path.isfile(AMAZON_DB):
-        return []
-    db = sqlite3.connect("file:" + urllib.request.pathname2url(AMAZON_DB) + "?mode=ro", uri=True, timeout=5)
+    """Amazon Games keeps its games in small databases of its own, read here without changing them. Installed games start
+    through its amazon-games:// link; the ones owned but not installed open the Amazon Games app to install. Anything
+    that can't be read means no extra games, never a failed scan."""
+    folder = os.path.dirname(AMAZON_DB)
+    files = [AMAZON_DB] if os.path.isfile(AMAZON_DB) else []
     try:
-        rows = db.execute("SELECT Id, ProductTitle, InstallDirectory FROM DbSet WHERE Installed = 1").fetchall()
-    finally:
-        db.close()
-    return [service_game("amazon", str(key), clean_title(str(title)), str(folder or ""),
-                         {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(str(key))}, cfg)
-            for key, title, folder in rows if key and title and os.path.isdir(str(folder or ""))]
+        files += sorted(f for f in glob.glob(os.path.join(folder, "*.sqlite")) if os.path.normcase(f) != os.path.normcase(AMAZON_DB))
+    except Exception:
+        pass
+    installed, others, seen_ids, seen_titles = [], [], set(), set()
+    for f in files:
+        for key, title, where, is_installed in amazon_rows(f):
+            if is_installed:  # (also when its folder has gone: it is not an owned-only game then)
+                seen_ids.add(key)
+                seen_titles.add(clean_title(title).lower())
+                if os.path.isdir(where):
+                    installed.append((key, title, where))
+            else:
+                others.append((key, title))
+    games = {}
+    uri = lambda key: {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(key)} if service_app("amazon") else \
+        {"type": "none", "message": "Install the Amazon Games app to play Amazon games"}
+    for key, title, where in installed:
+        games.setdefault(key, service_game("amazon", key, clean_title(title), where,
+                                           {"type": "uri", "uri": "amazon-games://play/" + urllib.parse.quote(key)}, cfg))
+    AMAZON_FOUND["installed"] = len(games)
+    missing = 0
+    for key, title in others:
+        name = clean_title(title)
+        if key in seen_ids or key in games or name.lower() in seen_titles:
+            continue
+        g = service_game("amazon", key, name, "", uri(key), cfg)
+        g["installed"] = False
+        games[key] = g
+        seen_titles.add(name.lower())
+        missing += 1
+    AMAZON_FOUND["missing"] = missing
+    return list(games.values())
 
 
 def xbox_folders():
@@ -10319,6 +10395,7 @@ def settings_view():
     chosen = set(cfg.get("systems") or []) | set(extra)
     platforms = [system_view(p, cfg, chosen) for p in ROM_FOLDERS + extra]
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
+    services["amazon"]["count"], services["amazon"]["notInstalled"] = AMAZON_FOUND["installed"], AMAZON_FOUND["missing"]
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
                         "startup": cfg.get("startup")}, "services": services, "libraries": libs, "accounts": acc,
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),

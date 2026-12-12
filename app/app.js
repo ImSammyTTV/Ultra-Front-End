@@ -3892,8 +3892,9 @@ function panelItems() {
     ...GAME_SERVICES.map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
       const found = d.options[service.id + 'Local'] && d.services?.[service.id]?.count;
+      const notInst = d.options[service.id + 'Local'] && d.services?.[service.id]?.notInstalled;  // (Amazon Games only: games owned but not installed)
       return { kind: 'row', logo: service.logo, ic: service.ic, label: service.name,
-        sub: [found && `${found} installed game${found === 1 ? '' : 's'} found`, libraries.length && `${libraries.length} game source${libraries.length === 1 ? '' : 's'} added`].filter(Boolean).join(' · ')
+        sub: [found && `${found} installed game${found === 1 ? '' : 's'} found`, notInst && `${notInst} not installed`, libraries.length && `${libraries.length} game source${libraries.length === 1 ? '' : 's'} added`].filter(Boolean).join(' · ')
           || (d.services?.[service.id] ? `Finds games installed on ${HERE}` : `Add games installed on ${HERE}`),
         value: libraries.length ? 'Manage' : 'Set up', act: () => { P.service = service.id; setView('service'); } };
     }),
@@ -3918,7 +3919,7 @@ function panelItems() {
           sub: !d.options[key] ? 'Off' : auto.count ? `${auto.count} found on ${HERE} · they start through ${service.name}`
             : auto.detected ? `${service.name} is installed, but no games from it were found` : `${service.name} isn’t installed on ${HERE}`,
           act: () => setOpt(key) },
-        { kind: 'note', label: `Games ${service.name} installs show up by themselves. Your online library (games you own but haven’t installed) isn’t shown, because ${service.name} doesn’t share it. Keep ${service.name} signed in so games can start.` },
+        { kind: 'note', label: service.id === 'amazon' ? `Games ${service.name} installs show up by themselves, and so do games it lists that aren’t installed yet (shown when “Show games that aren’t installed” is on): Install opens ${service.name}. Keep it signed in so games can start.` : `Games ${service.name} installs show up by themselves. Your online library (games you own but haven’t installed) isn’t shown, because ${service.name} doesn’t share it. Keep ${service.name} signed in so games can start.` },
         { kind: 'head', label: 'Games it doesn’t find' },
       ] : [{ kind: 'note', label: `Add installed games from ${HERE}. Your online account library is not synced. Keep the service’s launcher signed in for games that require it.` }]),
       { kind: 'row', logo: service.logo, ic: service.ic, label: 'Add games folder', sub: 'Choose the folder containing your installed games, with one subfolder per game', act: () => add('pc') },
