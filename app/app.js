@@ -3185,7 +3185,7 @@ function sysRows() {
   // grouped like a console's quick menu: a heading over each set, skipped when moving
   // each kind of setting folds under one row (A opens or closes it); all start closed
   SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'volume', Batteries: 'pad', Network: 'wifi', 'Network and display': 'wifi', More: 'settings', Power: 'power' };
+  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Sound: 'volume', Batteries: 'pad', Controller: 'pad', Network: 'wifi', 'Network and display': 'wifi', More: 'settings', Power: 'power' };
   const group = (head, rows) => !rows.length ? [] : head === 'Games' ? rows : [
     { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: head, value: SP.cats[head] ? '▴' : '▾',
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
@@ -3233,7 +3233,13 @@ function sysRows() {
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
     // Friends and Settings on their own, outside the categories
     { ic: 'friends', id: 'fold-friends', label: 'Friends', sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends'),
-    ...(SP.qa?.padmouse != null ? [{ ic: 'pad', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
+    // the controller's own things, folded under one row like the other categories
+    ...group('Controller', [
+      ...(SP.qa?.padmouse != null ? [{ ic: 'pad', label: 'Controller mouse', value: onOff(SP.qa.padmouse), sub: 'For launcher windows and sign-ins', run: () => qaDo({ action: 'padmouse' }) }] : []),
+      { ic: 'pad', label: 'Button hints', value: onOff(S.hints !== false), sub: 'What the buttons do, at the bottom right', run: () => { S.hints = S.hints === false; save(); hintsDraw(); renderSys(); } },
+      ...(API ? [{ ic: 'pad', label: 'Controller tester', sub: 'See every button and stick respond', run: () => { closeSys(); openPadTester(); } }] : []),
+      { ic: 'settings', label: 'Controller settings', sub: 'The quick-menu button and more', run: () => { closeSys(); closePages(); openPanel('pad'); } },
+    ]),
     { ic: 'settings', label: 'Settings', run: () => { closeSys(); closePages(); openPanel(); } },
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
     { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
