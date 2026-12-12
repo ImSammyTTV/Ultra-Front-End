@@ -14170,7 +14170,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress(), "work": work_view(), "profile": PROFILE["id"], "locked": profile_locked()})
+                               "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked()})  # (no game names behind a lock)
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
             return self.reply({**scan_progress(), "scanned": STATE["scanned"]})
         if path == "/api/profile":
