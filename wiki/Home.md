@@ -15,7 +15,6 @@ New here? Start with **[Installing](Installing.md)**, then **[Getting around](Ge
 | [Emulators and ROMs](Emulators-and-ROMs.md) | Systems, ROM folders, BIOS files and emulator updates |
 | [Artwork and game info](Artwork-and-game-info.md) | Covers, backgrounds, logos, descriptions, trailers and SteamGridDB |
 | [Album](Album.md) | Screenshots and recordings, trimming and exporting them |
-| [Wallpaper mode](Wallpaper-mode.md) | Ultra Front End as your desktop, with Wallpaper Engine |
 | [Updates](Updates.md) | How updates install |
 | [Add-ons](Add-ons.md) | Weather, theme music and more, and writing your own |
 | [Settings](Settings.md) | What each Settings page holds |

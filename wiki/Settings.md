@@ -24,7 +24,6 @@ Open **Settings** from the home screen's round buttons.
 - **Do not disturb while playing:** Windows' notifications stay hidden during a game
 - **Keep games on screen:** asks games not to minimise when the in-game menu opens
 - **Open with the Xbox button**
-- **Use as your wallpaper (Wallpaper Engine)** and **Type on the wallpaper:** see [Wallpaper mode](Wallpaper-mode.md)
 - **Installed Steam games** and **Show games that aren't installed**
 - **UI scale**, **Platform icons**, **Sounds** and **UI sounds volume**
 - **Fullscreen**
