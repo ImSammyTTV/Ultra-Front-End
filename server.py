@@ -10201,10 +10201,10 @@ def start_game(game, L):
     threading.Thread(target=wait_game, args=[game, proc, time.time()], daemon=True).start()
 
 
-def change_app_location(game_id, reset=False):
+def change_app_location(game_id, reset=False, body=None):
     if game_id not in STATE["byId"]:
         raise ValueError("Game not found")
-    exe = None if reset else pick("file", "Choose the game or launcher program" + ("" if POSIX else " (.exe)"))
+    exe = None if reset else chosen_path(body or {}, "path", "file", "Choose the game or launcher program" + ("" if POSIX else " (.exe)"))
     if not reset and not exe:
         return {"cancelled": True}
     if not reset and MAC and not (exe.lower().endswith(".app") or os.access(exe, os.X_OK)):
@@ -10269,6 +10269,72 @@ def pick(kind, title, filetypes=None):
         finally:
             BROWSE.update(on=was["on"], at=was["at"], dialog=False)
             root.destroy()
+
+
+# The page's own folder and file picker (a controller can't drive the native dialogs above). It asks for one folder at a
+# time and sends back only names; the path it ends up choosing comes back with the request that needs it (chosen_path).
+BROWSE_MAX = 3000  # entries listed from one folder
+
+
+def browse_start():
+    """The first list: each drive (Windows) or the root, then the person's own folders."""
+    home = os.path.expanduser("~")
+    places = [(n, os.path.join(home, n)) for n in ("Desktop", "Documents", "Downloads", "Pictures")]
+    if WIN:
+        import ctypes
+        bits = ctypes.windll.kernel32.GetLogicalDrives()
+        roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
+    else:
+        roots = [("Computer", "/")]
+    return [{"name": n, "path": p} for n, p in [("Home", home), *places] if os.path.isdir(p)] + [{"name": n, "path": p} for n, p in roots]
+
+
+def browse(path, exts=None):
+    """One folder for the picker: its sub-folders and, when files are wanted, those ending in one of exts. Names and
+    paths only, never what's inside a file; hidden and system entries are left out."""
+    if not path:
+        return {"path": "", "parent": None, "dirs": browse_start(), "files": []}
+    if not isinstance(path, str) or not os.path.isabs(path):
+        raise ValueError("Send the full path of a folder")
+    if not os.path.isdir(path):
+        raise ValueError("That folder isn't there any more")
+    path = os.path.normpath(path)
+    up = os.path.dirname(path)
+    out = {"path": path, "parent": up if up != path else "", "dirs": [], "files": [], "problem": None}
+    want = tuple(e.lower() for e in exts) if isinstance(exts, list) and all(isinstance(e, str) for e in exts) else None
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    if e.name.startswith(".") or (WIN and e.stat().st_file_attributes & 0x6):  # hidden or system
+                        continue
+                    if e.is_dir():
+                        out["dirs"].append({"name": e.name, "path": e.path})
+                    elif want is not None and e.name.lower().endswith(want) and e.is_file():
+                        out["files"].append({"name": e.name, "path": e.path})
+                except OSError:
+                    continue  # one entry that can't be read (a broken link) doesn't hide the rest
+                if len(out["dirs"]) + len(out["files"]) >= BROWSE_MAX:
+                    out["problem"] = f"Only the first {BROWSE_MAX} are shown"
+                    break
+    except PermissionError:
+        out["problem"] = "You don't have access to look inside this folder"
+    except OSError:
+        out["problem"] = "This folder can't be opened"
+    for k in ("dirs", "files"):
+        out[k].sort(key=lambda x: x["name"].lower())
+    return out
+
+
+def chosen_path(body, key, kind, title, filetypes=None):
+    """A path the page's picker chose, sent with the request: it must be an existing folder (kind "dir") or file, the
+    same as what the native dialog gives back. With none sent (no page to show the picker in) the native dialog asks."""
+    p = body.get(key)
+    if p is None:
+        return pick(kind, title, filetypes)
+    if not isinstance(p, str) or not os.path.isabs(p) or not (os.path.isdir(p) if kind == "dir" else os.path.isfile(p)):
+        raise ValueError("That " + ("folder" if kind == "dir" else "file") + " isn't there any more")
+    return os.path.normpath(p)
 
 
 LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "rockstar": "Rockstar Games", "battlenet": "Battle.net",
@@ -10593,30 +10659,30 @@ def launchers_view():
     return out
 
 
-def add_library(kind, provider=None):
+def add_library(kind, provider=None, body=None):
     if provider and (provider not in LOCAL_PROVIDERS or kind not in ("pc", "game")):  # (not "folder")
         raise ValueError("Unknown game service")
-    cfg = config()
+    cfg, body = config(), body or {}  # (body: the paths the page's picker chose, if it has)
     if kind == "pc":
-        path = pick("dir", "Choose a folder of PC games (one game per subfolder)")
+        path = chosen_path(body, "path", "dir", "Choose a folder of PC games (one game per subfolder)")
         if not path:
             return None
         lib = {"type": "pc", "path": path, "name": os.path.basename(path) or path}
     elif kind == "folder":
-        path = pick("dir", "Choose a folder to open from the home screen")
+        path = chosen_path(body, "path", "dir", "Choose a folder to open from the home screen")
         if not path:
             return None
         lib = {"type": "folder", "path": path, "name": "Folders", "title": os.path.basename(path.rstrip("\\/")) or path}
     elif kind == "game":
-        path = pick("file", "Choose the game's .exe")
+        path = chosen_path(body, "path", "file", "Choose the game's .exe")
         if not path:
             return None
         lib = {"type": "game", "path": path, "name": "PC Ports", "title": title_for_exe(path)}
     elif kind == "roms":
-        path = pick("dir", "Choose a folder of ROMs for one system")
+        path = chosen_path(body, "path", "dir", "Choose a folder of ROMs for one system")
         if not path:
             return None
-        emu = pick("file", "Choose the emulator that plays these games")
+        emu = chosen_path(body, "emulator", "file", "Choose the emulator that plays these games")
         if not emu:
             return None
         s = detect_system(path)
@@ -13417,7 +13483,7 @@ class Handler(SimpleHTTPRequestHandler):
                 result = launch(g)
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking"})
             if path == "/api/game/app-location":
-                return self.reply(change_app_location(body.get("id"), bool(body.get("reset"))))
+                return self.reply(change_app_location(body.get("id"), bool(body.get("reset")), body))
             if path == "/api/ports/updates":  # {id, repo}: a PC game added by hand updates from its GitHub project (no repo: stops)
                 g = STATE["byId"].get(body.get("id"))
                 exe = ((g or {}).get("launch") or {}).get("exe") or ""
@@ -13680,8 +13746,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if was_pending and p.get("setupDone"):  # the covers held back until now
                     threading.Thread(target=scan, daemon=True).start()
                 return self.reply(profile())
+            if path == "/api/browse":  # the page's folder and file picker: one folder's names, nothing written, no file read
+                return self.reply(browse(body.get("path"), body.get("exts")))
             if path == "/api/profile/picture":
-                src = pick("file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
+                src = chosen_path(body, "path", "file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
                 if not src:
                     return self.reply({"cancelled": True})
                 ext = os.path.splitext(src)[1].lower()
@@ -13702,7 +13770,7 @@ class Handler(SimpleHTTPRequestHandler):
                 store("config.json", cfg)
                 return self.reply(profile())
             if path in ("/api/romroot/choose", "/api/romroot/default"):
-                folder = default_rom_root() if path.endswith("default") else pick("dir", "Choose or create your ROMs folder (a subfolder for each console goes inside)")
+                folder = default_rom_root() if path.endswith("default") else chosen_path(body, "path", "dir", "Choose or create your ROMs folder (a subfolder for each console goes inside)")
                 if not folder:
                     return self.reply({"cancelled": True})
                 made, found = set_rom_root(folder)
@@ -13764,7 +13832,7 @@ class Handler(SimpleHTTPRequestHandler):
                 system = body.get("system") or ""
                 if system not in {s[1] for s in SYSTEMS}:
                     raise ValueError("No such console")
-                exe = pick("file", f"Choose the emulator for {system}")
+                exe = chosen_path(body, "path", "file", f"Choose the emulator for {system}")
                 if not exe:
                     return self.reply({"cancelled": True})
                 cfg = config()
@@ -13800,7 +13868,7 @@ class Handler(SimpleHTTPRequestHandler):
                 scan()
                 return self.reply({**settings_view(), "found": found})
             if path == "/api/libraries/add":
-                lib = add_library(body.get("kind"), body.get("provider"))
+                lib = add_library(body.get("kind"), body.get("provider"), body)
                 if lib:
                     scan()
                 return self.reply({"added": lib["name"] if lib else None, "count": STATE["counts"].get("lib:" + lib["id"], 0) if lib else 0})
