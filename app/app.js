@@ -79,6 +79,7 @@ const STEAM_KEY_STEPS = ['1. Choose “Open Steam’s API key page” below and 
   'Steam only gives keys to accounts that have bought something on Steam.'].join(String.fromCharCode(10));
 const BUTTONS = [
   { name: 'Library', icon: 'library', run: () => openLibraryPage() },
+  { name: 'Emulators', icon: 'pad', run: () => openLibraryPage('emu') },
   { name: 'Album', icon: 'album', run: () => openAlbum() },
   { name: 'Search', icon: 'search', run: () => openSearch() },
   { name: 'Store', icon: 'shopfront', run: () => openStorePage() },
@@ -2640,10 +2641,11 @@ function lpCategories() {
   return cats;
 }
 const lpItems = () => lpBase().filter(LP.cats[LP.cat]?.has || (() => true)).sort(LP_SORTS[LP.sort][1]);
-function openLibraryPage() {
+function openLibraryPage(mode) {  // 'emu' (Home's Emulators button): the same page, opened on the first console
   if (!LIB.length) return toast('No games yet. Open Settings to add your libraries and accounts.');
-  Object.assign(LP, { open: true, cat: 0, i: 0, zone: 'grid', h: 0 });
-  LP.cats = lpCategories();
+  const cats = lpCategories(), first = mode === 'emu' ? cats.findIndex(c => c.platform) : 0;
+  if (first < 0) return toast('No emulated games yet. Put your games in the console folders inside your ROMs folder (Settings › Systems shows them), and they appear here by themselves', 6000);
+  Object.assign(LP, { open: true, cat: first, i: 0, zone: 'grid', h: 0, cats });
   document.body.classList.add('lib-open'); tick(600, .07); renderLibraryPage();
 }
 function closeLibraryPage() {
@@ -2743,7 +2745,7 @@ function lpPage(dir) {
 }
 const LP_PAGING = { pageUp: () => lpPage(-1), pageDown: () => lpPage(1) };
 function lpOpen() {
-  if (LP.zone === 'head') return LP.h === 0 ? openSearch(LP.mode) : lpSort();
+  if (LP.zone === 'head') return LP.h === 0 ? openSearch() : lpSort();
   if (LP.zone === 'cats') { LP.zone = 'grid'; tick(700, .03); return lpFocus(); }
   const g = lpGame();
   if (g) openFromPage(g);
