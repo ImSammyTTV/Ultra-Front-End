@@ -3482,7 +3482,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   ...(/Windows/.test(navigator.userAgent) ? [{ id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', ic: icon('pad') }] : []),
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', wallpaper: 'general', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', system: 'systems', 'add-system': 'systems', service: 'accounts' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -3904,15 +3904,6 @@ function panelItems() {
       ({ kind: 'row', label, value: onOff(d.options[k]), sub: 'Among the scores beside a game on the Store’s Prices page', act: () => setOpt(k).then(() => { S[k] = P.data.options[k]; }) })),
     { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
   ];
-  if (P.view === 'wallpaper') return [
-    { kind: 'row', ic: icon('wide'), label: 'Use as your wallpaper (Wallpaper Engine)',
-      sub: 'Ultra Front End becomes your desktop: click, use the controller or type while the desktop is in front. Keep Ultra Front End running (Start with Windows) for it to show',
-      act: () => api('/api/wallpaper', {}).then(r => toast(r.opened ? 'Opened in Wallpaper Engine as your wallpaper' : 'Wallpaper Engine wasn’t found: in it, choose Open Wallpaper and this folder’s project.json', 7000), e => toast(e.message)) },
-    { kind: 'row', ic: icon('keyboard'), label: 'Type on the wallpaper', value: onOff(d.options.wallpaperKeys),
-      sub: 'Your keyboard types into the wallpaper while the desktop is in front (click an empty spot first), and nowhere else. Enter on the desktop also opens a selected desktop icon',
-      act: () => setOpt('wallpaperKeys') },
-    { kind: 'row', label: 'Back', act: () => setView(subReturn()) },
-  ];
   if (P.view === 'artwork') return [
     { kind: 'row', ic: icon('bolt'), label: 'Intro', value: onOff(introOn()), sub: 'The short animation and sound when the frontend opens',
       act: () => { try { if (localStorage.getItem('fe-outro') === null) localStorage.setItem('fe-outro', outroEnabled() ? 'on' : 'off'); localStorage.setItem('fe-intro', introOn() ? 'off' : 'on'); } catch {} renderPanel(); } },
@@ -3935,8 +3926,6 @@ function panelItems() {
       act: () => setOpt('keepOnScreen') }] : []),
     ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') }] : []),
     // the desktop's wallpaper, with Wallpaper Engine: this page behind the icons, the controller and keyboard on the desktop
-    ...(/Windows/.test(navigator.userAgent) && !WALLPAPER ? [{ kind: 'row', ic: icon('wide'), label: 'Desktop wallpaper', value: 'Manage',
-      sub: 'Use Ultra Front End as your desktop with Wallpaper Engine, and type on it', act: () => setView('wallpaper') }] : []),
     ...(ON_ANDROID ? [] : [{ kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
@@ -4440,7 +4429,7 @@ function renderPanel() {
       SETTINGS.map(c => `<div class="pcat${catOf(P.view) === c.id ? ' cur' : ''}${inSide && catOf(P.view) === c.id ? ' sel' : ''}" data-cat="${c.id}">${icon(c.icon)}<span>${c.label}</span></div>`).join('');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest' });  // at a large UI scale the categories scroll
   }
-  const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', wallpaper: 'Desktop wallpaper', system: P.system, 'add-system': 'Add a system',
+  const title = { steam: 'Connect Steam', epic: 'Connect Epic Games', sgdb: 'Connect SteamGridDB', ra: 'Connect RetroAchievements', itad: 'Connect IsThereAnyDeal', gog: 'Connect GOG wishlist', avatar: 'Profile icon', timezone: 'Time zone', scores: 'Review scores', system: P.system, 'add-system': 'Add a system',
     service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title,
     art: `${P.artKind === 'logo' ? 'Logo' : P.artKind === 'hero' ? 'Background' : 'Cover'} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view)
