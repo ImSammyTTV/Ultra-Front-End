@@ -3,8 +3,6 @@ __pycache__/
 build/
 dist/
 *.exe
-.venv-mac/
-*.dmg
 
 # promo renders are hundreds of MB; docs/promo.py rebuilds them
 docs/*.mp4
@@ -15,6 +13,4 @@ prototype/
 .claude/
 docs/
 tools/extract_covers.py
-.venv-linux/
-*.AppImage
 .cache/
