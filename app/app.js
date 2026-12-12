@@ -69,7 +69,7 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, statusIcons: S.statusIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang })); } catch {} };
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const UI_SCALES = Array.from({ length: Math.round((SCALE.max - SCALE.min) / SCALE.step) + 1 }, (_, i) => Math.round((SCALE.min + i * SCALE.step) * 100) / 100);
@@ -511,6 +511,7 @@ async function watchRunning() {
   for (const gid of RUN) if (!next.has(gid)) window.addonEmit?.('game:exit', { game: LIB.find(g => g.id === gid) || { id: gid } });
   if ([...next].some(gid => !RUN.has(gid))) sendPadMap();  // a game started: the in-game menu takes the UI scale and sounds from now
   RUN = next;
+  if (!RUN.size) pollStatus();  // back from a game: the icons by the clock read again
   window.addonEmit?.('game:running', { games: [...RUN] });
   showRunning();
   if (LIB.length) buildRow(false);
@@ -1198,6 +1199,7 @@ function setWork(w) {
   ACT.work = w ? { ...w, dl } : null;
   for (const k of ['install', 'art', 'saveList', 'dl']) ACT.seen[k] = ACT.work?.[k] ? (ACT.seen[k] || 0) + 1 : 0;
   if (JSON.stringify(INST) !== was) paintInstalls();
+  statusIcons();
 }
 const statusLine = (what, done, total, pct) => total ? T('{what} {done} / {total}', { what, done, total }) : pct != null ? T('{what} {pct}%', { what, pct }) : T('{what}…', { what });
 function statusText() {
@@ -4054,6 +4056,7 @@ function panelItems() {
     { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
+    { kind: 'row', label: T('Status icons by the clock'), value: onOff(S.statusIcons !== false), sub: T('Small icons for downloads, Do not disturb, controllers, the network and the battery'), act: () => { S.statusIcons = S.statusIcons === false; save(); if (S.statusIcons !== false) pollStatus(); statusIcons(); renderPanel(); } },
     { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge === true), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge !== true; save(); buildRow(false); refreshPages(); renderPanel(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
@@ -4799,12 +4802,12 @@ async function finishSetup(skipped) {
     toast(mode === 'open' ? T('Ultra Front End will open when you sign in to Windows. Change it in Settings › General.') : T('Ultra Front End will start in the background when you sign in to Windows. Change it in Settings › General.'), 6000);
 }
 function setupItems(d, prof) {
-  const acc = d.accounts, next = { kind: 'row', label: T('Next'), primary: true, act: () => setupGo(1) };
+  const acc = d.accounts, next = { kind: 'row', ic: icon('next'), label: T('Next'), primary: true, act: () => setupGo(1) };
   switch (P.view) {
     case 'setup-welcome': return [
       { kind: 'html', html: `<div class="sw-hero"><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p></div>` },
-      { kind: 'row', label: T('Get started'), primary: true, act: () => setupGo(1) },
-      { kind: 'row', label: T('Skip setup'), sub: T('Go straight to your games with the recommended settings'), act: () => finishSetup(true) },
+      { kind: 'row', ic: icon('next'), label: T('Get started'), primary: true, act: () => setupGo(1) },
+      { kind: 'row', ic: icon('exit'), label: T('Skip setup'), sub: T('Go straight to your games with the recommended settings'), act: () => finishSetup(true) },
     ];
     // what reaches the internet and what changes on the PC, before any of it happens (SignPath's code signing terms ask for both)
     case 'setup-privacy': {
@@ -4902,7 +4905,7 @@ function setupItems(d, prof) {
     ];
     default: return [
       { kind: 'html', html: `<div class="sw-hero"><span class="avatar big">${avatarHTML(prof)}</span><div class="sw-big">${prof.name ? T('You’re all set, {name}', { name: esc(prof.name) }) : T('You’re all set')}</div><p>${T('Press {a} on a game to see its details, {y} for its quick menu, and {lb} / {rb} to switch platforms.', { a: btn('a'), y: btn('y'), lb: btn('lb'), rb: btn('rb') })}</p></div>` },
-      { kind: 'row', label: T('Start playing'), primary: true, act: finishSetup },
+      { kind: 'row', ic: icon('play'), label: T('Start playing'), primary: true, act: finishSetup },
     ];
   }
 }
@@ -5072,9 +5075,10 @@ function renderPanel() {
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
   $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
-    ? `<span class="psteps">${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span>${esc(SETUP_TITLES[P.view])}`
+    ? `<span class="psteps"><span>${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span><em>${T('{done} of {total}', { done: SETUP_STEPS.indexOf(P.view) + 1, total: SETUP_STEPS.length })}</em></span>${esc(SETUP_TITLES[P.view])}`
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
+  $('#panel .pbox').classList.toggle('hero', P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));  // (the card keeps its size; these two sit in the middle of it)
   // Moving the highlight only moves the highlight: rewriting the list restarted every animated preview and redrew every
   // picture, which flickered. The list is written again only when what it shows has changed.
   const selI = inSide ? -1 : focusable[P.focus], list = $('#panel .plist');
@@ -5795,6 +5799,36 @@ function padLive() {
     }).join('<br><br>') + keys;
 }
 function clock() { $('#clock').textContent = $('#dimclock').textContent = timeIn(PROFILE.timezone); }
+// ---------- status icons by the clock ----------
+// Small line icons left of the clock, only for what has something to say: a download or install under way, Do not disturb, a
+// controller (marked when its battery is low), the Wi-Fi (struck through when a site couldn't be reached and there is no Wi-Fi to
+// show), and the battery of a handheld or laptop. They come from /api/status, the reads Quick Access already does, polled every 30
+// seconds and never while a game runs. Wired networks can't be told apart, so they show nothing. Switch: Settings › General.
+const STI = { data: null, html: '' };
+const stiBattery = (b, hh) => {
+  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"/>`;
+  return `${b.charging ? `<span class="sti-bolt">${icon('bolt')}</span>` : ''}${icon('battery').replace('</svg>', bar + '</svg>')}${hh ? `<small>${b.level}%</small>` : ''}`;
+};
+function statusIcons() {
+  const el = $('#sticons'), s = STI.data, out = [];
+  if (!el) return;
+  if (S.statusIcons !== false) {
+    if (ACT.seen.install >= 2 || ACT.seen.dl >= 2) out.push(icon('download'));
+    if (s?.dnd) out.push(icon('bellOff'));
+    if (s?.pads) out.push(icon(s.padLow ? 'padLow' : 'pad'));
+    const w = s?.wifi;
+    if (w?.connected && !w.off) out.push(icon(w.signal == null || w.signal > 66 ? 'wifi' : w.signal > 33 ? 'wifi2' : 'wifi1'));
+    else if (s?.down) out.push(icon('wifiOff'));
+    if (s?.power) out.push(`<span class="sti-batt">${stiBattery(s.power, !!s.handheld)}</span>`);
+  }
+  const html = out.join('');
+  if (html !== STI.html) { STI.html = html; el.innerHTML = html; }
+}
+async function pollStatus() {
+  if (!API || RUN.size || S.statusIcons === false) return;
+  try { STI.data = await api('/api/status'); } catch { return; }
+  statusIcons();
+}
 
 // ---------- boot ----------
 drawButtons();
@@ -5826,6 +5860,7 @@ $('#panel .plist').addEventListener('click', e => {
 buildWallpaper();
 sizeCanvases();
 clock(); setInterval(clock, 5000);
+setTimeout(pollStatus, 1500); setInterval(pollStatus, 30000);
 W.raf = requestAnimationFrame(drawWorld);
 requestAnimationFrame(poll);
 // The helper quits a while after the UI is closed (when started by Start Frontend.bat); the ping also picks up new games.
