@@ -11157,6 +11157,10 @@ def windows_view():
 def windows_open(what):
     if what == "update":
         open_target("ms-settings:windowsupdate")
+    elif what == "steamoverlay":  # Steam's own In Game settings, where its overlay is switched off (only Steam can do that)
+        if not steam_path():
+            raise ValueError(T("Steam not found"))
+        open_in_steam("steam://settings/ingame", title="Steam Settings")
     elif what == "driver":
         app = driver_app()
         if not app:
@@ -15571,7 +15575,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/browser":
                 open_browser()
                 return self.reply({"ok": True})
-            if path == "/api/windows/open":  # {what: update | driver}: Windows Update, or the graphics driver's own app
+            if path == "/api/windows/open":  # {what: update | driver | steamoverlay}: Windows Update, or the graphics driver's own app
                 windows_open(body.get("what"))
                 return self.reply({"ok": True})
             if path == "/api/whatsnew":  # this version's notes were read: the News button's dot goes
