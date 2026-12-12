@@ -13,7 +13,9 @@ copied: the installed app finds the ones the copy used before where they are (se
 """
 import base64
 import ctypes
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -51,6 +53,69 @@ BUNDLE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(BUNDLE, "app")
 PROGRAMS = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs")
 NO_WINDOW = 0x08000000
+
+
+# ---------- language ----------
+# Setup speaks the app's language, with the app's own dictionaries (app/lang/<code>.json, bundled in the exe with the rest of
+# app/), written in English as T("...") like the app's. The language is the one the installed app shows: the app keeps it in
+# data/lang.txt (server.note_lang); with no such file (a first install, or an app from before it), Windows' display language,
+# the same pick the app makes at its first start (server.windows_language). Anything else, or any doubt: English.
+LANGS = ("en", "es", "pt-BR", "fr", "de")
+_LANG = {}  # "code" and "dict", filled in on first use
+
+
+def windows_language():
+    """Windows' display language, as one of LANGS (English for any other); the same as server.windows_language."""
+    try:
+        primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+    except (AttributeError, OSError):
+        return "en"
+    return {0x0A: "es", 0x16: "pt-BR", 0x0C: "fr", 0x07: "de"}.get(primary, "en")
+
+
+def saved_language():
+    """The language the installed app was last showing (its data/lang.txt), or "" when no file says. The data folder is looked
+    for where the app says its settings are, then in the places an install keeps them."""
+    folders = []
+    try:
+        with open(NOTE, encoding="utf-8") as f:
+            folders.append(f.read().strip())
+    except OSError:
+        pass
+    if getattr(sys, "frozen", False):
+        folders.append(os.path.join(os.path.dirname(sys.executable), "data"))
+    folders += [os.path.join(t, "data") for t in (TARGET, os.path.join(HOME, "App"), OLD_TARGET)] + [os.path.join(LOCAL, NAME, "data")]
+    for folder in filter(None, folders):
+        try:
+            with open(os.path.join(folder, "lang.txt"), encoding="utf-8") as f:
+                code = f.read().strip()
+        except (OSError, ValueError):
+            continue
+        if code in LANGS:
+            return code
+    return ""
+
+
+def use_language(code=None):
+    """Picks the language (the app's saved one, else Windows') and reads its dictionary; English where either can't be read."""
+    code = code or saved_language() or windows_language()
+    words = {}
+    if code != "en":
+        try:
+            with open(os.path.join(APP, "lang", code + ".json"), encoding="utf-8") as f:
+                words = {k: v for k, v in json.load(f).items() if isinstance(k, str) and isinstance(v, str) and v}
+        except (OSError, ValueError, AttributeError):
+            code = "en"
+    _LANG.update(code=code, dict=words)
+    return code
+
+
+def T(text, **values):
+    """A text in Setup's language, its {placeholders} filled in (tools/lang_check.py reads the literals)."""
+    if "code" not in _LANG:
+        use_language()
+    text = _LANG["dict"].get(text, text)
+    return re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], text) if values else text
 
 
 def is_setup():
@@ -127,7 +192,7 @@ def shortcut(path, target):
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()],
                    capture_output=True, timeout=60, creationflags=NO_WINDOW)
     if not os.path.isfile(path):
-        raise OSError(f"Windows didn't make the shortcut {path}")
+        raise OSError(T("Windows didn't make the shortcut {path}", path=path))
 
 
 def desktop():
@@ -220,19 +285,19 @@ class Api:
             job(arg)
             self.work.progress, self.work.done = 1.0, True
         except Exception as e:  # said in words on the page, with Try again
-            self.work.error = f"That didn't work: {e}"
+            self.work.error = T("That didn't work: {error}", error=e)
 
     def _say(self, step, progress):
         self.work.step, self.work.progress = step, progress
 
     def _install(self, want_desktop):
         exe = os.path.join(TARGET, "UltraFrontEnd.exe")
-        self._say("Closing Ultra Front End if it's open…", 0.04)
+        self._say(T("Closing Ultra Front End if it's open…"), 0.04)
         stop_copies(TARGET)
         os.makedirs(TARGET, exist_ok=True)
         old = old_install()
         if old:  # installed in the old place before: its settings come too, and the old copy goes
-            self._say("Moving your settings to the new folder…", 0.06)
+            self._say(T("Moving your settings to the new folder…"), 0.06)
             stop_copies(old)
             self._move_settings(os.path.join(old, "data"), os.path.join(TARGET, "data"))
         if os.path.isfile(exe):  # a copy that's still closing can be renamed, not overwritten: the app removes the old one later
@@ -242,27 +307,27 @@ class Api:
                 os.replace(exe, os.path.join(TARGET, f"UltraFrontEnd.old-{int(time.time())}.exe"))
         source = sys.executable if getattr(sys, "frozen", False) else None
         if not source:
-            raise OSError("Setup only installs from the built UltraFrontEnd-Setup.exe")
+            raise OSError(T("Setup only installs from the built UltraFrontEnd-Setup.exe"))
         total, done = os.path.getsize(source), 0
         with open(source, "rb") as src, open(exe + ".part", "wb") as dst:
             while chunk := src.read(1 << 20):
                 dst.write(chunk)
                 done += len(chunk)
-                self._say("Copying the app…", 0.08 + 0.62 * done / total)
+                self._say(T("Copying the app…"), 0.08 + 0.62 * done / total)
         os.replace(exe + ".part", exe)
         notices = os.path.join(BUNDLE, "THIRD_PARTY_NOTICES.md")
         if os.path.isfile(notices):
             shutil.copyfile(notices, os.path.join(TARGET, "THIRD_PARTY_NOTICES.md"))
-        self._say("Adding it to the Start menu…", 0.74)
+        self._say(T("Adding it to the Start menu…"), 0.74)
         os.makedirs(PROGRAMS, exist_ok=True)
         shortcut(os.path.join(PROGRAMS, f"{NAME}.lnk"), exe)
         place = os.path.join(desktop(), f"{NAME}.lnk")
         if want_desktop:
-            self._say("Putting a shortcut on the desktop…", 0.84)
+            self._say(T("Putting a shortcut on the desktop…"), 0.84)
             shortcut(place, exe)
         elif want_desktop is not None and os.path.isfile(place):  # (None, a silent install: one already there stays)
             os.remove(place)
-        self._say("Adding it to Settings › Apps…", 0.94)
+        self._say(T("Adding it to Settings › Apps…"), 0.94)
         size = sum(os.path.getsize(os.path.join(TARGET, f)) for f in os.listdir(TARGET) if os.path.isfile(os.path.join(TARGET, f))) // 1024
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
             for name, value in (("DisplayName", NAME), ("DisplayVersion", version()), ("Publisher", "ImSammyTTV"),
@@ -272,9 +337,9 @@ class Api:
             for name, value in (("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", size)):
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
         if old:
-            self._say("Removing the old copy…", 0.97)
+            self._say(T("Removing the old copy…"), 0.97)
             shutil.rmtree(old, ignore_errors=True)  # its settings are in the new folder now
-        self._say("Done", 1.0)
+        self._say(T("Done"), 1.0)
 
     def _move_settings(self, src, dst):
         """The old install's data folder into the new one: a rename on the same drive. One that's already set up there is
@@ -303,15 +368,15 @@ class Api:
 
     def _uninstall(self, wipe):
         folder = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else TARGET
-        self._say("Closing Ultra Front End…", 0.15)
+        self._say(T("Closing Ultra Front End…"), 0.15)
         stop_copies(folder)
-        self._say("Removing shortcuts…", 0.4)
+        self._say(T("Removing shortcuts…"), 0.4)
         for lnk in (os.path.join(PROGRAMS, f"{NAME}.lnk"), os.path.join(desktop(), f"{NAME}.lnk")):
             try:
                 os.remove(lnk)
             except OSError:
                 pass
-        self._say("Removing it from Settings › Apps…", 0.6)
+        self._say(T("Removing it from Settings › Apps…"), 0.6)
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
                 for name in (NAME, "Game Frontend"):
@@ -325,12 +390,12 @@ class Api:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEY)
         except OSError:
             pass
-        self._say("Undoing Keep games on screen…", 0.68)
+        self._say(T("Undoing Keep games on screen…"), 0.68)
         clear_keep_on_screen()
-        self._say("Removing the full-screen mode home app, if it was added…", 0.7)
+        self._say(T("Removing the full-screen mode home app, if it was added…"), 0.7)
         remove_home_app()
         if wipe:
-            self._say("Deleting your settings…", 0.75)
+            self._say(T("Deleting your settings…"), 0.75)
             # the settings can live outside the app's folder (an older download's, or the user's app data when the
             # folder wasn't writable): wherever the note says, and the app-data one, go too. Only a folder that is
             # this app's settings (named data, with its config.json in it) is ever deleted.
@@ -352,7 +417,7 @@ class Api:
                 pass
         self.work.kept = not wipe
         self.removal = (folder, wipe)  # the folder itself goes once this program has left (a running exe can't be deleted)
-        self._say("Done", 1.0)
+        self._say(T("Done"), 1.0)
 
     def open_app(self):
         exe = os.path.join(TARGET, "UltraFrontEnd.exe")
@@ -394,6 +459,7 @@ def main(mode="install"):
         TARGET = target()
     elif getattr(sys, "frozen", False):
         TARGET = os.path.dirname(sys.executable)  # Uninstall removes the copy it was started from
+    use_language()  # (after TARGET: the installed app's saved language is looked for there)
     api = Api(mode)
     if "--silent" in sys.argv:  # winget: no window, no questions (no desktop shortcut; settings kept on uninstall)
         if mode == "install":
@@ -406,9 +472,9 @@ def main(mode="install"):
         api.close()  # (an uninstall's folder goes once this has exited)
         raise SystemExit(0)
     with open(os.path.join(APP, "setup.html"), encoding="utf-8") as f:
-        page = f.read().replace('src="icon.png"', 'src="data:image/png;base64,'
+        page = f.read().replace("{/*L10N*/}", json.dumps({"lang": _LANG["code"], "dict": _LANG["dict"]}).replace("</", "<\\/")).replace('src="icon.png"', 'src="data:image/png;base64,'
                                 + base64.b64encode(open(os.path.join(APP, "icon.png"), "rb").read()).decode() + '"')
-    title = f"{NAME} {'Uninstall' if mode == 'uninstall' else 'Setup'}"
+    title = T("Ultra Front End Uninstall") if mode == "uninstall" else T("Ultra Front End Setup")
     api.window = webview.create_window(title, html=page, js_api=api, width=820, height=540, resizable=False, frameless=True,
                                        easy_drag=False, background_color="#070c1a")
     api.window.events.shown += lambda: round_corners(api.window)
