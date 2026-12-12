@@ -7945,6 +7945,16 @@ def fullscreen_process():
     return pid.value if r.right - r.left >= w and r.bottom - r.top >= h and not style & 0x00C00000 else 0
 
 
+def foreground_pid():
+    """The process of the window in front."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(pid))
+    return pid.value
+
+
 def toggle_overlay():
     """View + Start: open the overlay over the game being played, close it again, or just open the frontend if no game is."""
     if overlay_open():  # the overlay slides itself out, then resumes; closed here if it doesn't within a few seconds
@@ -8689,7 +8699,7 @@ def adopt_game():
     locked profile's play time."""
     if open_session() or profile_locked():
         return None
-    pid = fullscreen_process()
+    pid = fullscreen_process() or foreground_pid()  # (a library game in front counts whether or not its window fills the screen)
     game = next((g for g, (_, p) in list(RUN_NOW.items()) if pid and p == pid), None)
     if game:
         session_start(game)
