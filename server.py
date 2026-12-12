@@ -5207,6 +5207,15 @@ def group_copies(games, cfg):
             if g.get("source") not in ("Emulators", "Cloud") and not g.get("isFolder") and not (overrides.get(g["id"]) or {}).get("title"):
                 same.setdefault(copy_key(g["title"]), []).append(g)
         for key, found in same.items():
+            # two listings of one game on the same store (Steam's two entries for an older game) show once, as before:
+            # the installed one, else the one played most. Two installed from one store are two games sharing a name.
+            for c in sorted(found, key=lambda c: (c["installed"], c["minutes"], c["lastPlayed"]), reverse=True) if key else []:
+                keep = next((k for k in found if k is not c and k.get("source") == c.get("source")
+                             and (k["installed"], k["minutes"], k["lastPlayed"]) >= (c["installed"], c["minutes"], c["lastPlayed"])), None)
+                if keep and not (c["installed"] and keep["installed"]):
+                    keep["minutes"], keep["lastPlayed"] = max(keep["minutes"], c["minutes"]), max(keep["lastPlayed"], c["lastPlayed"])
+                    found.remove(c)
+                    del games[c["id"]]
             if not key or len(found) < 2 or len({c.get("source") for c in found}) < len(found):
                 continue
             pick, installed = (overrides.get("group:" + key) or {}).get("playFrom"), [c for c in found if c["installed"]]
