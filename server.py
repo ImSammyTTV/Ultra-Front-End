@@ -5810,6 +5810,7 @@ def public_games():
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
+             "sbs": bool(sbs_kind(g)),  # a PC game its menu offers Play side by side for
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -7188,17 +7189,19 @@ def console_program(path):
         return False
 
 
-def local_spawn(cmd, cwd, console=False, elevate=True):
+def local_spawn(cmd, cwd, console=False, elevate=True, extra_env=None):
     """Start a game. The packaged exe's unpack folder is on its DLL search path and children inherit it, so an emulator would
-    load our vcruntime140.dll instead of the system's (RPCS3 refuses to run on it): clear that for the moment of starting."""
+    load our vcruntime140.dll instead of the system's (RPCS3 refuses to run on it): clear that for the moment of starting.
+    extra_env: variables added for this program only (side by side's SDL hint)."""
     bundle = getattr(sys, "_MEIPASS", None)
     if not bundle:
-        return start_program(cmd, cwd, console=console, elevate=elevate)
+        return start_program(cmd, cwd, {**os.environ, **extra_env} if extra_env else None, console=console, elevate=elevate)
     import ctypes
     # nor where it was unpacked: Steam started from here would hand that on to the frontend it launches, which would then run
     # from this copy's unpack folder and lose it when this copy goes
     env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI_")}
     env["PATH"] = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep) if not p.startswith(bundle))
+    env.update(extra_env or {})
     set_dir = ctypes.windll.kernel32.SetDllDirectoryW
     set_dir.argtypes = [ctypes.c_wchar_p]
     with SPAWN_LOCK:
@@ -7466,6 +7469,10 @@ def watch_running():
                 if tree and game not in now:
                     window = next((w for w in windows if w[1] in tree), None)
                     now[game] = window or (None, proc.pid)
+            for game in list(SBS):  # side by side: running while either copy is
+                tree = sbs_pids(game)
+                if tree and game not in now:
+                    now[game] = next((w for w in windows if w[1] in tree), None) or (None, min(tree))
             RUN_NOW.clear()
             RUN_NOW.update(now)
             if time.time() - seen_at[0] > 60:  # the open session's game is still there: kept, so a crash can't overcount
@@ -7626,6 +7633,8 @@ def quick_set(game_id, on):
 def running_resume(game_id):
     if quick_wake(game_id):
         session_start(game_id)
+    if game_id in SBS:  # side by side: the first copy in front, with no key pressed
+        return sbs_resume(game_id)
     import ctypes
     hwnd = (RUN_NOW.get(game_id) or (None, 0))[0]
     if hwnd:
@@ -7638,7 +7647,9 @@ def running_resume(game_id):
 def running_close(game_id):
     quick_wake(game_id)
     entry = RUN_NOW.pop(game_id, None)
-    if entry:
+    if game_id in SBS:  # side by side: both copies this app started, and nothing else
+        sbs_close(game_id)
+    elif entry:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(entry[1])], capture_output=True)
     session_end(game_id)
 
@@ -7946,7 +7957,7 @@ def toggle_overlay():
     adopt_game()
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
-    tree = game_tree(running.pid) if running else set()
+    tree = game_tree(running.pid) if running else sbs_pids(session["game"]) if session else set()  # (side by side: both copies)
     if session and not tree:  # a launcher that handed over, or a store game: only a window filling the screen counts
         pid = fullscreen_process()
         tree = process_tree(pid) if pid else set()
@@ -8681,7 +8692,7 @@ def playing():
     adopt_game()
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
-    return bool(session and ((running and game_tree(running.pid)) or fullscreen_process()))
+    return bool(session and ((running and game_tree(running.pid)) or sbs_pids(session["game"]) or fullscreen_process()))
 
 
 def audio_volume(level=None, delta=None, mute=None):
@@ -10174,6 +10185,498 @@ def overlay_pad_map():
     return m if pad_map_ok(m) else PAD["map"]
 
 
+# Play side by side (a PC game's menu, experimental): two copies of the game, one on each half of the screen, for two
+# people who then meet in the game's own LAN or online menu. Nothing is put into the game: this only starts its program
+# twice (directly, in its own folder, with the person's own rights, never through a shell), gives both copies one
+# documented SDL hint, and moves their windows with Windows' own window calls. So it works only for games that allow a
+# second copy, run in a window and let each copy take its own input, and each start says what happened. The settings name
+# a program to run, so they're kept like launch options: checked when saved and on every read, only POST routes change
+# them, and settings backups leave the file out (BACKUP_SHARED).
+SBS_FILE = "sidebyside-games.json"
+SBS_LOCK = threading.Lock()
+SBS_WAIT = 25  # seconds each copy has to show its window
+SBS_REDO = (2, 6)  # seconds after placing when both windows are placed again (games resize themselves while loading), then left alone
+SBS_AREA = None  # tests only: (left, top, width, height) in pixels to place the windows in, instead of the screen's work area
+SBS_ENV = {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1"}  # SDL's documented hint: controllers are still read while the window isn't in front
+SBS = {}  # game id -> {"procs": the copies this app started, "step": what the start is doing, "" once it's done}
+SBS_CASES = ("ok", "one", "launcher", "windowed", "admin", "needsadmin", "closed", "nowindow", "nostart")
+SBS_API = []  # user32, kernel32, advapi32 and EnumWindows' callback type, set up once (sbs_api)
+
+
+def sbs_case_text(case):
+    return {"ok": T("Both copies started side by side"),
+            "one": T("This game only allows one copy at a time"),
+            "launcher": T("This game starts through its launcher, so the app can't place its windows"),
+            "windowed": T("Set the game to windowed or borderless in its own settings, then try again"),
+            "admin": T("The game is running as administrator, so the app can't place its window"),
+            "needsadmin": T("This game asks for administrator rights, so the app won't start it side by side"),
+            "closed": T("The game closed straight away"),
+            "nowindow": T("The game didn't open a window within {n} seconds", n=SBS_WAIT),
+            "nostart": T("Windows couldn't start the game's program")}.get(case, "")
+
+
+def sbs_kind(g):
+    """"direct" for a PC game this app starts as its own program (.exe), "store" for one a store's launcher starts (a link,
+    or a launcher program that hands over): the person chooses its program once. "" where side by side isn't offered:
+    emulated and cloud entries, folders, web pages, files Windows opens, games not installed."""
+    L = g.get("launch") or {}
+    if g.get("source") in ("Emulators", "Cloud") or g.get("group") == "Cloud" or g.get("isFolder") or not g.get("installed", True):
+        return ""
+    if L.get("type") == "exe" and not L.get("handoff"):
+        return "direct" if str(L.get("exe") or "").lower().endswith(".exe") else ""
+    uri = str(L.get("uri") or "")
+    return "store" if L.get("type") == "exe" or (L.get("type") == "uri" and re.match(r"[A-Za-z][\w+.-]+:", uri) and not re.match(r"https?:", uri, re.I)) else ""
+
+
+def sbs_problem(path):
+    """Why a chosen program can't be used (None: it can): a .exe whose path is shaped as hook_path_shaped wants (a drive
+    letter, never a \\\\server share), on one of this PC's own drives, and there. Asked when it's chosen and again at each start."""
+    if not hook_path_shaped(path) or not path.lower().endswith(".exe"):
+        return T("Choose the game's program (.exe) on this PC's own drives")
+    import ctypes
+    if ctypes.windll.kernel32.GetDriveTypeW(path[:3]) == 4:  # DRIVE_REMOTE
+        return T("Choose the game's program (.exe) on this PC's own drives")
+    if not os.path.isfile(path):
+        return T("{name} isn't there any more", name=os.path.basename(path))
+    return None
+
+
+def sbs_clean(v):
+    """One game's entry as it's read: only what passes the checks, the rest dropped."""
+    out = {}
+    if not isinstance(v, dict):
+        return out
+    if hook_path_shaped(v.get("exe")) and v["exe"].lower().endswith(".exe"):
+        out["exe"] = v["exe"]
+    for k in ("args1", "args2"):
+        if launch_text_ok(v.get(k)) and v[k].strip():
+            out[k] = v[k]
+    if v.get("layout") == "tb":
+        out["layout"] = "tb"
+    if v.get("background") is False:
+        out["background"] = False
+    last = v.get("last")
+    if (isinstance(last, dict) and last.get("case") in SBS_CASES and type(last.get("at")) in (int, float) and type(last.get("left")) is int
+            and 0 <= last["left"] <= 2):
+        out["last"] = {"case": last["case"], "at": float(last["at"]), "left": last["left"]}
+    return out
+
+
+def sbs_all():
+    data = load(SBS_FILE, {})
+    if not isinstance(data, dict):
+        return {}
+    return {k: c for k, c in ((k, sbs_clean(v)) for k, v in data.items() if isinstance(k, str)) if c}
+
+
+def sbs_program(g, o):
+    """(program, its own arguments, working folder) both copies start with, or ValueError saying why there's none."""
+    if sbs_kind(g) == "direct":
+        L = g["launch"]
+        if not os.path.isfile(L["exe"]):
+            raise ValueError(T("The selected program is missing. Change app location from the game menu."))
+        return L["exe"], list(L.get("args") or []), L.get("cwd") or os.path.dirname(L["exe"])
+    if not o.get("exe"):
+        raise ValueError(T("Choose the game's program first"))
+    problem = sbs_problem(o["exe"])
+    if problem:
+        raise ValueError(problem)
+    return o["exe"], [], os.path.dirname(o["exe"])
+
+
+def sbs_view(game_id):
+    g = STATE["byId"].get(game_id)
+    if not g or not sbs_kind(g):
+        raise ValueError(T("Game not found"))
+    o, kind, entry = sbs_all().get(game_id, {}), sbs_kind(g), SBS.get(game_id) or {}
+    exe = g["launch"]["exe"] if kind == "direct" else o.get("exe", "")
+    problem = "" if not exe else sbs_problem(exe) if kind == "store" else "" if os.path.isfile(exe) else T("The selected program is missing. Change app location from the game menu.")
+    last = o.get("last")
+    return {"kind": kind, "store": (g.get("source") or g.get("group") or "") if kind == "store" else "", "exe": exe, "name": os.path.basename(exe), "problem": problem or "",
+            "args1": o.get("args1", ""), "args2": o.get("args2", ""), "layout": o.get("layout", "lr"), "background": o.get("background", True),
+            "step": entry.get("step", ""), "running": bool(entry) and not entry.get("step"),
+            "last": last and {"ok": last["case"] == "ok", "text": sbs_case_text(last["case"]), "at": last["at"],
+                              "left": "" if last["case"] == "ok" else T("Both copies are left running") if last["left"] == 2
+                              else T("What started is left running: close it as usual") if last["left"] else ""}}
+
+
+def sbs_save(body):
+    """POST /api/sidebyside: one change to a game's side by side settings ({id, field, ...}), checked before it's written."""
+    game_id, field, value = str(body.get("id") or ""), body.get("field"), body.get("value")
+    g = STATE["byId"].get(game_id)
+    if not g or not sbs_kind(g):
+        raise ValueError(T("Game not found"))
+    with SBS_LOCK:  # (one change at a time: two at once would lose one)
+        data = load(SBS_FILE, {})
+        data = {k: c for k, c in ((k, sbs_clean(v)) for k, v in data.items() if isinstance(k, str)) if c} if isinstance(data, dict) else {}
+        o = data.get(game_id, {})
+        if field == "exe":
+            if sbs_kind(g) != "store":
+                raise ValueError(T("This game's own program is used"))
+            path = body.get("path")
+            if not path:
+                o.pop("exe", None)
+            else:
+                if not isinstance(path, str) or any(p in (".", "..") for p in re.split(r"[\\/]", path)) or path.startswith(("\\", "/")):
+                    raise ValueError(T("Choose the game's program (.exe) on this PC's own drives"))
+                path = os.path.normpath(path)
+                problem = sbs_problem(path)
+                if problem:
+                    raise ValueError(problem)
+                o["exe"] = path
+        elif field in ("args1", "args2"):
+            launch_arg_list(value)  # (raises for text it won't take)
+            o[field] = value.strip()
+        elif field == "layout" and value in ("lr", "tb"):
+            o["layout"] = value
+        elif field == "background" and isinstance(value, bool):
+            o["background"] = value
+        else:
+            raise ValueError(T("Choose one of the choices shown"))
+        o = sbs_clean(o)
+        if o:
+            data[game_id] = o
+        else:
+            data.pop(game_id, None)
+        store(SBS_FILE, data)
+    return sbs_view(game_id)
+
+
+def sbs_note(game_id, case, left):
+    """The game's Last result: what happened (a case of SBS_CASES), when, and how many copies were left running."""
+    with SBS_LOCK:
+        data = sbs_all()
+        data[game_id] = sbs_clean({**data.get(game_id, {}), "last": {"case": case, "at": time.time(), "left": left}})
+        store(SBS_FILE, data)
+
+
+def sbs_api():
+    """Copies of user32, kernel32 and advapi32 of side by side's own (the argument types set here stay here)."""
+    if not SBS_API:
+        import ctypes
+        import ctypes.wintypes as W
+        u, k, a = (ctypes.WinDLL(n, use_last_error=True) for n in ("user32", "kernel32", "advapi32"))
+        H, proto = ctypes.c_void_p, ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        u.EnumWindows.argtypes = [proto, H]
+        u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [H, ctypes.POINTER(W.DWORD)], W.DWORD
+        for f in (u.IsWindowVisible, u.IsIconic, u.IsZoomed, u.IsWindow, u.BringWindowToTop, u.SetForegroundWindow):
+            f.argtypes = [H]
+        u.GetWindow.argtypes, u.GetWindow.restype = [H, W.UINT], H
+        u.GetClassNameW.argtypes = [H, ctypes.c_wchar_p, ctypes.c_int]
+        u.GetWindowRect.argtypes = [H, ctypes.POINTER(W.RECT)]
+        u.GetWindowLongPtrW.argtypes, u.GetWindowLongPtrW.restype = [H, ctypes.c_int], ctypes.c_ssize_t
+        u.SetWindowLongPtrW.argtypes, u.SetWindowLongPtrW.restype = [H, ctypes.c_int, ctypes.c_ssize_t], ctypes.c_ssize_t
+        u.SetWindowPos.argtypes = [H, H, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.UINT]
+        u.ShowWindowAsync.argtypes = [H, ctypes.c_int]
+        u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [H, W.DWORD], H
+        u.GetMonitorInfoW.argtypes = [H, H]
+        u.GetForegroundWindow.restype = H
+        u.AttachThreadInput.argtypes = [W.DWORD, W.DWORD, W.BOOL]
+        try:
+            u.SetThreadDpiAwarenessContext.argtypes, u.SetThreadDpiAwarenessContext.restype = [H], H
+        except AttributeError:  # (before Windows 10 1607)
+            pass
+        k.OpenProcess.argtypes, k.OpenProcess.restype = [W.DWORD, W.BOOL, W.DWORD], H
+        k.CloseHandle.argtypes = [H]
+        a.OpenProcessToken.argtypes = [H, W.DWORD, ctypes.POINTER(H)]
+        a.GetTokenInformation.argtypes = [H, ctypes.c_int, H, W.DWORD, ctypes.POINTER(W.DWORD)]
+        SBS_API.extend([u, k, a, proto])
+    return SBS_API
+
+
+def sbs_windows(pids, skip=()):
+    """The windows of these processes a game can play in, biggest first, as [(window, process id)]: visible, top-level
+    (owned by no other window), not a tool window or a message box, and at least 200 × 150 pixels or minimized (a game in
+    exclusive fullscreen minimizes when it loses the focus). Windows in skip are left out."""
+    if not pids:
+        return []
+    import ctypes
+    import ctypes.wintypes as W
+    u, _, _, proto = sbs_api()
+    found = []
+
+    def cb(hwnd, _):
+        pid, name = W.DWORD(), ctypes.create_unicode_buffer(64)
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if (pid.value in pids and hwnd not in skip and u.IsWindowVisible(hwnd) and not u.GetWindow(hwnd, 4)  # GW_OWNER
+                and not u.GetWindowLongPtrW(hwnd, -20) & 0x80 and u.GetClassNameW(hwnd, name, 64) and name.value != "#32770"):  # GWL_EXSTYLE: WS_EX_TOOLWINDOW; a dialog box
+            r, iconic = W.RECT(), bool(u.IsIconic(hwnd))
+            u.GetWindowRect(hwnd, ctypes.byref(r))
+            if iconic or (r.right - r.left >= 200 and r.bottom - r.top >= 150):
+                found.append((0 if iconic else (r.right - r.left) * (r.bottom - r.top), hwnd, pid.value))
+        return True
+    u.EnumWindows(proto(cb), None)
+    return [(h, p) for _, h, p in sorted(found, reverse=True)]
+
+
+def sbs_strangers(folder, since):
+    """Programs from the game's folder started after `since` (a process start time, as process_birth gives), with what they
+    started: asked once the first copy's own processes have all gone, so these are ones its launcher started."""
+    return set().union(*(process_tree(p) for p in folder_processes(folder) if process_birth(p) >= since))
+
+
+def sbs_elevated(pid):
+    """Whether this process runs as administrator. One whose token can't even be looked at from here counts as yes."""
+    import ctypes
+    import ctypes.wintypes as W
+    _, k, a, _ = sbs_api()
+    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5  # ERROR_ACCESS_DENIED
+    try:
+        token = ctypes.c_void_p()
+        if not a.OpenProcessToken(h, 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+            return ctypes.get_last_error() == 5
+        value, size = W.DWORD(), W.DWORD()
+        ok = a.GetTokenInformation(token, 20, ctypes.byref(value), 4, ctypes.byref(size))  # TokenElevation
+        k.CloseHandle(token)
+        return bool(ok and value.value)
+    finally:
+        k.CloseHandle(h)
+
+
+def sbs_area():
+    """Where the two windows go, in pixels: the work area (the screen less the taskbar) of the screen this app's window is
+    on, else the main screen's. Asked from sbs_run's thread, which is per-monitor DPI aware, so it's the real pixels on any screen."""
+    if SBS_AREA:
+        return tuple(SBS_AREA)
+    import ctypes
+    import ctypes.wintypes as W
+    u = sbs_api()[0]
+
+    class Info(ctypes.Structure):
+        _fields_ = [("size", W.DWORD), ("monitor", W.RECT), ("work", W.RECT), ("flags", W.DWORD)]
+    info = Info(ctypes.sizeof(Info))
+    if u.GetMonitorInfoW(u.MonitorFromWindow(frontend_window() or None, 1), ctypes.byref(info)):  # MONITOR_DEFAULTTOPRIMARY
+        r = info.work
+        if r.right > r.left and r.bottom > r.top:
+            return r.left, r.top, r.right - r.left, r.bottom - r.top
+    return (0, 0) + tuple(screen_size())
+
+
+def sbs_halves(area, layout):
+    """Copy 1's rectangle and copy 2's (left, top, width, height): left and right, or top and bottom ("tb")."""
+    x, y, w, h = area
+    if layout == "tb":
+        return [(x, y, w, h // 2), (x, y + h // 2, w, h - h // 2)]
+    return [(x, y, w // 2, h), (x + w // 2, y, w - w // 2, h)]
+
+
+def sbs_place(hwnd, rect, styles):
+    """One window onto its half: restored if maximized or minimized, its title bar and sizing border taken off (the style
+    it had is kept in styles), then moved and sized. Requests are posted to the game's own thread (SWP_ASYNCWINDOWPOS), so
+    a game busy loading can't hold this up. "admin" when Windows refuses (the game runs as administrator)."""
+    import ctypes
+    u = sbs_api()[0]
+    styles.setdefault(hwnd, u.GetWindowLongPtrW(hwnd, -16))  # GWL_STYLE
+    if u.IsZoomed(hwnd) or u.IsIconic(hwnd):
+        u.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+    style = u.GetWindowLongPtrW(hwnd, -16)
+    if style & 0x00C40000:  # WS_CAPTION | WS_THICKFRAME
+        ctypes.set_last_error(0)
+        if not u.SetWindowLongPtrW(hwnd, -16, style & ~0x00C40000) and ctypes.get_last_error() == 5:  # ERROR_ACCESS_DENIED
+            return "admin"
+    x, y, w, h = rect
+    ctypes.set_last_error(0)
+    if not u.SetWindowPos(hwnd, None, x, y, w, h, 0x4234) and ctypes.get_last_error() == 5:  # ASYNCWINDOWPOS | NOOWNERZORDER | FRAMECHANGED | NOACTIVATE | NOZORDER
+        return "admin"
+    return ""
+
+
+def sbs_placed(hwnd, rect):
+    """Whether the window is still where it was put (within a few pixels) and not minimized."""
+    import ctypes
+    import ctypes.wintypes as W
+    u, r = sbs_api()[0], W.RECT()
+    if not u.IsWindow(hwnd) or u.IsIconic(hwnd) or not u.GetWindowRect(hwnd, ctypes.byref(r)):
+        return False
+    x, y, w, h = rect
+    return max(abs(r.left - x), abs(r.top - y), abs(r.right - x - w), abs(r.bottom - y - h)) <= 8
+
+
+def sbs_unstyle(styles):
+    """The windows' own styles back (title bar and border), for a game that wouldn't stay placed."""
+    u = sbs_api()[0]
+    for hwnd, style in styles.items():
+        if u.IsWindow(hwnd):
+            u.SetWindowLongPtrW(hwnd, -16, style)
+            u.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x4237)  # as sbs_place, with NOMOVE | NOSIZE
+
+
+def sbs_focus(hwnd):
+    """The foreground to this window, without pressing any key: this thread shares input with the one in front meanwhile."""
+    u, k, _, _ = sbs_api()
+    if not hwnd or not u.IsWindow(hwnd):
+        return
+    theirs, ours = u.GetWindowThreadProcessId(u.GetForegroundWindow(), None), k.GetCurrentThreadId()
+    attached = theirs and theirs != ours and u.AttachThreadInput(ours, theirs, True)
+    u.BringWindowToTop(hwnd)
+    u.SetForegroundWindow(hwnd)
+    if attached:
+        u.AttachThreadInput(ours, theirs, False)
+
+
+def sbs_pids(game_id):
+    """Everything still running from the copies side by side started for this game (followed past a launcher that hands
+    over to a child of its own), or an empty set."""
+    entry = SBS.get(game_id)
+    return set().union(*(game_tree(p.pid) for p in entry["procs"])) if entry else set()
+
+
+def sbs_resume(game_id):
+    """Resume (or Play again) while side by side runs: the first copy's window to the front, restored if minimized. True if there was one."""
+    entry = SBS.get(game_id)
+    wins = sbs_windows(game_tree(entry["procs"][0].pid)) if entry and entry["procs"] else []
+    if wins:
+        if sbs_api()[0].IsIconic(wins[0][0]):
+            sbs_api()[0].ShowWindowAsync(wins[0][0], 9)  # SW_RESTORE
+        sbs_focus(wins[0][0])
+    return bool(wins)
+
+
+def sbs_close(game_id):
+    """Close game: both copies and what they started, and only those (each as game_tree still finds it)."""
+    for pid in sbs_pids(game_id):
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def sbs_start(game_id):
+    """POST /api/sidebyside/start: what can be checked at once is (so the page hears straight away about a missing program),
+    then the two copies start in the background (sbs_run) while the page asks GET /api/sidebyside how far it has got."""
+    g = STATE["byId"].get(game_id)
+    if not g or not sbs_kind(g):
+        raise ValueError(T("Game not found"))
+    o = sbs_all().get(game_id, {})
+    exe, args, cwd = sbs_program(g, o)
+    cmds = [[exe, *args, *launch_arg_list(o.get(k, ""))] for k in ("args1", "args2")]  # separate items, never through a shell
+    running = RUNNING.get(game_id)
+    with SBS_LOCK:
+        if game_id in SBS or game_id in RUN_NOW or game_id in LAUNCHING or (running and game_tree(running.pid)) or game_id in paused_games():
+            raise ValueError(T("{title} is already running. Close it first.", title=g["title"]))
+        entry = SBS[game_id] = {"procs": [], "step": T("Starting the first copy…")}
+    env = SBS_ENV if o.get("background", True) else None
+    threading.Thread(target=sbs_run, args=(g, entry, cmds, cwd, env, o.get("layout", "lr")), daemon=True).start()
+    return sbs_view(game_id)
+
+
+def sbs_run(g, entry, cmds, cwd, env, layout):
+    """The start, in its own thread. Whatever goes wrong, what did start is left running (never closed from here), and the
+    game's Last result says what happened."""
+    try:
+        import ctypes
+        try:  # this thread works in real pixels on every screen, whatever its scaling
+            sbs_api()[0].SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        except AttributeError:
+            pass
+        case, left = sbs_steps(g, entry, cmds, cwd, env, layout)
+    except Exception:
+        log_error()
+        case, left = "nostart", sum(1 for p in entry["procs"] if game_tree(p.pid))
+    try:
+        sbs_note(g["id"], case, left)
+    finally:
+        entry["step"] = ""
+        if not entry["procs"] and SBS.get(g["id"]) is entry:  # nothing started: nothing to follow (sbs_watch)
+            del SBS[g["id"]]
+
+
+def sbs_steps(g, entry, cmds, cwd, env, layout):
+    """Copy 1 and its window, copy 2 and a new window of its own, then both placed: (case, copies left running)."""
+    game_id, folder = g["id"], os.path.dirname(cmds[0][0])
+    u = sbs_api()[0]
+
+    def start(cmd):
+        try:
+            proc = local_spawn(cmd, cwd, elevate=False, extra_env=env)  # (refused, never raised, when it insists on administrator)
+        except OSError as e:
+            return None, "needsadmin" if getattr(e, "winerror", 0) == 740 else "nostart"
+        entry["procs"].append(proc)
+        return proc, ""
+
+    since = int((time.time() + 11644473600 - 1) * 10 ** 7)  # now less a second, counted as Windows counts a process' start
+    session_start(game_id)  # one play session while either copy runs (sbs_watch ends it); the display mode first, as for any game
+    p1, case = start(cmds[0])
+    if not p1:
+        session_end(game_id)
+        return case, 0
+    record_play(game_id)
+    threading.Thread(target=sbs_watch, args=(game_id, entry), daemon=True).start()
+    deadline = time.time() + SBS_WAIT
+    while True:  # copy 1: a window of its own, or of a child it handed over to
+        time.sleep(0.25)
+        tree = game_tree(p1.pid)
+        wins = sbs_windows(tree)
+        if wins:
+            hwnd1, pid1 = wins[0]
+            break
+        if not tree and sbs_windows(sbs_strangers(folder, since)):  # gone, and the game's window belongs to no process started here
+            return "launcher", 1
+        if time.time() > deadline:
+            return ("nowindow", 1) if tree else ("launcher", 1) if sbs_strangers(folder, since) else ("closed", 0)
+    entry["step"] = T("Starting the second copy…")
+    p2, case = start(cmds[1])
+    if not p2:
+        return case, 1
+    deadline = time.time() + SBS_WAIT
+    while True:  # copy 2: a new window, of a process of its own (not the first copy's)
+        time.sleep(0.25)
+        tree1, tree2 = game_tree(p1.pid), game_tree(p2.pid) - {pid1}
+        wins = sbs_windows(tree2, skip={hwnd1})
+        if wins:
+            hwnd2, pid2 = wins[0]
+            break
+        if not tree1:
+            return "closed", int(bool(tree2))
+        if not tree2 or time.time() > deadline:  # it closed at once, or never showed a window, while the first copy is up
+            return "one", 1 + bool(tree2)
+    if sbs_elevated(pid1) or sbs_elevated(pid2):
+        return "admin", 2
+    entry["step"] = T("Placing the windows…")
+    rects, styles, wins, t0 = sbs_halves(sbs_area(), layout), {}, [hwnd1, hwnd2], time.time()
+    for n, wait in enumerate((0, *SBS_REDO)):
+        time.sleep(max(0, t0 + wait - time.time()))
+        if n:  # a game may have made its real window since (a first one while loading): each copy's biggest now
+            for i, p in enumerate((p1, p2)):
+                found = sbs_windows(game_tree(p.pid) - ({pid2} if i == 0 else {pid1}), skip={wins[1 - i]})
+                wins[i] = found[0][0] if found else wins[i]
+        for hwnd, rect in zip(wins, rects):
+            if sbs_place(hwnd, rect, styles) == "admin":
+                return "admin", 2
+        front = frontend_window()
+        if not n:  # the second copy up front without the focus, the first in front with it
+            u.SetWindowPos(wins[1], None, 0, 0, 0, 0, 0x4213)  # HWND_TOP; ASYNCWINDOWPOS | NOOWNERZORDER | NOACTIVATE | NOMOVE | NOSIZE
+            sbs_focus(wins[0])
+        if front:  # the app's own window under both, as behind_game does for one game
+            u.SetWindowPos(front, wins[1], 0, 0, 0, 0, 0x4213)
+    time.sleep(0.6)
+    if not game_tree(p1.pid) or not game_tree(p2.pid):
+        return "closed", int(bool(game_tree(p1.pid))) + int(bool(game_tree(p2.pid)))
+    if not all(sbs_placed(h, r) for h, r in zip(wins, rects)):  # exclusive fullscreen, or a game that puts its window back
+        sbs_unstyle(styles)
+        return "windowed", 2
+    sbs_focus(wins[0])
+    return "ok", 2
+
+
+def sbs_watch(game_id, entry):
+    """The play session lasts while either copy runs: it ends once both have closed (and the start has finished), and the
+    app's window comes back to the front, as after any game."""
+    last = time.time()
+    while True:
+        time.sleep(0.5)
+        if entry["step"] or any(p.poll() is None or game_tree(p.pid) for p in list(entry["procs"])):
+            last = time.time()
+        elif time.time() - last > 3:
+            break
+    if SBS.get(game_id) is entry:
+        del SBS[game_id]
+    for p in entry["procs"]:
+        SEEN_PIDS.pop(p.pid, None)
+    record_play(game_id)  # last played; the time itself is counted as the session ends
+    session_end(game_id)
+    sbs_focus(frontend_window())
+
+
 # Windows' power mode (Settings › Power: best efficiency, balanced, best performance). No administrator needed.
 POWER_MODES = {"saver": "961cc777-2547-4f9d-8174-7d86181b8a7a", "balanced": "00000000-0000-0000-0000-000000000000",
                "performance": "ded574b5-45a0-4f42-8737-46345c09c238"}
@@ -11255,6 +11758,9 @@ def launch(game):
         return "running"
     if game["id"] in RUN_NOW:  # never a second copy, however this was asked for
         running_resume(game["id"])
+        return "running"
+    if game["id"] in SBS:  # playing side by side (or starting to): the first copy brought back, never a third
+        sbs_resume(game["id"])
         return "running"
     if game["id"] in LAUNCHING or game["id"] in BEFORE_WAITING:  # already on its way
         return "running"
@@ -14758,6 +15264,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(wake_devices())
         if path == "/api/launchopts":  # read only: changed by POST /api/launchopts
             return self.reply(launch_opts_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
+        if path == "/api/sidebyside":  # read only: changed by POST /api/sidebyside, started by POST /api/sidebyside/start
+            return self.reply(sbs_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
         if path == "/api/padraw":
             return self.reply({"hex": PAD_RAW[0].hex(), "age": time.time() - PAD_RAW[1], "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None})
         if path == "/api/xinput":  # the controller tester, when the browser can't see an Xbox pad (Steam Input can hide it)
@@ -15011,6 +15519,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/launchopts":  # {id, field, value/path}: one change to a game's launch options
                 return self.reply(launch_opts_save(body))
+            if path == "/api/sidebyside":  # {id, field, value/path}: one change to a game's side by side settings
+                return self.reply(sbs_save(body))
+            if path == "/api/sidebyside/start":  # {id}: its two copies, started in the background (GET /api/sidebyside says how it went)
+                return self.reply(sbs_start(str(body.get("id") or "")))
             if path == "/api/wishlist":
                 wishlist_open(str(body.get("id") or ""))
                 return self.reply({"ok": True})
@@ -17269,7 +17781,8 @@ def save_write_member(zf, info, folder, rel, target):
 # (accounts.json) go in only when asked. A restore reads the zip into a staging folder and checks all of it before it changes
 # anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept), and writes with temp file + os.replace.
 BACKUP_FORMAT = 1
-# (Never launch-games.json: games' launch options name programs to run, and a backup made elsewhere mustn't plant one.)
+# (Never launch-games.json or sidebyside-games.json: games' launch options and side by side settings name programs to run,
+# and a backup made elsewhere mustn't plant one.)
 BACKUP_SHARED = ("config.json", "profiles.json", "display-games.json", "quickresume.json", "hud.json", "hud-card.json")
 BACKUP_OPTIONAL = ("save-folders.json",)  # shared files an older backup lacks: a restore leaves the one here alone when the backup has none
 BACKUP_OWN = ("overrides.json", "playlog.json", "sessions.json")  # each profile's own (accounts.json: only when asked)
