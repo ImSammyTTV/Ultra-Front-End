@@ -107,5 +107,8 @@ body.sys-open .sp-box { transform: none; }
 /* a handheld's battery, at the right end of the time line */
 #syspanel .sp-time .sp-batt { margin-left: auto; display: flex; align-items: center; gap: .6vh; color: var(--text); white-space: nowrap; }
 #syspanel .sp-time .sp-batt svg { width: 2.8vh; height: 2.8vh; }
-#syspanel .sp-time .sp-batt svg:first-child:not(:last-of-type) { width: 1.8vh; height: 1.8vh; margin-right: -.5vh; }
 #syspanel .sp-time .sp-batt small { font-size: 1.9vh; font-variant-numeric: tabular-nums; }
+#syspanel .sp-time > b, #syspanel .sp-time > span { white-space: nowrap; }
+#syspanel .sp-time > b + span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#syspanel .sp-time .sp-batt { position: relative; padding-left: 1.2vh; }
+#syspanel .sp-time .sp-batt .sp-left { position: absolute; right: 0; top: 100%; font-size: 1.5vh; color: var(--quiet); }

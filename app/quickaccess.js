@@ -278,13 +278,13 @@ function renderSys() {
   sysFocus();
 }
 function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
-// This PC's own battery by the time (a handheld's or a laptop's): its level, a bolt while charging, and the time Windows estimates is left
+// This PC's own battery by the time (a handheld's or a laptop's): its level, a bolt while charging, and under it the time Windows estimates is left
 function qaBattery() {
   const b = SP.qa?.power;
   if (!b) return '';  // (a desktop has none)
-  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"/>`;
-  const left = b.minutes ? ` · ${b.minutes >= 60 ? T('{h} h {m} min', { h: Math.floor(b.minutes / 60), m: b.minutes % 60 }) : T('{n} min', { n: b.minutes })}` : '';
-  return `<span class="sp-batt">${b.charging ? icon('bolt') : ''}${icon('battery').replace('</svg>', bar + '</svg>')}<small>${b.level}%${left}</small></span>`;
+  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"${b.charging ? ' opacity=".3"' : ''}/>${b.charging ? '<path d="M11.7 8.2l-3.6 4.4h2.9l-1 3.2 3.7-4.5h-3z" fill="currentColor" stroke="none"/>' : ''}`;
+  const left = b.minutes ? (b.minutes >= 60 ? T('{h} h {m} min', { h: Math.floor(b.minutes / 60), m: b.minutes % 60 }) : T('{n} min', { n: b.minutes })) : '';
+  return `<span class="sp-batt">${icon('battery').replace('</svg>', bar + '</svg>')}<small>${b.level}%</small>${left ? `<small class="sp-left">${esc(left)}</small>` : ''}</span>`;
 }
 function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); sysFade(); }
 // More rows above or below what fits: that edge of the list fades out, so a row is never cut off sharply

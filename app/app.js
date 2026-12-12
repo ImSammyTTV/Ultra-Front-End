@@ -6043,8 +6043,9 @@ function clock() { $('#clock').textContent = $('#dimclock').textContent = timeIn
 // seconds and never while a game runs. Wired networks can't be told apart, so they show nothing. Switch: Settings › General.
 const STI = { data: null, html: '' };
 const stiBattery = (b, hh) => {
-  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"/>`;
-  return `${b.charging ? `<span class="sti-bolt">${icon('bolt')}</span>` : ''}${icon('battery').replace('</svg>', bar + '</svg>')}${hh ? `<small>${b.level}%</small>` : ''}`;
+  // its level as a bar inside; while charging the bar is faint and a bolt sits on it
+  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"${b.charging ? ' opacity=".3"' : ''}/>${b.charging ? '<path d="M11.7 8.2l-3.6 4.4h2.9l-1 3.2 3.7-4.5h-3z" fill="currentColor" stroke="none"/>' : ''}`;
+  return `${icon('battery').replace('</svg>', bar + '</svg>')}${hh ? `<small>${b.level}%</small>` : ''}`;
 };
 function statusIcons() {
   const el = $('#sticons'), s = STI.data, out = [];
@@ -6052,7 +6053,7 @@ function statusIcons() {
   if (S.statusIcons !== false) {
     if (ACT.seen.install >= 2 || ACT.seen.dl >= 2) out.push(icon('download'));
     if (s?.dnd) out.push(icon('bellOff'));
-    if (s?.pads) out.push(icon(s.padLow ? 'padLow' : 'pad'));
+    if (s?.pads && s.padLow) out.push(icon('padLow'));  // a controller only when its battery is low
     const w = s?.wifi;
     if (w?.connected && !w.off) out.push(icon(w.signal == null || w.signal > 66 ? 'wifi' : w.signal > 33 ? 'wifi2' : 'wifi1'));
     else if (s?.down) out.push(icon('wifiOff'));
