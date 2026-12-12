@@ -31,8 +31,6 @@ SETUP = "UltraFrontEnd-Setup.exe"  # what people download first; ASSET is what c
 NOTICES = "THIRD_PARTY_NOTICES.md"  # shipped beside the exe on every release, with licenses/ zipped as licenses.zip
 BUILT = os.path.join(ROOT, "dist", "Game Frontend.exe")
 PKG_TOC = os.path.join(ROOT, "build", "Game Frontend", "PKG-00.toc")
-SERVICE = "UltraFrontEnd-Service.exe"  # the lighter build (service.py, Service.spec): no window, the browser is its screen
-SERVICE_BUILT = os.path.join(ROOT, "dist", SERVICE)
 BUILD_PACKAGES = ["pywebview", "pystray", "pillow", "pyinstaller", "windows-capture", "winrt-runtime", "winrt-Windows.Devices.Bluetooth.Advertisement",
                   "winrt-Windows.Devices.Bluetooth", "winrt-Windows.Foundation", "winrt-Windows.Foundation.Collections", "winrt-Windows.Storage.Streams"]
 MIN_SIZE = 5 * 1024 * 1024
@@ -129,25 +127,6 @@ def verify(py, version):
         run(py, os.path.join(ROOT, "tools", "smoke.py"), BUILT)
 
 
-def mac_assets(folder, version, out):
-    """The Mac build's zip (what Mac copies update from) and disk image (the first install), checked to be this version."""
-    import plistlib
-    import zipfile
-    zip_path, dmg = os.path.join(folder, "UltraFrontEnd-mac.zip"), os.path.join(folder, "UltraFrontEnd.dmg")
-    for f in (zip_path, dmg):
-        if not os.path.isfile(f):
-            sys.exit(f"No {os.path.basename(f)} in {folder}: run build-mac.sh on the Mac first.")
-    with zipfile.ZipFile(zip_path) as z:
-        plist = next((n for n in z.namelist() if n.endswith(".app/Contents/Info.plist") and n.count("/") == 2), None)
-        got = str(plistlib.loads(z.read(plist)).get("CFBundleShortVersionString") or "") if plist else ""
-    if got != version:
-        sys.exit(f"The Mac app says version {got or '(none)'}, but the tag is v{version}: rebuild it on the Mac.")
-    zip_out, dmg_out = os.path.join(out, "UltraFrontEnd-mac.zip"), os.path.join(out, "UltraFrontEnd-mac.dmg")
-    shutil.copyfile(zip_path, zip_out)
-    shutil.copyfile(dmg, dmg_out)
-    return [zip_out, dmg_out]
-
-
 def picture_notes(notes, version, repo, head, out):
     """The notes with the release's own picture at the top (What's new shows it on the release's card). The picture must be
     in the release's commit, so its address (by tag) never changes."""
@@ -168,7 +147,6 @@ def main():
     ap.add_argument("--venv", help="build in a fresh venv at this folder")
     ap.add_argument("--dry-run", action="store_true", help="check and build, then print the gh command")
     ap.add_argument("--skip-build", action="store_true", help="with --dry-run: check the exe already in dist/")
-    ap.add_argument("--mac", help="folder holding the Mac build from build-mac.sh (UltraFrontEnd-mac.zip and UltraFrontEnd.dmg): published beside the Windows files")
     args = ap.parse_args()
     if args.skip_build and not args.dry_run:
         sys.exit("--skip-build only works with --dry-run.")
@@ -189,10 +167,6 @@ def main():
         run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "Game Frontend.spec")
         if not os.path.isfile(BUILT) or os.path.getmtime(BUILT) < start - 2:
             sys.exit(f"PyInstaller didn't write {BUILT}.")
-        start = time.time()
-        run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "Service.spec")
-        if not os.path.isfile(SERVICE_BUILT) or os.path.getmtime(SERVICE_BUILT) < start - 2 or os.path.getsize(SERVICE_BUILT) < MIN_SIZE:
-            sys.exit(f"PyInstaller didn't write {SERVICE_BUILT}.")
     verify(py, version)
 
     out = os.path.join(ROOT, "dist", "release")
@@ -207,14 +181,11 @@ def main():
     # the installer people download first: the same exe under the Setup name, which opens its install window (setup_ui.py)
     setup = os.path.join(out, SETUP)
     shutil.copyfile(exe, setup)
-    service = os.path.join(out, SERVICE)
-    shutil.copyfile(SERVICE_BUILT, service)
 
-    mac_files = mac_assets(args.mac, version, out) if args.mac else []
     if not args.notes:
         sys.exit("Write the release notes (a .md file) and pass it: the release's picture goes at their top.")
     notes = picture_notes(args.notes, version, repo, head, out)
-    cmd = ["gh", "release", "create", tag, setup, exe, service, *mac_files, notices, licenses, "--repo", repo, "--target", head,
+    cmd = ["gh", "release", "create", tag, setup, exe, notices, licenses, "--repo", repo, "--target", head,
            "--title", f"Ultra Front End {version}", "--notes-file", notes]
     print(f"{tag} for {repo}: {os.path.getsize(exe) / 1e6:.1f} MB, SHA-256 {digest}, Setup {os.path.getsize(setup) / 1e6:.1f} MB, with {NOTICES} and licenses.zip.")
     if args.dry_run:

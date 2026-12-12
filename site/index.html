@@ -57,7 +57,6 @@
       <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85V21c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z"/></symbol>
-      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5"/></symbol>
       <symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M9.5 4v16M14 5.2l4.6 14.3"/><path d="M3 20h18"/></symbol>
@@ -486,27 +485,6 @@
       </div>
     </section>
   </main>
-
-  <!-- Launch: the app on this PC, shown full screen over the page. The address stays ultrafrontend.app. -->
-  <div class="launcher" id="launcher" role="dialog" aria-modal="true" aria-labelledby="launcher-title" hidden>
-    <div class="launcher-msg" id="launcher-msg">
-      <img src="img/logo.png" alt="" width="72" height="72">
-      <h2 id="launcher-title">Looking for Ultra Front End on this PC</h2>
-      <p id="launcher-text">This takes a moment. Your browser may ask to let ultrafrontend.app reach apps on this device: choose Allow.</p>
-      <div class="cta-row" id="launcher-actions" hidden>
-        <button class="btn btn-primary" type="button" data-launch-retry>Try again</button>
-        <a class="btn btn-glass" href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest">
-          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
-          Download for Windows
-        </a>
-      </div>
-    </div>
-    <iframe id="launcher-frame" title="Ultra Front End" allow="fullscreen; gamepad; autoplay; clipboard-write" hidden></iframe>
-    <div class="launcher-peek" aria-hidden="true"></div>
-    <button class="launcher-close" type="button" aria-label="Close Ultra Front End and go back to the website" data-launch-close>
-      <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
-    </button>
-  </div>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
