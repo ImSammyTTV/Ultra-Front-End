@@ -2,9 +2,6 @@
 const ON_MAC = /Macintosh|Mac OS X/.test(navigator.userAgent), ON_ANDROID = /Android/.test(navigator.userAgent),
   HERE = ON_MAC ? 'this Mac' : ON_ANDROID ? 'this device' : 'this PC';  // the page's word for the computer
 const ON_LINUX = /Linux|X11/.test(navigator.userAgent) && !ON_ANDROID, UNIX = ON_MAC || ON_LINUX;  // (Linux: the Steam Deck first)
-// Shown by Wallpaper Engine as the desktop's wallpaper (?wallpaper=1): the controller and keys come through the helper
-// while the desktop is in front (Wallpaper Engine passes on the mouse only), and never while another window is
-const WALLPAPER = new URLSearchParams(location.search).has('wallpaper');
 // Focus zones (up/down): 0 = game row, 1 = buttons, 2 = source tabs.
 const $ = q => document.querySelector(q);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -118,7 +115,7 @@ const colorOf = g => g.color || `hsl(${hue(g.title)},45%,42%)`;
 
 async function api(path, body) {
   let r;
-  try { r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1', ...(WALLPAPER ? { 'X-Wallpaper': '1' } : {}) }, body: JSON.stringify(body) }); }
+  try { r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontend': '1' }, body: JSON.stringify(body) }); }
   catch { throw new Error('The frontend helper isn’t running. Close Ultra Front End and open it again.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
@@ -794,7 +791,7 @@ function runIntro() {
   const el = $('#intro');
   let seen = false;
   try { seen = !!sessionStorage.getItem('fe-intro-seen'); sessionStorage.setItem('fe-intro-seen', '1'); } catch {}
-  if (seen || !API || !introOn() || WALLPAPER) return el.remove();  // (a wallpaper starts with the desktop: no intro)
+  if (seen || !API || !introOn()) return el.remove();
   INTRO.open = true;
   el.addEventListener('pointerdown', () => endIntro(true), { once: true });  // a tap or click skips it, like any button
   api('/api/introsound', { play: true }).catch(() => {});
@@ -884,7 +881,6 @@ const POWER = [{ id: 'sleep', ic: 'moon', label: 'Sleep', done: 'Going to sleep'
   { id: 'shutdown', ic: 'power', label: 'Shut down', confirm: true }, { id: 'exit', ic: 'exit', label: 'Exit' }];
 const powerChoices = () => API && !ON_ANDROID ? POWER : POWER.filter(p => p.id === 'exit');  // Android apps can't sleep or restart the device
 function powerPick(p) {
-  if (WALLPAPER) return toast('Shutting down, restarting and quitting aren’t available from the wallpaper', 4000);  // (never by a stray press)
   if (p.id === 'exit') return quitFrontend();
   if (p.confirm && SP.confirm !== p.id) {
     SP.confirm = p.id; renderSys();
@@ -909,7 +905,6 @@ function sysMenu(title, items) {
   quickFocus();
 }
 function quitFrontend() {
-  if (WALLPAPER) return toast('Quitting isn’t available from the wallpaper', 4000);
   playOutro(() => {
     if (window.pywebview?.api?.quit) window.pywebview.api.quit();
     else if (window.AndroidApp) window.AndroidApp.quit();
@@ -1095,7 +1090,7 @@ function scanHide() {
 }
 async function watchLibrary() {
   let r;
-  try { r = await api(WALLPAPER ? '/api/ping?wallpaper=1' : '/api/ping'); } catch { return; }  // (a wallpaper says it's showing)
+  try { r = await api('/api/ping'); } catch { return; }
   if (r.profile != null && PROFILE.id != null && r.profile !== PROFILE.id) return profileReload();  // another screen chose another profile
   if (r.scan?.active) scanTick();
   // New page files: refresh by itself, but only on the plain home screen so nothing is interrupted
@@ -3587,7 +3582,7 @@ async function updateNow(action) {
     || (u.latest ? `Version ${u.latest} is available` : 'Couldn’t reach GitHub just now. Try again in a minute'), 5000);
 }
 // After an update, once: which version this is now
-if (API && !WALLPAPER) api('/api/update').then(u => {  // (the frontend shows it, not the wallpaper)
+if (API) api('/api/update').then(u => {
   if (!u.updated) return;
   toast(`Updated to version ${u.updated.version}. See what’s new in News`, 6000);
   api('/api/update', { action: 'seen' }).catch(() => {});
@@ -3608,9 +3603,9 @@ if (API) api('/api/whatsnew/unseen').then(r => { if (r.unseen) { NEWS_DOT = true
 let readyShown = '', lastActive = Date.now();
 ['pointerdown', 'pointermove', 'keydown', 'wheel'].forEach(t => addEventListener(t, () => { lastActive = Date.now(); }, { passive: true }));
 if (API) setInterval(async () => {
-  // never over a game, never from the wallpaper (it's always idle), and only while the frontend is in front: left alone
+  // never over a game, and only while the frontend is in front: left alone
   // behind another app, the user is busy with that app
-  if (RUN.size || WALLPAPER || document.hidden || !document.hasFocus()) return;
+  if (RUN.size || document.hidden || !document.hasFocus()) return;
   // watching a trailer, a screenshot viewer video or an Album clip is use, though nothing is pressed (the looping preview thumbnails aren't)
   if (V.youtube?.getPlayerState?.() === 1 || [...document.querySelectorAll('video:not([loop])')].some(v => !v.paused && !v.ended)) lastActive = Date.now();
   try {
@@ -3985,7 +3980,6 @@ function panelItems() {
       sub: 'Games that minimize when the in-game menu opens are asked to stay on screen, so the menu opens without the game pausing. Steam games pick this up after Steam restarts. Games in true fullscreen may still minimize: set them to borderless window in their own settings',
       act: () => setOpt('keepOnScreen') }] : []),
     ...(/Windows/.test(navigator.userAgent) ? [{ kind: 'row', ic: icon('pad'), label: 'Open with the Xbox button', value: onOff(d.options.guideOpens), sub: 'The Xbox button on a controller opens Ultra Front End, or brings it to the front; so does holding View + Start, which also works through Steam (Steam keeps the Xbox and Steam buttons for itself while it runs). A Steam Controller’s Steam button does it with a double-press or a hold. In a game, they open the overlay.', act: () => setOpt('guideOpens') }] : []),
-    // the desktop's wallpaper, with Wallpaper Engine: this page behind the icons, the controller and keyboard on the desktop
     ...(ON_ANDROID ? [] : [{ kind: 'row', label: 'Installed Steam games', value: d.steamDetected ? onOff(d.options.steamLocal) : 'Steam not found',
       sub: !d.steamDetected ? '' : d.options.steamLocal ? `${d.localSteamCount} found on ${HERE}` : 'Off: your installed Steam games are hidden', act: () => d.steamDetected && setOpt('steamLocal') },
     { kind: 'row', label: 'Show games that aren’t installed', value: onOff(d.options.showUninstalled),
@@ -4976,7 +4970,7 @@ function glyph(k) {
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
 let hintsHtml = '';
 function hintsDraw() {
-  const html = S.hints === false || WALLPAPER ? '' : hintsFor().map(([k, label]) => `<span>${[].concat(k).map(glyph).join('')}<b>${esc(label)}</b></span>`).join('');
+  const html = S.hints === false ? '' : hintsFor().map(([k, label]) => `<span>${[].concat(k).map(glyph).join('')}<b>${esc(label)}</b></span>`).join('');
   if (html === hintsHtml) return;
   hintsHtml = html;
   const bar = $('#hintbar');
@@ -4999,8 +4993,6 @@ const keyHold = {};
 function stopKeyHolds() { Object.values(keyHold).forEach(clearTimeout); for (const k in keyHold) delete keyHold[k]; }
 const recentKeys = [];
 addEventListener('keydown', e => {
-  // A wallpaper never acts on the keyboard Wallpaper Engine passes on: it can arrive while you type in another window
-  if (WALLPAPER && e.isTrusted) return;
   const k = e.key.toLowerCase(), typing = e.target.tagName === 'INPUT' && !SR.entry;
   if (!e.repeat) { recentKeys.unshift(e.key === ' ' ? 'Space' : e.key); recentKeys.length = Math.min(recentKeys.length, 6); }
   if (P.mapping && !e.repeat) {  // Controllers screen is waiting for the quick-menu button
@@ -5016,8 +5008,8 @@ addEventListener('keydown', e => {
     return;
   }
   // Quick Access over the Library page or Search takes the keys itself
-  if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key) && k !== S.optKey
-      && (e.isTrusted || !LETTER_KEYS[k])) { e.preventDefault(); openSearch(); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included; only a key the wallpaper forwards (not trusted) stays a button
+  if (LP.open && !SR.open && !P.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[a-z0-9]/i.test(e.key)
+      && k !== S.optKey) { e.preventDefault(); openSearch(); return searchKey(e.key); }  // typing on the Library page searches it, W A S D Q E O X included
   if (SR.open && !SP.open && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (e.key === 'Backspace') { e.preventDefault(); searchType('Delete'); return afterKey(); }
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
@@ -5080,7 +5072,7 @@ strip.addEventListener('click', e => {
 const DIM_STEPS = [0, 2, 5, 10, 20];
 const dimMinutes = () => DIM_STEPS.includes(S.dimMin) ? S.dimMin : 5;
 let dimmed = false, dimWokeAt = -1e9, dimMove = 0, dimVideos = [];
-const dimBusy = () => RUN.size || WALLPAPER || P.setup || P.working || S.busy || SC.shown || queueTimer || INTRO.open || PT.open;
+const dimBusy = () => RUN.size || P.setup || P.working || S.busy || SC.shown || queueTimer || INTRO.open || PT.open;
 function dimOn() {
   dimmed = true; awake = false;  // the scenery and the floating cover stop drawing
   const c = $('#dimclock'), r = $('#clock').getBoundingClientRect();
@@ -5161,36 +5153,14 @@ async function helperPad() {
       HP.live = true; HP.pads = r.pads;
       // Every page open on the helper hears the controller: only Ultra Front End's own window acts on it, or a browser tab
       // you're looking at. A tab in the background (or a test page) pressing along opened program pickers by itself.
-      // A press on the desktop is the wallpaper's alone, and the keyboard's keys come only that way (as key:down:<key>)
       const mine = window.pywebview || window.AndroidApp || (document.visibilityState === 'visible' && document.hasFocus());
-      r.actions.forEach((a, i) => {
-        const desk = !!r.desk?.[i];
-        if (WALLPAPER ? !desk : !mine || desk) return;
-        if (a.startsWith('key:')) return wallpaperKey(a);
-        if (a.startsWith('wheel:')) return wallpaperWheel(a.endsWith('up') ? -1 : 1);
-        S.pad = true; inputFrom('xinput', a);
-      });
+      if (mine) r.actions.forEach(a => { S.pad = true; inputFrom('xinput', a); });
       HP.seq = r.seq;
     } catch {
       HP.live = false;
       await new Promise(res => setTimeout(res, 3000));
     }
   }
-}
-// The mouse wheel turned on the desktop, for the wallpaper: the list under the pointer scrolls (a page, a menu), and the
-// home row moves as it does for a wheel
-let wallPointer = { x: innerWidth / 2, y: innerHeight / 2 };
-if (WALLPAPER) addEventListener('mousemove', e => { wallPointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
-function wallpaperWheel(dir) {
-  let el = document.elementFromPoint(wallPointer.x, wallPointer.y);
-  while (el && el !== document.body && !(el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-  if (el && el !== document.body) return el.scrollBy({ top: dir * Math.max(80, el.clientHeight * 0.2), behavior: 'smooth' });
-  dispatchEvent(new WheelEvent('wheel', { deltaY: dir * 100, clientX: wallPointer.x, clientY: wallPointer.y, bubbles: true }));
-}
-// A key pressed on the desktop, for the wallpaper: given to the page as if typed into it
-function wallpaperKey(a) {
-  const [, kind, key] = a.match(/^key:(down|up):(.+)$/) || [];
-  if (key) dispatchEvent(new KeyboardEvent(kind === 'down' ? 'keydown' : 'keyup', { key, bubbles: true }));
 }
 // One press can arrive twice: from the helper and as a key Steam Input types for the same controller. Count it once.
 const LAST_INPUT = {};
