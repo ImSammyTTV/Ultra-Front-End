@@ -8728,7 +8728,8 @@ def playing():
     adopt_game()
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
-    return bool(session and ((running and game_tree(running.pid)) or sbs_pids(session["game"]) or fullscreen_process()))
+    front = (RUN_NOW.get(session["game"]) or (None, 0))[1] == foreground_pid() if session else False  # its own window in front, full screen or not
+    return bool(session and ((running and game_tree(running.pid)) or sbs_pids(session["game"]) or front or fullscreen_process()))
 
 
 def audio_volume(level=None, delta=None, mute=None):
