@@ -6126,6 +6126,7 @@ def session_end(game_id=None, min_age=0):
             store("sessions.json", sessions)
     for s in ended:  # play time comes from sessions: they end however the game ends, even after the helper restarted
         record_play(s["game"], s["end"] - s["start"])
+        ingame_release(s["game"])  # its in-game helper, if one was in it, puts everything back
     if ended and not open_session():
         dnd_for_game(False)
         game_fps_end()
@@ -8107,6 +8108,7 @@ def overlay_open():
 
 
 def overlay_show(shown):
+    ingame_menu(shown and OVERLAY.get("ingame"))  # the in-game helper is told first, before the menu takes the focus
     with OVERLAY_COND:
         OVERLAY["shown"] = shown
         OVERLAY_COND.notify_all()
@@ -8141,7 +8143,7 @@ def menu_duck(shown):
                 duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown)
                 store(DUCK_BEFORE, None)
             pids = set(OVERLAY["pids"])
-            if not shown or not pids or not config().get("menuSound", True):
+            if not shown or not pids or not (config().get("menuSound", True) or OVERLAY.get("ingame")):  # (the helper keeps it playing too)
                 return
             now = {str(x["pid"]): x["volume"] for x in audio_sessions() if x["pid"] in pids and not x["muted"]}
             if now:
@@ -8177,8 +8179,8 @@ def overlay_wake(want, timeout=25):
     """The overlay process asks: wait until the menu is wanted ("open") or put away ("hide"). "quit" once the game is over."""
     with OVERLAY_COND:
         OVERLAY_COND.wait_for(lambda: OVERLAY["shown"] == (want == "open"), timeout=timeout)
-        if OVERLAY["shown"] == (want == "open"):
-            return {want: True, "scale": PAGE_LOOK["scale"]}  # (the page's UI scale: the menu's window widens with it)
+        if OVERLAY["shown"] == (want == "open"):  # (the page's UI scale: the menu's window widens with it; take: the in-game
+            return {want: True, "scale": PAGE_LOOK["scale"], **({"take": True} if want == "open" and OVERLAY.get("ingame") else {})}  # helper is in place, so the menu takes the focus)
     if want == "open" and not open_session():
         return {"quit": True}
     return {"wait": True}
@@ -8231,6 +8233,7 @@ def toggle_overlay():
         return open_frontend()
     with OVERLAY_LOCK:
         OVERLAY.update(game=session["game"], pids=sorted(tree), opened=time.time())
+    OVERLAY["ingame"] = ingame_open(session["game"], tree)  # the game's in-game helper, if it's switched on and can be used
     overlay_process(warm=False)  # the waiting one if there is one (it's woken below), else one shown straight away
     overlay_show(True)
 
@@ -8447,6 +8450,7 @@ def overlay_action(action):
                                      "sub": str(e) if isinstance(e, ValueError) else T("Windows wouldn't let it be paused")})
             threading.Timer(8, lambda: hud_set("pause-failed", None)).start()
         return
+    ingame_menu(False)  # the in-game helper told the menu is going, then the game gets the focus back
     if action != "close" and pids:  # the game in front first, so closing the overlay doesn't hand the focus to some other window
         bring_back_game(pids)
         time.sleep(0.1)
@@ -10573,6 +10577,8 @@ def launch_opts_clean(v):
         out["hdr"] = v["hdr"]
     if type(v.get("fps")) is int and v["fps"] in FPS_CHOICES:
         out["fps"] = v["fps"]
+    if v.get("ingame") is True:
+        out["ingame"] = True
     return out
 
 
@@ -10608,9 +10614,11 @@ def launch_opts_view(game_id):
         h = o.get(which)
         return h and {**h, "name": os.path.basename(h["path"]), "ps1": h["path"].lower().endswith(".ps1"),
                       "problem": hook_problem(h["path"]) or HOOK_PROBLEM.get((game_id, which), "")}
+    block = ingame_block(g)
     return {"direct": not via, "via": via, "args": o.get("args", ""), "before": hook("before"), "after": hook("after"),
             "buttons": o.get("buttons", "app"), "hdr": o.get("hdr", ""), "hdrSupported": bool((hdr_state() or {}).get("supported")),
-            "fps": o.get("fps", 0), "fpsSupported": nv_present(), "fpsProgram": bool(fps_exe(g)), "count": len(o)}
+            "fps": o.get("fps", 0), "fpsSupported": nv_present(), "fpsProgram": bool(fps_exe(g)), "count": len(o),
+            "ingame": bool(o.get("ingame")), "ingameBlock": ingame_text(*block) if block else "", "ingameProblem": INGAME["problem"].get(game_id, "")}
 
 
 def launch_opts_save(body):
@@ -10671,6 +10679,15 @@ def launch_opts_save(body):
             o.pop("fps", None)
             if value:
                 o["fps"] = value
+        elif field == "ingame":  # the in-game helper: only switched on where it's offered
+            if value not in (True, False):
+                raise ValueError(T("Choose one of the choices shown"))
+            block = value and ingame_block(STATE["byId"][game_id])
+            if block:
+                raise ValueError(ingame_text(*block))
+            o.pop("ingame", None)
+            if value:
+                o["ingame"] = True
         elif field != "reset":
             raise ValueError(T("Choose one of the choices shown"))
         o = {} if field == "reset" else launch_opts_clean(o)
@@ -10680,6 +10697,8 @@ def launch_opts_save(body):
             data.pop(game_id, None)
         store(LAUNCH_OPTS, data)
     OVERLAY_SWAP["at"] = 0.0
+    if not o.get("ingame"):
+        ingame_release(game_id)  # switched off (or reset) while it's in the game: put back now
     return launch_opts_view(game_id)
 
 
@@ -10785,6 +10804,138 @@ def overlay_pad_map():
     m = dict(PAD["map"] or PAD_DEFAULT_MAP)
     m["ok"], m["back"] = m["back"], m["ok"]
     return m if pad_map_ok(m) else PAD["map"]
+
+
+# The in-game helper (a game's launch options, experimental, off unless switched on for that game): a small DLL of this
+# app's own (ingame/ingame.c, loaded by ingame_loader.py) put into the game the first time Quick Access opens over it, so
+# the menu can take the real focus while the game keeps playing its sound and reads the controller as nothing pressed.
+# Never for a game with anti-cheat (its folder, its loaded modules and its companion programs are checked, before the
+# row is offered and again before loading; a check that can't finish counts as anti-cheat), nor for emulated, cloud or
+# side by side play, Battle.net or Riot games, or a game this app didn't start. When it isn't loaded, nothing changes.
+INGAME = {"helper": None, "game": None, "tried": None, "problem": {}}
+INGAME_LOCK = threading.Lock()
+INGAME_LAUNCHED = {}  # game id -> when this app launched it (a session started any other way doesn't get the helper)
+INGAME_SCANS = {}  # install folder -> (when, status, name found): the anti-cheat scan, kept ten minutes
+# Steam games with VAC or another anti-cheat that are always refused, whatever their folder holds: Valve's multiplayer
+# games, Call of Duty's, and other well-known ones (the folder scan finds most of the rest)
+INGAME_BLOCKED_APPS = {"10", "20", "30", "40", "50", "60", "70", "80", "240", "300", "320", "360", "440", "500", "550", "570", "730", "1422450",
+                       "4000", "218620", "222880", "232090", "219640", "238960", "252490", "346110", "578080", "359550", "1172470", "271590",
+                       "7940", "10090", "10180", "10190", "42680", "42690", "202970", "202990", "209160", "209170", "311210", "292730",
+                       "476600", "1938090", "2933620"}
+INGAME_BLOCKED_TITLES = re.compile(r"call of duty|warzone|valorant|league of legends|legends of runeterra|teamfight tactics", re.I)
+
+
+def ingame_text(code, found=""):
+    return {"anticheat": T("Not available: this game uses anti-cheat ({found})", found=found) if found else T("Not available: this game uses anti-cheat"),
+            "unknown": T("Not available: couldn’t check this game for anti-cheat"),
+            "kind": T("Not available for emulated, cloud or streamed games"),
+            "store": T("Not available for games from {store}", store=found),
+            "nodll": T("Not available: the helper isn’t part of this copy of the app"),
+            "arch": T("Not available: only for 64-bit games on an x64 PC"),
+            "32bit": T("This game is 32-bit, so the helper can’t be used with it"),
+            "admin": T("Windows wouldn’t let the app reach this game (it may run as administrator), so nothing was loaded"),
+            "denied": T("Windows wouldn’t let the app reach this game (it may run as administrator), so nothing was loaded"),
+            "selfadmin": T("The app is running as administrator, so it doesn’t load the helper"),
+            "outside": T("The program running isn’t inside this game’s folder, so nothing was loaded"),
+            "busy": T("Something else already uses this game’s helper signal, so nothing was loaded"),
+            "off": T("The helper was switched off in this game: it works again the next time the game starts"),
+            "notlib": T("Only for a game started from the library"),
+            "sbs": T("Not used while playing side by side"),
+            "nogame": T("Couldn’t tell which program is the game, so nothing was loaded")}.get(code) or T("The helper didn’t start in this game")
+
+
+def ingame_scan(folder):
+    hit = INGAME_SCANS.get(folder)
+    if not hit or time.time() - hit[0] > 600:
+        import ingame_loader
+        hit = INGAME_SCANS[folder] = (time.time(), *ingame_loader.scan_folder(folder))
+    return hit[1], hit[2]
+
+
+def ingame_block(g):
+    """Why the helper isn't offered for this game: (code, name) for ingame_text, or None when it is."""
+    import ingame_loader
+    L, appid = g.get("launch") or {}, str(g.get("appid") or "")
+    if sys.platform != "win32" or struct.calcsize("P") != 8:
+        return "arch", ""
+    if g.get("source") in ("Emulators", "Cloud") or g.get("group") == "Cloud" or L.get("type") == "emu" or g.get("isFolder") or not g.get("installed", True):
+        return "kind", ""
+    if g.get("source") == "Battle.net" or re.search(r"battle\.net|blizzard", str(L.get("exe") or "") + str(L.get("uri") or ""), re.I):
+        return "store", "Battle.net"
+    if re.search(r"riot games|riotclient", " ".join(str(x or "") for x in (L.get("exe"), L.get("uri"), g.get("folder"), game_dir(g.get("id")))), re.I):
+        return "store", "Riot Games"
+    features = (STORE_GAMES.get(appid) or (0, {}))[1].get("features") or []
+    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or any("anti-cheat" in str(f).lower() for f in features):
+        return "anticheat", ""
+    folder = game_dir(g["id"])
+    if not folder:
+        return "unknown", ""
+    status, found = ingame_scan(folder)
+    if status != "ok":
+        return ("anticheat", found) if status == "found" else ("unknown", "")
+    if not ingame_loader.bundled_dll():
+        return "nodll", ""
+    return None
+
+
+def ingame_open(game_id, pids):
+    """Quick Access opening over a game with the helper switched on: loaded the first time in this session (everything
+    checked again), then told the menu is open by overlay_show. True when it's in place (the menu then takes the real
+    focus and the game's sound is lowered); False: everything as it is without it."""
+    if not launch_opts(game_id).get("ingame"):
+        return False
+    with INGAME_LOCK:
+        session, h = open_session() or {}, INGAME["helper"]
+        if h and INGAME["game"] == game_id:
+            return h.active()
+        key = (game_id, session.get("start"))
+        if INGAME["tried"] == key:  # one try a session: a refusal or failure stays so until the game starts again
+            return False
+        INGAME["tried"] = key
+        ingame_release_locked()
+        try:
+            import ingame_loader
+            g = STATE["byId"].get(game_id) or {}
+            if not (session.get("game") == game_id and 0 <= session.get("start", 0) - INGAME_LAUNCHED.get(game_id, -99) < 10):
+                raise ingame_loader.Refused("notlib")
+            if game_id in SBS:
+                raise ingame_loader.Refused("sbs")
+            block = ingame_block(g)
+            if block:
+                raise ingame_loader.Refused(*block)
+            folder, win = game_dir(game_id), (RUN_NOW.get(game_id) or (None, 0))[1]
+            inside = [p for p in set(pids) | {win} if p and ingame_loader.inside(process_image(p), folder) and process_image(p).lower().endswith(".exe")]
+            pid = win if win in inside else inside[0] if len(inside) == 1 else 0
+            if not pid:
+                raise ingame_loader.Refused("nogame")
+            INGAME.update(helper=ingame_loader.load(pid, folder, *ingame_loader.installed_dll(DATA)), game=game_id)
+            INGAME["problem"].pop(game_id, None)
+            return True
+        except Exception as e:
+            code, found = (e.code, e.found) if hasattr(e, "code") else ("failed", "")
+            if code == "failed":
+                log_error()
+            INGAME["problem"][game_id] = ingame_text(code, found)
+            return False
+
+
+def ingame_menu(open_):
+    """The helper (if one is in place) told whether Quick Access is open."""
+    h = INGAME["helper"]
+    if h:
+        h.menu(bool(open_))
+
+
+def ingame_release_locked():
+    h, INGAME["helper"], INGAME["game"] = INGAME["helper"], None, None
+    if h:
+        h.release()  # its events closed: the helper puts the game back as it was and stays inert
+
+
+def ingame_release(game_id=None):
+    with INGAME_LOCK:
+        if game_id is None or INGAME["game"] == game_id:
+            ingame_release_locked()
 
 
 # Play side by side (a PC game's menu, experimental): two copies of the game, one on each half of the screen, for two
@@ -12406,6 +12557,7 @@ def launch(game):
         run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
         if launch_opts(game["id"]).get("after"):
             AFTER_DUE.add(game["id"])
+        INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
         session_start(game["id"])  # Still captures from now until it ends belong to this game
     try:
         started = start_game(game, L)

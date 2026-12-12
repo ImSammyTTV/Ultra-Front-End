@@ -2,6 +2,8 @@
 import importlib.util
 import os
 import re
+import subprocess
+import sys
 
 from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable,
                                                  VarFileInfo, VarStruct, VSVersionInfo)
@@ -42,6 +44,14 @@ EXE(PYZ(_stub.pure), _stub.scripts, _stub.binaries, _stub.datas, name="UltraFron
 HOME_APP = [(os.path.join(DISTPATH, "UltraFrontEndHome.exe"), "fse"), ("fse/AppxManifest.xml", "fse"),
             ("fse/CustomCapability.SCCD", "fse"), ("fse/Assets", "fse/Assets")]
 
+# The in-game helper (a game's launch options, experimental): ingame/ingame.c built with Visual Studio's compiler into
+# ingame/build, bundled beside the package files; the app copies it into the user's data folder when a game needs it.
+# Without a compiler the exe is built without it (tools/release.py refuses to publish such a build).
+if subprocess.run([sys.executable, os.path.join("ingame", "build.py")]).returncode:
+    print("WARNING: the in-game helper wasn't built, so this exe won't have it")
+_ingame = os.path.join("ingame", "build", "UltraFrontEndInGame.dll")
+INGAME = [(_ingame, "ingame")] if os.path.isfile(_ingame) else []
+
 # Windows Graphics Capture for the in-game menu's live backdrop (frontend.py wgc_module): the windows-capture project's
 # native module on its own, so its Python wrapper's OpenCV and numpy stay out of the exe.
 _wgc = importlib.util.find_spec("windows_capture")
@@ -50,8 +60,8 @@ WGC = [(os.path.join(list(_wgc.submodule_search_locations)[0], "windows_capture.
 a = Analysis(
     ["frontend.py"],
     binaries=WGC,
-    datas=[("app", "app"), ("metadata", "metadata"), ("THIRD_PARTY_NOTICES.md", "."), ("licenses", "licenses")] + HOME_APP,
-    hiddenimports=["tzdata", "server", "browser", "hud", "hudcard", "PIL.ImageFilter", "PIL.ImageChops", "pystray._win32", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "PIL.ImageGrab"],
+    datas=[("app", "app"), ("metadata", "metadata"), ("THIRD_PARTY_NOTICES.md", "."), ("licenses", "licenses")] + HOME_APP + INGAME,
+    hiddenimports=["tzdata", "server", "browser", "hud", "hudcard", "ingame_loader", "PIL.ImageFilter", "PIL.ImageChops", "pystray._win32", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "PIL.ImageGrab"],
     # Optional imports the app never uses: PIL -> numpy/defusedxml/olefile, bottle -> jinja2/mako, pywebview's ssl mode ->
     # cryptography, cffi's compiler -> setuptools. Without these the exe holds only what THIRD_PARTY_NOTICES.md lists.
     excludes=[

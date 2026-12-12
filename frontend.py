@@ -580,6 +580,8 @@ def wait_for_wake(want):
             continue
         if answer.get(want):
             OVL["scale"] = answer.get("scale", OVL.get("scale", 1))  # the page's UI scale, for the panel's width (place)
+            if want == "open":  # the game's in-game helper is in place: the menu takes the focus, the game still plays
+                OVL["take"] = bool(answer.get("take"))
             return True
         if answer.get("quit"):
             return False
@@ -643,7 +645,7 @@ def reveal(window, raw, at, still, cover):
             window.show()
         # from now: the game stops taking the controls, and if it minimized it goes straight back behind the still
         focus_at = time.time()
-        if server.config().get("menuSound", True):  # the game keeps the focus, so one that goes silent without it plays on (more
+        if server.config().get("menuSound", True) and not OVL.get("take"):  # the game keeps the focus, so one that goes silent without it plays on (more
             threading.Thread(target=keep_game_focus, args=[raw, game], daemon=True).start()  # quietly: menu_duck); it also still reads the controller
         else:
             threading.Thread(target=take_focus, args=[raw, 3, game], daemon=True).start()
@@ -670,7 +672,8 @@ def reveal(window, raw, at, still, cover):
             window.native.Invoke(Func[Type](lambda: window.native.browser.webview.Focus()))
         except Exception:
             pass
-        threading.Thread(target=note_minimizes, args=[game], daemon=True).start()
+        if not OVL.get("take"):  # (with the helper a game doesn't minimize: nothing to learn for the times without it)
+            threading.Thread(target=note_minimizes, args=[game], daemon=True).start()
 
 
 def note_minimizes(game):

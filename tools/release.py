@@ -15,6 +15,7 @@ takes UltraFrontEnd.exe). Needs the GitHub CLI (gh), signed in to an account tha
     --skip-build  with --dry-run only: check the exe already in dist/ instead of building
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -120,6 +121,9 @@ def verify(py, version):
             sys.exit(f"{BUILT} isn't a Windows exe.")
     if not os.path.isfile(PKG_TOC) or NOTICES not in open(PKG_TOC, encoding="utf-8", errors="replace").read():
         sys.exit(f"{NOTICES} isn't in {PKG_TOC}: the exe would ship without it.")
+    tocs = glob.glob(os.path.join(os.path.dirname(PKG_TOC), "PKG-*.toc"))  # (the home app's package is built first, then the exe's)
+    if not any("UltraFrontEndInGame.dll" in open(t, encoding="utf-8", errors="replace").read() for t in tocs):
+        sys.exit("The in-game helper (ingame/build.py) isn't in the exe's package: build it with Visual Studio's C++ tools first.")
     embedded = run(py, "-c", EMBEDDED_VERSION, BUILT).stdout.strip()
     if embedded != version:
         sys.exit(f"The exe says VERSION {embedded or '(none found)'}, but the tag is v{version}.")

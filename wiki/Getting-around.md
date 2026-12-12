@@ -51,3 +51,19 @@ friends, downloads, and the power options (Sleep, Restart, Shut down, Exit). Res
 Press **Xbox**, **Steam** or **View + Start** in a game started from the frontend. It has volume, music, screenshots,
 recording, **Pause game** (if Quick Resume is on for that game), **Go to Home menu** (the game keeps running) and
 **Close game**, which asks for a second press. While it's open, your controller works the menu, not the game.
+
+### Sound and no input in Quick Access (Experimental)
+
+Normally a game that loses focus may pause or go quiet while Quick Access is open. For a single-player game you can
+switch this on per game: open the game's menu (**Y**), then **Launch options**, then **Sound and no input in Quick
+Access (Experimental)**. It's off by default.
+
+When it's on and you start the game from the frontend, a small helper is loaded into that game only. While Quick Access
+is open the game keeps playing (its sound is turned down a little) and ignores your controller; when you close Quick
+Access the game carries on where it was. The helper does nothing at any other time and stops for good when you switch
+it off or close the app (it goes away completely when the game restarts).
+
+**Never use it with online games or games with anti-cheat.** Loading anything into a protected game can get your
+account banned. The frontend refuses it for games it recognises as protected, for Battle.net and Riot games,
+emulators, cloud games and side-by-side play, and if it can't check a game's folder, but it can't recognise every game, so
+only switch it on for offline single-player games.
