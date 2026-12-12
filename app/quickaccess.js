@@ -186,7 +186,7 @@ function sysRows() {
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
     ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
     ]),
-    ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported ? N('Network and display') : N('Network'), [
+    ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported || SP.qa?.hud ? N('Network and display') : N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
       sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
@@ -195,6 +195,10 @@ function sysRows() {
     // Windows' HDR switch for the screen the app is on, when that screen reports HDR
     ...(SP.qa?.hdr?.supported ? [{ id: 'hdr', ic: 'monitor', label: T('HDR'), value: onOff(SP.qa.hdr.on), sub: SP.qa.hdr.on ? T('{button} turns it off', { button: btn('a') }) : T('{button} turns it on', { button: btn('a') }),
       run: () => qaDo({ action: 'hdr', on: !SP.qa.hdr.on }) }] : []),
+    // the FPS display over games: A steps through off, compact and full
+    ...(SP.qa?.hud ? [{ id: 'hud', ic: 'bolt', label: T('Performance overlay'), value: { off: T('Off'), compact: T('Compact'), full: T('Full') }[SP.qa.hud.mode] || SP.qa.hud.mode,
+      sub: T('Off, Compact (FPS) or Full (frame times, CPU and GPU). Press {button} to change', { button: btn('a') }),
+      run: () => api('/api/hud', {}).then(r => { SP.qa.hud = { mode: r.mode }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }] : []),
     ]),
     // Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on battery where there is one)
     ...group(N('Power'), [
