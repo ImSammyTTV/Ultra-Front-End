@@ -164,13 +164,39 @@ os.makedirs(DATA, exist_ok=True)
 # ---------------------------------------------------------------- storage
 OVERRIDES_LOCK = threading.RLock()  # around each read-change-write of overrides.json (your renames, art, hidden games)
 KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessions.json"}  # files with a .bak copy
+# Profiles: the first one is the data folder itself, as it always was (its files, config.json's "profile", avatar.*). Each
+# other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
+# its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
+PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json",  # accounts, favourites and the rest, play time
+                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
+PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
+PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
 
 
-def load(name, default):
+def profile_folder(pid):
+    """DATA for the first profile (""), profiles/<id> for another. An id is eight hex digits, checked here, so no id that
+    comes with a request can name a folder anywhere else."""
+    if not pid:
+        return DATA
+    if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{8}", pid):
+        raise ValueError("There's no such profile")
+    return os.path.join(DATA, "profiles", pid)
+
+
+def data_dir(name):
+    return profile_folder(PROFILE["id"]) if name in PROFILE_FILES else DATA
+
+
+def load(name, default, folder=None):
     """The saved file, or default when there is none yet. A file another program briefly holds (antivirus, OneDrive) is
     read again; one that is damaged (a power cut mid-write) falls back to its .bak copy. For the settings files a file
-    that still can't be read raises instead of reading as empty, so nothing stores the defaults over the real settings."""
-    path = os.path.join(DATA, name)
+    that still can't be read raises instead of reading as empty, so nothing stores the defaults over the real settings.
+    A profile's own files come from the profile in use, or from `folder` (see profile_folder)."""
+    if folder is None:
+        folder = data_dir(name)
+        if name in PROFILE_FILES:
+            PINNED.__dict__.setdefault("files", {})[name] = (folder, time.monotonic())
+    path = os.path.join(folder, name)
     for attempt in range(10):
         try:
             with open(path, encoding="utf-8") as f:
@@ -200,10 +226,15 @@ def secrets_equal(a, b):
     return hmac.compare_digest(str(a), str(b))
 
 
-def store(name, obj):
+def store(name, obj, folder=None):
     # Each write gets its own temp file (lookups for several games finish at once), and Windows briefly refuses the
     # swap while another thread is reading the file, so it retries instead of failing the whole request.
-    path = os.path.join(DATA, name)
+    # A profile's file this thread read in the last ten minutes goes back to the folder it came from: a read-change-write
+    # that a profile switch lands in the middle of finishes in the profile it began in, never in the next one's file.
+    if folder is None:
+        pin = PINNED.__dict__.setdefault("files", {}).pop(name, None)
+        folder = pin[0] if pin and time.monotonic() - pin[1] < 600 else data_dir(name)
+    path = os.path.join(folder, name)
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with STORE_LOCK:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -224,6 +255,17 @@ def store(name, obj):
                     os.remove(tmp)
                     raise
                 time.sleep(0.05)
+
+
+def profile_ids():
+    """The other profiles' ids, oldest first (the first profile, "", isn't listed): only those whose folder is there."""
+    listed = load("profiles.json", {})
+    listed = listed.get("profiles") if isinstance(listed, dict) else None
+    return [p for p in listed or [] if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{8}", p) and os.path.isdir(profile_folder(p))]
+
+
+# The app opens on the profile used last
+PROFILE["id"] = next((p for p in profile_ids() if p == load("profiles.json", {}).get("active")), "")
 
 
 DEFAULT_CONFIG = {"guideOpens": True, "startup": "background", "steamLocal": True, "onlineCovers": True, "showUninstalled": True, "artBackground": False, "showScore": True, "scoreSteam": True, "scoreUsers": True, "scoreOpenCritic": True, "libraries": [],
@@ -456,9 +498,9 @@ def light_anim_worker():
 
 
 def prune_light():
-    """Light copies no animated cover uses any more (a changed cover, older settings) are deleted."""
+    """Light copies no animated cover uses any more (a changed cover, older settings) are deleted. Any profile's cover counts."""
     keep = set()
-    for o in load("overrides.json", {}).values():
+    for o in (o for p in ["", *profile_ids()] for o in load("overrides.json", {}, profile_folder(p)).values()):
         f = o.get("coverStill") and o.get("cover") and os.path.join(ART_DIR, o["cover"])
         if f and os.path.isfile(f):
             keep.add(os.path.normcase(light_anim_path(f)))
@@ -592,7 +634,12 @@ def scan_steam_local():
     except OSError:
         pass
     stats = {}
+    # A profile other than the first counts only the play time of its own linked Steam account on this PC (the first counts
+    # every Steam user's, as before): someone else's isn't theirs. With no Steam account linked, that matches no one.
+    mine = PROFILE["id"] and str(int((load("accounts.json", {}).get("steam") or {}).get("steamid") or 0) - 76561197960265728)
     for cfg in glob.glob(os.path.join(sp, "userdata", "*", "config", "localconfig.vdf")):
+        if mine and os.path.basename(os.path.dirname(os.path.dirname(cfg))) != mine:
+            continue
         apps = ci(vdf(read(cfg)), "UserLocalConfigStore", "Software", "Valve", "Steam", "apps") or {}
         for appid, a in apps.items():
             if isinstance(a, dict):
@@ -847,6 +894,7 @@ def fetch_discover():
     with DISCOVER_LOCK:
         if DISCOVER["view"] and time.time() - DISCOVER["at"] < 3600:
             return DISCOVER["view"]  # fetched while this one waited
+        gen = PROFILE["gen"]  # (a list made for the last profile isn't kept for the next)
         owned = {str(g.get("appid")) for g in STATE["games"] if g.get("appid")}
         rows = []
         for g in played_picks():
@@ -874,7 +922,7 @@ def fetch_discover():
                 items += [{**got[a], "row": name} for a in picked]
         items = free.result() + with_store_art(items)
         view = {"items": items, "error": "" if items else "Couldn't reach Steam. Check your internet connection."}
-        if items:
+        if items and gen == PROFILE["gen"]:
             DISCOVER.update(at=time.time(), view=view)
             store("discover-cache.json", {"at": DISCOVER["at"], "view": view})
         return view
@@ -997,7 +1045,7 @@ def steam_wishlist(steamid):
 def wishlist():
     """{items, error, connected}: your Steam and GOG wishlists. Steam shows one only if the profile's game details are
     public. Kept half an hour."""
-    accounts = load("accounts.json", {})
+    accounts, gen = load("accounts.json", {}), PROFILE["gen"]
     steam, gog = accounts.get("steam"), accounts.get("gog")
     if not steam and not gog:
         return {"items": [], "error": "", "connected": False}
@@ -1023,7 +1071,7 @@ def wishlist():
     if not items and not error:
         error = "Nothing on your wishlist, or Steam keeps it private (Steam \u203a Profile \u203a Edit \u203a Privacy \u203a Game details)."
     view = {"items": wishlist_order(items), "connected": True, "error": error}
-    if not failed:
+    if not failed and gen == PROFILE["gen"]:  # (not kept when the profile changed meanwhile)
         WISHLIST.update(at=time.time(), who=who, view=view)
     return view
 
@@ -1234,7 +1282,7 @@ def fetch_prices(key):
 
 
 def ask_prices(key):
-    listed = {}
+    listed, gen = {}, PROFILE["gen"]
     for row, games in (("Your wishlist", wishlist()["items"][:100]), ("Popular and on sale", discover()["items"])):
         for g in games:
             if not g["soon"] and g["appid"].isdigit():
@@ -1247,7 +1295,7 @@ def ask_prices(key):
     except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as e:
         return {"items": [], "error": itad_problem(e), "connected": True}
     view = {"items": items, "error": "" if items else "No prices found.", "connected": True}
-    if items:
+    if items and gen == PROFILE["gen"]:  # (not kept when the profile changed meanwhile)
         PRICES.update(at=time.time(), view=view)
         store("prices-cache.json", {"at": PRICES["at"], "view": view, "deals": {i["id"]: PRICES["deals"].get(i["id"]) for i in items}})
     return view
@@ -3297,7 +3345,7 @@ def set_art(game_id, url, kind="cover"):
     if len(data) > limit or not ctype.startswith("image/"):
         raise ValueError("That artwork couldn't be downloaded")
     os.makedirs(ART_DIR, exist_ok=True)
-    stem = safe_name(game_id) + ("-" + kind if kind in ("hero", "logo") else "")
+    stem = (PROFILE["id"] and PROFILE["id"] + "-") + safe_name(game_id) + ("-" + kind if kind in ("hero", "logo") else "")  # (each profile's apart)
     for old in glob.glob(os.path.join(ART_DIR, stem + ".*")) + glob.glob(os.path.join(ART_DIR, stem + "-still.*")):
         os.remove(old)
     name = stem + {"image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}.get(ctype, ".jpg")
@@ -5245,7 +5293,7 @@ def scan(only_if_never=False):
 
 
 def scan_all():
-    cfg, accounts = config(), load("accounts.json", {})
+    cfg, accounts, gen = config(), load("accounts.json", {}), PROFILE["gen"]
     if setup_pending():  # no online cover lookups before setup is done: finishing it scans again (see /api/profile)
         cfg = {**cfg, "onlineCovers": False}
     ART_SEEN.clear()
@@ -5402,6 +5450,8 @@ def scan_all():
             g["title"], g["renamed"] = g.pop("renameTo"), True
     for k in [k for k in ART if k not in ART_SEEN]:
         ART.pop(k, None)
+    if gen != PROFILE["gen"]:  # the profile changed while this ran: the scan the switch started tells the new one's library
+        return
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     sync_systems(counts)
 
@@ -10678,10 +10728,14 @@ def settings_view():
             **({"homeOpensUs": mac_home_opens_us()} if MAC else {})}
 
 
-def profile():
-    p = {"name": "", "avatar": "", "timezone": "auto", "setupDone": False, **config().get("profile", {})}
-    pic = glob.glob(os.path.join(DATA, "avatar.*"))
-    p["picture"] = f"/api/avatar?v={int(os.path.getmtime(pic[0]))}" if pic else ""
+def profile(pid=None):
+    """A profile's name, icon, picture and time zone: the one in use, or `pid`'s. setupDone is everyone's (config.json)."""
+    pid = PROFILE["id"] if pid is None else pid
+    first = config().get("profile", {})
+    own = first if not pid else load("profile.json", {}, profile_folder(pid))
+    p = {"name": "", "avatar": "", "timezone": "auto", **own, "setupDone": bool(first.get("setupDone")), "id": pid}
+    pic = glob.glob(os.path.join(profile_folder(pid), "avatar.*"))
+    p["picture"] = f"/api/avatar?id={pid}&v={int(os.path.getmtime(pic[0]))}" if pic else ""
     return p
 
 
@@ -10776,14 +10830,17 @@ def rekey_games(mapping):
     """Everything kept by game id goes to the game's new id."""
     if not mapping:
         return
+    folders = [profile_folder(p) for p in ["", *profile_ids()]]  # every profile's own files, not only the one in use's
     for name in ID_STORES:
-        d = load(name, {})
-        if isinstance(d, dict) and any(k in mapping for k in d):
-            store(name, {mapping.get(k, k): v for k, v in d.items()})
+        for folder in folders if name in PROFILE_FILES else [DATA]:
+            d = load(name, {}, folder)
+            if isinstance(d, dict) and any(k in mapping for k in d):
+                store(name, {mapping.get(k, k): v for k, v in d.items()}, folder)
     for name in ID_LISTS:
-        d = load(name, [])
-        if isinstance(d, list) and any(isinstance(x, dict) and x.get("game") in mapping for x in d):
-            store(name, [{**x, "game": mapping[x["game"]]} if isinstance(x, dict) and x.get("game") in mapping else x for x in d])
+        for folder in folders if name in PROFILE_FILES else [DATA]:
+            d = load(name, [], folder)
+            if isinstance(d, list) and any(isinstance(x, dict) and x.get("game") in mapping for x in d):
+                store(name, [{**x, "game": mapping[x["game"]]} if isinstance(x, dict) and x.get("game") in mapping else x for x in d], folder)
 
 
 def fix_emulator_settings(folder, old, new):
@@ -13083,13 +13140,16 @@ class Handler(SimpleHTTPRequestHandler):
                     WALLPAPER["wheel"] = True
                     threading.Thread(target=wallpaper_wheel, daemon=True).start()
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress()})
+                               "version": VERSION, "scan": scan_progress(), "profile": PROFILE["id"]})
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
             return self.reply({**scan_progress(), "scanned": STATE["scanned"]})
         if path == "/api/profile":
             return self.reply(profile())
-        if path == "/api/avatar":
-            pic = glob.glob(os.path.join(DATA, "avatar.*"))
+        if path == "/api/profiles":
+            return self.reply(profiles_view())
+        if path == "/api/avatar":  # ?id: that profile's picture (empty: the first profile's), else the one in use
+            pid = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True).get("id") or [PROFILE["id"]])[0]
+            pic = glob.glob(os.path.join(profile_folder(pid), "avatar.*")) if not pid or pid in profile_ids() else []
             if not pic:
                 return self.send_error(404)
             if self.revalidate(pic[0]):
@@ -13663,9 +13723,10 @@ class Handler(SimpleHTTPRequestHandler):
                     scan()
                 return self.reply(settings_view())
             if path == "/api/profile":
-                cfg = config()
-                p = cfg.setdefault("profile", {})
-                was_pending = not p.get("setupDone")
+                cfg, pid = config(), PROFILE["id"]
+                first = cfg.setdefault("profile", {})
+                was_pending = not first.get("setupDone")
+                p = first if not pid else load("profile.json", {}, profile_folder(pid))  # the name, icon and time zone of the one in use
                 if isinstance(body.get("name"), str):
                     p["name"] = body["name"].strip()[:32]
                 if "avatar" in body:
@@ -13674,13 +13735,25 @@ class Handler(SimpleHTTPRequestHandler):
                     zone = str(body["timezone"])
                     p["timezone"] = zone if re.fullmatch(r"[A-Za-z]+(/[A-Za-z0-9_+-]+){1,2}", zone) else "auto"
                 if "setupDone" in body:
-                    p["setupDone"] = bool(body["setupDone"])
+                    first["setupDone"] = bool(body["setupDone"])
+                if pid:
+                    store("profile.json", p, profile_folder(pid))
                 store("config.json", cfg)
                 note_data_folder(DATA)  # a finished setup is the one a new copy should find
-                if was_pending and p.get("setupDone"):  # the covers held back until now
+                if was_pending and first.get("setupDone"):  # the covers held back until now
                     threading.Thread(target=scan, daemon=True).start()
-                return self.reply(profile())
+                return self.reply(profile(pid))
+            if path == "/api/profiles/create":  # a new profile; "switch": and use it now
+                create_profile(str(body.get("name") or ""), bool(body.get("switch")))
+                return self.reply(profiles_view())
+            if path == "/api/profiles/switch":
+                switch_profile(body.get("id") or "")
+                return self.reply(profiles_view())
+            if path == "/api/profiles/remove":
+                remove_profile(body.get("id") or "")
+                return self.reply(profiles_view())
             if path == "/api/profile/picture":
+                pid = PROFILE["id"]
                 src = pick("file", "Choose a profile picture", [("Images", "*.png *.jpg *.jpeg *.webp *.gif")])
                 if not src:
                     return self.reply({"cancelled": True})
@@ -13693,14 +13766,17 @@ class Handler(SimpleHTTPRequestHandler):
                         im.verify()
                 except Exception:
                     raise ValueError("That file isn't a picture that can be opened")
-                for old in glob.glob(os.path.join(DATA, "avatar.*")):
+                for old in glob.glob(os.path.join(profile_folder(pid), "avatar.*")):
                     os.remove(old)
-                with open(src, "rb") as fi, open(os.path.join(DATA, "avatar" + ext), "wb") as fo:
+                with open(src, "rb") as fi, open(os.path.join(profile_folder(pid), "avatar" + ext), "wb") as fo:
                     fo.write(fi.read())
-                cfg = config()
-                cfg.setdefault("profile", {})["avatar"] = "picture"
-                store("config.json", cfg)
-                return self.reply(profile())
+                if pid:
+                    store("profile.json", {**load("profile.json", {}, profile_folder(pid)), "avatar": "picture"}, profile_folder(pid))
+                else:
+                    cfg = config()
+                    cfg.setdefault("profile", {})["avatar"] = "picture"
+                    store("config.json", cfg)
+                return self.reply(profile(pid))
             if path in ("/api/romroot/choose", "/api/romroot/default"):
                 folder = default_rom_root() if path.endswith("default") else pick("dir", "Choose or create your ROMs folder (a subfolder for each console goes inside)")
                 if not folder:
@@ -14122,6 +14198,94 @@ BUSY_UNTIL = {"game": "the game is closed", "recording": "the recording has stop
 
 def update_busy():
     return bool(busy_with())
+
+
+# ---------------------------------------------------------------- profiles (see PROFILE_FILES)
+PROFILE_LOCK = threading.RLock()  # one new profile, switch or removal at a time
+
+
+def profiles_view():
+    """Every profile, for the list at the top left: the first, then the others oldest first."""
+    return {"profiles": [{"id": pid, "name": p["name"], "avatar": p["avatar"], "picture": p["picture"], "active": pid == PROFILE["id"]}
+                         for pid, p in ((pid, profile(pid)) for pid in ["", *profile_ids()])]}
+
+
+def forget_profile():
+    """What is kept in memory from the profile in use's files and accounts goes, so none of it shows for the next one."""
+    STATE.update(games=[], byId={}, errors=[], problems={}, counts={}, scanned=0)  # (the page waits for the new scan, as at the start)
+    WISHLIST.update(at=0.0, who="", view=None, gog=None)
+    DISCOVER.update(at=0.0, view=None)
+    PRICES.update(at=0.0, view=None, deals={})
+    FRIENDS[:], EPIC_FRIENDS[:] = [0.0, []], [0.0, []]
+    for kept in (DETAILS, HEROES, HERO_STILLS, ACH, EPIC_ACCESS):  # (a game's details and background show the profile's own art)
+        kept.clear()
+    for key in [k for k in DETAIL_ART if "-custom" in k]:
+        DETAIL_ART.pop(key, None)
+
+
+def switch_profile(pid):
+    """Use another profile. Not while a game, a recording, an Album export or an install is under way: they write to the
+    profile they began in. Sign-ins being refreshed and changes to the profile's files finish first; then the library is
+    scanned for the new profile."""
+    with PROFILE_LOCK:
+        if pid and pid not in profile_ids():
+            raise ValueError("There's no such profile")
+        if pid == PROFILE["id"]:
+            return
+        busy = busy_with()
+        if busy and busy != "scan":  # (a scan under way is left to finish: what it finds isn't kept, see scan_all)
+            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        with GOG_LOCK, EPIC_LOCK, OVERRIDES_LOCK, SESSION_LOCK, PLAYLOG_LOCK:
+            listed = load("profiles.json", {})
+            store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "active": pid})
+            PROFILE.update(id=pid, gen=PROFILE["gen"] + 1)
+            forget_profile()
+    threading.Thread(target=scan, args=[True], daemon=True).start()  # (unless a page asking for the library started it first)
+
+
+def create_profile(name, switch=False):
+    """A new, empty profile: no accounts, favourites or play time (the games found on the PC still show). Its id is made
+    here, never taken from a request."""
+    name = name.strip()[:32]
+    if not name:
+        raise ValueError("Type a name for the new profile")
+    with PROFILE_LOCK:
+        busy = switch and busy_with()
+        if busy and busy != "scan":  # (asked before it's made, so it isn't made and then not used)
+            raise ValueError(BUSY_FIRST[busy] + ", then try again")
+        pid = os.urandom(4).hex()
+        while os.path.exists(profile_folder(pid)):  # (nor the folder of one whose removal couldn't finish)
+            pid = os.urandom(4).hex()
+        os.makedirs(profile_folder(pid))
+        store("profile.json", {"name": name, "avatar": "", "timezone": "auto"}, profile_folder(pid))
+        listed = load("profiles.json", {})
+        store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": profile_ids() + [pid]})
+        if switch:
+            switch_profile(pid)
+    return pid
+
+
+def remove_profile(pid):
+    """Deletes one of the other profiles with its own files and artwork: never the first (the data folder itself), nor
+    the one in use. Only a listed id, whose folder really is the one inside profiles/, is deleted."""
+    with PROFILE_LOCK:
+        if not pid:
+            raise ValueError("The first profile can't be removed")
+        if pid not in profile_ids():
+            raise ValueError("There's no such profile")
+        if pid == PROFILE["id"]:
+            raise ValueError("Switch to another profile first")
+        folder = profile_folder(pid)
+        if os.path.normcase(os.path.realpath(folder)) != os.path.normcase(os.path.join(os.path.realpath(DATA), "profiles", pid)):
+            raise ValueError("That profile's folder is a link to somewhere else, so it's left alone")
+        listed = load("profiles.json", {})
+        store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [p for p in profile_ids() if p != pid]})
+        shutil.rmtree(folder, ignore_errors=True)
+        for f in glob.glob(os.path.join(ART_DIR, pid + "-*")):  # (its own covers and backgrounds, see set_art)
+            try:
+                os.remove(f)
+            except OSError:
+                pass
 
 
 def note_start():
