@@ -40,7 +40,6 @@ def shipped(name):
 
 WIN, MAC, LINUX = os.name == "nt", sys.platform == "darwin", sys.platform.startswith("linux")
 POSIX = MAC or LINUX  # the pieces a Mac and Linux do alike, each through its own platform module (PLAT)
-SERVICE = os.environ.get("UFE_SERVICE") == "1"  # the lighter build (service.py): no window of its own, the browser is its screen
 # Games made with SDL (Hades II, many ports and emulators) minimize when they lose the focus, which the in-game menu takes:
 # every program started from here is told not to (Steam too, when started from here, and so its games). A value you set
 # yourself stays.
@@ -7499,7 +7498,7 @@ def hud_items():
 
 
 def hud_start():
-    if not (WIN and not MAC and not SERVICE and getattr(sys, "frozen", False) and open_session() and hud_items()):
+    if not (WIN and not MAC and getattr(sys, "frozen", False) and open_session() and hud_items()):
         return
     with HUD_LOCK:
         if not hud_alive():
@@ -7555,7 +7554,7 @@ def overlay_process(warm):
 def warm_overlay():
     """Made ahead while the game is still starting (so no window of ours appears once it's playing): opening the menu
     is then only the slide."""
-    if WIN and not MAC and not SERVICE and getattr(sys, "frozen", False) and open_session() and not overlay_alive():
+    if WIN and not MAC and getattr(sys, "frozen", False) and open_session() and not overlay_alive():
         overlay_process(warm=True)
 
 
@@ -7591,8 +7590,8 @@ def fullscreen_process():
 
 def toggle_overlay():
     """View + Start: open the overlay over the game being played, close it again, or just open the frontend if no game is."""
-    if POSIX or SERVICE:
-        return open_frontend()  # no in-game menu window on a Mac yet, or in the service: the frontend's own Quick Access instead
+    if POSIX:
+        return open_frontend()  # no in-game menu window on a Mac yet: the frontend's own Quick Access instead
     if overlay_open():  # the overlay slides itself out, then resumes; closed here if it doesn't within a few seconds
         proc = OVERLAY["proc"]
         pad_emit("dismiss", "helper")
@@ -8165,42 +8164,8 @@ def open_in_steam(target, title="Steam", timeout=8):
     threading.Thread(target=run, daemon=True).start()
 
 
-BROWSER_URL = "https://ultrafrontend.app/?launch"
-
-
-def open_in_browser():
-    """The service's screen: ultrafrontend.app in a full-screen browser window of its own (Edge's app window: no tabs or
-    address bar), which opens the app from this PC straight away. One that's already open is brought to the front."""
-    hwnd = browser_window()
-    if hwnd:
-        return raise_window(hwnd)
-    if time.time() - OPENING[0] <= 8:  # its window takes a moment: a double-click asks twice
-        return
-    OPENING[0] = time.time()
-    edge = next((p for p in (os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe")
-                             for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) if os.path.isfile(p)), None)
-    try:
-        if edge:
-            proc = subprocess.Popen([edge, "--app=" + BROWSER_URL, "--start-fullscreen"], env=fresh_env(), close_fds=True)
-            return focus_process(proc.pid, timeout=15)
-    except OSError:
-        pass
-    open_target(BROWSER_URL)  # no Edge: the default browser
-
-
-def browser_window():
-    """The browser window showing the app (the site names its page "Ultra Front End" while it shows it), or 0."""
-    import ctypes
-    user32 = ctypes.windll.user32
-    user32.FindWindowW.restype = ctypes.c_void_p
-    user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
-    return user32.FindWindowW(None, "Ultra Front End") or 0
-
-
 def open_frontend():
     """The Xbox button: bring the frontend's window to the front, or open it."""
-    if SERVICE and WIN:
-        return open_in_browser()
     if POSIX:
         return PLAT.activate(os.getpid())  # the window lives in this process
     import ctypes
@@ -12981,10 +12946,6 @@ def log_error():
         pass
 
 
-# The one website allowed to show the app inside its page (its Launch button). UFE_FRAME_ANCESTORS adds a test copy of it.
-FRAME_ANCESTORS = " ".join(["https://ultrafrontend.app"] + os.environ.get("UFE_FRAME_ANCESTORS", "").split())
-
-
 class Handler(SimpleHTTPRequestHandler):
     timeout = 30  # a client that stops mid-request gives its thread back (long polls wait in our code, not on the socket)
 
@@ -12996,10 +12957,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", getattr(self, "cache", "no-store"))
-        # Never inside another site's page, except ultrafrontend.app, whose Launch button shows the app full screen in the
-        # browser. Browsers that know frame-ancestors (every current one) ignore X-Frame-Options, so it isn't sent: DENY
-        # would win in old ones.
-        self.send_header("Content-Security-Policy", "frame-ancestors " + FRAME_ANCESTORS)
+        # Never inside another page: frame-ancestors for current browsers, X-Frame-Options for old ones
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         super().end_headers()
 
     def revalidate(self, f, immutable=False):
@@ -14038,7 +13998,7 @@ def latest_tag():
     return ""
 UPDATE_LOCK = threading.Lock()
 UPDATE_EVERY = 3600  # GitHub is asked this often (fixes reach everyone within the hour); an unchanged answer (ETag) doesn't count against its hourly limit
-UPDATE_ASSET = "UltraFrontEnd-mac.zip" if MAC else plat_linux.update_asset() if LINUX else "UltraFrontEnd-Service.exe" if SERVICE else "UltraFrontEnd.exe"  # the release file tools/release.py uploads (the Mac app zipped)
+UPDATE_ASSET = "UltraFrontEnd-mac.zip" if MAC else plat_linux.update_asset() if LINUX else "UltraFrontEnd.exe"  # the release file tools/release.py uploads (the Mac app zipped)
 
 
 def version_key(v):
