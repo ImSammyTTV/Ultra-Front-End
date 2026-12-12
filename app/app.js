@@ -5441,24 +5441,46 @@ function setUiScale(value) {
 // tabs), or of Quick Access over the game on the home row, placed in a shadow root with the app's own stylesheets and
 // scaled down. Each scene then shows the one thing its setting changes. The copy is inert: nothing in it can be pressed,
 // and nothing in it is read by the rest of the app. A row with no scene of its own shows its icon.
-const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows|sign in to windows|full-screen mode home app/i, 'boot'], [/low battery/i, 'batt'], [/stay awake|^downloads$/i, 'awake'], [/game sound/i, 'duck'],
-  [/do not disturb/i, 'dnd'], [/keep games on screen|own overlay|xbox button|quick-menu button|^quick access$|^game menu$/i, 'qa'], [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'],
-  [/installed steam|rescan|^connect |^\+ add|set up a roms|find installed emulators|^(steam|epic games|steamgriddb|isthereanydeal|retroachievements|ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'], [/^ui scale/i, 'scale'], [/accent/i, 'accent'],
-  [/home layout/i, 'layout'], [/dim when idle|^outro$/i, 'dim'], [/platform icons|^(previous|next) tab$/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds|theme music/i, 'sound'],
-  [/^performance overlay|show in games/i, 'perf'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'], [/^your name$|^save name$|profile icon|profile pin/i, 'name'], [/time zone|^weather$/i, 'clock'],
-  [/back up pc game saves|backups kept|find save folders|backups folder|^game saves$|^pc game saves$|emulator settings|back up settings|restore settings|include account sign-ins|^your data$/i, 'saves'],
-  [/^play stats$/i, 'stats'], [/^(epic games launcher|gog galaxy|rockstar games launcher|geforce now|xbox cloud gaming|ps remote play)$/i, 'launch'], [/check for emulator updates|^version /i, 'awake'],
-  [/controller tester|reset buttons/i, 'padtest'], [/review scores|score$|^steam reviews$/i, 'detail'], [/find artwork|^steamgriddb$|^artwork and info$|full-screen game art/i, 'art'], [/^bambu lab$/i, 'clock'], [/setup guide/i, 'boot'],
-  [/^language$/i, 'lang'], [/what can wake|^(select|back|second action|page up|page down)$|swap select|add-ons folder|trademarks|licences|^helper$|windows and drivers|device manager/i, 'icon']];
-// a row with no scene of its own shows its page's, and failing that its category's
-const VIEW_SCENES = { steam: 'lib', epic: 'lib', ra: 'lib', itad: 'lib', gog: 'lib', sgdb: 'art', avatar: 'name', timezone: 'clock', scores: 'detail', 'add-system': 'tabs', wake: 'icon', downloads: 'awake', homeapp: 'boot' };
-const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'lib', systems: 'tabs', pad: 'qa', artwork: 'art', hidden: 'notinst', addons: 'clock', about: 'home' };
-const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt']);
-// scenes drawn as one focused picture in front of the home screen, which sits blurred and dark behind it
-const PV_FOCUS = new Set(['stats', 'saves', 'padtest', 'lib', 'merge', 'notinst', 'badge', 'scale', 'accent', 'sound', 'icon', 'lang']);
-const PV = { css: null, timer: 0 };
+// What each Settings row shows in the box beside the list: every row has a picture of its own. A row is known by its key
+// first, then by its (English) name; one with neither shows its page's picture, and failing that its category's.
+const KEY_SCENES = { autologon: 'signin', homeapp: 'homeapp', lang: 'lang', pin: 'pin', rec: 'rec', pm: 'perf', 'pm-mode': 'perfmode', 'pm-app': 'perfhome',
+  'sv-on': 'saves', 'sv-keep': 'keep', 'sv-find': 'findsave', 'sv-open': 'savefolder', 'sys-downloads': 'dlqueue', 'emu-up-check': 'emuup', 'sys-add': 'addsys',
+  'pm-ok': 'b-ok', 'pm-back': 'b-back', 'pm-options': 'b-menu', 'pm-alt': 'b-alt', 'pm-prevTab': 'b-prev', 'pm-nextTab': 'b-next', 'pm-pageUp': 'b-up', 'pm-pageDown': 'b-down',
+  'pm-system': 'b-qa', 'pm-swap': 'b-swap', 'pm-reset': 'b-reset', 'addon-weather': 'weather', 'addon-bambu': 'printer', 'addon-themes': 'music',
+  'bk-acc': 'bkacc', 'bk-make': 'bkmake', 'bk-choose': 'bkrestore', 'tz-auto': 'clock', 'tz-regions': 'back', 'ha-back': 'back' };
+const KEY_PREFIX = [[/^launcher-/, 'launcher'], [/^add-/, 'sysadd'], [/^tz-/, 'tz'], [/^addon-/, 'addon']];
+const ROW_SCENES = [[/^intro$/i, 'intro'], [/^outro$/i, 'outro'], [/start with windows/i, 'boot'], [/sign in to windows|stop signing in/i, 'signin'], [/full-screen mode home app|developer settings|full-screen settings/i, 'homeapp'],
+  [/low battery/i, 'batt'], [/stay awake/i, 'awake'], [/^downloads$/i, 'dlqueue'], [/game sound|sound and no input/i, 'duck'], [/do not disturb/i, 'dnd'],
+  [/keep games on screen/i, 'qa'], [/xbox button/i, 'qaguide'], [/own overlay/i, 'steamov'], [/quick-menu button/i, 'mapbtn'],
+  [/several stores/i, 'merge'], [/aren’t installed/i, 'notinst'], [/installed steam/i, 'steaminst'], [/rescan/i, 'rescan'],
+  [/use the steam on this pc/i, 'thispc'], [/^(\d\. )?open .*(sign-in|page|settings)$|^open (steamgriddb|isthereanydeal)$|project page/i, 'web'], [/paste|api key|profile link|^username$/i, 'field'], [/^connect$/i, 'connect'],
+  [/^(back|cancel|up one level|all regions)$/i, 'back'],
+  [/^connect (steam|epic games)$/i, 'acct'], [/gog wishlist/i, 'wish'], [/^connect steamgriddb/i, 'sgdb'], [/^steamgriddb/i, 'sgdbgrid'], [/isthereanydeal/i, 'deal'], [/retroachievements/i, 'ra'],
+  [/^(steam|epic games|ea app|ubisoft connect|gog|rockstar games|battle\.net|amazon games|xbox)$/i, 'lib'],
+  [/^geforce now$/i, 'gfn'], [/^xbox cloud gaming$/i, 'xcloud'], [/^ps remote play$/i, 'remote'], [/^moonlight$/i, 'moon'],
+  [/rom folder and emulator/i, 'romemu'], [/roms folder|use c:.*roms/i, 'roms'], [/folder of pc games|add games folder/i, 'pcfolder'], [/add a single game|add a game or launcher/i, 'single'],
+  [/folder of shortcuts/i, 'shortcuts'], [/^\+ add a folder$/i, 'addfolder'], [/find installed emulators/i, 'findemu'], [/^\+ add a system$|^more systems$/i, 'addsys'],
+  [/^ui scale/i, 'scale'], [/accent/i, 'accent'], [/home layout/i, 'layout'], [/dim when idle/i, 'dim'], [/platform icons/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds/i, 'sound'], [/theme music/i, 'music'],
+  [/^performance overlay/i, 'perf'], [/show in games/i, 'perfmode'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'],
+  [/^your name$/i, 'name'], [/^save name$/i, 'savename'], [/profile icon/i, 'avatar'], [/profile pin/i, 'pin'], [/use a picture/i, 'picture'], [/use my initial/i, 'initial'], [/time zone/i, 'clock'], [/^play stats$/i, 'stats'],
+  [/back up pc game saves|^game saves$|^pc game saves$|emulator settings|^your data$/i, 'saves'], [/backups kept/i, 'keep'], [/find save folders|find the save folder/i, 'findsave'], [/backups folder|saves folder/i, 'savefolder'],
+  [/include account sign-ins/i, 'bkacc'], [/back up settings/i, 'bkmake'], [/restore settings|undo the last restore/i, 'bkrestore'], [/controller tester/i, 'padtest'], [/reset buttons/i, 'b-reset'], [/swap select/i, 'b-swap'],
+  [/review scores/i, 'scores'], [/metacritic/i, 'sc-meta'], [/^steam reviews$/i, 'sc-steam'], [/^user score$/i, 'sc-user'], [/opencritic/i, 'sc-open'], [/find artwork/i, 'findart'], [/full-screen game art|^artwork and info$/i, 'art'],
+  [/^weather$/i, 'weather'], [/^bambu lab$/i, 'printer'], [/add-ons folder/i, 'addonfolder'], [/check for emulator updates|^update all$/i, 'emuup'], [/^version /i, 'update'],
+  [/windows and drivers/i, 'windrv'], [/setup guide/i, 'setup'], [/what can wake/i, 'wake'], [/device manager/i, 'devmgr'], [/trademarks/i, 'marks'], [/licences/i, 'doc'], [/^language$/i, 'lang']];
+const VIEW_SCENES = { steam: 'connect', epic: 'connect', ra: 'connect', itad: 'connect', gog: 'connect', sgdb: 'connect', avatar: 'avatarpick', timezone: 'tz', scores: 'detail', 'add-system': 'sysadd',
+  wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts' };
+const CAT_ROWS = { accounts: 'lib', libraries: 'folderlib', systems: 'system', hidden: 'hidden', addons: 'addon' };  // a row with nothing of its own, by its category (else its icon in a ring)
+const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'folderlib', systems: 'tabs', pad: 'padtest', artwork: 'art', hidden: 'notinst', addons: 'addon', about: 'about' };  // a category itself
+const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt', 'qaguide', 'b-qa', 'steamov', 'perfmode']);  // shown over a game
+// The scenes that show the interface itself (the home screen, Quick Access, the game page, what sits over a game). Every other
+// one is a single focused picture in front of the home screen, which sits blurred and dark behind it.
+const PV_REAL = new Set([...PV_GAME, 'home', 'perfhome', 'launch', 'detail', 'art', 'intro', 'outro', 'layout', 'dim', 'boot', 'awake', 'tabs', 'status', 'clock', 'name']);
+const PV = { css: null, timer: 0, row: null };
 function rowPreview(it, ic, cat) {
-  let scene = it ? (ROW_SCENES.find(([re]) => re.test(enOf(it.label || ''))) || [])[1] || VIEW_SCENES[P.view] || CAT_SCENES[catOf(P.view)] : CAT_SCENES[cat];
+  const en = it ? enOf(it.label || '') : '', k = it?.key || '';
+  let scene = it ? KEY_SCENES[k] || (KEY_PREFIX.find(([re]) => re.test(k)) || [])[1] || (ROW_SCENES.find(([re]) => re.test(en)) || [])[1] || VIEW_SCENES[P.view] || CAT_ROWS[catOf(P.view)] || 'icon' : CAT_SCENES[cat];
+  PV.row = it || null;  // (the picture is made for this row: its logo, its key, its value)
   if (scene === 'layout' && SH.on) scene = 'home';
   return `<span class="ph-stage"${scene ? ` data-scene="${scene}"` : ''}><span class="pv-big">${ic}</span></span>`;
 }
@@ -5481,7 +5503,7 @@ async function mountPreview(st) {
   const sh = host.attachShadow({ mode: 'open' }); sh.adoptedStyleSheets = sheets;
   const pvs = document.createElement('div'), cam = document.createElement('div');
   pvs.className = `pvs pvs-${scene} ` + [...document.body.classList].filter(c => !/^(settings-page|ptr|touch|idle)$|-open$|^zone-/.test(c)).join(' ') + ' zone-0';  // (the home screen as it is with the covers in focus, wherever the focus was left)
-  if (PV_FOCUS.has(scene)) pvs.classList.add('pvs-focus');
+  if (!PV_REAL.has(scene)) pvs.classList.add('pvs-focus');
   pvs.style.fontSize = getComputedStyle(document.body).fontSize;
   cam.className = 'pvc';
   const at = idx(), g = S.list[at] || S.list[0] || LIB[0], ic = st.querySelector('.pv-big')?.innerHTML || '';
@@ -5506,7 +5528,7 @@ async function mountPreview(st) {
   }
   pvs.appendChild(cam);
   let extra = '';
-  if (scene === 'qa' || scene === 'duck') {
+  if (['qa', 'duck', 'qaguide', 'b-qa'].includes(scene)) {
     // the menu as it is over a game, with everything it lists there: what it reads when it opens (sound, network, controllers) is read first, and the game's own choices are open
     if (!SP.open) try {
       if (!SP.qa) SP.qa = await api('/api/qa').catch(() => null) || SP.qa;
@@ -5549,8 +5571,8 @@ async function mountPreview(st) {
     const top = LIB.filter(x => x.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 5), max = top[0]?.minutes || 1;
     extra += `<div class="pvx-stats">${top.map((x, i) => `<div class="pvx-stat" style="--i:${i};--w:${Math.max(6, Math.round(x.minutes / max * 100))}%">${x.cover ? `<img src="${esc(x.cover)}" alt="">` : ''}<span><i></i></span><b>${esc(fmtTime(x.minutes))}</b></div>`).join('')}</div>`;
   }
+  const day = k => new Date(Date.now() - k * 864e5).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'short' });
   if (scene === 'saves') {
-    const day = k => new Date(Date.now() - k * 864e5).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'short' });
     extra += `<div class="pvx-saves">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<div>${[0, 1, 2].map(k => `<div class="pvx-save" style="--i:${k + 1}">${ic}<span>${esc(day(k))}</span></div>`).join('')}</div></div>`;
   }
   if (scene === 'padtest') extra += `<div class="pvx-pad">${icon('pad')}<div class="pvx-keys">${['a', 'b', 'x', 'y'].map((b, i) => `<b style="--i:${i}">${btnName(b)}</b>`).join('')}</div></div>`;
@@ -5564,7 +5586,123 @@ async function mountPreview(st) {
   const sb = (logo, cls = '') => `<i class="pvx-sb ${cls}"><b class="ticon" style="--logo:url(assets/platforms/${logo}.svg)"></b></i>`;
   const cv = (x, i, inner = '', cls = '') => `<div class="pvx-cv ${cls}" style="--i:${i}"><img src="${esc(x.cover)}" alt="">${inner}</div>`;
   const disc = ic ? `<div class="pvx-disc">${ic}<s></s><s></s></div>` : '';
-  if (scene === 'lib') extra += `<div class="pvx-f pvx-lib">${disc}<div class="pvx-row">${pool.slice(0, 5).map((x, i) => cv(x, i)).join('')}</div></div>`;  // games arriving from a store or a folder
+  // What the pictures are made of. A row about one store shows that store's own games (blank tiles carrying its mark when
+  // there are none yet), never another store's.
+  const row = PV.row || {}, en = enOf(row.label || ''), rkey = row.key || '';
+  const lg = (logo, cls = '') => `<b class="ticon ${cls}" style="--logo:url(assets/platforms/${logo}.svg)"></b>`;
+  const dsc = (inner, cls = '') => `<div class="pvx-disc ${cls}">${inner}<s></s><s></s></div>`;
+  const ch = (inner, i = 0, cls = '') => `<div class="pvx-ch ${cls}" style="--i:${i}">${inner}</div>`;
+  const ph = (i, inner = '', cls = '') => `<div class="pvx-cv ph ${cls}" style="--i:${i}">${inner}</div>`;
+  const tiles = (list, k, inner = () => '', cls = '', blank = '') => Array.from({ length: k }, (_, i) => list[i] ? cv(list[i], i, inner(i), cls) : ph(i, blank + inner(i), cls)).join('');
+  const link = (cls = '') => `<div class="pvx-link ${cls}">${[0, 1, 2].map(i => `<i style="--i:${i}"></i>`).join('')}</div>`;
+  const okb = (i = 0) => `<i class="pvx-ok" style="--i:${i}">${icon('check')}</i>`, okr = `<em class="pvx-okr">${icon('check')}</em>`, plus = '<i class="pvx-ok plus">+</i>';
+  const bdg = (inner, i = 0, cls = '') => `<i class="pvx-sb ${cls}" style="--i:${i}">${inner}</i>`;
+  const G = k => `<span class="pvx-g">${glyph(k, 1)}</span>`, gk = (k, i) => `<span class="pvx-gk" style="--i:${i}">${glyph(k, 1)}</span>`;
+  const app = (inner, cls = '', i = 0) => `<div class="pvx-app ${cls}" style="--i:${i}">${inner}</div>`;
+  const us = (...w) => w.map(x => `<u style="width:${x}%"></u>`).join('');
+  const nm = t => `<b class="pvx-name">${esc(t || '')}</b>`;
+  const field = (ico, txt, end = '<i></i>', cls = '') => `<div class="pvx-field ${cls}">${ico}<span>${txt}</span>${end}</div>`;
+  const F = (inner, cls = '') => `<div class="pvx-f ${cls}">${inner}</div>`;
+  const logoApp = '<img src="assets/logo.png" alt="">', big = g?.cover ? cv(g, 0, '', 'big') : '';
+  const STORES = ['steam', 'epicgames', 'ea', 'ubisoft', 'gogdotcom', 'rockstargames', 'battledotnet', 'amazon', 'xbox'];
+  const slogo = row.logo || (/amazon/i.test(en) ? 'amazon' : ''), ar = Math.max(0, STORES.indexOf(slogo));
+  const own = !PV.row ? pool : slogo === 'amazon' ? LIB.filter(x => x.cover && /amazon/i.test(x.source || '')) : slogo ? LIB.filter(x => x.cover && storeLogo(x) === slogo) : [];
+  const vlogo = { steam: 'steam', epic: 'epicgames', gog: 'gogdotcom' }[P.view];  // on a sign-in page, whose page it is
+  const vic = vlogo ? lg(vlogo) : P.view === 'sgdb' ? '<span class="ticon plogo steamgriddb" style="--logo:url(assets/platforms/steamgriddb.png)"></span>' : ic;
+  const X = {
+    // accounts and stores
+    lib: () => F(`${disc}<div class="pvx-row${ar === 8 ? ' grid' : ar === 3 ? ' fan' : ''}">${tiles(own, ar === 8 ? 6 : 5, () => '', '', ic)}</div>`, `pvx-lib ar-${ar}`),
+    acct: () => F(`<div class="pvx-row">${ch(avatarHTML(), 0, 'av big')}${link()}${dsc(ic)}</div><div class="pvx-row sm">${tiles(own, 5, () => '', 'rise', ic)}</div>`, 'col'),
+    steaminst: () => F(`<div class="pvx-row">${tiles(LIB.filter(x => x.cover && storeLogo(x) === 'steam' && x.installed), 4, i => okb(i), 'mid', lg('steam'))}</div>`),
+    wish: () => F(`${disc}<div class="pvx-row">${tiles([], 3, i => bdg(icon('heart'), i, 'pop'), '', ic)}</div>`),
+    sgdb: () => F(`${dsc(ic, 'sm')}${pool[0] ? cv(pool[0], 0, '', 'big wipe') + `<div class="pvx-wide" style="--i:1"><img src="${esc(pool[0].cover)}" alt=""></div>` : ph(0, icon('image'), 'big')}`),
+    sgdbgrid: () => F(`<div class="pvx-row grid2">${tiles(pool, 4, () => '', 'flip', icon('image'))}</div>${dsc(ic, 'sm')}`),
+    deal: () => F(`${pool[0] ? cv(pool[0], 0, '<i class="pvx-tag">%</i>', 'big') : ph(0, '<i class="pvx-tag">%</i>', 'big')}${dsc(ic, 'sm')}`, 'wide'),
+    ra: () => { const emu = LIB.find(x => x.cover && x.source === 'Emulators');
+      return F(`${emu ? cv(emu, 0, '', 'big') : ph(0, icon('pad'), 'big')}<div class="pvx-col" style="--d:2.25s">${[0, 1, 2].map(i => ch(icon('crown'), i, 'pick')).join('')}</div>`); },
+    launcher: () => { const has = /✓/.test(String(row.value || ''));
+      return F(app(ic + (has ? okb() : bdg(icon('download'), 0, 'pop'))) + (has ? '' : '<span class="pvx-bar"><i></i></span>'), `col pvx-lib ar-${ar}`); },
+    gfn: () => F(`${dsc(ic)}${link()}<div class="pvx-scr">${icon('play')}</div>`),
+    xcloud: () => F(`${dsc(ic)}${link('v')}${ch(icon('pad'), 0, 'big')}`, 'col tight'),
+    remote: () => F(`<div class="pvx-scr">${icon('play')}</div>${link('rev')}${dsc(ic)}`),
+    moon: () => F(`${ch(icon('monitor'), 0, 'big')}${link()}${dsc(ic)}${link()}${ch(icon('monitor'), 1, 'big')}`),
+    // libraries and systems
+    roms: () => F(`<div class="pvx-row">${['nes', 'snes', 'playstation', 'sega'].map((l, i) => ch(lg(l), i, 'big drop')).join('')}</div>${dsc(ic || icon('folder'))}`, 'col'),
+    pcfolder: () => F(`${dsc(icon('folder'))}<div class="pvx-row">${tiles([], 4, () => '', 'fromL', lg('windows11'))}</div>`),
+    romemu: () => F(`${ch(icon('folder'), 0, 'big')}${link()}${dsc(icon('pad') + okb())}`),
+    single: () => F(`<div class="pvx-row">${ph(0, '', 'dimmed')}${ph(1, icon('play') + plus, 'drop')}${ph(2, '', 'dimmed')}</div>`),
+    shortcuts: () => F(`<div class="pvx-row">${[0, 1, 2, 3].map(i => app(icon('play') + bdg(icon('link'), i), 'sm pop', i)).join('')}</div>`),
+    addfolder: () => F(dsc(icon('folder') + plus, 'big')),
+    folderlib: () => F(`${dsc(ic || icon('folder'))}<div class="pvx-row fan" style="--c:1">${tiles([], 3, () => '', '', icon('play'))}</div>`),
+    dlqueue: () => F(`<div class="pvx-card">${[0, 1, 2].map(i => `<div class="pvx-q" style="--i:${i}">${icon('download')}<span class="pvx-bar"><i></i></span></div>`).join('')}</div>`),
+    emuup: () => F(`${dsc(icon('reset'), 'spin')}<div class="pvx-row">${[0, 1, 2].map(i => ch(icon('pad') + okb(i), i, 'big')).join('')}</div>`),
+    addsys: () => F(`<div class="pvx-grid4">${['playstation2', 'nintendo64', 'sega', 'xbox', 'gameboy', 'nintendogamecube', 'playstationportable', 'snes'].map((l, i) => ch(lg(l), i, 'big pick')).join('')}</div>`),
+    findemu: () => F(`<div class="pvx-row rel">${[0, 1, 2, 3].map(i => app(icon('pad'), 'sm lit', i)).join('')}<div class="pvx-mag">${icon('search')}</div></div>`),
+    system: () => F(`${disc || dsc(icon('pad'))}<div class="pvx-row">${tiles(row.logo ? LIB.filter(x => x.cover && x.source === 'Emulators' && storeLogo(x) === row.logo) : [], 4, () => '', 'rise', ic)}</div>`),
+    sysadd: () => F(`${dsc(ic + plus, 'big')}${nm(row.label)}`, 'col'),
+    // general
+    signin: () => F(`${ch(avatarHTML(), 0, 'av big')}${field(lg('windows11'), '••••••••', okr, 'narrow')}`, 'col'),
+    wake: () => F(`<div class="pvx-col" style="--d:2.25s">${['pad', 'keyboard', 'mouse'].map((x, i) => ch(icon(x), i, 'pick')).join('')}</div>${link()}${dsc(icon('moon'), 'big')}`),
+    wakedev: () => F(`${ch(ic, 0, 'big pick')}${link()}${dsc(icon('power'))}`),
+    devmgr: () => F(`<div class="pvx-card tree">${['monitor', 'keyboard', 'mouse', 'pad'].map((x, i) => `<div class="pvx-q fromR" style="--i:${i}">${icon(x)}<u style="width:${[46, 60, 40, 52][i]}%"></u></div>`).join('')}</div>`),
+    mapbtn: () => F(`${dsc(icon('pad'), 'big')}<div class="pvx-col">${['view', 'start', 'y'].map(gk).join('')}</div>`),
+    rescan: () => F(`${dsc(icon('reset'), 'sm spin')}<div class="pvx-row rel">${tiles(pool, 5, () => '', 'mid2')}<i class="pvx-sweep"></i></div>`),
+    keep: () => F(`${dsc(`<b class="pvx-num">${esc(String(row.value ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 3))}</b>`, 'big')}<div class="pvx-stack">${[0, 1, 2, 3].map(k => `<div class="pvx-save">${icon('upload')}<span>${esc(day(k))}</span></div>`).join('')}</div>`),
+    findsave: () => F(`${big}${link()}${dsc(icon('folder') + bdg(icon('search'), 0, 'pop'), 'big')}`),
+    savefolder: () => F(`<div class="pvx-row">${[0, 1, 2].map(k => `<div class="pvx-save" style="--i:${k}">${icon('upload')}<span>${esc(day(k))}</span></div>`).join('')}</div>${dsc(icon('folder'))}`, 'col'),
+    homeapp: () => F(`${ch(lg('windows11'), 0, 'big')}${link()}${app(logoApp, 'ring')}`),
+    // profile
+    savename: () => F(field(icon('user'), esc(PROFILE.name || T('Player')), okr)),
+    avatar: () => F(`<div class="pvx-grid4 six">${AVATARS.map((a, i) => `<div class="pvx-ch av pick2" style="--i:${i}"><span class="av-ico" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${icon(a[0])}</span></div>`).join('')}</div>`),
+    pin: () => F(`${ch(icon('user'), 0, 'big')}<div class="pvx-pin">${n(4)}</div>`, 'col'),
+    avatarpick: () => F(`<div class="pvx-ch av huge">${row.html || avatarHTML()}</div>`),
+    picture: () => F(`${dsc(icon('image'), 'big')}${link()}${ch(avatarHTML(), 0, 'av big')}`),
+    initial: () => F(`<div class="pvx-ch av huge letter">${esc((PROFILE.name || T('Player')).trim().charAt(0).toUpperCase())}</div>`),
+    tz: () => { const z = rkey.slice(3); return F(`${dsc(icon('globe'), 'spinslow')}<div class="pvx-colL">${nm(row.label)}${z.includes('/') ? `<b class="pvx-time">${esc(timeIn(z))}</b>` : link()}</div>`); },
+    // controllers: the button that does it now, and what it does
+    'b-ok': () => F(`${G(PM.ok)}<div class="pvx-col w">${[0, 1, 2].map(i => `<div class="pvx-pl${i === 1 ? ' press' : ''}">${us(i === 1 ? 55 : 40 + i * 12)}</div>`).join('')}</div>`, 'pvx-bok'),
+    'b-back': () => F(`${G(PM.back)}<div class="pvx-two"><div class="pvx-card">${us(50, 80)}</div><div class="pvx-card front">${us(60, 85, 70)}</div></div>`),
+    'b-menu': () => F(`${G(PM.options)}${g?.cover ? cv(g, 0, `<div class="pvx-menu">${us(70, 55, 62)}</div>`, 'big') : `<div class="pvx-card" style="width:44vh">${us(70, 55, 62)}</div>`}`, 'menu'),
+    'b-alt': () => F(`${G(PM.alt)}<div class="pvx-sort">${[80, 45, 62].map((w, i) => `<u style="width:${w}%;--i:${i}"></u>`).join('')}</div>`),
+    'b-prev': () => F(`${G(PM.prevTab)}<div class="pvx-row">${['windows11', 'playstation', 'nintendo', 'xbox'].map((l, i) => ch(lg(l), 3 - i, 'big pick')).join('')}</div>`),
+    'b-next': () => F(`<div class="pvx-row">${['windows11', 'playstation', 'nintendo', 'xbox'].map((l, i) => ch(lg(l), i, 'big pick')).join('')}</div>${G(PM.nextTab)}`),
+    'b-up': () => F(`${G(PM.pageUp)}<div class="pvx-page up"><div>${us(60, 90, 84, 70, 92, 66, 88, 74, 90, 58, 86, 72)}</div></div>`),
+    'b-down': () => F(`${G(PM.pageDown)}<div class="pvx-page"><div>${us(72, 86, 58, 90, 74, 88, 66, 92, 70, 84, 90, 60)}</div></div>`),
+    'b-swap': () => F(`<div class="pvx-swap"><span>${G(PM.ok)}</span><span>${G(PM.back)}</span></div>`),
+    'b-reset': () => F(`${dsc(icon('reset'), 'spin')}<div class="pvx-row" style="gap:4vh">${['a', 'b', 'x', 'y'].map(gk).join('')}</div>`),
+    // artwork and info
+    findart: () => F(`${ch(icon('globe'), 0, 'big')}${link()}<div class="pvx-row">${tiles(pool, 3, () => '', 'wipe', icon('image'))}</div>`),
+    scores: () => F(`${big}<div class="pvx-col w sc">${[N('Metacritic score'), N('Steam reviews'), N('User score'), N('OpenCritic score')].map((k, i) => `<div class="pvx-pl" style="--i:${i}"><b>${Tv(k)}</b><span class="pvx-bar"><i></i></span></div>`).join('')}</div>`),
+    'sc-meta': () => F(`${big}<div class="pvx-colL">${nm(row.label)}<div class="pvx-meta">${n(3)}</div></div>`),
+    'sc-steam': () => F(`${big}<div class="pvx-colL">${nm(row.label)}<div class="pvx-row">${lg('steam', 'mk')}<span class="pvx-bar wide"><i></i></span></div></div>`),
+    'sc-user': () => F(`${big}<div class="pvx-colL">${nm(row.label)}<div class="pvx-stars">${[0, 1, 2, 3, 4].map(i => `<span style="--i:${i}">${icon('star')}</span>`).join('')}</div></div>`),
+    'sc-open': () => F(`${big}<div class="pvx-colL">${nm(row.label)}<svg class="pvx-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="v" cx="18" cy="18" r="15"/></svg></div>`),
+    // add-ons
+    weather: () => F(`<div class="pvx-field wx"><span class="wx-i">${icon('sun')}${icon('moon')}</span><b>${esc(timeIn(PROFILE.timezone))}</b></div>`),
+    printer: () => F(`${dsc(ic || icon('printer'), 'big')}<div class="pvx-layers">${n(6)}</div>`),
+    music: () => F(`<div class="pvx-vinyl">${g?.cover ? `<img src="${esc(g.cover)}" alt="">` : ''}<i></i></div><div class="pvx-notes">${[0, 1, 2].map(i => `<span style="--i:${i}">${icon('music')}</span>`).join('')}</div>`),
+    addonfolder: () => F(`<div class="pvx-row">${[0, 1, 2].map(i => app(icon('star'), 'sm drop', i)).join('')}</div>${dsc(ic || icon('folder'))}`, 'col'),
+    addon: () => F(`${app(ic, 'pulse')}<div class="pvx-tg"><i></i></div>`, 'col'),
+    // about
+    about: () => F(app(logoApp, 'big ring pulse')),
+    windrv: () => F(`<div class="pvx-card">${['monitor', 'bolt', 'speaker'].map((x, i) => `<div class="pvx-q" style="--i:${i}">${icon(x)}<u style="width:${[52, 40, 46][i]}%"></u>${okr}</div>`).join('')}</div>`),
+    setup: () => F(`${dsc(icon('compass'), 'sm')}<div class="pvx-steps">${n(4)}</div>`, 'col'),
+    bkacc: () => F(`<div class="pvx-ch big slide">${icon('user')}</div>${app(icon('sliders'))}`),
+    bkmake: () => F(`${dsc(icon('sliders'))}${link()}<div class="pvx-doc">${icon('upload')}${us(70, 50)}</div>`),
+    bkrestore: () => F(`<div class="pvx-doc">${icon('download')}${us(70, 50)}</div>${link()}${dsc(icon('sliders') + okb())}`),
+    update: () => F(`${app(logoApp + bdg(icon('download'), 0, 'pop'))}<span class="pvx-bar"><i></i></span>`, 'col'),
+    marks: () => F(`<div class="pvx-row" style="--d:4.2s;--s:.7s">${['steam', 'epicgames', 'gogdotcom', 'xbox', 'playstation', 'nintendo'].map((l, i) => ch(lg(l), i, 'big pick')).join('')}</div>`),
+    doc: () => F(`<div class="pvx-page doc"><div>${us(60, 90, 84, 70, 92, 66, 88, 74, 90, 58, 86, 72, 80, 64)}</div></div>`),
+    // a sign-in page's steps
+    web: () => F(`<div class="pvx-web"><div class="bar"><i></i><i></i><i></i><span>${icon('globe')}<u></u></span></div><div class="body">${vic}${us(70, 90, 55)}</div></div>`),
+    field: () => { const secret = /key|code|address/i.test(en); return F(`${dsc(vic, 'sm')}${field(secret ? icon('keyboard') : icon('user'), secret ? '••••••••••••' : us(100, 100, 100, 100))}`); },
+    connect: () => F(`${app(logoApp, 'sm')}${link()}${dsc(vic + okb())}`),
+    thispc: () => F(`${dsc(lg('steam') + okb())}${link('rev')}${ch(icon('monitor'), 0, 'big')}`),
+    back: () => F(dsc(icon('back'), 'big nudge')),
+    hidden: () => { const h = LIB.find(x => x.hidden && x.title === row.label); const eyes = bdg(icon('eyeoff'), 0, 'c a') + bdg(icon('eye'), 0, 'c b');
+      return F(h?.cover ? cv(h, 0, eyes, 'big hid') : ph(0, eyes, 'big')); },
+  };
+  if (X[scene]) extra += X[scene]();
   if (scene === 'merge' && pool[0]) extra += `<div class="pvx-f pvx-merge">${cv(pool[0], 0, sb('steam') + sb('epicgames', 'two'), 'a big')}${cv(pool[0], 1, sb('epicgames'), 'b big')}</div>`;  // one game from two stores becomes one tile
   if (scene === 'notinst') extra += `<div class="pvx-f pvx-notinst"><div class="pvx-row">${pool.slice(0, 5).map((x, i) => cv(x, i, i % 2 ? icon('download') : '', i % 2 ? 'ghost' : '')).join('')}</div></div>`;
   if (scene === 'badge') extra += `<div class="pvx-f pvx-badge"><div class="pvx-row">${pool.slice(0, 3).map((x, i) => cv(x, i, sb(storeLogo(x) || 'steam'), 'big')).join('')}</div></div>`;
@@ -5572,6 +5710,11 @@ async function mountPreview(st) {
   if (scene === 'accent' && pool[0]) extra += `<div class="pvx-f pvx-accent">${cv(pool[0], 0, '', 'big ring')}<div class="pvx-pill"><i></i><b></b></div></div>`;
   if (scene === 'icon') extra += `<div class="pvx-f">${disc.replace('pvx-disc', 'pvx-disc big')}</div>`;
   if (scene === 'lang') extra += `<div class="pvx-f pvx-lang">${['English', 'Español', 'Português', 'Français', 'Deutsch'].map((l, i) => `<b style="--i:${i}">${l}</b>`).join('')}</div>`;
+  if (scene === 'qaguide') extra += `<div class="pvx-guide">${lg('xbox')}</div>`;  // the Xbox button is pressed, and Quick Access opens
+  if (scene === 'b-qa') extra += `<div class="pvx-guide">${glyph(PM.system, 1)}</div>`;
+  if (scene === 'steamov') extra += `<div class="pvx-sov">${lg('steam')}${us(60, 90, 75, 85)}</div>`;  // Steam's own panel, over the game
+  if (scene === 'perfmode') extra += `<div class="pvx-hud m1"><b>118</b><span>FPS</span></div><div class="pvx-hudbar"><b>118</b> FPS<i></i><b>41%</b> CPU<i></i><b>63%</b> GPU</div>` +
+    `<div class="pvx-hud m3"><div><span>FPS</span><b>118</b></div><div><span>CPU</span><b>41%</b></div><div><span>GPU</span><b>63%</b></div></div>`;  // Compact, Bar, Detailed in turn
   if (scene === 'duck' || scene === 'sound') extra += `<div class="pvx-bars">${n(7)}</div>`;
   if (scene === 'dnd') extra += `<div class="pvx-note"><b></b><i></i><i></i></div><div class="pvx-chip">${ic}</div>`;
   if (scene === 'perf' || scene === 'perfhome') extra += `<div class="pvx-hud"><b>118</b><span>FPS</span><i></i><b>41%</b><span>CPU</span><i></i><b>63%</b><span>GPU</span></div>`;
@@ -5579,6 +5722,7 @@ async function mountPreview(st) {
   if (scene === 'batt') extra += `<div id="toast" class="on">${icon('battery') || ''} 15%</div>`;
   if (scene === 'awake') extra += `<div class="pvx-dl">${ic}<span><i></i></span></div>`;
   if (scene === 'dim') extra += '<div class="pvx-dim"></div>';
+  if (scene === 'outro') extra += '<div class="pvx-outro"><i></i></div>';  // the app's own outro in its still form: the wave drawing away into black
   if (scene === 'boot') extra += '<div class="pvx-boot"><i></i></div>';
   if (scene === 'layout') { const cv = LIB.filter(x => x.cover).slice(0, 27); extra += `<div class="pvx-shelves">${[0, 1, 2].map(r => `<div class="pvx-shelf">${cv.slice(r * 9, r * 9 + 9).map(x => `<img src="${esc(x.cover)}" alt="">`).join('')}</div>`).join('')}</div>`; }
   pvs.insertAdjacentHTML('beforeend', extra);

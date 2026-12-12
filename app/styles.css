@@ -444,6 +444,176 @@ body.settings-page .phelp .ph-x { display: none; }
 @keyframes pvMB { 0%, 20% { transform: none; opacity: 1; } 45%, 85% { transform: translateX(calc(-50% - 2.5vh)); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes pvMBadge { 0%, 42% { opacity: 0; scale: .4; } 52%, 85% { opacity: 1; scale: 1; } 95%, 100% { opacity: 0; scale: .4; } }
 @keyframes pvPick { 0%, 18% { background: var(--accent); color: #04101e; box-shadow: 0 0 3vh var(--accent-glow); scale: 1.08; } 24%, 100% { scale: 1; } }
+/* What the focused pictures are made of: blank tiles, round chips, app tiles, cards, fields, and the ways they arrive */
+.pvx-f.col { flex-direction: column; gap: 4.4vh; } .pvx-f.col.tight { gap: 3vh; } .pvx-f.wide { gap: 12vh; } .pvx-f.menu { gap: 10vh; padding-right: 26vh; }
+.pvx-row.rel { position: relative; } .pvx-row.sm .pvx-cv { height: 22vh; border-radius: 1.2vh; }
+.pvx-col { display: flex; flex-direction: column; align-items: center; gap: 2.4vh; } .pvx-col.w { width: 62vh; align-items: stretch; gap: 2vh; }
+.pvx-colL { display: flex; flex-direction: column; align-items: flex-start; gap: 3.4vh; min-width: 44vh; }
+.pvx-cv.mid { height: 44vh; } .pvx-cv.mid2 { height: 30vh; } .pvx-cv.dimmed { opacity: .5; }
+.pvx-cv.ph { display: grid; place-items: center; color: rgba(255, 255, 255, .5); background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge), 0 2vh 6vh rgba(0, 0, 0, .4); }
+.pvx-cv.ph > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 42% !important; height: auto !important; aspect-ratio: 1; margin: 0; object-fit: contain; border-radius: 0; }
+.pvx-ch { position: relative; flex: none; width: 13vh; height: 13vh; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge), 0 1.4vh 4vh rgba(0, 0, 0, .35); }
+.pvx-ch > :is(svg, .ticon) { width: 6vh; height: 6vh; }
+.pvx-ch.big { width: 17vh; height: 17vh; } .pvx-ch.big > :is(svg, .ticon) { width: 8vh; height: 8vh; }
+.pvx-ch.av { overflow: hidden; font-size: 6vh; font-weight: 700; } .pvx-ch.av.big { font-size: 8vh; } .pvx-ch.av > img { width: 100%; height: 100%; object-fit: cover; }
+.pvx-ch.huge { width: 36vh; height: 36vh; font-size: 17vh; box-shadow: var(--glass-edge), 0 0 0 .5vh var(--accent), 0 0 7vh var(--accent-glow); animation: pvPulse 2.4s ease-in-out infinite; }
+.pvx-ch.huge .av-pick { width: 100%; height: 100%; box-shadow: none; }
+.pvx-ch.pick { animation: pvKey var(--d, 3s) var(--ease) infinite; animation-delay: calc(var(--i) * var(--s, .75s)); }
+.pvx-ch.pick2 { animation: pvRingPick var(--d, 3s) var(--ease) infinite; animation-delay: calc(var(--i) * var(--s, .75s)); }
+.pvx-grid4 { display: grid; grid-template-columns: repeat(4, auto); gap: 3vh; --d: 4.8s; --s: .6s; } .pvx-grid4.six { grid-template-columns: repeat(6, auto); --d: 6s; --s: .5s; }
+.pvx-ok { position: absolute; right: -1.6vh; bottom: -1.6vh; width: 8vh; height: 8vh; border-radius: 50%; display: grid; place-items: center; font: normal 700 6vh/1 var(--ui); color: #04101e; background: var(--accent); box-shadow: 0 0 3vh var(--accent-glow);
+  animation: pvPopIn 4s var(--ease) infinite; animation-delay: calc(var(--i, 0) * .3s); }
+.pvx-ok svg { width: 4.6vh !important; height: 4.6vh !important; } .pvx-cv > .pvx-ok { right: 1.4vh; bottom: 1.4vh; } .pvx-disc > .pvx-ok, .pvx-disc > .pvx-sb { right: -.6vh; bottom: -.6vh; }
+.pvx-sb svg { width: 4.4vh !important; height: 4.4vh !important; color: #fff; } .pvx-sb.pop { animation: pvPopIn 4s var(--ease) infinite; animation-delay: calc(var(--i, 0) * .3s); }
+.pvx-app > .pvx-sb { right: -1.6vh; bottom: -1.6vh; }
+.pvx-okr { flex: none; width: 6vh; height: 6vh; margin-left: auto; border-radius: 50%; display: grid; place-items: center; color: #04101e; background: var(--accent); box-shadow: 0 0 2.4vh var(--accent-glow); animation: pvPopIn 4s var(--ease) infinite; animation-delay: calc(var(--i, 0) * .5s + .5s); }
+.pvx-okr svg { width: 3.6vh !important; height: 3.6vh !important; opacity: 1 !important; }
+.pvx-link { flex: none; display: flex; gap: 1.8vh; } .pvx-link.v { flex-direction: column; }
+.pvx-link i { width: 1.8vh; height: 1.8vh; border-radius: 50%; background: var(--accent); box-shadow: 0 0 1.6vh var(--accent-glow); animation: pvDot 1.5s ease-in-out infinite; animation-delay: calc(var(--i) * .25s); }
+.pvx-link.rev i { animation-delay: calc((2 - var(--i)) * .25s); }
+:is(.pvx-f, .pvx-sov) u { display: block; flex: none; height: 1.8vh; border-radius: 99px; background: rgba(255, 255, 255, .34); text-decoration: none; }
+.pvx-card { flex: none; width: 80vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 3vh; padding: 4.6vh 5vh; border-radius: 4vh; color: #fff; background: linear-gradient(145deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)), rgba(12, 24, 48, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 3vh 9vh rgba(0, 0, 0, .4); }
+.pvx-bar { display: block; flex: none; width: 46vh; height: 1.6vh; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.pvx-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: 0 0 2vh var(--accent-glow); transform-origin: left; animation: pvFill 4s linear infinite; }
+.pvx-bar.wide { width: 46vh; height: 3vh; } .pvx-bar.wide i { width: 82%; animation: pvGrow 4s var(--ease) infinite; }
+.pvx-q { display: flex; align-items: center; gap: 2.6vh; } .pvx-q > svg { flex: none; width: 5.4vh; height: 5.4vh; } .pvx-q .pvx-bar { flex: 1; width: auto; } .pvx-q .pvx-bar i { animation-duration: calc(3s + var(--i) * 1.6s); }
+.pvx-card.tree .pvx-q:not(:first-child) { margin-left: 7vh; }
+.pvx-app { position: relative; flex: none; width: 26vh; height: 26vh; border-radius: 6vh; display: grid; place-items: center; color: #fff; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge), 0 2vh 6vh rgba(0, 0, 0, .45); }
+.pvx-app > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 13vh !important; height: 13vh !important; margin: 0; object-fit: contain; }
+.pvx-app.sm { width: 17vh; height: 17vh; border-radius: 4vh; } .pvx-app.sm > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 8vh !important; height: 8vh !important; }
+.pvx-app.big { width: 36vh; height: 36vh; border-radius: 8vh; } .pvx-app.big > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 22vh !important; height: 22vh !important; }
+.pvx-app.ring { box-shadow: var(--glass-edge), 0 0 0 .4vh var(--accent), 0 0 6vh var(--accent-glow); } .pvx-app.pulse { animation: pvPulse 2.6s ease-in-out infinite; }
+.pvx-app.lit { animation: pvLit 4s ease-in-out infinite; animation-delay: calc(var(--i) * .45s); }
+.pvx-disc.sm { width: 14vh; height: 14vh; } .pvx-disc.sm > :is(svg, .ticon, .plogo, img, .paddon-t) { width: 6.4vh !important; height: 6.4vh !important; }
+.pvx-disc.spin > svg { animation: pvSpin 2.4s linear infinite; } .pvx-disc.spinslow > svg { animation: pvSpin 14s linear infinite; } .pvx-disc.nudge > svg { animation: pvNudge 1.4s var(--ease) infinite; }
+.pvx-name { max-width: 70vh; font-size: 4.6vh; font-weight: 700; } .pvx-time { font-size: 10vh; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.pvx-scr { flex: none; width: 46vh; aspect-ratio: 16 / 9; border-radius: 2.4vh; display: grid; place-items: center; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge), 0 2vh 6vh rgba(0, 0, 0, .45); }
+.pvx-scr svg { width: 9vh; height: 9vh; animation: pvPulse 1.6s ease-in-out infinite; }
+.pvx-field { display: flex; align-items: center; gap: 2.4vh; width: 80vh; box-sizing: border-box; min-height: 12vh; padding: 2.6vh 4vh; border-radius: 99px; font-size: 4.2vh; font-weight: 600; color: #fff; background: rgba(8, 14, 28, .72); box-shadow: inset 0 0 0 .4vh var(--accent), 0 0 4vh var(--accent-glow); }
+.pvx-field > :is(svg, .ticon) { flex: none; width: 5vh; height: 5vh; opacity: .8; } .pvx-field.narrow { width: 64vh; }
+.pvx-field > span { display: flex; align-items: center; gap: 1.2vh; overflow: hidden; white-space: nowrap; letter-spacing: .3vh; animation: pvType 5s steps(14) infinite; } .pvx-field > span u { width: 8vh; }
+.pvx-field > i { flex: none; width: .5vh; height: 5vh; margin-left: -1.4vh; background: #fff; animation: pvBlink 1s steps(1) infinite; }
+.pvx-field.wx { width: auto; gap: 3vh; padding: 3vh 6vh; font-size: 8vh; animation: none; } .pvx-field.wx .wx-i { position: relative; flex: none; width: 10vh; height: 10vh; overflow: visible; max-width: none; animation: none; }
+.wx-i svg { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--accent); animation: pvSwapA 6s var(--ease) infinite; } .wx-i svg + svg { animation-name: pvSwapB; }
+.pvx-g { flex: none; display: inline-grid; zoom: 6; } .pvx-guide .hg { zoom: 2.6; }
+.pvx-gk { flex: none; display: inline-grid; zoom: 4; opacity: .45; animation: pvGk 3s var(--ease) infinite; animation-delay: calc(var(--i) * .75s); }
+/* stores and folders: each store's games arrive in a way of their own */
+.pvx-lib :is(.pvx-cv, .pvx-app), .pvx-f :is(.drop, .rise, .fromL, .fromR, .flip, .pop) { animation: pvTile 6s var(--ease) infinite backwards; animation-delay: calc(var(--i, 0) * .35s); }
+.ar-1 :is(.pvx-cv, .pvx-app), .pvx-f .fromR { animation-name: pvInR; } .ar-2 :is(.pvx-cv, .pvx-app), .pvx-f .drop { animation-name: pvInT; }
+.ar-4 :is(.pvx-cv, .pvx-app), .pvx-f .flip { animation-name: pvInFlip; } .ar-5 :is(.pvx-cv, .pvx-app), .pvx-f .rise { animation-name: pvInB; }
+.ar-6 :is(.pvx-cv, .pvx-app), .pvx-f .fromL { animation-name: pvInL; } .ar-7 :is(.pvx-cv, .pvx-app), .ar-8 :is(.pvx-cv, .pvx-app), .pvx-f .pop { animation-name: pvInZ; }
+.ar-7 .pvx-cv { margin-top: calc((var(--i) - 2) * 4vh); }
+.pvx-row.grid { display: grid; grid-template-columns: repeat(3, auto); gap: 1.8vh; } .pvx-row.grid .pvx-cv { height: 27vh; }
+.pvx-row.grid2 { display: grid; grid-template-columns: repeat(2, auto); gap: 1.8vh; } .pvx-row.grid2 .pvx-cv { height: 30vh; }
+.pvx-row.fan { position: relative; width: 24vh; height: 36vh; margin: 6vh 22vh 0 14vh; }
+.pvx-row.fan .pvx-cv { position: absolute; inset: 0; height: auto; transform-origin: 50% 190%; animation: pvFan 6s var(--ease) infinite backwards; animation-delay: 0s; }
+.pvx-cv.wipe { background: var(--glass-strong), rgba(12, 24, 48, .55); } .pvx-cv.wipe img, .pvx-wide img { animation: pvWipe 6s var(--ease) infinite backwards; animation-delay: calc(var(--i, 0) * .5s); }
+.pvx-wide { flex: none; height: 30vh; aspect-ratio: 16 / 9; border-radius: 2vh; overflow: hidden; background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: 0 2vh 6vh rgba(0, 0, 0, .5); } .pvx-wide img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pvx-tag { position: absolute; right: -5vh; top: 4vh; padding: 1.4vh 3.2vh; border-radius: 1.4vh; font: normal 800 6vh/1 var(--ui); color: #04101e; background: var(--accent); box-shadow: 0 0 3vh var(--accent-glow); transform-origin: 0 50%; animation: pvSwing 2.4s ease-in-out infinite; }
+.pvx-mag { position: absolute; left: 0; top: 68%; width: 15vh; height: 15vh; border-radius: 50%; display: grid; place-items: center; color: #04101e; background: var(--accent); box-shadow: 0 0 4vh var(--accent-glow); animation: pvMag 4s ease-in-out infinite; } .pvx-mag svg { width: 7vh; height: 7vh; }
+.pvx-sweep { position: absolute; top: -3vh; bottom: -3vh; left: 0; width: 1vh; border-radius: 99px; background: var(--accent); box-shadow: 0 0 5vh 1.4vh var(--accent-glow); animation: pvSweep 3.4s ease-in-out infinite; }
+.pvx-stack { display: flex; flex-direction: column; gap: 2.4vh; width: 56vh; animation: pvShift 4.5s var(--ease) infinite; } .pvx-stack .pvx-save { animation: none; }
+.pvx-stack .pvx-save:first-child { animation: pvShiftIn 4.5s var(--ease) infinite; } .pvx-stack .pvx-save:last-child { animation: pvShiftOut 4.5s var(--ease) infinite; }
+.pvx-ch.slide { animation: pvSlideIn 4s var(--ease) infinite; }
+.pvx-doc { flex: none; width: 26vh; height: 34vh; box-sizing: border-box; padding: 3.4vh; border-radius: 2.4vh; display: flex; flex-direction: column; gap: 2.2vh; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge), 0 2vh 6vh rgba(0, 0, 0, .45); }
+.pvx-doc svg { width: 9vh; height: 9vh; margin-bottom: auto; color: var(--accent); animation: pvPulse 2s ease-in-out infinite; }
+.pvx-web { flex: none; width: 92vh; border-radius: 3vh; overflow: hidden; background: rgba(18, 24, 40, .94); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 3vh 9vh rgba(0, 0, 0, .45); animation: pvHud 6s var(--ease) infinite; }
+.pvx-web .bar { display: flex; align-items: center; gap: 1.2vh; padding: 2.2vh 3vh; background: rgba(255, 255, 255, .08); } .pvx-web .bar > i { width: 1.8vh; height: 1.8vh; border-radius: 50%; background: rgba(255, 255, 255, .3); }
+.pvx-web .bar > span { flex: 1; display: flex; align-items: center; gap: 1.4vh; margin-left: 2vh; padding: 1.2vh 2.4vh; border-radius: 99px; background: rgba(0, 0, 0, .35); } .pvx-web .bar svg { width: 3vh; height: 3vh; opacity: .7; } .pvx-web .bar u { width: 50%; }
+.pvx-web .body { display: flex; flex-direction: column; gap: 2.6vh; padding: 5vh; } .pvx-web .body > :is(svg, .ticon, .plogo, img) { width: 11vh !important; height: 11vh !important; margin: 0 0 1vh; object-fit: contain; }
+/* controllers */
+.pvx-pl { padding: 2.8vh 3.6vh; border-radius: 99px; background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge); }
+.pvx-num { font-size: 12vh; font-weight: 700; line-height: 1; }
+.pvx-col.sc { width: 70vh; } .pvx-col.sc .pvx-pl { display: flex; align-items: center; gap: 3vh; padding: 2.4vh 3.6vh; font-size: 3.2vh; animation: pvTile 6s var(--ease) infinite backwards; animation-delay: calc(var(--i) * .3s); } .pvx-col.sc b { flex: none; width: 34vh; font-weight: 600; } .pvx-col.sc .pvx-bar { flex: 1; width: auto; } .pvx-col.sc .pvx-bar i { animation: pvGrow 6s var(--ease) infinite backwards; animation-delay: calc(var(--i) * .3s + .4s); width: calc(88% - var(--i) * 9%); }
+.pvx-pl.press { background: var(--glass-strong), rgb(var(--accent-rgb) / .16); box-shadow: inset 0 0 0 .4vh var(--accent), 0 0 4vh var(--accent-glow); animation: pvPress 1.8s var(--ease) infinite; } .pvx-bok .pvx-g { animation: pvPress 1.8s var(--ease) infinite; }
+.pvx-two { position: relative; flex: none; width: 62vh; height: 34vh; } .pvx-two .pvx-card { position: absolute; inset: 0; width: auto; animation: pvNear 3.4s var(--ease) infinite; }
+.pvx-two .front { background: linear-gradient(145deg, #3c465f, #1e2436); animation-name: pvAway; }
+.pvx-menu { position: absolute; left: 82%; top: 16%; width: 36vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 2.4vh; padding: 3.4vh; border-radius: 2.4vh; background: rgba(24, 28, 40, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 2vh 6vh rgba(0, 0, 0, .5); transform-origin: 0 0; animation: pvPopIn 4s var(--ease) infinite; }
+.pvx-menu u:first-child { background: var(--accent); }
+.pvx-sort { position: relative; flex: none; width: 56vh; height: 26vh; }
+.pvx-sort u { position: absolute; left: 0; top: calc(var(--i) * 10vh); height: 6vh; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge); animation: pvSort1 4s var(--ease) infinite; }
+.pvx-sort u:first-child { background: var(--accent); box-shadow: 0 0 3vh var(--accent-glow); animation-name: pvSort0; }
+.pvx-page { flex: none; width: 60vh; height: 40vh; overflow: hidden; box-sizing: border-box; padding: 0 5vh; border-radius: 3vh; background: linear-gradient(145deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)), rgba(12, 24, 48, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 3vh 9vh rgba(0, 0, 0, .4); }
+.pvx-page > div { display: flex; flex-direction: column; gap: 3vh; padding: 4vh 0; animation: pvPgDn 3.6s var(--ease) infinite; } .pvx-page.up > div { animation-name: pvPgUp; }
+.pvx-page.doc { width: 70vh; height: 52vh; } .pvx-page.doc > div { animation: pvScroll 9s linear infinite; }
+.pvx-swap { display: flex; gap: 10vh; } .pvx-swap > span { display: inline-grid; animation: pvSwapR 3.6s var(--ease) infinite; } .pvx-swap > span + span { animation-name: pvSwapL; }
+/* scores, add-ons, the rest */
+.pvx-meta { display: flex; align-items: flex-end; gap: 1.6vh; width: 22vh; height: 22vh; box-sizing: border-box; padding: 3.4vh; border-radius: 3vh; background: var(--glass-strong), rgba(12, 24, 48, .6); box-shadow: var(--glass-edge); }
+.pvx-meta i { flex: 1; height: 55%; border-radius: .8vh; background: var(--accent); transform-origin: bottom; animation: pvRise 3.4s var(--ease) infinite; } .pvx-meta i:nth-child(2) { height: 100%; animation-delay: .2s; } .pvx-meta i:nth-child(3) { height: 78%; animation-delay: .4s; }
+.pvx-f .ticon.mk { width: 7vh; height: 7vh; }
+.pvx-stars { display: flex; gap: 1.4vh; } .pvx-stars span { opacity: .3; animation: pvStar 3.4s var(--ease) infinite; animation-delay: calc(var(--i) * .3s); } .pvx-stars svg { display: block; width: 8vh; height: 8vh; }
+.pvx-ring { width: 22vh; height: 22vh; rotate: -90deg; } .pvx-ring circle { fill: none; stroke: rgba(255, 255, 255, .18); stroke-width: 3.4; }
+.pvx-ring .v { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 95; animation: pvRing 3.6s var(--ease) infinite; }
+.pvx-layers { display: flex; flex-direction: column-reverse; gap: 1.2vh; width: 30vh; animation: pvBuild 5s linear infinite; } .pvx-layers i { height: 2.6vh; border-radius: .8vh; background: var(--accent); box-shadow: 0 0 1.6vh var(--accent-glow); }
+.pvx-vinyl { position: relative; flex: none; width: 48vh; height: 48vh; border-radius: 50%; overflow: hidden; background: radial-gradient(circle, #1b1e27 0 30%, #0b0d12 31% 100%); box-shadow: 0 0 0 .5vh rgba(255, 255, 255, .14), inset 0 0 0 5vh rgba(255, 255, 255, .03), 0 3vh 8vh rgba(0, 0, 0, .5); animation: pvSpin 7s linear infinite; }
+.pvx-vinyl img { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; border-radius: 50%; object-fit: cover; }
+.pvx-vinyl i { position: absolute; left: 50%; top: 50%; width: 3vh; height: 3vh; margin: -1.5vh; border-radius: 50%; background: #0b0d12; box-shadow: 0 0 0 .4vh rgba(255, 255, 255, .3); }
+.pvx-notes { position: relative; flex: none; width: 18vh; height: 40vh; } .pvx-notes span { position: absolute; left: calc(var(--i) * 5vh); bottom: 0; color: var(--accent); opacity: 0; animation: pvFloat 3s ease-out infinite; animation-delay: calc(var(--i) * 1s); } .pvx-notes svg { width: 8vh; height: 8vh; }
+.pvx-tg { width: 20vh; height: 10vh; border-radius: 99px; background: rgba(255, 255, 255, .18); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); animation: pvTgBg 3.6s var(--ease) infinite; } .pvx-tg i { display: block; width: 8vh; height: 8vh; margin: 1vh; border-radius: 50%; background: #fff; animation: pvTg 3.6s var(--ease) infinite; }
+.pvx-pin, .pvx-steps { position: relative; display: flex; gap: 3.4vh; } .pvx-steps { gap: 10vh; }
+:is(.pvx-pin, .pvx-steps) i { position: relative; width: 7.4vh; height: 7.4vh; border-radius: 50%; background: #131b30; box-shadow: inset 0 0 0 .5vh rgba(255, 255, 255, .6); }
+:is(.pvx-pin, .pvx-steps) i::after { content: ""; position: absolute; inset: 2vh; border-radius: 50%; background: #fff; opacity: 0; animation: pvPin1 4s steps(1) infinite; } .pvx-steps i::after { inset: 0; background: var(--accent); box-shadow: 0 0 3vh var(--accent-glow); }
+:is(.pvx-pin, .pvx-steps) i:nth-child(2)::after { animation-name: pvPin2; } :is(.pvx-pin, .pvx-steps) i:nth-child(3)::after { animation-name: pvPin3; } :is(.pvx-pin, .pvx-steps) i:nth-child(4)::after { animation-name: pvPin4; }
+.pvx-steps::before { content: ""; position: absolute; left: 3vh; right: 3vh; top: 50%; height: .5vh; margin-top: -.25vh; background: rgba(255, 255, 255, .28); }
+.pvx-cv.hid img { animation: pvUnhide 5s var(--ease) infinite; } .pvx-sb.c { right: auto; bottom: auto; left: 50%; top: 50%; width: 12vh; height: 12vh; margin: -6vh; } .pvx-sb.c svg { width: 6vh !important; height: 6vh !important; }
+.pvx-sb.c.a { animation: pvSwapA 5s var(--ease) infinite; } .pvx-sb.c.b { animation: pvSwapB 5s var(--ease) infinite; }
+/* over a game, and the outro */
+.pvx-guide { position: absolute; left: 50%; bottom: 7vh; width: 15vh; height: 15vh; margin-left: -7.5vh; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(12, 14, 20, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 0 0 .4vh var(--accent), 0 0 5vh var(--accent-glow); animation: pvGuide 6s var(--ease) infinite; }
+.pvx-guide .ticon { width: 8vh; height: 8vh; }
+.pvx-sov { position: absolute; left: 4vh; top: 4vh; bottom: 4vh; width: 56vh; box-sizing: border-box; padding: 4.4vh; display: flex; flex-direction: column; gap: 3vh; border-radius: 2.4vh; color: #fff; background: rgba(22, 29, 42, .93); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 2vh 6vh rgba(0, 0, 0, .5); animation: pvSov 6s var(--ease) infinite; }
+.pvx-sov .ticon { width: 10vh; height: 10vh; margin-bottom: 2vh; }
+.pvx-hud.m1, .pvx-hud.m3, .pvx-hudbar { animation: pvThird 9s var(--ease) infinite backwards; }
+.pvx-hudbar { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; align-items: center; gap: 1.2vh; padding: 1.4vh; font-size: 3vh; color: #fff; background: rgba(12, 14, 20, .85); font-variant-numeric: tabular-nums; animation-delay: 3s; } .pvx-hudbar i { width: 1px; height: 2.6vh; margin: 0 2vh; background: rgba(255, 255, 255, .25); }
+.pvx-hud.m3 { flex-direction: column; align-items: stretch; gap: 1.4vh; padding: 2.8vh 3.6vh; border-radius: 3vh; font-size: 3.8vh; animation-delay: 6s; } .pvx-hud.m3 div { display: flex; justify-content: space-between; align-items: baseline; gap: 8vh; }
+.pvx-outro { position: absolute; inset: 0; background: #000; animation: pvOutBg 6s var(--ease) infinite; } .pvx-outro i { position: absolute; inset: 0; background: url("assets/intro-wave.jpg") center / cover no-repeat; animation: pvOutWave 6s ease-in infinite; }
+@keyframes pvDot { 0%, 100% { opacity: .2; scale: .7; } 40% { opacity: 1; scale: 1.15; } }
+@keyframes pvRingPick { 0%, 14% { box-shadow: 0 0 0 .6vh #fff, 0 0 4vh var(--accent-glow); scale: 1.18; } 22%, 100% { scale: 1; } }
+@keyframes pvLit { 0%, 30%, 100% { box-shadow: var(--glass-edge), 0 2vh 6vh rgba(0, 0, 0, .45); } 12% { box-shadow: var(--glass-edge), 0 0 0 .4vh var(--accent), 0 0 5vh var(--accent-glow); } }
+@keyframes pvNudge { 0%, 100% { translate: 0 0; } 50% { translate: -2.6vh 0; } }
+@keyframes pvType { 0%, 8% { max-width: 0; } 55%, 90% { max-width: 56vh; } 100% { max-width: 0; } }
+@keyframes pvGk { 0%, 20% { opacity: 1; scale: 1.2; } 30%, 100% { opacity: .45; scale: 1; } }
+@keyframes pvInR { 0%, 4% { opacity: 0; translate: 30vh 0; } 16%, 86% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes pvInL { 0%, 4% { opacity: 0; translate: -30vh 0; scale: .4; } 16%, 86% { opacity: 1; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes pvInT { 0%, 4% { opacity: 0; translate: 0 -30vh; } 16%, 86% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes pvInB { 0%, 4% { opacity: 0; translate: 0 30vh; } 16%, 86% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes pvInZ { 0%, 4% { opacity: 0; scale: .2; } 16%, 86% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
+@keyframes pvInFlip { 0%, 4% { opacity: 0; transform: perspective(120vh) rotateY(90deg); } 18%, 86% { opacity: 1; transform: perspective(120vh) rotateY(0); } 100% { opacity: 0; transform: perspective(120vh) rotateY(0); } }
+@keyframes pvFan { 0%, 6% { rotate: 0deg; opacity: 0; } 12% { rotate: 0deg; opacity: 1; } 32%, 86% { rotate: calc((var(--i) - var(--c, 2)) * 11deg); opacity: 1; } 100% { rotate: calc((var(--i) - var(--c, 2)) * 11deg); opacity: 0; } }
+@keyframes pvWipe { 0%, 8% { clip-path: inset(0 0 100% 0); } 34%, 86% { clip-path: inset(0 0 0 0); } 96%, 100% { clip-path: inset(0 0 100% 0); } }
+@keyframes pvSwing { 0%, 100% { rotate: -8deg; } 50% { rotate: 8deg; } }
+@keyframes pvMag { 0%, 100% { left: 0; } 50% { left: calc(100% - 15vh); } }
+@keyframes pvSweep { 0% { left: -3vh; opacity: 0; } 10%, 90% { opacity: 1; } 100% { left: calc(100% + 2vh); opacity: 0; } }
+@keyframes pvShift { 0% { translate: 0 -6vh; opacity: 0; } 8%, 30% { translate: 0 -6vh; opacity: 1; } 55%, 90% { translate: 0 6vh; opacity: 1; } 100% { translate: 0 6vh; opacity: 0; } }
+@keyframes pvShiftIn { 0%, 30% { opacity: 0; } 55%, 100% { opacity: 1; } }
+@keyframes pvShiftOut { 0%, 30% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes pvSlideIn { 0%, 15% { translate: 0 0; opacity: 1; scale: 1; } 45%, 60% { translate: 24vh 0; opacity: 0; scale: .5; } 90%, 100% { translate: 0 0; opacity: 1; scale: 1; } }
+@keyframes pvPress { 0%, 55%, 100% { scale: 1; filter: none; } 70% { scale: .92; filter: brightness(1.5); } }
+@keyframes pvAway { 0%, 30% { translate: 0 0; opacity: 1; scale: 1; } 55%, 90% { translate: 40vh 0; opacity: 0; scale: 1; } 100% { translate: 0 0; opacity: 1; scale: 1; } }
+@keyframes pvNear { 0%, 30% { scale: .9; opacity: .55; } 55%, 90% { scale: 1; opacity: 1; } 100% { scale: .9; opacity: .55; } }
+@keyframes pvSort0 { 0%, 30% { translate: 0 0; } 50%, 90% { translate: 0 20vh; } 100% { translate: 0 0; } }
+@keyframes pvSort1 { 0%, 30% { translate: 0 0; } 50%, 90% { translate: 0 -10vh; } 100% { translate: 0 0; } }
+@keyframes pvPgDn { 0%, 30% { translate: 0 0; } 50%, 90% { translate: 0 -30vh; } 100% { translate: 0 0; } }
+@keyframes pvPgUp { 0%, 30% { translate: 0 -30vh; } 50%, 90% { translate: 0 0; } 100% { translate: 0 -30vh; } }
+@keyframes pvScroll { from { translate: 0 0; } to { translate: 0 -30vh; } }
+@keyframes pvSwapR { 0%, 25% { translate: 0 0; } 50%, 85% { translate: calc(100% + 10vh) 0; } 100% { translate: 0 0; } }
+@keyframes pvSwapL { 0%, 25% { translate: 0 0; } 50%, 85% { translate: calc(-100% - 10vh) 0; } 100% { translate: 0 0; } }
+@keyframes pvRise { 0%, 10% { transform: scaleY(0); } 40%, 88% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
+@keyframes pvStar { 0%, 100% { opacity: .3; color: #fff; } 15%, 80% { opacity: 1; color: var(--accent); } }
+@keyframes pvRing { 0%, 8% { stroke-dashoffset: 95; } 50%, 88% { stroke-dashoffset: 20; } 100% { stroke-dashoffset: 95; } }
+@keyframes pvBuild { 0%, 6% { clip-path: inset(100% 0 0 0); } 70%, 92% { clip-path: inset(-2vh); } 100% { clip-path: inset(100% 0 0 0); } }
+@keyframes pvFloat { 0% { translate: 0 0; opacity: 0; } 20% { opacity: 1; } 100% { translate: 2vh -32vh; opacity: 0; } }
+@keyframes pvTg { 0%, 30% { translate: 0 0; } 50%, 90% { translate: 10vh 0; } 100% { translate: 0 0; } }
+@keyframes pvTgBg { 0%, 30% { background: rgba(255, 255, 255, .18); } 50%, 90% { background: var(--accent); } 100% { background: rgba(255, 255, 255, .18); } }
+@keyframes pvPin1 { 0% { opacity: 0; } 10% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes pvPin2 { 0% { opacity: 0; } 28% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes pvPin3 { 0% { opacity: 0; } 46% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes pvPin4 { 0% { opacity: 0; } 64% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes pvUnhide { 0%, 38% { opacity: .3; filter: grayscale(.8); } 50%, 88% { opacity: 1; filter: none; } 100% { opacity: .3; filter: grayscale(.8); } }
+@keyframes pvGuide { 0%, 10% { scale: 1; opacity: 1; } 14% { scale: .8; } 18% { scale: 1; opacity: 1; } 30%, 80% { opacity: .35; } 92%, 100% { opacity: 1; } }
+@keyframes pvSov { 0%, 14% { translate: -70vh 0; opacity: 0; } 28%, 78% { translate: 0 0; opacity: 1; } 92%, 100% { translate: -70vh 0; opacity: 0; } }
+@keyframes pvThird { 0% { opacity: 0; } 4%, 30% { opacity: 1; } 34%, 100% { opacity: 0; } }
+@keyframes pvOutBg { 0%, 8% { opacity: 0; } 18%, 86% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pvOutWave { 0%, 22% { opacity: 1; scale: 1; } 55%, 100% { opacity: 0; scale: .6; } }
 .pvs-detail .d-mc { animation: pvPopIn 4s var(--ease) infinite; }
 .pvs-art .d-hero .xf { animation: pvArt 6s ease-in-out infinite; }
 .pvx-stats { position: absolute; inset: 10vh 16vh; display: flex; flex-direction: column; justify-content: center; gap: 2.4vh; }
