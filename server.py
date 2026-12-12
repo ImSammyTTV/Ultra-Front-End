@@ -5831,6 +5831,7 @@ def session_seen(game_id):
 def session_start(game_id):
     dnd_for_game(True)
     game_display_start(game_id)
+    game_hdr_start(game_id)  # (after the display mode; put back before it)
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -5859,6 +5860,7 @@ def session_end(game_id=None, min_age=0):
         record_play(s["game"], s["end"] - s["start"])
     if ended and not open_session():
         dnd_for_game(False)
+        game_hdr_end()
         game_display_end()
     save_after_session([s["game"] for s in ended])  # a PC game's saves, backed up in the background when they changed
     run_after([s["game"] for s in ended] + ([game_id] if game_id else []))  # its launch options' "after" program, in a thread
@@ -9419,6 +9421,204 @@ def game_display_end():
             log_error()
 
 
+# ---------- HDR: read and switched on the screen the app is on (Windows' display configuration, user32) ----------
+# The packets are laid out as in the Windows SDK's wingdi.h (10.0.26100): a 20-byte header (type, size, adapter LUID, id)
+# then the packet's own fields. Windows 11 24H2 and later answer DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2 (15),
+# which tells HDR apart from wide colour, and take DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE (16); older Windows answers only
+# the first pair (9 and 10). Any size that isn't the documented one, or any call that fails, reads as "no HDR here", never
+# as an error. Switching HDR changes Windows' own setting for that screen, so whatever a game switches is put back.
+HDR_BEFORE = "hdr-before.json"  # {"on", "adapter": [low, high], "id"}: HDR as it was before a game switched it
+HDR_SIZES = {"header": 20, "path": 72, "mode": 64, "info": 32, "info2": 36, "set": 24, "source": 84}
+
+
+def hdr_types():
+    import ctypes
+    from ctypes import wintypes
+
+    class LUID(ctypes.Structure):
+        _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+    class HEADER(ctypes.Structure):  # DISPLAYCONFIG_DEVICE_INFO_HEADER
+        _fields_ = [("type", ctypes.c_uint32), ("size", ctypes.c_uint32), ("adapterId", LUID), ("id", ctypes.c_uint32)]
+
+    class SOURCE(ctypes.Structure):  # DISPLAYCONFIG_PATH_SOURCE_INFO
+        _fields_ = [("adapterId", LUID), ("id", ctypes.c_uint32), ("modeInfoIdx", ctypes.c_uint32), ("statusFlags", ctypes.c_uint32)]
+
+    class TARGET(ctypes.Structure):  # DISPLAYCONFIG_PATH_TARGET_INFO (refreshRate is a DISPLAYCONFIG_RATIONAL: two UINT32)
+        _fields_ = [("adapterId", LUID), ("id", ctypes.c_uint32), ("modeInfoIdx", ctypes.c_uint32), ("outputTechnology", ctypes.c_uint32),
+                    ("rotation", ctypes.c_uint32), ("scaling", ctypes.c_uint32), ("refreshNumerator", ctypes.c_uint32), ("refreshDenominator", ctypes.c_uint32),
+                    ("scanLineOrdering", ctypes.c_uint32), ("targetAvailable", wintypes.BOOL), ("statusFlags", ctypes.c_uint32)]
+
+    class PATH(ctypes.Structure):  # DISPLAYCONFIG_PATH_INFO
+        _fields_ = [("sourceInfo", SOURCE), ("targetInfo", TARGET), ("flags", ctypes.c_uint32)]
+
+    class INFO(ctypes.Structure):  # DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: bit 0 supported, 1 enabled, 3 force-disabled by policy
+        _fields_ = [("header", HEADER), ("value", ctypes.c_uint32), ("colorEncoding", ctypes.c_uint32), ("bitsPerColorChannel", ctypes.c_uint32)]
+
+    class INFO2(ctypes.Structure):  # DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2: bit 4 HDR supported, bit 5 HDR turned on by the user
+        _fields_ = [("header", HEADER), ("value", ctypes.c_uint32), ("colorEncoding", ctypes.c_uint32), ("bitsPerColorChannel", ctypes.c_uint32),
+                    ("activeColorMode", ctypes.c_uint32)]
+
+    class SET(ctypes.Structure):  # DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE and DISPLAYCONFIG_SET_HDR_STATE: bit 0 on
+        _fields_ = [("header", HEADER), ("value", ctypes.c_uint32)]
+
+    class SOURCENAME(ctypes.Structure):  # DISPLAYCONFIG_SOURCE_DEVICE_NAME (CCHDEVICENAME = 32 WCHARs)
+        _fields_ = [("header", HEADER), ("viewGdiDeviceName", ctypes.c_wchar * 32)]
+    t = {"header": HEADER, "path": PATH, "info": INFO, "info2": INFO2, "set": SET, "source": SOURCENAME}
+    if any(ctypes.sizeof(c) != HDR_SIZES[k] for k, c in t.items()):
+        return None  # not laid out as Windows expects: no HDR rather than a wrong packet
+    return t
+
+
+def hdr_packet(cls, kind, adapter, target_id):
+    import ctypes
+    p = cls()
+    p.header.type, p.header.size, p.header.id = kind, ctypes.sizeof(cls), target_id
+    p.header.adapterId.LowPart, p.header.adapterId.HighPart = adapter
+    return p
+
+
+def hdr_screen_name():
+    """The GDI name (\\\\.\\DISPLAY1) of the screen the app's window is on, else of the main screen."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD), ("szDevice", ctypes.c_wchar * 32)]
+    u = ctypes.windll.user32
+    u.MonitorFromWindow.restype = u.MonitorFromPoint.restype = ctypes.c_void_p
+    u.MonitorFromWindow.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    u.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    hwnd = frontend_window()
+    mon = u.MonitorFromWindow(hwnd, 1) if hwnd else u.MonitorFromPoint(wintypes.POINT(0, 0), 1)  # 1: MONITOR_DEFAULTTOPRIMARY
+    mi = MONITORINFOEXW()
+    mi.cbSize = ctypes.sizeof(mi)
+    return mi.szDevice if mon and u.GetMonitorInfoW(mon, ctypes.byref(mi)) else ""
+
+
+def hdr_targets(t):
+    """The active screens: [(source GDI name, (adapter low, high), target id)], from QueryDisplayConfig."""
+    import ctypes
+    u = ctypes.windll.user32
+    for _ in range(3):  # (the screens can change between the two calls: then it's asked again)
+        n_paths, n_modes = ctypes.c_uint32(), ctypes.c_uint32()
+        if u.GetDisplayConfigBufferSizes(2, ctypes.byref(n_paths), ctypes.byref(n_modes)) != 0:  # 2: QDC_ONLY_ACTIVE_PATHS
+            return []
+        paths, modes = (t["path"] * max(1, n_paths.value))(), (ctypes.c_ubyte * (HDR_SIZES["mode"] * max(1, n_modes.value)))()
+        r = u.QueryDisplayConfig(2, ctypes.byref(n_paths), paths, ctypes.byref(n_modes), modes, None)
+        if r == 122:  # ERROR_INSUFFICIENT_BUFFER
+            continue
+        if r != 0:
+            return []
+        out = []
+        for p in paths[:n_paths.value]:
+            src = (p.sourceInfo.adapterId.LowPart, p.sourceInfo.adapterId.HighPart)
+            name = hdr_packet(t["source"], 1, src, p.sourceInfo.id)  # 1: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
+            gdi = name.viewGdiDeviceName if u.DisplayConfigGetDeviceInfo(ctypes.byref(name)) == 0 else ""
+            out.append((gdi, (p.targetInfo.adapterId.LowPart, p.targetInfo.adapterId.HighPart), p.targetInfo.id))
+        return out
+    return []
+
+
+def hdr_state(where=None):
+    """HDR on a screen: {"supported", "on", "api" (2 the newer pair, 1 the older), "adapter", "id"}, or None where it can't be
+    read. `where` ({"adapter", "id"}) picks a screen (a game's, to put back); else the one the app is on. A screen saved before
+    a restart has a new adapter id, so the same target id on another adapter counts too."""
+    try:
+        import ctypes
+        t = hdr_types()
+        if not t:
+            return None
+        screens = hdr_targets(t)
+        if where:
+            pick = next((s for s in screens if list(s[1]) == list(where.get("adapter") or []) and s[2] == where.get("id")), None) \
+                or next((s for s in screens if s[2] == where.get("id")), None)
+        else:
+            name = hdr_screen_name()
+            pick = next((s for s in screens if name and s[0].lower() == name.lower()), None)
+        if not pick:
+            return None
+        get = ctypes.windll.user32.DisplayConfigGetDeviceInfo
+        p = hdr_packet(t["info2"], 15, pick[1], pick[2])  # DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2
+        if get(ctypes.byref(p)) == 0:
+            return {"supported": bool(p.value >> 4 & 1), "on": bool(p.value >> 5 & 1), "api": 2, "adapter": list(pick[1]), "id": pick[2]}
+        p = hdr_packet(t["info"], 9, pick[1], pick[2])  # DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
+        if get(ctypes.byref(p)) != 0:
+            return None
+        return {"supported": bool(p.value & 1) and not p.value >> 3 & 1, "on": bool(p.value >> 1 & 1), "api": 1, "adapter": list(pick[1]), "id": pick[2]}
+    except Exception:
+        log_error()
+        return None
+
+
+def hdr_apply(st, on):
+    """Turns HDR on or off on the screen hdr_state described (with the pair of calls that screen answered)."""
+    import ctypes
+    t = hdr_types()
+    if not t:
+        raise ValueError(T("This screen doesn't report HDR"))
+    p = hdr_packet(t["set"], 16 if st["api"] == 2 else 10, tuple(st["adapter"]), st["id"])  # SET_HDR_STATE, or SET_ADVANCED_COLOR_STATE
+    p.value = 1 if on else 0
+    if ctypes.windll.user32.DisplayConfigSetDeviceInfo(ctypes.byref(p)) != 0:
+        raise ValueError(T("Windows wouldn't switch HDR"))
+
+
+def hdr_view():
+    """Quick Access: {"supported", "on"} for the screen the app is on, or None."""
+    st = hdr_state()
+    return st and {"supported": st["supported"], "on": st["on"]}
+
+
+def hdr_set(on):
+    """Quick Access's HDR row."""
+    st = hdr_state()
+    if not st or not st["supported"]:
+        raise ValueError(T("This screen doesn't report HDR"))
+    if st["on"] != bool(on):
+        hdr_apply(st, bool(on))
+
+
+def game_hdr_start(game_id):
+    """A game set to HDR on or off (its launch options): switched just before it starts, after its display mode. What to put
+    back is saved first. A screen without HDR, or a switch Windows refuses, is skipped with a note: the game starts anyway."""
+    want = launch_opts(game_id).get("hdr")
+    if not want:
+        return game_hdr_end()
+    leftover, note = load(HDR_BEFORE, None), ""
+    try:
+        if load(DISPLAY_BEFORE, None):
+            time.sleep(1)  # the screen has just changed mode: it takes a moment to settle
+        st = hdr_state()
+        if not st or not st["supported"]:
+            note = T("This screen doesn't report HDR, so the game starts with HDR as it was")
+        elif st["on"] != (want == "on"):
+            store(HDR_BEFORE, leftover or {"on": st["on"], "adapter": st["adapter"], "id": st["id"]})
+            hdr_apply(st, want == "on")
+    except Exception:
+        log_error()
+        if not leftover:
+            store(HDR_BEFORE, None)  # nothing changed: nothing to put back
+        note = T("Couldn't switch HDR, so the game starts with HDR as it was")
+    if note:
+        DISPLAY_NOTE[0] = " ".join(n for n in (DISPLAY_NOTE[0], note) if n)
+
+
+def game_hdr_end():
+    """Puts HDR back as it was before a game switched it, if that is waiting to be done (also at start-up, after a crash)."""
+    before = load(HDR_BEFORE, None)
+    if not isinstance(before, dict) or "on" not in before:
+        return
+    try:
+        st = hdr_state(before)
+        if st and st["on"] != bool(before["on"]):
+            hdr_apply(st, bool(before["on"]))
+        if st:
+            store(HDR_BEFORE, None)  # (kept while that screen isn't there or Windows won't: the next end or start-up tries again)
+    except Exception:
+        log_error()
+
+
 # A game's own launch options (its menu › Launch options): extra arguments for a game this app starts as a program, a
 # program to run before it and one after it, and the in-game menu with Select and Back swapped. One file for the PC,
 # shared by every profile. It makes this app start programs, so all of it is checked when it's saved and again each time
@@ -9496,6 +9696,8 @@ def launch_opts_clean(v):
         out[which] = {"path": h["path"], "args": args, **({"wait": True} if which == "before" and h.get("wait") is True else {})}
     if v.get("buttons") == "swap":
         out["buttons"] = "swap"
+    if v.get("hdr") in ("on", "off"):
+        out["hdr"] = v["hdr"]
     return out
 
 
@@ -9532,7 +9734,7 @@ def launch_opts_view(game_id):
         return h and {**h, "name": os.path.basename(h["path"]), "ps1": h["path"].lower().endswith(".ps1"),
                       "problem": hook_problem(h["path"]) or HOOK_PROBLEM.get((game_id, which), "")}
     return {"direct": not via, "via": via, "args": o.get("args", ""), "before": hook("before"), "after": hook("after"),
-            "buttons": o.get("buttons", "app"), "count": len(o)}
+            "buttons": o.get("buttons", "app"), "hdr": o.get("hdr", ""), "hdrSupported": bool((hdr_state() or {}).get("supported")), "count": len(o)}
 
 
 def launch_opts_save(body):
@@ -9579,6 +9781,12 @@ def launch_opts_save(body):
             if value not in ("app", "swap"):
                 raise ValueError(T("Choose one of the choices shown"))
             o["buttons"] = value
+        elif field == "hdr":  # "" leaves HDR as it is
+            if value not in ("", "on", "off"):
+                raise ValueError(T("Choose one of the choices shown"))
+            o.pop("hdr", None)
+            if value:
+                o["hdr"] = value
         elif field != "reset":
             raise ValueError(T("Choose one of the choices shown"))
         o = {} if field == "reset" else launch_opts_clean(o)
@@ -9723,11 +9931,150 @@ def power_mode(want=None):
     return next((name for name, g in POWER_MODES.items() if g == found), None)
 
 
+# The processor's limit (maximum processor state, %) and boost (processor performance boost mode) in the ACTIVE power plan,
+# plugged in and on battery: powrprof's PowerRead/PowerWrite AC/DC ValueIndex, then PowerSetActiveScheme so the change takes
+# effect. Windows lets the signed-in user change their power plan without administrator rights; where it doesn't, the
+# write fails and nothing is changed. These stay in the power plan after the app closes, so the values from before the
+# app first changed anything are kept (POWER_BEFORE, per plan) for "Reset to Windows defaults".
+PROC_SUB = "54533251-82be-4824-96c1-47b60b740d00"  # GUID_PROCESSOR_SETTINGS_SUBGROUP
+PROC_SETTINGS = {"max": "bc5038f7-23e0-4960-96da-33abaf5935ec", "boost": "be337238-0d82-4146-a960-4f3749d470c7"}  # PROCTHROTTLEMAX, PERFBOOSTMODE
+PROC_LIMITS = (100, 90, 80, 70, 60, 50)
+POWER_BEFORE = "power-before.json"
+POWER_LOCK = threading.Lock()
+
+
+def power_guid(text):
+    import ctypes
+    import uuid
+    return (ctypes.c_ubyte * 16)(*uuid.UUID(text).bytes_le)
+
+
+def power_scheme(dll):
+    """The active power plan: (its GUID as passed to powrprof, as text), or None."""
+    import ctypes
+    import uuid
+    p = ctypes.c_void_p()
+    if dll.PowerGetActiveScheme(None, ctypes.byref(p)) != 0 or not p.value:
+        return None
+    try:
+        raw = ctypes.string_at(p.value, 16)
+    finally:
+        ctypes.windll.kernel32.LocalFree(p)  # (PowerGetActiveScheme's memory, freed as its documentation says)
+    return (ctypes.c_ubyte * 16).from_buffer_copy(raw), str(uuid.UUID(bytes_le=raw))
+
+
+def proc_read(dll, scheme, which, dc):
+    import ctypes
+    from ctypes import wintypes
+    v = wintypes.DWORD()
+    fn = dll.PowerReadDCValueIndex if dc else dll.PowerReadACValueIndex
+    return v.value if fn(None, scheme, power_guid(PROC_SUB), power_guid(PROC_SETTINGS[which]), ctypes.byref(v)) == 0 else None
+
+
+def proc_all(dll, scheme):
+    return {f"{w}{'Dc' if dc else 'Ac'}": proc_read(dll, scheme, w, dc) for w in PROC_SETTINGS for dc in (False, True)}
+
+
+def proc_write(dll, scheme, which, dc, value):
+    """One value written, ERROR_SUCCESS or Windows' error code."""
+    fn = dll.PowerWriteDCValueIndex if dc else dll.PowerWriteACValueIndex
+    return fn(None, scheme, power_guid(PROC_SUB), power_guid(PROC_SETTINGS[which]), int(value))
+
+
+def proc_refused(code):
+    return ValueError(T("Windows didn't let the app change the power plan, so nothing changed") if code == 5
+                      else T("Windows couldn't change the power plan, so nothing changed"))
+
+
+def proc_view():
+    """Quick Access: {"maxAc", "maxDc", "boostAc", "boostDc", "battery", "changed"} for the active plan, or None."""
+    import ctypes
+    dll = ctypes.WinDLL("powrprof")
+    found = power_scheme(dll)
+    if not found:
+        return None
+    v = proc_all(dll, found[0])
+    if v["maxAc"] is None or v["boostAc"] is None:
+        return None
+    before = load(POWER_BEFORE, {})
+    return {**v, "battery": system_battery() is not None, "changed": isinstance(before, dict) and found[1] in before}
+
+
+def proc_apply(dll, scheme, changes):
+    """Writes [(which, dc, new, old)] and makes the plan take them; on a refusal, what was written is put back and it raises."""
+    done = []
+    for which, dc, new, old in changes:
+        code = proc_write(dll, scheme, which, dc, new)
+        if code != 0:
+            for w, d, _, o in reversed(done):
+                proc_write(dll, scheme, w, d, o)
+            raise proc_refused(code)
+        done.append((which, dc, new, old))
+    if done:
+        code = dll.PowerSetActiveScheme(None, scheme)
+        if code != 0:
+            for w, d, _, o in reversed(done):
+                proc_write(dll, scheme, w, d, o)
+            raise proc_refused(code)
+
+
+def proc_set(which, dc, value):
+    """POST /api/qa proc: the processor limit (one of PROC_LIMITS) or boost (True/False), plugged in or (dc) on battery."""
+    import ctypes
+    if which not in PROC_SETTINGS or (which == "max" and value not in PROC_LIMITS) or (which == "boost" and not isinstance(value, bool)):
+        raise ValueError(T("Choose one of the choices shown"))
+    if dc and system_battery() is None:
+        raise ValueError(T("This PC has no battery"))
+    with POWER_LOCK:
+        dll = ctypes.WinDLL("powrprof")
+        found = power_scheme(dll)
+        now = found and proc_all(dll, found[0])
+        key = f"{which}{'Dc' if dc else 'Ac'}"
+        if not now or now[key] is None:
+            raise ValueError(T("Windows didn't say how the power plan is set, so nothing changed"))
+        before = load(POWER_BEFORE, {})
+        before = before if isinstance(before, dict) else {}
+        first = found[1] not in before
+        if which == "boost":  # on: the boost mode the plan had before the app changed it, else plain "enabled" (1)
+            value = 0 if not value else (before.get(found[1], {}).get(key) or now[key] or 1)
+        if now[key] == value:
+            return
+        if first:  # remembered before anything is written
+            store(POWER_BEFORE, {**before, found[1]: now})
+        try:
+            proc_apply(dll, found[0], [(which, dc, value, now[key])])
+        except ValueError:
+            if first:
+                store(POWER_BEFORE, before)  # nothing changed: nothing to remember
+            raise
+
+
+def proc_reset():
+    """Reset to Windows defaults: the limit back to 100% and boost back to what the plan had before the app first changed it."""
+    import ctypes
+    with POWER_LOCK:
+        dll = ctypes.WinDLL("powrprof")
+        found = power_scheme(dll)
+        now = found and proc_all(dll, found[0])
+        if not now or now["maxAc"] is None:
+            raise ValueError(T("Windows didn't say how the power plan is set, so nothing changed"))
+        before = load(POWER_BEFORE, {})
+        before = before if isinstance(before, dict) else {}
+        was = before.get(found[1]) if isinstance(before.get(found[1]), dict) else {}
+        battery = system_battery() is not None
+        want = {"maxAc": 100, "maxDc": 100 if battery else None, "boostAc": was.get("boostAc"), "boostDc": was.get("boostDc") if battery else None}
+        changes = [(k[:-2], k.endswith("Dc"), v, now[k]) for k, v in want.items()
+                   if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100 and now[k] is not None and now[k] != v]
+        proc_apply(dll, found[0], changes)
+        before.pop(found[1], None)
+        store(POWER_BEFORE, before)
+
+
 def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
-                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("powermode", power_mode), ("padmouse", lambda: bool(config().get("padMouse")))):
+                  ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("hdr", hdr_view), ("powermode", power_mode), ("proc", proc_view), ("padmouse", lambda: bool(config().get("padMouse")))):
         try:
             view[k] = fn()
         except Exception:
@@ -10620,7 +10967,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
@@ -13728,6 +14075,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/gamedisplay":
             gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
             return self.reply({"modes": (display_view() or {}).get("modes", []), "set": load(GAME_DISPLAY, {}).get(gid_)})
+        if path == "/api/wake":  # read only: the devices that can wake this PC
+            return self.reply(wake_devices())
         if path == "/api/launchopts":  # read only: changed by POST /api/launchopts
             return self.reply(launch_opts_view((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]))
         if path == "/api/padraw":
@@ -14228,6 +14577,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/system":
                 system_power(body.get("action"))
                 return self.reply({"ok": True})
+            if path == "/api/wake/devices":  # Device Manager, where a device's Power Management tab changes whether it wakes the PC
+                open_target(os.path.join(SYSTEM32, "devmgmt.msc"))
+                return self.reply({"ok": True})
             if path == "/api/volume":
                 return self.reply(audio_volume(delta=None if body.get("delta") is None else step(body.get("delta")), mute=body.get("mute")))
             if path == "/api/qa":
@@ -14247,6 +14599,13 @@ class Handler(SimpleHTTPRequestHandler):
                     store("config.json", {**config(), "padMouse": not config().get("padMouse")})
                 elif act == "powermode":
                     power_mode(str(body.get("name") or ""))
+                elif act == "hdr":
+                    hdr_set(bool(body.get("on")))
+                    time.sleep(1)  # the screen takes a moment to come back
+                elif act == "proc":  # {which: "max" or "boost", dc, value}: the active power plan's processor limit or boost
+                    proc_set(str(body.get("which") or ""), bool(body.get("dc")), body.get("value"))
+                elif act == "procreset":
+                    proc_reset()
                 elif act == "displaykeep":
                     display_keep()
                 elif act == "wifijoin":
@@ -14818,6 +15177,58 @@ def busy_with():
     if any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
         return "install"
     return "scan" if SCAN_PROG["active"] else ""
+
+
+# Kept awake while the app itself downloads or installs something (an emulator, launcher or extra in the queue, its own
+# update, a zipped game being unpacked): SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) from one thread of its
+# own, cleared with ES_CONTINUOUS as soon as nothing is left. Never ES_DISPLAY_REQUIRED: the screen still turns off. Windows
+# drops the request by itself if the thread or the app ends. Installs a store runs itself aren't seen here.
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+
+
+def exec_state(flags):
+    import ctypes
+    k = ctypes.windll.kernel32
+    k.SetThreadExecutionState.restype = ctypes.c_uint32
+    k.SetThreadExecutionState.argtypes = [ctypes.c_uint32]
+    return k.SetThreadExecutionState(flags)
+
+
+def downloading_now():
+    return (any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]) or bool(UNPACKING)
+            or UPDATE["state"] == "downloading")
+
+
+def watch_keep_awake(every=3):
+    awake = False
+    try:
+        while True:
+            want = downloading_now() and config().get("stayAwake", True) is not False
+            if want != awake:
+                exec_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED if want else ES_CONTINUOUS)
+                awake = want
+            time.sleep(every)
+    finally:
+        if awake:
+            exec_state(ES_CONTINUOUS)  # (a watcher that fails never leaves the PC kept awake)
+
+
+def wake_devices():
+    """GET /api/wake: the devices Windows lets wake this PC (powercfg /devicequery wake_armed, which needs no administrator).
+    Changing them does, so the page only lists them."""
+    try:
+        r = subprocess.run([os.path.join(SYSTEM32, "powercfg.exe"), "/devicequery", "wake_armed"], capture_output=True, timeout=20,
+                           creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return {"devices": [], "error": T("Windows didn't say which devices can wake this PC")}
+    if r.returncode != 0:
+        return {"devices": [], "error": T("Windows didn't say which devices can wake this PC")}
+    out = []
+    for line in r.stdout.decode("oem", "replace").splitlines():
+        name = re.sub(r"[\x00-\x1f\x7f]", "", line).strip()[:200]
+        if name and name.upper() != "NONE" and name not in out:
+            out.append(name)
+    return {"devices": out[:100], "error": ""}
 
 
 # What to say for each: what has to end first, and what a waiting update is waiting for
@@ -16827,7 +17238,8 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
-        threading.Thread(target=lambda: (time.sleep(15), open_session() or game_display_end()), daemon=True).start()  # a game's display mode left by a crash
+        threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_hdr_end(), game_display_end())), daemon=True).start()  # a game's HDR and display mode left by a crash
+        keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)
             os.remove(os.path.join(DATA, "egg.json"))
