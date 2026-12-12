@@ -4428,6 +4428,8 @@ function extraRows(d, setup) {  // the performance overlay: the app's own, it on
       sub: T('Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change', { button: btn('a') }), steps: false,
       choices: Object.entries(modes).map(([value, label]) => ({ value, label })), cur: pm.mode,
       set: v => api('/api/hud', { mode: v }).then(r => { pm.mode = r.mode; renderPanel(); }).catch(e => toast(e.message)) }]),
+    ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-app', label: T('Show in Ultra Front End too'), value: onOff(d.options.hudInApp), act: () => setOpt('hudInApp'),
+      sub: T('The overlay also shows over the app itself, not only over games') }]),
     ...(pm.rights === 'needed' ? [{ kind: 'row', key: 'pm-allow', label: T('Give permission'), value: T('Allow'), act: allowPerf,
       sub: T('Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in') }] : []),
   ];

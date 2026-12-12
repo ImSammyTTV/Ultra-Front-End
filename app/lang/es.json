@@ -918,6 +918,8 @@
   "The performance overlay needs Windows’ permission to read frame times": "La superposición de rendimiento necesita el permiso de Windows para leer los tiempos de fotograma",
   "Show in games": "Mostrar en los juegos",
   "Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change": "Desactivado, Compacto (FPS), Barra (una línea en el borde de la pantalla) o Detallado (todos los datos). Pulsa {button} para cambiar",
+  "Show in Ultra Front End too": "Mostrar también en Ultra Front End",
+  "The overlay also shows over the app itself, not only over games": "La superposición también se muestra sobre la propia aplicación, no solo sobre los juegos",
   "Give permission": "Dar permiso",
   "Allow": "Permitir",
   "Adds you to Windows’ Performance Log Users group. Windows asks first, then you sign out and back in": "Te añade al grupo Performance Log Users de Windows. Windows pregunta primero y luego cierras sesión y vuelves a entrar",

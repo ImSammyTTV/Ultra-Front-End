@@ -7705,8 +7705,10 @@ def watch_running():
 
 
 def hud_visible():
-    """Only over a game: not on the frontend, and not behind the in-game menu."""
-    return bool(RUN_NOW) and not overlay_open() and not frontend_in_front()
+    """Over a game, and over the frontend itself when that is switched on (Settings › General); never behind the in-game menu."""
+    if overlay_open():
+        return False
+    return bool(config().get("hudInApp")) if frontend_in_front() else bool(RUN_NOW)
 
 
 def perf_mode_view():
@@ -12909,7 +12911,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "menuSound", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "menuSound", "hudInApp", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))

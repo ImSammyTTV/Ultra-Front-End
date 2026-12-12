@@ -8,8 +8,11 @@ standard way to read them. It won't draw over a game in true exclusive fullscree
 """
 import ctypes
 import ctypes.wintypes as W
+import os
 import re
 import struct
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -308,6 +311,7 @@ def _session(should_show, user32):
             time.sleep(0.25)
             p = ctypes.c_ulong()
             user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(p))
+            p.value = _own_drawer(p.value) or p.value  # the app itself in front: its pictures are drawn by its web view's own process
             if p.value != FRAMES["pid"]:  # another window in front: whoever presents next is counted afresh
                 FRAMES["pid"], _CUR["pid"] = p.value, 0
             adv.ControlTraceW(handle, None, ctypes.byref(_props()), 3)  # flush: what's buffered comes now rather than once a second
@@ -325,6 +329,49 @@ def _session(should_show, user32):
             thread.join(2)
         FRAMES.update(pid=0, state="off" if FRAMES["state"] == "on" else FRAMES["state"])
         _afresh(0)
+
+
+_DRAWER = [0, 0.0, 0]  # the process that draws the app's own window, when it was looked up, and for which window's process
+
+
+def _program(pid):
+    """The full path of a running program, or "" when Windows won't say."""
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_wchar_p, ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        name, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+        return name.value if k32.QueryFullProcessImageNameW(h, 0, name, ctypes.byref(size)) else ""
+    finally:
+        k32.CloseHandle(h)
+
+
+def _own_drawer(front):
+    """When the window in front is the app's own (the same program as this one): the process that presents its pictures
+    (its web view's graphics process, a grandchild of the window's), so the display has frames to count over the app
+    itself. Looked up once a minute; 0 for any other window, or when it can't be found."""
+    if front != _DRAWER[2]:
+        _DRAWER[1:] = [0.0, front]
+        _DRAWER[0] = -1 if os.path.normcase(_program(front)) != os.path.normcase(sys.executable) else 0
+    if _DRAWER[0] < 0:
+        return 0
+    if time.time() - _DRAWER[1] > 60:
+        _DRAWER[1] = time.time()
+        try:
+            script = ("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { '{0} {1} {2}' -f "
+                      "$_.ProcessId, $_.ParentProcessId, [int]($_.CommandLine -like '*--type=gpu-process*') }")
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True, timeout=20,
+                                 creationflags=0x08000000).stdout
+            rows = [tuple(int(x) for x in line.split()) for line in out.splitlines() if len(line.split()) == 3]
+            mine = {pid for pid, parent, gpu in rows if parent == front}
+            _DRAWER[0] = next((pid for pid, parent, gpu in rows if gpu and parent in mine), 0)
+        except Exception:
+            _DRAWER[0] = 0
+    return _DRAWER[0]
 
 
 def _frames_loop(should_show):
