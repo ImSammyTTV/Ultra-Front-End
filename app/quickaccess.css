@@ -68,6 +68,7 @@ body.sys-open .sp-box { transform: none; }
 .sp-music .sp-track .hub-bar { flex: 1; margin: 0; height: .8vh; border-radius: .4vh; background: rgba(255, 255, 255, .26); }  /* thick enough to read at a glance */
 .sp-music .sp-track .hub-bar i { transition: width 1s linear; }  /* moves on smoothly, a second at a time */
 .sp-row.sel.sp-music .sp-track .hub-bar { background: rgba(255, 255, 255, .26); }
+.sp-row.sel.sp-music .sp-track .hub-bar i { background: #fff; }  /* a playback button chosen: the line keeps its colour */
 .sp-music .sp-track .hub-bar i { box-shadow: 0 0 1vh rgba(255, 255, 255, .45); }  /* the row isn't highlighted: the bar stays light */
 .sp-music .sp-track span { font-size: 1.8vh; font-weight: 600; color: rgba(255, 255, 255, .9); font-variant-numeric: tabular-nums; flex: none; }
 .sp-mbtns { display: flex; gap: .6vh; flex: none; }
