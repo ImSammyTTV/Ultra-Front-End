@@ -225,8 +225,8 @@ async def devkey(inter: discord.Interaction, code: str):
     pc = tidy_code(code)
     if not pc:
         await inter.response.send_message(
-            f"That isn't a PC code. Open the dev build ([download]({DEV_DOWNLOAD})): its key screen shows your PC's code, "
-            "like 7KQ2-M9XD-4TZA. Then type /devkey with that code.", ephemeral=True)
+            "That isn't a PC code. In Ultra Front End, Settings › About › Dev builds shows your PC's code, like "
+            "7KQ2-M9XD-4TZA (so does the dev build's key screen). Then type /devkey with that code.", ephemeral=True)
         return
     if not await asyncio.to_thread(allow_pc, inter.user.id, pc):
         await inter.response.send_message(
@@ -242,10 +242,11 @@ async def devkey(inter: discord.Interaction, code: str):
     print(f"devkey for {inter.user.id} on {pc}", flush=True)
     e = discord.Embed(title="Your dev build access key", color=AMBER, description=(
         f"```\n{key}\n```\n"
-        f"Paste it into the dev build's key screen and press Unlock.\n\n"
+        f"Copy it, then in Ultra Front End choose **Settings › About › Use the key I copied** and **Switch to dev builds**. "
+        f"It updates itself to each new dev build from then on. (Opened the dev build download instead? Paste it there.)\n\n"
         f"It works on the PC with the code **{pc}** only, until <t:{expiry}:D>. "
         f"Type /devkey with the same code any time for a fresh one. Dev builds are unfinished, so keep backups.\n"
-        f"Not got it yet? **[Download the dev build]({DEV_DOWNLOAD})**."))
+        f"Or **[download the dev build]({DEV_DOWNLOAD})** and paste it on its key screen."))
     await inter.response.send_message(embed=e, ephemeral=True)
 
 
