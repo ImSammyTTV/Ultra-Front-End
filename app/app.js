@@ -1530,6 +1530,7 @@ async function watchLibrary() {
   let r;
   try { r = await api(document.visibilityState === 'visible' ? '/api/ping?notice=1' : '/api/ping'); } catch { return; }  // (a low battery toast waits while the page is out of view)
   if (r.notice) toast(r.notice.sub ? `${r.notice.text} · ${r.notice.sub}` : r.notice.text, 8000);  // also over the lock screen: it says nothing about anyone
+  if (r.restart) askRestart();  // Windows updates installed from Settings, in the background: Windows wants a restart
   if (r.locked) return lockScreen();
   if (LOCK.on) return location.reload();  // unlocked, or another profile chosen, on another screen
   setWork(r.work);
@@ -3975,6 +3976,12 @@ function windowsRows(w) {
     ...(w.driverApp ? [{ kind: 'row', ic: icon('link'), label: T('Open {app}', { app: w.driverApp }), sub: T('For the newest graphics drivers'), act: open('driver', T('Opened {app}', { app: w.driverApp })) }] : []),
   ];
 }
+function askRestart() {
+  sysMenu(T('Updates are ready'), [
+    { ic: icon('reset'), label: T('Restart now'), run: () => powerAction('restart', T('Restarting in a few seconds')) },
+    { ic: icon('close'), label: T('Later'), run: () => toast(T('Restart from Quick Access when you’re ready'), 4000) }],
+    T('Restart the PC to finish installing'));
+}
 // Windows updates and drivers, found and installed from here (through Windows Update; installing asks Windows' permission)
 function winUpdateRows(w) {
   const u = w.updates || {}, list = u.list || [];
@@ -4036,8 +4043,8 @@ function devRows(u) {
   return [head,
     // (always shown, not only beside the list: it's how anyone finds out how to get them)
     { kind: 'note', label: T('Try new versions early, for Ko-fi supporters (ko-fi.com/imsammy) and testers. Copy the /devkey command below, paste it in #dev-previews on Discord, then copy the key the bot sends back.') },
-    { kind: 'row', key: 'dev-code', ic: icon('discord'), label: T('Copy the /devkey command'), value: u.devCode, sub: T('Copies /devkey code:{code}, with this PC’s code', { code: u.devCode }), act: () => devAct('copy') },
-    { kind: 'row', key: 'dev-key', ic: icon('key'), label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
+    { kind: 'row', key: 'dev-code', lite: true, ic: icon('discord'), label: T('Copy /devkey command'), value: u.devCode, sub: T('Copies /devkey code:{code}, with this PC’s code', { code: u.devCode }), act: () => devAct('copy') },
+    { kind: 'row', key: 'dev-key', lite: true, ic: icon('key'), label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
     ...(u.devUntil ? [{ kind: 'row', key: 'dev-join', primary: true, label: T('Switch to dev builds'), sub: T('Downloads the newest dev build. The frontend closes and opens again on it'), act: () => devAct('join') }] : [])];
 }
 async function devAct(action) {
@@ -5703,7 +5710,7 @@ function renderPanel() {
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
     const tickd = logo && /✓/.test(it.value || '');  // connected or installed: a tick on its logo too (the setup guide shows it)
-    return `<div class="prow${on}${tickd ? ' tickd' : ''}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
+    return `<div class="prow${on}${tickd ? ' tickd' : ''}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}${it.lite ? ' lite' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
   };
   const plain = padText(draw(-1));
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));

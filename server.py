@@ -13207,7 +13207,7 @@ def driver_app(gpus=None):
 def windows_view():
     app = driver_app()
     return {"windows": windows_version(), "gpus": gpu_list(), "restart": reboot_pending(), "driverApp": app["name"] if app else "",
-            "updates": {k: v for k, v in WU.items() if k != "lock"}}
+            "updates": {k: v for k, v in WU.items() if k not in ("lock", "ask")}}
 
 
 # ---------- Windows updates and drivers, from Settings > About > Windows and drivers ----------
@@ -13229,6 +13229,23 @@ ConvertTo-Json -Compress -Depth 3 @($out)
 """
 WU_NOTHING = 4  # the install script's exit code when none of the chosen updates could be installed here
 WU_RESTART = 10  # installed, and Windows needs a restart to finish
+
+
+def wu_tell_restart():
+    """Updates are in and Windows needs a restart: the page asks 'Restart now?' at its next ping (held a day). A game in
+    front gets a short in-game card instead, and the question waits for the app."""
+    WU["ask"] = time.time()
+    if open_session() and not frontend_in_front():
+        hud_set("wu-restart", {"icon": "reset", "place": "top", "text": T("Updates installed"), "sub": T("Restart the PC when you've finished playing")})
+        threading.Timer(10, lambda: hud_set("wu-restart", None)).start()
+
+
+def wu_restart_take():
+    """True once when the page should ask to restart (and Windows still wants it)."""
+    t = WU.pop("ask", None)
+    if t and time.time() - t < 86400 and reboot_pending():
+        return True
+    return False
 
 
 def wu_check(keep=False):
@@ -13286,7 +13303,11 @@ exit 0
         try:
             code = run_elevated(POWERSHELL, f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}", wait=4 * 3600 * 1000)
             done = {0: "installed", WU_RESTART: "restart", WU_NOTHING: "nothing"}.get(code)
+            if done == "installed" and reboot_pending():
+                done = "restart"
             WU.update(state="", done=done or "", error="" if done else T("Some updates didn't install. Windows Update in Settings says why"))
+            if done == "restart":
+                wu_tell_restart()
         except ValueError as e:  # the prompt was cancelled
             WU.update(state="", error=str(e))
         wu_check(keep=True)  # so the list shows what's left
@@ -17565,7 +17586,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
-                               "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None})  # a low battery, from the page in view
+                               "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None,
+                               "restart": not cross and not profile_locked() and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") and wu_restart_take()})  # updates installed: ask to restart  # a low battery, from the page in view
         if path == "/api/status":  # the small icons by the clock: what the page already reads for Quick Access, without the slow parts
             return self.reply(status_view())
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
