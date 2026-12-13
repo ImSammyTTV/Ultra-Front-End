@@ -71,7 +71,10 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, statusIcons: S.statusIcons, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang, homeLayout: S.homeLayout })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, statusIcons: S.statusIcons, gameName: S.gameName, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang, homeLayout: S.homeLayout })); } catch {} };
+// Settings › General › Game name at the top: off hides the highlighted game's name and the line under it
+const applyGameName = () => document.body.classList.toggle('no-title', S.gameName === false);
+applyGameName();
 // Settings › General › UI scale: styles.css sizes every screen by --scale, except the backdrop
 const SCALE = { min: .75, max: 1.25, step: .05 };  // past 125% the home row and its title run off a 16:9 screen
 const UI_SCALES = Array.from({ length: Math.round((SCALE.max - SCALE.min) / SCALE.step) + 1 }, (_, i) => Math.round((SCALE.min + i * SCALE.step) * 100) / 100);
@@ -4516,6 +4519,7 @@ function panelItems() {
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
     { kind: 'row', label: T('Status icons by the clock'), value: onOff(S.statusIcons !== false), sub: T('Small icons for downloads, Do not disturb, controllers, the network and the battery'), act: () => { S.statusIcons = S.statusIcons === false; save(); if (S.statusIcons !== false) pollStatus(); statusIcons(); renderPanel(); } },
+    { kind: 'row', label: T('Game name at the top'), value: onOff(S.gameName !== false), sub: T('The highlighted game’s name over the covers, with the line under it'), act: () => { S.gameName = S.gameName === false; save(); applyGameName(); renderPanel(); } },
     { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge === true), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge !== true; save(); buildRow(false); refreshPages(); renderPanel(); } },
     // one row for the menu sounds, as in Quick Access's mixer: left and right set the volume, A switches them off and on
     { kind: 'row', label: T('UI sounds'), value: S.sound ? `${S.uiVolume ?? 60}` : T('Off'), sub: T('Press left or right to change the volume, {button} to switch them off or on', { button: btn('a') }), bar: S.sound ? S.uiVolume ?? 60 : 0,
@@ -5682,7 +5686,7 @@ function panelMove(dy) {
   focusOn(clamp(P.focus + dy, 0, P.focusIdx.length - 1));
 }
 // Settings rows without an icon of their own get one from what they're about, so every row lines up with one (read from the English text, so it's the same icon in every language)
-const ROW_ICONS = [[/profile pin|ask for the pin/i, 'lock'], [/profile icon|use a picture|use my initial/i, 'image'], [/^save name$/i, 'check'], [/^play stats$/i, 'star'],
+const ROW_ICONS = [[/game name at the top/i, 'eye'], [/profile pin|ask for the pin/i, 'lock'], [/profile icon|use a picture|use my initial/i, 'image'], [/^save name$/i, 'check'], [/^play stats$/i, 'star'],
   [/^power mode$/i, 'bolt'], [/^processor limit$/i, 'sliders'], [/^processor boost$/i, 'rocket'], [/open after sleep/i, 'sun'], [/what can wake/i, 'moon'],  // each its own picture, before the broad words below
   [/disturb|notification/i, 'bellOff'], [/sign in to windows/i, 'user'], [/start with windows|startup|restart|shut ?down|sleep|power/i, 'power'],
   [/keep games on screen|full ?screen|borderless|window/i, 'wide'], [/xbox button|controller|button|gamepad|stick|vibrat|motion/i, 'pad'],

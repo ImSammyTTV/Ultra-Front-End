@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify bu şarkıyı beğenemiyor",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify bunu reddetti. Geliştirici uygulamaları yalnızca uygulamayı oluşturan hesapta Spotify Premium varsa çalışır.",
  "Display": "Ekran",
- "Shown in Quick Access": "Hızlı Erişim’de gösterilir"
+ "Shown in Quick Access": "Hızlı Erişim’de gösterilir",
+ "Game name at the top": "Üstte oyun adı",
+ "The highlighted game’s name over the covers, with the line under it": "Seçili oyunun adı kapakların üstünde, altında çizgiyle"
 }

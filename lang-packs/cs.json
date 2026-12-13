@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify tuto skladbu nemůže označit",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify to odmítl. Vývojářské aplikace fungují, jen když má účet, který aplikaci vytvořil, Spotify Premium.",
  "Display": "Displej",
- "Shown in Quick Access": "Zobrazuje se v Rychlém přístupu"
+ "Shown in Quick Access": "Zobrazuje se v Rychlém přístupu",
+ "Game name at the top": "Název hry nahoře",
+ "The highlighted game’s name over the covers, with the line under it": "Název vybrané hry nad obaly, s čarou pod ním"
 }

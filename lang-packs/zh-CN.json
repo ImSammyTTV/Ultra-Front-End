@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify 无法点赞这首歌",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒绝了请求。只有创建该应用的帐户拥有 Spotify Premium 时，开发者应用才能使用。",
  "Display": "显示",
- "Shown in Quick Access": "显示在快速访问中"
+ "Shown in Quick Access": "显示在快速访问中",
+ "Game name at the top": "顶部显示游戏名称",
+ "The highlighted game’s name over the covers, with the line under it": "所选游戏的名称显示在封面上方，下方带一条线"
 }

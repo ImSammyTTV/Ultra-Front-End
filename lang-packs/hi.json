@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify इसे लाइक नहीं कर सकता",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ने इसे अस्वीकार कर दिया। डेवलपर ऐप तभी काम करते हैं जब ऐप बनाने वाले खाते में Spotify Premium हो।",
  "Display": "डिस्प्ले",
- "Shown in Quick Access": "क्विक एक्सेस में दिखाया जाता है"
+ "Shown in Quick Access": "क्विक एक्सेस में दिखाया जाता है",
+ "Game name at the top": "सबसे ऊपर गेम का नाम",
+ "The highlighted game’s name over the covers, with the line under it": "चुने गए गेम का नाम कवर के ऊपर, नीचे एक लाइन के साथ"
 }

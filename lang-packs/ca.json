@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify no pot marcar aquesta com a m’agrada",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ho ha rebutjat. Les seves apps de desenvolupador només funcionen si el compte que ha creat l’app té Spotify Premium.",
  "Display": "Pantalla",
- "Shown in Quick Access": "Es mostra a Accés ràpid"
+ "Shown in Quick Access": "Es mostra a Accés ràpid",
+ "Game name at the top": "Nom del joc a dalt",
+ "The highlighted game’s name over the covers, with the line under it": "El nom del joc seleccionat sobre les portades, amb la línia a sota"
 }

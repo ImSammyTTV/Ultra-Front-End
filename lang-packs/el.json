@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Το Spotify δεν μπορεί να κάνει «μου αρέσει» σε αυτό",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Το Spotify το απέρριψε. Οι εφαρμογές προγραμματιστών λειτουργούν μόνο όταν ο λογαριασμός που δημιούργησε την εφαρμογή έχει Spotify Premium.",
  "Display": "Οθόνη",
- "Shown in Quick Access": "Εμφανίζεται στη Γρήγορη πρόσβαση"
+ "Shown in Quick Access": "Εμφανίζεται στη Γρήγορη πρόσβαση",
+ "Game name at the top": "Όνομα παιχνιδιού επάνω",
+ "The highlighted game’s name over the covers, with the line under it": "Το όνομα του επιλεγμένου παιχνιδιού πάνω από τα εξώφυλλα, με τη γραμμή από κάτω"
 }

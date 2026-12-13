@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "A Spotify nem tudja kedvelni ezt a számot",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "A Spotify ezt elutasította. A fejlesztői alkalmazások csak akkor működnek, ha az alkalmazást létrehozó fióknak van Spotify Premium előfizetése.",
  "Display": "Kijelző",
- "Shown in Quick Access": "A Gyorspanelen látható"
+ "Shown in Quick Access": "A Gyorspanelen látható",
+ "Game name at the top": "Játék neve felül",
+ "The highlighted game’s name over the covers, with the line under it": "A kijelölt játék neve a borítók fölött, alatta a vonallal"
 }

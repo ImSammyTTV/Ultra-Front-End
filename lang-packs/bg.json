@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify не може да хареса тази песен",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify отказа. Приложенията за разработчици работят само ако профилът, създал приложението, има Spotify Premium.",
  "Display": "Дисплей",
- "Shown in Quick Access": "Показва се в Бърз достъп"
+ "Shown in Quick Access": "Показва се в Бърз достъп",
+ "Game name at the top": "Име на играта отгоре",
+ "The highlighted game’s name over the covers, with the line under it": "Името на избраната игра над обложките, с линията под него"
 }

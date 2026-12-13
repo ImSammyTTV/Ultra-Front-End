@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify ei voi tykätä tästä",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify hylkäsi tämän. Kehittäjäsovellukset toimivat vain, jos sovelluksen tehneellä tilillä on Spotify Premium.",
  "Display": "Näyttö",
- "Shown in Quick Access": "Näkyy Pikapaneelissa"
+ "Shown in Quick Access": "Näkyy Pikapaneelissa",
+ "Game name at the top": "Pelin nimi ylhäällä",
+ "The highlighted game’s name over the covers, with the line under it": "Valitun pelin nimi kansikuvien yläpuolella, viiva sen alla"
 }

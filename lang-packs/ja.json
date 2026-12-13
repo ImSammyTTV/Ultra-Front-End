@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotifyではこの曲に「いいね」できません",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify に拒否されました。開発者アプリは、アプリを作成したアカウントが Spotify Premium の場合のみ使えます。",
  "Display": "ディスプレイ",
- "Shown in Quick Access": "クイックアクセスに表示されます"
+ "Shown in Quick Access": "クイックアクセスに表示されます",
+ "Game name at the top": "上部にゲーム名",
+ "The highlighted game’s name over the covers, with the line under it": "選択中のゲーム名をカバーの上に、下線付きで表示"
 }

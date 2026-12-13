@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify не может поставить лайк этому треку",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify отказал. Приложения для разработчиков работают, только если у аккаунта, создавшего приложение, есть Spotify Premium.",
  "Display": "Экран",
- "Shown in Quick Access": "Показывается в Быстром доступе"
+ "Shown in Quick Access": "Показывается в Быстром доступе",
+ "Game name at the top": "Название игры сверху",
+ "The highlighted game’s name over the covers, with the line under it": "Название выбранной игры над обложками, с линией под ним"
 }

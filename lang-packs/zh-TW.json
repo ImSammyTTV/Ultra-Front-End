@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify 無法為這首歌按讚",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒絕了請求。只有建立該應用程式的帳戶擁有 Spotify Premium 時，開發者應用程式才能使用。",
  "Display": "顯示",
- "Shown in Quick Access": "顯示在快速存取中"
+ "Shown in Quick Access": "顯示在快速存取中",
+ "Game name at the top": "頂部顯示遊戲名稱",
+ "The highlighted game’s name over the covers, with the line under it": "所選遊戲的名稱顯示在封面上方，下方帶一條線"
 }

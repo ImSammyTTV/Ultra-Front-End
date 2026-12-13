@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify ne može označiti ovu pjesmu",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify je to odbio. Njegove aplikacije za razvojne programere rade samo ako račun koji je izradio aplikaciju ima Spotify Premium.",
  "Display": "Zaslon",
- "Shown in Quick Access": "Prikazuje se u Brzom pristupu"
+ "Shown in Quick Access": "Prikazuje se u Brzom pristupu",
+ "Game name at the top": "Naziv igre na vrhu",
+ "The highlighted game’s name over the covers, with the line under it": "Naziv odabrane igre iznad omota, s linijom ispod"
 }

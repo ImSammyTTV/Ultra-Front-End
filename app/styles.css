@@ -82,6 +82,7 @@ main { position: fixed; inset: 0; z-index: 4; }
 #title span.enter { opacity: 0; transform: translateY(1.2vh); letter-spacing: .5em; }
 #title span.leave { opacity: 0; transform: translateY(-1vh); }
 #title::after { content: ""; position: absolute; left: 50%; top: 4.3vh; width: clamp(9.5vh, 4vw, 9.6vh); height: .35vh; border-radius: 1vh; background: var(--accent); transform: translateX(-50%); box-shadow: 0 0 1.2vh var(--accent-glow); transition: width .4s var(--ease); }
+body.no-title #title { display: none; }  /* Settings › General › Game name at the top, off */
 body.zone-1 #title::after, body.zone-2 #title::after { width: clamp(3.5vh, 1.5vw, 3.6vh); opacity: .5; }
 /* a long name stays on one line above its underline; the padding keeps the glow inside the clip */
 #title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2vh 4vw; margin-top: -2vh; }

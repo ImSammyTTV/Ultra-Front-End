@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify не може вподобати цю пісню",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify відмовив. Застосунки для розробників працюють, лише якщо обліковий запис, що створив застосунок, має Spotify Premium.",
  "Display": "Екран",
- "Shown in Quick Access": "Показується у Швидкому доступі"
+ "Shown in Quick Access": "Показується у Швидкому доступі",
+ "Game name at the top": "Назва гри вгорі",
+ "The highlighted game’s name over the covers, with the line under it": "Назва вибраної гри над обкладинками, з лінією під нею"
 }

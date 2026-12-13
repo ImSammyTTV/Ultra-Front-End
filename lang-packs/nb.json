@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify kan ikke like denne",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify avviste dette. Utviklerapper fungerer bare når kontoen som laget appen har Spotify Premium.",
  "Display": "Skjerm",
- "Shown in Quick Access": "Vises i Hurtigtilgang"
+ "Shown in Quick Access": "Vises i Hurtigtilgang",
+ "Game name at the top": "Spillnavn øverst",
+ "The highlighted game’s name over the covers, with the line under it": "Navnet på det valgte spillet over coverne, med streken under"
 }

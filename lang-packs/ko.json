@@ -2341,5 +2341,7 @@
  "Spotify can’t like this one": "Spotify에서 이 곡에 좋아요를 누를 수 없습니다",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify에서 거부했습니다. 개발자 앱은 앱을 만든 계정이 Spotify Premium일 때만 작동합니다.",
  "Display": "디스플레이",
- "Shown in Quick Access": "퀵 액세스에 표시됩니다"
+ "Shown in Quick Access": "퀵 액세스에 표시됩니다",
+ "Game name at the top": "상단에 게임 이름",
+ "The highlighted game’s name over the covers, with the line under it": "선택한 게임의 이름을 커버 위에 밑줄과 함께 표시"
 }
