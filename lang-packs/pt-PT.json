@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "A remover a app inicial do modo de ecrã inteiro, se foi adicionada…",
  "Deleting your settings…": "A apagar as tuas definições…",
  "Ultra Front End Uninstall": "Desinstalar o Ultra Front End",
- "Ultra Front End Setup": "Configuração do Ultra Front End"
+ "Ultra Front End Setup": "Configuração do Ultra Front End",
+ "Bluetooth controllers": "Comandos Bluetooth",
+ "Connected · {y} forgets": "Ligado · {y} esquece",
+ "Paired · turn it on to connect · {y} forgets": "Emparelhado · liga-o para ligar · {y} esquece",
+ "Pairs controllers right here": "Emparelha comandos aqui mesmo",
+ "Pair a new one here": "Emparelha um novo aqui"
 }

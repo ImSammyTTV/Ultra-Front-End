@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Poistetaan koko näytön tilan kotisovellus, jos se oli lisätty…",
  "Deleting your settings…": "Poistetaan asetuksesi…",
  "Ultra Front End Uninstall": "Ultra Front Endin asennuksen poisto",
- "Ultra Front End Setup": "Ultra Front Endin asennus"
+ "Ultra Front End Setup": "Ultra Front Endin asennus",
+ "Bluetooth controllers": "Bluetooth-ohjaimet",
+ "Connected · {y} forgets": "Yhdistetty · {y} unohtaa sen",
+ "Paired · turn it on to connect · {y} forgets": "Pariliitetty · yhdistä kytkemällä se päälle · {y} unohtaa sen",
+ "Pairs controllers right here": "Muodostaa ohjainten pariliitokset tässä",
+ "Pair a new one here": "Muodosta uuden pariliitos tässä"
 }

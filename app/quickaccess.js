@@ -184,6 +184,15 @@ function sysRows() {
       : SP.btFound.length ? SP.btFound.map(d => ({ ic: d.kind === 'speaker' ? 'speaker' : 'headset', over: T('New'), label: devName(d.name), sub: T('A pairs and connects it'), run: () => btPair(d) }))
       : [{ ic: 'headset', label: T('Nothing new found'), sub: T('Check it’s in pairing mode, then search again') }]),
     ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? T('Search again') : T('Search for new devices'), sub: T('Pairs headphones and speakers right here'), run: btScan }]), back];  // one row while it searches
+  // Bluetooth controllers: the paired ones (Y twice forgets one), and a search that pairs new ones in pairing mode
+  if (SP.view === 'btpad') return [{ head: T('Bluetooth controllers') },
+    ...(SP.btPads == null ? [{ ic: 'pad', label: T('Loading…') }] : SP.btPads.map(d => ({ ic: 'pad', label: devName(d.name), value: d.connected ? T('Connected') : '',
+      sub: SP.confirm === 'padforget' + d.id ? T('Press {button} again to forget it', { button: btn('y') }) : d.connected ? T('Connected · {y} forgets', { y: btn('y') }) : T('Paired · turn it on to connect · {y} forgets', { y: btn('y') }),
+      run: () => {}, opt: () => SP.confirm === 'padforget' + d.id ? padForget(d) : (SP.confirm = 'padforget' + d.id, renderSys()) }))),
+    ...(SP.padFound === undefined ? [] : SP.padFound === null ? [{ ic: 'search', label: T('Searching for devices…'), sub: T('Put it in pairing mode now') }]
+      : SP.padFound.length ? SP.padFound.map(d => ({ ic: 'pad', over: T('New'), label: devName(d.name), sub: T('A pairs and connects it'), run: () => padPair(d) }))
+      : [{ ic: 'pad', label: T('Nothing new found'), sub: T('Check it’s in pairing mode, then search again') }]),
+    ...(SP.padFound === null ? [] : [{ ic: 'search', label: SP.padFound ? T('Search again') : T('Search for new devices'), sub: T('Pairs controllers right here'), run: padScan }]), back];
   if (SP.view === 'wifi') return [{ head: 'Wi-Fi' },
     { ic: 'wifi', label: SP.qa?.wifi?.off ? T('Wi-Fi is off') : T('Wi-Fi is on'), value: SP.qa?.wifi?.off ? T('Off') : T('On'), sub: SP.qa?.wifi?.off ? T('{button} turns it on', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') }),
       run: () => { SP.networks = SP.qa?.wifi?.off ? null : []; renderSys(); qaDo({ action: 'wifiradio', on: !!SP.qa?.wifi?.off }); } },
@@ -239,6 +248,17 @@ function sysRows() {
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
     ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
     ]),
+    // the controller's own things, folded under one row like the other categories
+    ...group(N('Controller'), [
+      // Bluetooth controllers: A opens the paired ones and the search for new ones; with Windows' Bluetooth off, A turns it on
+      ...(SP.qa?.btOff ? [{ ic: 'bluetooth', id: 'fold-btpad', label: T('Bluetooth controllers'), value: T('Off'), sub: T('{button} turns it on', { button: btn('a') }), run: () => btRadio(true) }]
+        : SP.qa?.bt ? [{ ic: 'bluetooth', id: 'fold-btpad', label: T('Bluetooth controllers'), value: chev('btpad'),
+          sub: SP.btPads ? devName(SP.btPads.find(d => d.connected)?.name) || (SP.btPads.length ? T('{n} paired', { n: SP.btPads.length }) : T('Pair a new one here')) : '',
+          run: () => { sysView('btpad'); if (SP.fold === 'btpad') padsLoad(); } }, ...fold('btpad')] : []),
+      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: T('Controller mouse'), value: onOff(SP.qa.padmouse), sub: T('For launcher windows and sign-ins'), run: () => qaDo({ action: 'padmouse' }) }] : []),
+      ...(QA_HOST.page && QA_HOST.helper ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); QA_HOST.page('tester'); } }] : []),
+      ...(QA_HOST.page ? [{ ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); QA_HOST.page('pad'); } }] : []),
+    ]),
     ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported || SP.qa?.perf ? N('Network and display') : N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
       sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
@@ -264,12 +284,6 @@ function sysRows() {
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
     // Friends and Settings on their own, outside the categories
     ...(QA_HOST.message ? [{ ic: 'friends', id: 'fold-friends', label: T('Friends'), sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends')] : []),
-    // the controller's own things, folded under one row like the other categories
-    ...group(N('Controller'), [
-      ...(SP.qa?.padmouse != null ? [{ ic: 'mouse', label: T('Controller mouse'), value: onOff(SP.qa.padmouse), sub: T('For launcher windows and sign-ins'), run: () => qaDo({ action: 'padmouse' }) }] : []),
-      ...(QA_HOST.page && QA_HOST.helper ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); QA_HOST.page('tester'); } }] : []),
-      ...(QA_HOST.page ? [{ ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); QA_HOST.page('pad'); } }] : []),
-    ]),
     ...(QA_HOST.page ? [{ ic: 'settings', label: T('Settings'), run: () => { closeSys(); QA_HOST.page('settings'); } }] : []),
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
     { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
@@ -321,7 +335,7 @@ function renderSys() {
     ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
     : `<div class="sp-row${r.warn ? ' warn' : ''}${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
   // the power choices and the song stay put at the bottom; the rest scrolls above them
-  $('#syspanel .sp-list').innerHTML = (window.padText || (x => x))(html.filter((h, i) => !SP.rows[i].foot).join(''));
+  $('#syspanel .sp-list').innerHTML = (typeof padText === 'function' ? padText : x => x)(html.filter((h, i) => !SP.rows[i].foot).join(''));
   $('#syspanel .sp-foot').innerHTML = html.filter((h, i) => SP.rows[i].foot).join('');
   // a new song: its art and name fade in
   const songKey = SP.song ? `${SP.song.title}|${SP.song.artist}` : '';
@@ -425,8 +439,8 @@ function sysSide(dir) {
 function sysView(v) {
   { const was = SP.fold; SP.fold = v && SP.fold !== v ? v : ''; SP.view = '';
     if (!SP.fold) { const k = SP.rows.findIndex(r => r.id === 'fold-' + was); if (k >= 0) SP.i = k; } else SP.i = SP.rows.findIndex(r => r.id === 'fold-' + v);
-    if (SP.fold === 'wifi') SP.networks = null; if (SP.fold === 'bt') SP.btFound = undefined; SP.foldFresh = !!SP.fold; tick(700, .04); renderSys(); SP.foldFresh = false; return; }
-  SP.view = v; SP.i = 0; if (v === 'wifi') SP.networks = null; if (v === 'bt') SP.btFound = undefined; tick(700, .05); renderSys(); }
+    if (SP.fold === 'wifi') SP.networks = null; if (SP.fold === 'bt') SP.btFound = undefined; if (SP.fold === 'btpad') SP.padFound = undefined; SP.foldFresh = !!SP.fold; tick(700, .04); renderSys(); SP.foldFresh = false; return; }
+  SP.view = v; SP.i = 0; if (v === 'wifi') SP.networks = null; if (v === 'bt') SP.btFound = undefined; if (v === 'btpad') { SP.padFound = undefined; padsLoad(); } tick(700, .05); renderSys(); }
 // A device's own name, tidied: "Sam’s AirPods Pro - Find My" -> "AirPods Pro" (no owner, no Find My)
 const devName = n => (n || '').replace(/\s*-\s*Find My\s*$/i, '').replace(/^[^’'\s]+[’']s\s+/, '').trim() || n;
 const shortDev = n => {  // "Speakers (EDIFIER QR65)" -> "EDIFIER QR65"; "2 - LG TV (AMD High Definition Audio Device)" -> "LG TV"
@@ -469,6 +483,31 @@ async function btPair(d) {
   await qaDo({ action: 'btpair', addr: d.addr });
   SP.btFound = (SP.btFound || []).filter(x => x.addr !== d.addr);
   setTimeout(() => api('/api/qa').then(r => { SP.qa = r; if (SP.open) renderSys(); }).catch(() => {}), 4000);
+}
+async function padsLoad() {
+  if (SP.btPads === null) return;
+  SP.btPads = null; if (SP.open) renderSys();
+  try { const r = await api('/api/qa', { action: 'btpads' }); SP.qa = r; SP.btPads = r.btPads || []; } catch (e) { SP.btPads = []; toast(e.message); }
+  if (SP.open) renderSys();
+}
+async function padScan() {
+  SP.padFound = null; renderSys();
+  try { const r = await api('/api/qa', { action: 'btpadscan' }); SP.qa = r; SP.padFound = r.padFound || []; } catch (e) { SP.padFound = []; toast(e.message); }
+  if (SP.open) renderSys();
+}
+async function padPair(d) {
+  toast(T('Pairing {name}…', { name: devName(d.name) }), 30000);
+  try {
+    const r = await api('/api/qa', { action: 'btpadpair', id: d.id }); SP.qa = r; SP.btPads = r.btPads || [];
+    SP.padFound = (SP.padFound || []).filter(x => x.id !== d.id); toast(T('Connected to {name}', { name: devName(d.name) }), 3000);
+  } catch (e) { toast(e.message, 4000); }
+  if (SP.open) renderSys();
+}
+async function padForget(d) {
+  SP.confirm = null;
+  try { const r = await api('/api/qa', { action: 'btpadforget', id: d.id }); SP.qa = r; SP.btPads = r.btPads || []; toast(T('Forgot {name}: search to pair it again', { name: devName(d.name) }), 3500); }
+  catch (e) { toast(e.message); }
+  if (SP.open) renderSys();
 }
 async function qaDo(body) {
   try { const r = await api('/api/qa', body); SP.qa = r; if (r.networks) SP.networks = r.networks; SP.confirm = null; tick(700, .03); renderSys(); } catch (e) { toast(e.message); }

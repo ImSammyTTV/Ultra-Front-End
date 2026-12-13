@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Eklendiyse tam ekran modu ana uygulaması kaldırılıyor…",
  "Deleting your settings…": "Ayarların siliniyor…",
  "Ultra Front End Uninstall": "Ultra Front End Kaldırma",
- "Ultra Front End Setup": "Ultra Front End Kurulum"
+ "Ultra Front End Setup": "Ultra Front End Kurulum",
+ "Bluetooth controllers": "Bluetooth kumandalar",
+ "Connected · {y} forgets": "Bağlı · {y} unutur",
+ "Paired · turn it on to connect · {y} forgets": "Eşlendi · bağlamak için açın · {y} unutur",
+ "Pairs controllers right here": "Kumandaları burada eşler",
+ "Pair a new one here": "Burada yeni bir tane eşleyin"
 }

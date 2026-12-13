@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "กำลังลบแอปหน้าหลักของโหมดเต็มจอ หากเคยเพิ่มไว้…",
  "Deleting your settings…": "กำลังลบการตั้งค่าของคุณ…",
  "Ultra Front End Uninstall": "ถอนการติดตั้ง Ultra Front End",
- "Ultra Front End Setup": "ตัวติดตั้ง Ultra Front End"
+ "Ultra Front End Setup": "ตัวติดตั้ง Ultra Front End",
+ "Bluetooth controllers": "คอนโทรลเลอร์บลูทูธ",
+ "Connected · {y} forgets": "เชื่อมต่อแล้ว · {y} ลืมอุปกรณ์",
+ "Paired · turn it on to connect · {y} forgets": "จับคู่แล้ว · เปิดเครื่องเพื่อเชื่อมต่อ · {y} ลืมอุปกรณ์",
+ "Pairs controllers right here": "จับคู่คอนโทรลเลอร์ได้ที่นี่",
+ "Pair a new one here": "จับคู่ตัวใหม่ที่นี่"
 }

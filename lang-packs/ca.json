@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Eliminant l’aplicació d’inici del mode de pantalla completa, si s’havia afegit…",
  "Deleting your settings…": "Esborrant la configuració…",
  "Ultra Front End Uninstall": "Desinstal·lació d’Ultra Front End",
- "Ultra Front End Setup": "Instal·lació d’Ultra Front End"
+ "Ultra Front End Setup": "Instal·lació d’Ultra Front End",
+ "Bluetooth controllers": "Comandaments Bluetooth",
+ "Connected · {y} forgets": "Connectat · {y} l’oblida",
+ "Paired · turn it on to connect · {y} forgets": "Aparellat · engega’l per connectar-lo · {y} l’oblida",
+ "Pairs controllers right here": "Aparella comandaments aquí mateix",
+ "Pair a new one here": "Aparella’n un de nou aquí"
 }

@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Se elimină aplicația Acasă din modul fullscreen, dacă a fost adăugată…",
  "Deleting your settings…": "Se șterg setările…",
  "Ultra Front End Uninstall": "Dezinstalare Ultra Front End",
- "Ultra Front End Setup": "Configurare Ultra Front End"
+ "Ultra Front End Setup": "Configurare Ultra Front End",
+ "Bluetooth controllers": "Controlere Bluetooth",
+ "Connected · {y} forgets": "Conectat · {y} îl uită",
+ "Paired · turn it on to connect · {y} forgets": "Asociat · pornește-l pentru a-l conecta · {y} îl uită",
+ "Pairs controllers right here": "Asociază controlere chiar aici",
+ "Pair a new one here": "Asociază unul nou aici"
 }

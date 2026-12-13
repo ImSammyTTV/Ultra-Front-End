@@ -6420,10 +6420,13 @@ function inputFrom(src, act) {
   wake(); lastActive = Date.now();
   const now = performance.now(), last = LAST_INPUT[act];
   if (last && last.src !== src && now - last.t < 220) return;
+  const wasKey = lastSrc === 'key', wasKind = padKind;
   LAST_INPUT[act] = { src, t: now }; lastSrc = src;
   if (src !== 'mouse') { pointerUsed(false); document.body.classList.add('idle'); }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
   if (src === 'pad' || src === 'xinput') padKind = src === 'pad' ? padDrawing(padSeen) : 'xbox';  // what the hint bar and the texts call the buttons
   safely(() => input(act));
+  // switched between the keyboard and a controller (or to another kind of pad): the open menu's texts name the new buttons
+  if (src !== 'mouse' && (wasKey !== (src === 'key') || wasKind !== padKind)) safely(() => { if (SP.open) renderSys(); if (P.open) renderPanel(); });
   safely(hintsDraw);
 }
 // Where a pad button becomes an action, for the browser's pad (poll) and the helper's (padAction): the one place PM is read.

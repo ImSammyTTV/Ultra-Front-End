@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "फ़ुल-स्क्रीन मोड का होम ऐप, अगर जोड़ा गया था, हटाया जा रहा है…",
  "Deleting your settings…": "आपकी सेटिंग्स मिटाई जा रही हैं…",
  "Ultra Front End Uninstall": "Ultra Front End अनइंस्टॉल",
- "Ultra Front End Setup": "Ultra Front End सेटअप"
+ "Ultra Front End Setup": "Ultra Front End सेटअप",
+ "Bluetooth controllers": "ब्लूटूथ कंट्रोलर",
+ "Connected · {y} forgets": "कनेक्टेड · {y} भूल जाता है",
+ "Paired · turn it on to connect · {y} forgets": "पेयर किया गया · कनेक्ट करने के लिए चालू करें · {y} भूल जाता है",
+ "Pairs controllers right here": "कंट्रोलर यहीं पेयर करता है",
+ "Pair a new one here": "यहाँ नया पेयर करें"
 }

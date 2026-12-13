@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Uklanjanje početne aplikacije načina preko cijelog zaslona, ako je dodana…",
  "Deleting your settings…": "Brisanje tvojih postavki…",
  "Ultra Front End Uninstall": "Deinstalacija Ultra Front Enda",
- "Ultra Front End Setup": "Postavljanje Ultra Front Enda"
+ "Ultra Front End Setup": "Postavljanje Ultra Front Enda",
+ "Bluetooth controllers": "Bluetooth kontroleri",
+ "Connected · {y} forgets": "Povezano · {y} ga zaboravlja",
+ "Paired · turn it on to connect · {y} forgets": "Upareno · uključi ga za povezivanje · {y} ga zaboravlja",
+ "Pairs controllers right here": "Uparuje kontrolere upravo ovdje",
+ "Pair a new one here": "Upari novi ovdje"
 }

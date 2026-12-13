@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "フルスクリーンモードのホームアプリが追加されていれば削除しています…",
  "Deleting your settings…": "設定を削除中…",
  "Ultra Front End Uninstall": "Ultra Front End アンインストール",
- "Ultra Front End Setup": "Ultra Front End セットアップ"
+ "Ultra Front End Setup": "Ultra Front End セットアップ",
+ "Bluetooth controllers": "Bluetoothコントローラー",
+ "Connected · {y} forgets": "接続済み · {y}で登録解除",
+ "Paired · turn it on to connect · {y} forgets": "ペアリング済み · 電源を入れると接続 · {y}で登録解除",
+ "Pairs controllers right here": "ここでコントローラーをペアリング",
+ "Pair a new one here": "ここで新しくペアリング"
 }

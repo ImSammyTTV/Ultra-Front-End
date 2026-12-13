@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "正在移除全屏模式主屏幕应用（如已添加）…",
  "Deleting your settings…": "正在删除你的设置…",
  "Ultra Front End Uninstall": "Ultra Front End 卸载",
- "Ultra Front End Setup": "Ultra Front End 安装"
+ "Ultra Front End Setup": "Ultra Front End 安装",
+ "Bluetooth controllers": "蓝牙手柄",
+ "Connected · {y} forgets": "已连接 · {y} 忘记",
+ "Paired · turn it on to connect · {y} forgets": "已配对 · 打开即可连接 · {y} 忘记",
+ "Pairs controllers right here": "在这里直接配对手柄",
+ "Pair a new one here": "在这里配对新手柄"
 }

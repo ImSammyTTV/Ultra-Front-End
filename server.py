@@ -9944,6 +9944,95 @@ def bt_scan():
     return out
 
 
+
+# Bluetooth controllers (Quick Access › Controller): Windows' own device search, which finds both kinds of Bluetooth (an Xbox
+# controller pairs over Bluetooth LE, which the headphones' search above can't see). PowerShell can't take Windows' device
+# events itself, so a tiny compiled handler collects them. list: the paired ones; scan: new ones nearby; pair, forget: one by id.
+BT_PADS_PS1 = r"""param([string]$Mode = 'list', [string]$Id = '', [int]$Seconds = 3)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[Windows.Devices.Enumeration.DeviceInformation, Windows.Devices.Enumeration, ContentType = WindowsRuntime] | Out-Null
+$DI = [Windows.Devices.Enumeration.DeviceInformation]
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $type, $ms) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); if (-not $t.Wait($ms)) { 'timeout'; exit 2 }; $t.Result }
+if ($Mode -eq 'list' -or $Mode -eq 'scan') {
+  Add-Type -TypeDefinition 'public class UfeSink<TS, TA> { public System.Collections.Generic.List<object> Found = new System.Collections.Generic.List<object>(); public void On(TS s, TA a) { lock (Found) Found.Add(a); } }'
+  $WT = [Windows.Devices.Enumeration.DeviceWatcher]
+  $paired = if ($Mode -eq 'list') { 'True' } else { 'False' }
+  $aqs = '(System.Devices.Aep.ProtocolId:="{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}" OR System.Devices.Aep.ProtocolId:="{bb7bb05e-5972-42b5-94fc-76eaa7084d49}") AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#' + $paired
+  $props = [System.Collections.Generic.List[string]]@('System.Devices.Aep.IsConnected', 'System.Devices.Aep.ContainerId', 'System.Devices.Aep.Bluetooth.Cod.Major', 'System.Devices.Aep.Bluetooth.Cod.Minor', 'System.Devices.Aep.Bluetooth.Le.Appearance.Category', 'System.Devices.Aep.Bluetooth.Le.Appearance.Subcategory')
+  $watch = $DI::CreateWatcher($aqs, $props, [Windows.Devices.Enumeration.DeviceInformationKind]::AssociationEndpoint)
+  $sink = [type]'UfeSink`2'
+  $added = [Activator]::CreateInstance($sink.MakeGenericType([type[]]@($WT, $DI)))
+  $updated = [Activator]::CreateInstance($sink.MakeGenericType([type[]]@($WT, [Windows.Devices.Enumeration.DeviceInformationUpdate])))
+  $null = $watch.add_Added([Delegate]::CreateDelegate($WT.GetEvent('Added').EventHandlerType, $added, 'On'))
+  $null = $watch.add_Updated([Delegate]::CreateDelegate($WT.GetEvent('Updated').EventHandlerType, $updated, 'On'))
+  $watch.Start(); Start-Sleep -Seconds $Seconds; $watch.Stop()
+  foreach ($d in @($added.Found)) {
+    $p = @{}; foreach ($kv in $d.Properties) { $p[$kv.Key] = "$($kv.Value)" }
+    [pscustomobject]@{ id = $d.Id; name = $d.Name; connected = $p['System.Devices.Aep.IsConnected'] -eq 'True'; box = $p['System.Devices.Aep.ContainerId'];
+      major = $p['System.Devices.Aep.Bluetooth.Cod.Major']; minor = $p['System.Devices.Aep.Bluetooth.Cod.Minor'];
+      cat = $p['System.Devices.Aep.Bluetooth.Le.Appearance.Category']; sub = $p['System.Devices.Aep.Bluetooth.Le.Appearance.Subcategory'] } | ConvertTo-Json -Compress
+  }
+  exit 0
+}
+$dev = Await ($DI::CreateFromIdAsync($Id)) ($DI) 10000
+if (-not $dev) { 'nodevice'; exit 1 }
+if ($Mode -eq 'forget') { $r = Await ($dev.Pairing.UnpairAsync()) ([Windows.Devices.Enumeration.DeviceUnpairingResult]) 15000; "$($r.Status)"; exit 0 }
+if ($dev.Pairing.IsPaired) { 'AlreadyPaired'; exit 0 }
+$res = Await ($dev.Pairing.PairAsync()) ([Windows.Devices.Enumeration.DevicePairingResult]) 30000
+"$($res.Status)"
+"""
+BT_PAD_NAME = re.compile(r"controller|gamepad|joy-?con|dualsense|dualshock|8bitdo|wireless pad|pro pad", re.I)
+
+
+def bt_pads_run(mode, dev_id="", seconds=3):
+    import tempfile
+    path = os.path.join(tempfile.gettempdir(), "ufe-btpads.ps1")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(BT_PADS_PS1)
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path, "-Mode", mode, "-Id", dev_id, "-Seconds", str(seconds)],
+                           capture_output=True, text=True, timeout=seconds + 45, creationflags=0x08000000)
+    except subprocess.TimeoutExpired:
+        raise ValueError(T("It didn't answer. Put it in pairing mode and try again")) from None
+    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+
+
+def bt_pad_list(mode, seconds):
+    """Bluetooth controllers, paired (list) or new nearby (scan): [{"id", "name", "connected"}], one per device (a device that
+    speaks both kinds of Bluetooth shows up twice in Windows' list). Told apart by their Bluetooth class, else their name."""
+    out, boxes = [], set()
+    for line in bt_pads_run(mode, seconds=seconds):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        num = lambda k: int(d.get(k)) if str(d.get(k) or "").isdigit() else -1
+        pad = (num("major") == 5 and num("minor") & 0xF in (1, 2)) or (num("cat") == 15 and num("sub") in (3, 4)) or bool(BT_PAD_NAME.search(d.get("name") or ""))
+        if not pad or not d.get("name") or (d.get("box") and d["box"] in boxes):
+            continue
+        boxes.add(d.get("box"))
+        out.append({"id": d["id"], "name": d["name"], "connected": bool(d.get("connected"))})
+    return sorted(out, key=lambda d: (not d["connected"], d["name"].lower()))
+
+
+def bt_pad_id(dev_id):
+    if not re.fullmatch(r"Bluetooth(LE)?#Bluetooth(LE)?[0-9a-fA-F:]{17}-[0-9a-fA-F:]{17}", dev_id or ""):
+        raise ValueError(T("That Bluetooth device isn't paired any more"))
+    return dev_id
+
+
+def bt_pad_pair(dev_id):
+    """Pairs a controller in pairing mode, through Windows' own pairing (controllers ask no code)."""
+    res = (bt_pads_run("pair", bt_pad_id(dev_id)) or [""])[-1]
+    if res not in ("Paired", "AlreadyPaired"):
+        raise ValueError(T("It didn't answer. Put it in pairing mode and try again"))
+
+
+def bt_pad_forget(dev_id):
+    if (bt_pads_run("forget", bt_pad_id(dev_id)) or [""])[-1] not in ("Unpaired", "AlreadyUnpaired"):
+        raise OSError(T("Windows wouldn't forget that device"))
+
 BT_PAIR_PS1 = r"""param([string]$Address)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
@@ -17361,6 +17450,14 @@ class Handler(SimpleHTTPRequestHandler):
                     radios("Bluetooth", bool(body.get("on")))
                     BT_RADIO[0] = 0.0
                     time.sleep(2)  # the paired devices take a moment to show after switching on
+                elif act == "btpads":  # Quick Access › Controller › Bluetooth controllers: the paired ones
+                    return self.reply({**qa_view(), "btPads": bt_pad_list("list", 3)})
+                elif act == "btpadscan":  # new controllers in pairing mode nearby (about 12 seconds)
+                    return self.reply({**qa_view(), "padFound": bt_pad_list("scan", 12)})
+                elif act in ("btpadpair", "btpadforget"):
+                    (bt_pad_pair if act == "btpadpair" else bt_pad_forget)(str(body.get("id") or ""))
+                    time.sleep(2)
+                    return self.reply({**qa_view(), "btPads": bt_pad_list("list", 3)})
                 elif act == "btscan":
                     return self.reply({**qa_view(), "found": bt_scan()})
                 elif act == "mix":

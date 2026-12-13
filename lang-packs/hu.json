@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "A teljes képernyős mód kezdőalkalmazásának eltávolítása, ha hozzá volt adva…",
  "Deleting your settings…": "A beállításaid törlése…",
  "Ultra Front End Uninstall": "Az Ultra Front End eltávolítása",
- "Ultra Front End Setup": "Az Ultra Front End telepítése"
+ "Ultra Front End Setup": "Az Ultra Front End telepítése",
+ "Bluetooth controllers": "Bluetooth-kontrollerek",
+ "Connected · {y} forgets": "Csatlakoztatva · {y} elfelejti",
+ "Paired · turn it on to connect · {y} forgets": "Párosítva · kapcsold be a csatlakozáshoz · {y} elfelejti",
+ "Pairs controllers right here": "Itt párosítja a kontrollereket",
+ "Pair a new one here": "Párosíts itt egy újat"
 }

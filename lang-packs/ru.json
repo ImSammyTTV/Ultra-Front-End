@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Удаление главного приложения полноэкранного режима, если оно было добавлено…",
  "Deleting your settings…": "Удаление твоих настроек…",
  "Ultra Front End Uninstall": "Удаление Ultra Front End",
- "Ultra Front End Setup": "Установка Ultra Front End"
+ "Ultra Front End Setup": "Установка Ultra Front End",
+ "Bluetooth controllers": "Bluetooth-контроллеры",
+ "Connected · {y} forgets": "Подключён · {y} забывает",
+ "Paired · turn it on to connect · {y} forgets": "Сопряжён · включите, чтобы подключить · {y} забывает",
+ "Pairs controllers right here": "Сопрягает контроллеры прямо здесь",
+ "Pair a new one here": "Сопрягите новый здесь"
 }

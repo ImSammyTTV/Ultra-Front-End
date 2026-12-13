@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Tar bort startappen för helskärmsläget, om den lades till…",
  "Deleting your settings…": "Raderar dina inställningar…",
  "Ultra Front End Uninstall": "Avinstallation av Ultra Front End",
- "Ultra Front End Setup": "Installation av Ultra Front End"
+ "Ultra Front End Setup": "Installation av Ultra Front End",
+ "Bluetooth controllers": "Bluetooth-handkontroller",
+ "Connected · {y} forgets": "Ansluten · {y} glömmer den",
+ "Paired · turn it on to connect · {y} forgets": "Parkopplad · slå på den för att ansluta · {y} glömmer den",
+ "Pairs controllers right here": "Parkopplar handkontroller direkt här",
+ "Pair a new one here": "Parkoppla en ny här"
 }

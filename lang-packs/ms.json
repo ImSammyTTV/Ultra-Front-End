@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Membuang apl utama mod skrin penuh, jika ia ditambah…",
  "Deleting your settings…": "Memadam tetapan anda…",
  "Ultra Front End Uninstall": "Nyahpasang Ultra Front End",
- "Ultra Front End Setup": "Persediaan Ultra Front End"
+ "Ultra Front End Setup": "Persediaan Ultra Front End",
+ "Bluetooth controllers": "Pengawal Bluetooth",
+ "Connected · {y} forgets": "Disambungkan · {y} melupakannya",
+ "Paired · turn it on to connect · {y} forgets": "Dipasangkan · hidupkannya untuk menyambung · {y} melupakannya",
+ "Pairs controllers right here": "Memasangkan pengawal di sini",
+ "Pair a new one here": "Pasangkan yang baharu di sini"
 }

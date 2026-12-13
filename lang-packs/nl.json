@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "De home-app van de volledigschermmodus verwijderen, als die was toegevoegd…",
  "Deleting your settings…": "Je instellingen wissen…",
  "Ultra Front End Uninstall": "Ultra Front End verwijderen",
- "Ultra Front End Setup": "Ultra Front End installeren"
+ "Ultra Front End Setup": "Ultra Front End installeren",
+ "Bluetooth controllers": "Bluetooth-controllers",
+ "Connected · {y} forgets": "Verbonden · {y} vergeet hem",
+ "Paired · turn it on to connect · {y} forgets": "Gekoppeld · zet hem aan om te verbinden · {y} vergeet hem",
+ "Pairs controllers right here": "Koppelt controllers hier",
+ "Pair a new one here": "Koppel hier een nieuwe"
 }

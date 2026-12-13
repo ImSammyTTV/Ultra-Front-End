@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Odebírání domovské aplikace celoobrazovkového režimu, pokud byla přidána…",
  "Deleting your settings…": "Mazání tvého nastavení…",
  "Ultra Front End Uninstall": "Odinstalace Ultra Front End",
- "Ultra Front End Setup": "Instalace Ultra Front End"
+ "Ultra Front End Setup": "Instalace Ultra Front End",
+ "Bluetooth controllers": "Ovladače Bluetooth",
+ "Connected · {y} forgets": "Připojeno · {y} zapomene",
+ "Paired · turn it on to connect · {y} forgets": "Spárováno · zapněte ho pro připojení · {y} zapomene",
+ "Pairs controllers right here": "Páruje ovladače přímo tady",
+ "Pair a new one here": "Spárujte tu nový"
 }

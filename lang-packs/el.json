@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Αφαίρεση της αρχικής εφαρμογής της λειτουργίας πλήρους οθόνης, αν είχε προστεθεί…",
  "Deleting your settings…": "Διαγραφή των ρυθμίσεών σου…",
  "Ultra Front End Uninstall": "Απεγκατάσταση Ultra Front End",
- "Ultra Front End Setup": "Εγκατάσταση Ultra Front End"
+ "Ultra Front End Setup": "Εγκατάσταση Ultra Front End",
+ "Bluetooth controllers": "Χειριστήρια Bluetooth",
+ "Connected · {y} forgets": "Συνδεδεμένο · {y} το ξεχνά",
+ "Paired · turn it on to connect · {y} forgets": "Σε σύζευξη · ενεργοποιήστε το για σύνδεση · {y} το ξεχνά",
+ "Pairs controllers right here": "Σύζευξη χειριστηρίων εδώ",
+ "Pair a new one here": "Κάντε σύζευξη ενός νέου εδώ"
 }

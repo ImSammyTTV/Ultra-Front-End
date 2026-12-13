@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "추가되었다면 전체 화면 모드 홈 앱 제거 중…",
  "Deleting your settings…": "설정 삭제 중…",
  "Ultra Front End Uninstall": "Ultra Front End 제거",
- "Ultra Front End Setup": "Ultra Front End 설치"
+ "Ultra Front End Setup": "Ultra Front End 설치",
+ "Bluetooth controllers": "블루투스 컨트롤러",
+ "Connected · {y} forgets": "연결됨 · {y} 삭제",
+ "Paired · turn it on to connect · {y} forgets": "페어링됨 · 켜면 연결됨 · {y} 삭제",
+ "Pairs controllers right here": "여기서 바로 컨트롤러 페어링",
+ "Pair a new one here": "여기서 새로 페어링"
 }

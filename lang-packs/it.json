@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Rimozione dell’app Home della modalità a schermo intero, se era stata aggiunta…",
  "Deleting your settings…": "Eliminazione delle impostazioni…",
  "Ultra Front End Uninstall": "Disinstallazione di Ultra Front End",
- "Ultra Front End Setup": "Installazione di Ultra Front End"
+ "Ultra Front End Setup": "Installazione di Ultra Front End",
+ "Bluetooth controllers": "Controller Bluetooth",
+ "Connected · {y} forgets": "Connesso · {y} lo dimentica",
+ "Paired · turn it on to connect · {y} forgets": "Associato · accendilo per connetterlo · {y} lo dimentica",
+ "Pairs controllers right here": "Associa i controller qui",
+ "Pair a new one here": "Associane uno nuovo qui"
 }

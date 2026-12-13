@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Fjerner hjem-appen for fullskjermmodus, hvis den ble lagt til …",
  "Deleting your settings…": "Sletter innstillingene dine …",
  "Ultra Front End Uninstall": "Avinstallering av Ultra Front End",
- "Ultra Front End Setup": "Oppsett av Ultra Front End"
+ "Ultra Front End Setup": "Oppsett av Ultra Front End",
+ "Bluetooth controllers": "Bluetooth-kontrollere",
+ "Connected · {y} forgets": "Tilkoblet · {y} glemmer den",
+ "Paired · turn it on to connect · {y} forgets": "Paret · slå den på for å koble til · {y} glemmer den",
+ "Pairs controllers right here": "Parer kontrollere rett her",
+ "Pair a new one here": "Par en ny her"
 }

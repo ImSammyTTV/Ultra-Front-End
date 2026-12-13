@@ -2273,5 +2273,10 @@
  "Removing the full-screen mode home app, if it was added…": "Đang gỡ ứng dụng chủ của chế độ toàn màn hình, nếu đã thêm…",
  "Deleting your settings…": "Đang xóa cài đặt của bạn…",
  "Ultra Front End Uninstall": "Gỡ cài đặt Ultra Front End",
- "Ultra Front End Setup": "Thiết lập Ultra Front End"
+ "Ultra Front End Setup": "Thiết lập Ultra Front End",
+ "Bluetooth controllers": "Tay cầm Bluetooth",
+ "Connected · {y} forgets": "Đã kết nối · {y} để quên",
+ "Paired · turn it on to connect · {y} forgets": "Đã ghép nối · bật lên để kết nối · {y} để quên",
+ "Pairs controllers right here": "Ghép nối tay cầm ngay tại đây",
+ "Pair a new one here": "Ghép nối tay cầm mới tại đây"
 }
