@@ -1,0 +1,65 @@
+# Dev build: builds the branch you pick as a development build for supporters and testers, publishes it as the "dev"
+# pre-release (UltraFrontEnd-Dev.exe, replaced each time) and posts it in #dev-previews. Actions › Dev build › Run workflow.
+# A dev build opens only with an access key from the Discord bot's /devkey (devkey.py). Releases ignore pre-releases:
+# no copy updates itself to a dev build, and What's new never lists one.
+name: Dev build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to replace the dev pre-release and its tag
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check -r tools/build-requirements.txt
+          python - <<'EOF'
+          s = open("server.py", encoding="utf-8", newline="").read()
+          assert s.count('DEV_BUILD = ""') == 1, "server.py has no DEV_BUILD line to set"
+          open("server.py", "w", encoding="utf-8", newline="").write(s.replace('DEV_BUILD = ""', 'DEV_BUILD = "${{ github.run_number }}"'))
+          EOF
+          python -m PyInstaller --noconfirm --clean "Game Frontend.spec"
+          python tools/smoke.py "dist/Game Frontend.exe"
+
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -c "import re; print(re.search(r'^VERSION = \"([^\"]+)\"', open('server.py', encoding='utf-8').read(), re.M)[1])")
+          mkdir -p dist/dev
+          cp "dist/Game Frontend.exe" dist/dev/UltraFrontEnd-Dev.exe
+          # what changed since the release it's based on (or the last 20 commits when that tag isn't here)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then range="v$version..HEAD"; else range="-20"; fi
+          git log $range --no-merges --format='%s' > dist/dev/changes.txt
+          { echo "Dev build ${{ github.run_number }}, based on $version, from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}."
+            echo
+            echo "For supporters and testers: it opens with an access key from /devkey in #dev-previews on Discord."
+            echo
+            sed 's/^/- /' dist/dev/changes.txt; } > dist/dev/notes.md
+          gh release delete dev --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create dev dist/dev/UltraFrontEnd-Dev.exe --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "Dev build ${{ github.run_number }}" --notes-file dist/dev/notes.md
+
+      - name: Post in #dev-previews
+        shell: bash
+        env:
+          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
+        run: python tools/discord_dev.py "${{ github.run_number }}" dist/dev/changes.txt

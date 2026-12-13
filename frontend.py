@@ -75,6 +75,9 @@ def replace_old_helper():
     pid = ping.get("pid") or port_owner(server.PORT)
     image = server.process_image(pid) if pid else ""
     older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION)
+    # a dev build and a release of the same version are different apps (a dev build asks for its key first): the one
+    # opened replaces the other's helper wherever it is, as a newer version does
+    older = older or (ping.get("dev") or "") != server.DEV_BUILD
     if not image or (os.path.normcase(os.path.dirname(image)) != os.path.normcase(server.ROOT) and not older):
         # a copy somewhere else of the same version (dist\, another download) keeps its own helper: this one uses it. An
         # older version's helper is replaced wherever it is: the installed app (Setup) next to an old download started

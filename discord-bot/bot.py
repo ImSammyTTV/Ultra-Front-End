@@ -1,10 +1,12 @@
-"""The Ultra Front End bot for the Discord server: /download, /version, /wiki and /faq.
+"""The Ultra Front End bot for the Discord server: /download, /version, /wiki, /faq and /devkey.
 
 Runs on the Pi as a user service (see README.md). The token is read from ~/.config/ufe-bot/token (or UFE_BOT_TOKEN) and
-is never in this repository. The FAQ and the list of wiki pages are read from the repository on GitHub, so changing
+is never in this repository. /devkey signs dev-build access keys (devkey.py in the app checks them) with the private key
+in ~/.config/ufe-bot/devkey.pem, which never leaves the Pi either. The FAQ and the list of wiki pages are read from the repository on GitHub, so changing
 discord-bot/faq.json or the wiki needs no restart (they are re-read every 30 minutes).
 """
 import asyncio
+import base64
 import json
 import os
 import re
@@ -24,6 +26,10 @@ LOGO = f"{RAW}/site/img/logo.png"
 AMBER = 0xF5A524
 GUILD = int(os.environ.get("UFE_GUILD", "1581647151035850762"))  # the Ultra Front End server: commands show at once
 HERE = Path(__file__).resolve().parent
+DEV_ROLES = {"Supporter", "Tester", "Moderator", "Developer"}  # who /devkey gives a key to
+DEV_DAYS = 35  # how long a key works: a lapsed supporter's runs out, an active one types /devkey again
+DEV_DOWNLOAD = f"https://github.com/{REPO}/releases/download/dev/UltraFrontEnd-Dev.exe"
+DEV_SIGNING = Path.home() / ".config" / "ufe-bot" / "devkey.pem"
 
 _cache = {}
 
@@ -80,7 +86,8 @@ def release_embed(rel):
 
 class Bot(discord.Client):
     def __init__(self):
-        super().__init__(intents=discord.Intents.none(), activity=discord.Game("ultrafrontend.app"))
+        # guilds: so a member's roles can be read (for /devkey); no privileged intents
+        super().__init__(intents=discord.Intents(guilds=True), activity=discord.Game("ultrafrontend.app"))
         self.tree = app_commands.CommandTree(self)
 
     async def setup_hook(self):
@@ -168,6 +175,41 @@ async def faq_command(inter: discord.Interaction, question: str = ""):
 async def faq_complete(inter: discord.Interaction, current: str):
     items = await asyncio.to_thread(faq)
     return [app_commands.Choice(name=i["q"][:100], value=i["q"][:100]) for i in items if current.lower() in i["q"].lower()][:25]
+
+
+def dev_key(user_id):
+    """An access key for dev builds: UFE1.<payload>.<Ed25519 signature>, base64url (the format devkey.py checks)."""
+    from cryptography.hazmat.primitives import serialization
+    signer = serialization.load_pem_private_key(DEV_SIGNING.read_bytes(), None)
+    expiry = int(time.time()) + DEV_DAYS * 86400
+    payload = json.dumps({"u": str(user_id), "e": expiry}, separators=(",", ":")).encode()
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    return f"UFE1.{b64(payload)}.{b64(signer.sign(payload))}", expiry
+
+
+@bot.tree.command(description="Your access key for dev builds (supporters and testers)")
+async def devkey(inter: discord.Interaction):
+    roles = {r.name for r in getattr(inter.user, "roles", [])}
+    if not roles & DEV_ROLES:
+        await inter.response.send_message(
+            "Dev builds are for supporters and testers. Become a supporter at https://ko-fi.com/imsammy/tiers "
+            "(link your Discord when you join and the role arrives by itself), then type /devkey again.", ephemeral=True)
+        return
+    try:
+        key, expiry = dev_key(inter.user.id)
+    except Exception as e:
+        print(f"devkey: {e}", flush=True)
+        await inter.response.send_message("Couldn't make a key just now. Tell a moderator.", ephemeral=True)
+        return
+    print(f"devkey for {inter.user.id}", flush=True)
+    e = discord.Embed(title="Your dev build access key", color=AMBER, description=(
+        f"```\n{key}\n```\n"
+        f"1. **[Download the dev build]({DEV_DOWNLOAD})** and put it in a folder of its own.\n"
+        f"2. Quit Ultra Front End from the tray if it's running, then open the dev build.\n"
+        f"3. Paste this key and press Unlock.\n\n"
+        f"It works until <t:{expiry}:D>. Type /devkey again any time for a fresh one. "
+        f"It's yours: please don't share it. Dev builds are unfinished, so keep backups."))
+    await inter.response.send_message(embed=e, ephemeral=True)
 
 
 def token():

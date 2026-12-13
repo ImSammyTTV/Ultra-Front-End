@@ -297,7 +297,15 @@ BUILD = "%d-%d" % (int(os.path.getmtime(SELF_FILE)), os.path.getsize(SELF_FILE))
 QUIT = [lambda: os._exit(0)]  # how this helper leaves when a newer build takes over; Game Frontend.exe takes its tray icon down too
 VERSION = "1.3.2"  # the release this is; tools/release.py publishes it as tag v<VERSION>
 UPDATE_REPO = "ImSammyTTV/Ultra-Front-End"  # whose GitHub releases a copy of the exe keeps itself current from
+# A development build: .github/workflows/dev-build.yml sets this to its number. Such a copy opens only with an access key
+# (devkey.py), which supporters and testers get from the Discord bot's /devkey; a release leaves it empty.
+DEV_BUILD = ""
+DEV_PUBLIC_KEY = "4be9e2e4140eb0a14edd4d1394770fffc3c570d3602bd11f216d117071b5b26f"  # checks those keys; the bot signs them on the Pi
 os.makedirs(DATA, exist_ok=True)
+DEV_KEYS = None
+if DEV_BUILD:
+    import devkey
+    DEV_KEYS = devkey.Keys(DATA, DEV_PUBLIC_KEY)
 
 
 # ---------------------------------------------------------------- storage
@@ -17311,6 +17319,13 @@ class Handler(SimpleHTTPRequestHandler):
             note_lang(lang)
         if path == "/api/lang.js":
             return self.send_lang()
+        if DEV_KEYS and path in ("/", "/index.html") and not DEV_KEYS.ok():  # a dev build without its key: the key screen instead
+            body = devkey.page(DEV_BUILD, DEV_KEYS.state()[1])
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         LAST_PING[0] = time.time()
         if path.startswith("/api/") and path not in LOCKED_GET and profile_locked():
             return self.reply(locked_reply(), 423)
@@ -17334,7 +17349,7 @@ class Handler(SimpleHTTPRequestHandler):
             r = pad_wait(after, bool(q.get("overlay")))
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
-            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "pid": os.getpid(), "root": ROOT,
+            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
                                "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None})  # a low battery, from the page in view
         if path == "/api/status":  # the small icons by the clock: what the page already reads for Quick Access, without the slow parts
@@ -17632,6 +17647,9 @@ class Handler(SimpleHTTPRequestHandler):
                     k in body and body[k] is not None and not isinstance(body[k], str) for k in TEXT_FIELDS) or ("pid" in body and not isinstance(body["pid"], int)):
                 raise ValueError(T("A field has the wrong type"))
             path = urllib.parse.urlparse(self.path).path
+            if path == "/api/devkey" and DEV_KEYS:  # the key screen's Unlock
+                ok, why = DEV_KEYS.save(str(body.get("key") or "")[:2000])
+                return self.reply({"ok": ok, "error": why})
             if path not in LOCKED_POST and profile_locked():
                 return self.reply(locked_reply(), 423)
             if path == "/api/spawn/done":
