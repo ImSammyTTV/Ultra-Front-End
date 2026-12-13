@@ -37,7 +37,8 @@ def message(rel):
              "color": AMBER, "footer": {"text": "The app updates itself, or download it at ultrafrontend.app"}}
     if picture:
         embed["image"] = {"url": picture[1]}
-    return {"username": "Ultra Front End", "embeds": [embed], "allowed_mentions": {"parse": []}}
+    return {"username": "Ultra Front End", "avatar_url": f"https://raw.githubusercontent.com/{REPO}/main/site/img/logo.png",
+            "embeds": [embed], "allowed_mentions": {"parse": []}}
 
 
 def main():
