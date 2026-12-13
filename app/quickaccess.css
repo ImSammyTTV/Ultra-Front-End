@@ -86,8 +86,9 @@ body.sys-open .sp-box { transform: none; }
 .sp-row.sp-fold.fresh { animation: spMixIn .35s var(--ease) backwards; }
 .sp-row.sp-music .sp-art { width: 7.6vh; height: 7.6vh; border-radius: 1.2vh; box-shadow: 0 .6vh 1.8vh rgba(0, 0, 0, .35); }  /* the song's cover, big enough to see */
 /* behind the song: its cover again, blurred and dimmed, like light from it */
-#syspanel .sp-row.sp-music.has-art { position: relative; overflow: hidden; isolation: isolate; padding-top: 1.6vh; padding-bottom: 1.6vh; margin-top: .6vh; border-radius: 2.4vh; }
-.sp-music .sp-blur { position: absolute; inset: -40%; z-index: -1; background: center / cover no-repeat; filter: blur(4.5vh) saturate(1.5) brightness(.75); opacity: .7; pointer-events: none; }
+#syspanel .sp-row.sp-music.has-art { position: relative; isolation: isolate; padding-top: 1.6vh; padding-bottom: 1.6vh; margin-top: .6vh; }
+.sp-music .sp-blur { position: absolute; inset: -25% 0; z-index: -1; background: center / cover no-repeat; filter: blur(4vh) saturate(1.5); opacity: .4; pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent); mask-image: radial-gradient(closest-side, #000 35%, transparent); }  /* no edge: it fades out all round */
 .sp-music .sp-blur.song-in { animation: spBlurIn .8s var(--ease) backwards; }
 @keyframes spBlurIn { from { opacity: 0; } }
 .sp-foot { flex: none; display: flex; flex-direction: column; gap: .4vh; padding-top: 1vh; }  /* stays at the bottom while the rest scrolls */
