@@ -29,8 +29,6 @@
  "Remove which profile?": "어떤 프로필을 삭제할까요?",
  "PIN for {name}": "{name}의 PIN",
  "A PIN is 4 to 8 digits": "PIN은 4~8자리입니다",
- "Enter PIN": "PIN 입력",
- "Choose another profile": "다른 프로필 선택",
  "Locked with a PIN": "PIN으로 잠김",
  "{name} updated": "{name} 업데이트됨",
  "Removed {name}": "{name} 삭제됨",

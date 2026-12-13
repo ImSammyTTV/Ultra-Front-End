@@ -29,8 +29,6 @@
  "Remove which profile?": "ลบโปรไฟล์ไหน",
  "PIN for {name}": "PIN ของ {name}",
  "A PIN is 4 to 8 digits": "PIN ต้องเป็นตัวเลข 4 ถึง 8 หลัก",
- "Enter PIN": "ใส่ PIN",
- "Choose another profile": "เลือกโปรไฟล์อื่น",
  "Locked with a PIN": "ล็อกด้วย PIN",
  "{name} updated": "อัปเดต {name} แล้ว",
  "Removed {name}": "ลบ {name} แล้ว",

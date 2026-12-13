@@ -29,8 +29,6 @@
  "Remove which profile?": "Który profil usunąć?",
  "PIN for {name}": "PIN dla {name}",
  "A PIN is 4 to 8 digits": "PIN ma od 4 do 8 cyfr",
- "Enter PIN": "Wpisz PIN",
- "Choose another profile": "Wybierz inny profil",
  "Locked with a PIN": "Zablokowany PIN-em",
  "{name} updated": "Zaktualizowano {name}",
  "Removed {name}": "Usunięto {name}",

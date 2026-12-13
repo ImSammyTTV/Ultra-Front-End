@@ -29,8 +29,6 @@
  "Remove which profile?": "Кой профил да се премахне?",
  "PIN for {name}": "PIN за {name}",
  "A PIN is 4 to 8 digits": "PIN е от 4 до 8 цифри",
- "Enter PIN": "Въведи PIN",
- "Choose another profile": "Избери друг профил",
  "Locked with a PIN": "Заключен с PIN",
  "{name} updated": "{name} е обновен",
  "Removed {name}": "{name} е премахнат",

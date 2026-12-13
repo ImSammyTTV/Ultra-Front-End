@@ -29,8 +29,6 @@
  "Remove which profile?": "要移除哪個個人檔案？",
  "PIN for {name}": "{name} 的 PIN",
  "A PIN is 4 to 8 digits": "PIN 為 4 到 8 位數字",
- "Enter PIN": "輸入 PIN",
- "Choose another profile": "選擇其他個人檔案",
  "Locked with a PIN": "已用 PIN 鎖定",
  "{name} updated": "已更新 {name}",
  "Removed {name}": "已移除 {name}",

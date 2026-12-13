@@ -29,8 +29,6 @@
  "Remove which profile?": "Melyik profilt távolítsuk el?",
  "PIN for {name}": "{name} PIN-kódja",
  "A PIN is 4 to 8 digits": "A PIN-kód 4–8 számjegyből áll",
- "Enter PIN": "Add meg a PIN-kódot",
- "Choose another profile": "Válassz másik profilt",
  "Locked with a PIN": "PIN-kóddal zárolva",
  "{name} updated": "{name} frissítve",
  "Removed {name}": "{name} eltávolítva",

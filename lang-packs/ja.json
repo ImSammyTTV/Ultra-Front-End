@@ -29,8 +29,6 @@
  "Remove which profile?": "どのプロフィールを削除しますか?",
  "PIN for {name}": "{name}のPIN",
  "A PIN is 4 to 8 digits": "PINは4~8桁の数字です",
- "Enter PIN": "PINを入力",
- "Choose another profile": "別のプロフィールを選ぶ",
  "Locked with a PIN": "PINでロック中",
  "{name} updated": "{name}を更新しました",
  "Removed {name}": "{name}を削除しました",

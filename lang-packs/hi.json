@@ -29,8 +29,6 @@
  "Remove which profile?": "कौन-सी प्रोफ़ाइल हटाएँ?",
  "PIN for {name}": "{name} के लिए PIN",
  "A PIN is 4 to 8 digits": "PIN 4 से 8 अंकों का होता है",
- "Enter PIN": "PIN दर्ज करें",
- "Choose another profile": "दूसरी प्रोफ़ाइल चुनें",
  "Locked with a PIN": "PIN से लॉक है",
  "{name} updated": "{name} अपडेट हो गई",
  "Removed {name}": "{name} हटा दी गई",

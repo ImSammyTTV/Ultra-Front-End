@@ -29,8 +29,6 @@
  "Remove which profile?": "Quin perfil vols eliminar?",
  "PIN for {name}": "PIN de {name}",
  "A PIN is 4 to 8 digits": "Un PIN té de 4 a 8 xifres",
- "Enter PIN": "Introdueix el PIN",
- "Choose another profile": "Tria un altre perfil",
  "Locked with a PIN": "Bloquejat amb PIN",
  "{name} updated": "{name} actualitzat",
  "Removed {name}": "{name} eliminat",

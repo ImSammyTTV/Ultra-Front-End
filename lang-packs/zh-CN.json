@@ -29,8 +29,6 @@
  "Remove which profile?": "移除哪个档案？",
  "PIN for {name}": "{name} 的 PIN",
  "A PIN is 4 to 8 digits": "PIN 为 4 至 8 位数字",
- "Enter PIN": "输入 PIN",
- "Choose another profile": "选择其他档案",
  "Locked with a PIN": "已用 PIN 锁定",
  "{name} updated": "{name} 已更新",
  "Removed {name}": "已移除 {name}",

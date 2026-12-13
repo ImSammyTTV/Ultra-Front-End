@@ -29,8 +29,6 @@
  "Remove which profile?": "Hvilken profil vil du fjerne?",
  "PIN for {name}": "PIN-kode for {name}",
  "A PIN is 4 to 8 digits": "En PIN-kode har 4 til 8 sifre",
- "Enter PIN": "Skriv inn PIN-kode",
- "Choose another profile": "Velg en annen profil",
  "Locked with a PIN": "Låst med PIN-kode",
  "{name} updated": "{name} oppdatert",
  "Removed {name}": "{name} fjernet",

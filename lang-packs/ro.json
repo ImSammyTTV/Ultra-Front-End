@@ -29,8 +29,6 @@
  "Remove which profile?": "Ce profil ștergi?",
  "PIN for {name}": "PIN pentru {name}",
  "A PIN is 4 to 8 digits": "Un PIN are între 4 și 8 cifre",
- "Enter PIN": "Introdu PIN-ul",
- "Choose another profile": "Alege alt profil",
  "Locked with a PIN": "Blocat cu PIN",
  "{name} updated": "{name} actualizat",
  "Removed {name}": "{name} a fost șters",

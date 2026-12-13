@@ -29,8 +29,6 @@
  "Remove which profile?": "Hangi profil kaldırılsın?",
  "PIN for {name}": "{name} için PIN",
  "A PIN is 4 to 8 digits": "PIN 4 ila 8 haneli olmalı",
- "Enter PIN": "PIN gir",
- "Choose another profile": "Başka bir profil seç",
  "Locked with a PIN": "PIN ile kilitli",
  "{name} updated": "{name} güncellendi",
  "Removed {name}": "{name} kaldırıldı",

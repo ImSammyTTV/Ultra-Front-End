@@ -2200,3 +2200,37 @@ body.shelves #shelves { display: block; position: absolute; left: 0; right: 0; t
 .sh-all svg { width: 3.6vh; height: 3.6vh; }
 .sh-all b { font-size: 1.8vh; font-weight: 600; }
 .sh-all span { max-width: 100%; font-size: 1.4vh; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The profile picker and the PIN pad: a card in the middle, the dashboard blurred behind it */
+#pfs { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; opacity: 0; visibility: hidden; pointer-events: none;
+  background: rgba(4, 8, 20, .38); backdrop-filter: blur(3.2vh) saturate(1.15); transition: opacity .28s ease, visibility 0s .28s; }
+body.pfs-open #pfs { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .28s ease; }
+.pfs-card { min-width: 46vh; padding: 4.4vh 5vh 4.8vh; border-radius: 3.2vh; box-sizing: border-box; display: grid; justify-items: center; gap: 3vh;
+  background: rgba(20, 22, 30, .62); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 3vh 9vh rgba(0, 0, 0, .45);
+  transform: scale(.96); transition: transform .32s cubic-bezier(.2, .8, .3, 1); }
+body.pfs-open .pfs-card { transform: none; }
+.pfs-card.shake { animation: pfshake .38s; }
+@keyframes pfshake { 20%, 60% { transform: translateX(-1.2vh); } 40%, 80% { transform: translateX(1.2vh); } }
+.pfs-title { font-size: 3.4vh; font-weight: 700; letter-spacing: -.02em; }
+.pfs-faces { display: flex; gap: 3.2vh; flex-wrap: wrap; justify-content: center; max-width: 80vw; }
+.pfs-face { position: relative; display: grid; justify-items: center; gap: 1.4vh; padding: 1.6vh; border-radius: 2.4vh; cursor: pointer; color: var(--quiet, #b9bfcc);
+  transition: transform .18s ease-out, color .2s; }
+.pfs-face .avatar { width: 13vh; height: 13vh; font-size: 5.4vh; transition: box-shadow .25s; }
+.pfs-face.on { transform: scale(1.08); color: #fff; }
+.pfs-face.on .avatar { box-shadow: 0 0 0 .45vh #fff, 0 0 3.4vh rgba(255, 255, 255, .35); }
+.pfs-name { font-size: 2.4vh; font-weight: 600; max-width: 16vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfs-lock { position: absolute; top: 1.2vh; right: 1.2vh; width: 3.8vh; height: 3.8vh; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(20, 22, 30, .9); border: 1px solid rgba(255, 255, 255, .18); }
+.pfs-lock svg { width: 2.1vh; height: 2.1vh; }
+.pfs-who { display: grid; justify-items: center; gap: 1.6vh; }
+.pfs-who .avatar { width: 11vh; height: 11vh; font-size: 4.6vh; }
+.pfs-label { font-size: 2.6vh; font-weight: 600; text-align: center; max-width: 52vh; }
+.pfs-dots { display: flex; gap: 1.6vh; height: 2vh; align-items: center; }
+.pfs-dots i { width: 1.6vh; height: 1.6vh; border-radius: 50%; border: .25vh solid rgba(255, 255, 255, .55); box-sizing: border-box; transition: background .15s, transform .15s; }
+.pfs-dots i.on { background: #fff; border-color: #fff; transform: scale(1.12); }
+.pfs-pad { display: grid; grid-template-columns: repeat(3, 9.6vh); gap: 1.6vh; }
+.pfs-key { height: 9.6vh; border-radius: 50%; display: grid; place-items: center; font-size: 3.6vh; font-weight: 600; cursor: pointer;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .1); transition: background .15s, color .15s, transform .15s; }
+.pfs-key.fn { background: none; border-color: transparent; }
+.pfs-key svg { width: 3.4vh; height: 3.4vh; }
+.pfs-key.on { background: #fff; color: #0b0f1a; transform: scale(1.06); }
+.pfs-key:hover:not(.on) { background: rgba(255, 255, 255, .16); }

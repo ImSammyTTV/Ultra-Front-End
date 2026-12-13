@@ -29,8 +29,6 @@
  "Remove which profile?": "Minkä profiilin poistat?",
  "PIN for {name}": "Profiilin {name} PIN",
  "A PIN is 4 to 8 digits": "PIN on 4–8 numeroa",
- "Enter PIN": "Anna PIN",
- "Choose another profile": "Valitse toinen profiili",
  "Locked with a PIN": "PIN-lukittu",
  "{name} updated": "{name} päivitetty",
  "Removed {name}": "{name} poistettu",

@@ -29,8 +29,6 @@
  "Remove which profile?": "Vilken profil vill du ta bort?",
  "PIN for {name}": "PIN-kod för {name}",
  "A PIN is 4 to 8 digits": "En PIN-kod har 4 till 8 siffror",
- "Enter PIN": "Ange PIN-kod",
- "Choose another profile": "Välj en annan profil",
  "Locked with a PIN": "Låst med PIN-kod",
  "{name} updated": "{name} uppdaterad",
  "Removed {name}": "{name} togs bort",

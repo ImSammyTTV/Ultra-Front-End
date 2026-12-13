@@ -150,10 +150,7 @@ async function openProfiles() {
   if (!API) return;
   let r;
   try { r = await api('/api/profiles'); } catch (e) { return toast(e.message); }
-  const face = p => `<span class="avatar">${avatarHTML(p)}</span>`;
-  sysMenu(T('Profiles'), [
-    ...r.profiles.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => p.active || profileSwitch(p) })),
-  ], '', true);
+  pfOpen({ mode: 'pick', list: r.profiles, i: Math.max(0, r.profiles.findIndex(p => p.active)) });
 }
 // Settings › Profile › Add a profile: its name, then the app moves over to it
 const addProfile = () => openSearch(null, name => name.trim() && profileChange('/api/profiles/create', { name, switch: true }), { id: 'newprofile', label: T('Name of the new profile'), max: NAME_MAX });
@@ -172,12 +169,101 @@ async function profileChange(url, body) {
 // A profile with a PIN is switched to with it (the helper checks it)
 function profileSwitch(p) {
   if (!p.pin) return profileChange('/api/profiles/switch', { id: p.id });
-  askPin(T('PIN for {name}', { name: p.name || T('Player') }), pin => profileChange('/api/profiles/switch', { id: p.id, pin }));
+  pfOpen({ ...PF, mode: 'pin', who: p, label: T('PIN for {name}', { name: p.name || T('Player') }), check: pin => api('/api/profiles/switch', { id: p.id, pin }).then(profileReload) });
 }
-// A PIN on the on-screen keyboard, shown as dots: done(pin) once it is 4 to 8 digits (after the keyboard has closed)
+// A PIN on the number pad, shown as dots: done(pin) once it is 4 to 8 digits (after the pad has closed)
 function askPin(label, done) {
-  openSearch(null, pin => /^[0-9]{4,8}$/.test(pin) ? setTimeout(() => done(pin)) : toast(T('A PIN is 4 to 8 digits')), { id: 'pin-entry', label, max: 8, secret: true });
+  pfOpen({ mode: 'pin', list: [], who: PROFILE, label, done });
 }
+// ---------- the profile picker and the PIN pad: a card in the middle of the screen, over the dashboard blurred ----------
+// pick: the profiles in a row (left and right, A chooses; one with a PIN asks for it). pin: its picture and name, the PIN as
+// dots and a 0-9 pad (the d-pad moves, A presses; a keyboard's number keys, Backspace and Enter work too). check(pin) is
+// tried with the pad still open, so a wrong PIN clears and shakes it; done(pin) gets it after the pad has closed.
+// locked: the lock screen's, which B never closes (from the PIN it goes to the profiles).
+const PF = { open: false, mode: 'pick', list: [], i: 0, who: null, pin: '', k: 0, label: '', done: null, check: null, locked: false, busy: false };
+const PF_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
+function pfOpen(o) {
+  Object.assign(PF, { done: null, check: null, locked: false, ...o, open: true, pin: '', k: 0, busy: false });
+  if (Q.open) closeQuick();
+  let el = $('#pfs');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'pfs'; el.innerHTML = '<div class="pfs-card"></div>'; document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      const t = e.target.closest('[data-pf]');
+      if (!t) return e.target === el && !PF.locked ? pfClose() : undefined;
+      lastSrc = 'mouse'; const [kind, v] = t.dataset.pf.split(':');
+      if (kind === 'face') { PF.i = +v; pfChoose(); } else if (kind === 'key') { PF.k = +v; pfPress(); }
+    });
+  }
+  document.body.classList.add('pfs-open'); tick(700, .05); pfRender();
+}
+function pfClose() { PF.open = false; document.body.classList.remove('pfs-open'); tick(420, .06); }
+function pfRender() {
+  const card = $('#pfs .pfs-card'); if (!card) return;
+  const face = p => `<span class="avatar">${avatarHTML(p || {})}</span>`;
+  if (PF.mode === 'pick') {
+    card.innerHTML = `<div class="pfs-title">${esc(LOCK.on ? T('Locked with a PIN') : T('Profiles'))}</div><div class="pfs-faces">${PF.list.map((p, j) =>
+      `<div class="pfs-face${j === PF.i ? ' on' : ''}${p.active ? ' me' : ''}" data-pf="face:${j}">${face(p)}<span class="pfs-name">${esc(p.name || T('Player'))}</span>${p.pin ? `<span class="pfs-lock">${icon('lock')}</span>` : ''}</div>`).join('')}</div>`;
+  } else {
+    const dots = Array.from({ length: Math.max(4, PF.pin.length) }, (_, j) => `<i class="${j < PF.pin.length ? 'on' : ''}"></i>`).join('');
+    card.innerHTML = `<div class="pfs-who">${face(PF.who)}<div class="pfs-label">${esc(PF.label)}</div></div><div class="pfs-dots">${dots}</div>
+      <div class="pfs-pad">${PF_KEYS.map((k, j) => `<div class="pfs-key${j === PF.k ? ' on' : ''}${k.length > 1 ? ' fn' : ''}" data-pf="key:${j}">${k === 'del' ? icon('backspace') : k === 'ok' ? icon('check') : k}</div>`).join('')}</div>`;
+  }
+}
+function pfShake() { const c = $('#pfs .pfs-card'); c?.classList.remove('shake'); void c?.offsetWidth; c?.classList.add('shake'); }
+function pfChoose() {
+  const p = PF.list[PF.i]; if (!p) return;
+  if (LOCK.on && p.active) return pfOpen({ ...PF, mode: 'pin', who: p, label: T('PIN for {name}', { name: p.name || T('Player') }), check: pin => api('/api/profiles/unlock', { pin }).then(() => location.reload()) });
+  if (p.active) return pfClose();
+  if (!p.pin) { pfClose(); return profileChange('/api/profiles/switch', { id: p.id }); }
+  profileSwitch(p);
+}
+function pfType(d) {
+  if (PF.busy) return;
+  if (d === 'del') PF.pin = PF.pin.slice(0, -1);
+  else if (d === 'ok') return pfSubmit();
+  else if (PF.pin.length < 8) PF.pin += d;
+  tick(760, .04); pfRender();
+}
+function pfPress() { pfType(PF_KEYS[PF.k]); }
+async function pfSubmit() {
+  if (!/^[0-9]{4,8}$/.test(PF.pin)) { pfShake(); return toast(T('A PIN is 4 to 8 digits')); }
+  const pin = PF.pin;
+  if (PF.done) { const done = PF.done; pfClose(); return setTimeout(() => done(pin)); }
+  PF.busy = true;
+  try { await PF.check(pin); } catch (e) { PF.busy = false; PF.pin = ''; pfRender(); pfShake(); toast(e.message, 4000); }
+}
+function pfBack() {
+  if (PF.mode === 'pin' && PF.list.length) return pfOpen({ ...PF, mode: 'pick' });
+  if (!PF.locked) pfClose();
+}
+function pfInput(action) {
+  if (PF.mode === 'pick') {
+    const step = { left: -1, right: 1 }[action];
+    if (step) { const i = clamp(PF.i + step, 0, PF.list.length - 1); if (i !== PF.i) { PF.i = i; tick(640, .04); pfRender(); } return; }
+    if (action === 'ok') return pfChoose();
+  } else {
+    const d = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[action];
+    if (d) {
+      const x = PF.k % 3 + d[0], y = Math.floor(PF.k / 3) + d[1];
+      if (x >= 0 && x < 3 && y >= 0 && y < 4) { PF.k = y * 3 + x; tick(640, .04); pfRender(); }
+      return;
+    }
+    if (action === 'ok') return pfPress();
+    if (action === 'alt') return pfType('del');
+    if (action === 'options' || action === 'start') return pfSubmit();
+  }
+  if (action === 'back') pfBack();
+}
+// a keyboard types the digits straight in: Backspace deletes, Enter is ✓
+addEventListener('keydown', e => {
+  if (!PF.open || PF.mode !== 'pin' || e.ctrlKey || e.altKey || e.metaKey) return;
+  const d = /^[0-9]$/.test(e.key) ? e.key : e.key === 'Backspace' ? 'del' : e.key === 'Enter' ? 'ok' : '';
+  if (!d) return;
+  e.preventDefault(); e.stopImmediatePropagation(); lastSrc = 'key';
+  if (d !== 'ok') PF.k = PF_KEYS.indexOf(d);
+  pfType(d);
+}, true);
 // ---------- the lock screen: the profile in use has a PIN that wasn't entered since the helper started ----------
 // The helper refuses that profile's data until then (423 {locked}), so nothing of it is here to show: only the backdrop and
 // the name at the top left, with this menu over them. The right PIN starts the page again; so does another profile.
@@ -189,26 +275,18 @@ async function lockScreen() {
   try { LOCK.list = (await api('/api/profiles')).profiles; } catch {}
   LOCK.me = LOCK.list.find(p => p.active) || {};
   Object.assign(PROFILE, { name: LOCK.me.name || '', avatar: LOCK.me.avatar || '', picture: LOCK.me.picture || '' }); renderProfile();
-  setInterval(() => { if (!SR.open && !Q.open && !INTRO.open) lockMenu(); }, 400);  // (back after the keyboard or a menu closes)
+  setInterval(() => { if (!PF.open && !SR.open && !INTRO.open) lockMenu(); }, 400);  // (back if it ever closes)
 }
+// The PIN pad for the profile in use; B goes to the profiles (when there are others), where another can be chosen
 function lockMenu() {
-  const others = LOCK.list.filter(p => !p.active), face = p => `<span class="avatar">${avatarHTML(p)}</span>`;
-  sysMenu(LOCK.me.name || T('Player'), [
-    { label: T('Enter PIN'), ic: face(LOCK.me), run: () => askPin(T('PIN for {name}', { name: LOCK.me.name || T('Player') }), lockUnlock) },
-    ...(others.length ? [{ label: T('Choose another profile'), ic: icon('user'), run: () => { sysMenu(T('Profiles'), others.map(p => ({ label: p.name || T('Player'), ic: face(p), run: () => profileSwitch(p) }))); LOCK.sub = true; } }] : []),
-  ], T('Locked with a PIN'));
-  LOCK.sub = false;
+  pfOpen({ mode: 'pick', list: LOCK.list.length > 1 ? LOCK.list : [], i: Math.max(0, LOCK.list.findIndex(p => p.active)), locked: true });
+  PF.list.length ? pfChoose() : pfOpen({ ...PF, mode: 'pin', who: LOCK.me, label: T('PIN for {name}', { name: LOCK.me.name || T('Player') }),
+    check: pin => api('/api/profiles/unlock', { pin }).then(() => location.reload()) });
 }
-// While locked a press only moves in these menus (B goes back from the profile list); anything else brings the lock menu back
+// While locked a press only reaches the PIN pad and the profiles
 function lockInput(action) {
-  if (!Q.open) return lockMenu();
-  if (action === 'up' || action === 'down') return quickMove(action === 'up' ? -1 : 1);
-  if (action === 'ok') return quickActivate();
-  if (action === 'back' && LOCK.sub) lockMenu();
-}
-async function lockUnlock(pin) {
-  try { await api('/api/profiles/unlock', { pin }); } catch (e) { return toast(e.message, 4000); }
-  location.reload();
+  if (!PF.open) return lockMenu();
+  pfInput(action);
 }
 // ---------- more languages (Settings › General › More languages) ----------
 // The languages that aren't inside the app are downloaded one at a time. The helper reads the list (from the app's own
@@ -6092,6 +6170,7 @@ function input(action) {
     if (action === 'back' || action === 'ok') { SC.mini = true; $('#scanbox')?.classList.add('mini'); }
     return;
   }
+  if (PF.open) return pfInput(action);  // the profile picker or the PIN pad
   if (SP.open) return sysAct(action);
   if (action === 'system') return Q.open || V.open || P.open ? undefined : openSys();
   if (action === 'profiles') return Q.open || V.open || P.open ? undefined : openProfiles();  // the name at the top left, clicked

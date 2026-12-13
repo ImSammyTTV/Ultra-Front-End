@@ -29,8 +29,6 @@
  "Remove which profile?": "Какой профиль удалить?",
  "PIN for {name}": "PIN для {name}",
  "A PIN is 4 to 8 digits": "PIN состоит из 4–8 цифр",
- "Enter PIN": "Введи PIN",
- "Choose another profile": "Выбрать другой профиль",
  "Locked with a PIN": "Защищён PIN-кодом",
  "{name} updated": "{name} обновлено",
  "Removed {name}": "Профиль {name} удалён",

@@ -29,8 +29,6 @@
  "Remove which profile?": "Ποιο προφίλ να αφαιρεθεί;",
  "PIN for {name}": "PIN για {name}",
  "A PIN is 4 to 8 digits": "Το PIN έχει 4 έως 8 ψηφία",
- "Enter PIN": "Γράψε το PIN",
- "Choose another profile": "Διάλεξε άλλο προφίλ",
  "Locked with a PIN": "Κλειδωμένο με PIN",
  "{name} updated": "Το {name} ενημερώθηκε",
  "Removed {name}": "Αφαιρέθηκε το {name}",

@@ -29,8 +29,6 @@
  "Remove which profile?": "Který profil odebrat?",
  "PIN for {name}": "PIN pro {name}",
  "A PIN is 4 to 8 digits": "PIN má 4 až 8 číslic",
- "Enter PIN": "Zadej PIN",
- "Choose another profile": "Vyber jiný profil",
  "Locked with a PIN": "Zamčeno PINem",
  "{name} updated": "{name} aktualizován",
  "Removed {name}": "Odebráno: {name}",
