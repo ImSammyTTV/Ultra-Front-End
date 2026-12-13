@@ -40,6 +40,7 @@ body.sys-open .sp-box { transform: none; }
 .sp-list { flex: 1; min-height: 0; overflow: hidden; gap: .4vh; }
 #syspanel .sp-box { padding-top: 5vh; }
 #syspanel .sp-box { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
+#syspanel .sp-box:has(.sp-foot .sp-music) { padding-bottom: 2.8vh; }  /* the song at the bottom: it sits close to the edge, no empty strip under it */
 #syspanel .sp-time { margin-bottom: 2vh; display: flex; align-items: center; }
 .sp-dnd { margin-right: 1.4vh; display: flex; align-items: center; gap: .8vh; cursor: pointer; opacity: .55; }
 .sp-dnd svg { width: 2.6vh; height: 2.6vh; }
@@ -64,10 +65,11 @@ body.sys-open .sp-box { transform: none; }
 .sp-music .sp-text > div, .sp-music .sp-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #syspanel .sp-row.sp-music { flex-wrap: wrap; row-gap: .9vh; }  /* the track line goes on a line of its own, under the cover, name and buttons */
 #syspanel .sp-music > .sp-track { display: flex; align-items: center; gap: 1.2vh; flex: 0 0 100%; }  /* the track line and the time left, the menu's full width */
-.sp-music .sp-track .hub-bar { flex: 1; margin: 0; height: .4vh; }
+.sp-music .sp-track .hub-bar { flex: 1; margin: 0; height: .8vh; border-radius: .4vh; background: rgba(255, 255, 255, .26); }  /* thick enough to read at a glance */
 .sp-music .sp-track .hub-bar i { transition: width 1s linear; }  /* moves on smoothly, a second at a time */
-.sp-row.sel.sp-music .sp-track .hub-bar { background: rgba(255, 255, 255, .22); }  /* the row isn't highlighted: the bar stays light */
-.sp-music .sp-track span { font-size: 1.35vh; color: rgba(255, 255, 255, .62); font-variant-numeric: tabular-nums; flex: none; }
+.sp-row.sel.sp-music .sp-track .hub-bar { background: rgba(255, 255, 255, .26); }
+.sp-music .sp-track .hub-bar i { box-shadow: 0 0 1vh rgba(255, 255, 255, .45); }  /* the row isn't highlighted: the bar stays light */
+.sp-music .sp-track span { font-size: 1.8vh; font-weight: 600; color: rgba(255, 255, 255, .9); font-variant-numeric: tabular-nums; flex: none; }
 .sp-mbtns { display: flex; gap: .6vh; flex: none; }
 .sp-art { width: 4.6vh; height: 4.6vh; flex: none; border-radius: .8vh; object-fit: cover; background: rgba(255, 255, 255, .08); }
 .sp-mb { width: 5.4vh; height: 4.6vh; border-radius: 2.3vh; display: grid; place-items: center; }
@@ -86,7 +88,7 @@ body.sys-open .sp-box { transform: none; }
 .sp-row.sp-fold.fresh { animation: spMixIn .35s var(--ease) backwards; }
 .sp-row.sp-music .sp-art { width: 7.6vh; height: 7.6vh; border-radius: 1.2vh; box-shadow: 0 .6vh 1.8vh rgba(0, 0, 0, .35); }  /* the song's cover, big enough to see */
 /* behind the song: its cover again, blurred and dimmed, like light from it */
-#syspanel .sp-row.sp-music.has-art { position: relative; isolation: isolate; padding-top: 1.6vh; padding-bottom: 1.6vh; margin-top: .6vh; }
+#syspanel .sp-row.sp-music.has-art { position: relative; isolation: isolate; padding-top: 1.6vh; padding-bottom: .8vh; margin-top: .6vh; }
 .sp-music .sp-blur { position: absolute; inset: -25% 0; z-index: -1; background: center / cover no-repeat; filter: blur(4vh) saturate(1.5); opacity: .4; pointer-events: none;
   -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent); mask-image: radial-gradient(closest-side, #000 35%, transparent); }  /* no edge: it fades out all round */
 .sp-music .sp-blur.song-in { animation: spBlurIn .8s var(--ease) backwards; }
