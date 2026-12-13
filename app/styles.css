@@ -753,8 +753,8 @@ body.setup-mode .sqr-code { width: 15vh; height: 15vh; }
 #setupnav .sn-dev svg { display: block; width: 2.6vh; height: 2.6vh; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .6; margin-right: .4vh; }
 #setupnav span { display: flex; align-items: center; gap: .8vh; padding: .8vh 1.6vh .8vh 1vh; border-radius: 99px; cursor: pointer; transition: background .15s; }
 #setupnav span:hover { background: rgba(255, 255, 255, .1); }
-#setupnav span.go { background: rgb(var(--accent-rgb) / .22); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .55); }
-#setupnav span.go:hover { background: rgb(var(--accent-rgb) / .34); }
+#setupnav span.go { box-shadow: inset 0 0 0 .2vh var(--accent), 0 0 1.6vh var(--accent-glow); }
+#setupnav span.go:hover { background: rgba(255, 255, 255, .1); }
 #setupnav b { font-weight: 600; }
 .sqr-say .sqr-pin { font-size: inherit; letter-spacing: .15em; color: #fff; }
 body.setup-mode .sqr-say { font-size: 1.7vh; text-align: left; }
@@ -864,17 +864,6 @@ body.setup-mode #panel::before { background: rgb(var(--accent-rgb)); opacity: .3
 body.setup-mode #panel::after { background: #6366f1; opacity: .22; right: -16vh; bottom: -24vh; animation: swDrift 26s ease-in-out infinite alternate-reverse; }
 @keyframes swDrift { to { transform: translate(30vh, 18vh) scale(1.2); } }
 /* each step its own colour: its highlight, progress dot, glow and the lights behind it */
-body.setup-mode #panel[data-step] { --accent: rgb(var(--accent-rgb)); --accent-glow: rgb(var(--accent-rgb) / .55); }
-body.setup-mode #panel[data-step="setup-welcome"] { --accent-rgb: 56 189 248; --accent-soft: #bfe6ff; }
-body.setup-mode #panel[data-step="setup-privacy"] { --accent-rgb: 52 211 153; --accent-soft: #c0f5e0; }
-body.setup-mode #panel[data-step="setup-profile"] { --accent-rgb: 167 139 250; --accent-soft: #ddd6fe; }
-body.setup-mode #panel[data-step="setup-time"] { --accent-rgb: 251 191 36; --accent-soft: #fde9b0; }
-body.setup-mode #panel[data-step="setup-accounts"] { --accent-rgb: 251 113 133; --accent-soft: #fecdd6; }
-body.setup-mode #panel[data-step="setup-games"] { --accent-rgb: 251 146 60; --accent-soft: #fed7aa; }
-body.setup-mode #panel[data-step="setup-systems"] { --accent-rgb: 45 212 191; --accent-soft: #b8f5ea; }
-body.setup-mode #panel[data-step="setup-extras"] { --accent-rgb: 129 140 248; --accent-soft: #d4d8fd; }
-body.setup-mode #panel[data-step="setup-startup"] { --accent-rgb: 244 114 182; --accent-soft: #fbcfe8; }
-body.setup-mode #panel[data-step="setup-done"] { --accent-rgb: 74 222 128; --accent-soft: #c8f7d8; }
 /* the blurred home screen behind the steps floats about very slowly (translate and scale add to its own transform) */
 body.setup-mode #world, body.setup-mode main { animation: swFloatBg 48s ease-in-out infinite alternate; }
 @keyframes swFloatBg { 0% { translate: 0 0; scale: 1.06; } 33% { translate: -2.5vw 1.5vh; scale: 1.1; } 66% { translate: 2vw -2vh; scale: 1.08; } 100% { translate: -1vw 2.5vh; scale: 1.12; } }

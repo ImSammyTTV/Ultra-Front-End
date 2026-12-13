@@ -5449,7 +5449,6 @@ function setupNavDraw() {
   const html = `<i class="sn-dev">${icon(lastSrc === 'key' ? 'keyboard' : 'pad')}</i><span data-nav="back">${glyph('lb')}<b>${T('Back')}</b></span>`
     + (P.setupNext ? `<span data-nav="next" class="go">${glyph('rb')}<b>${esc(P.setupNext.label)}</b></span>` : '');
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
-  el.style.setProperty('--accent-rgb', getComputedStyle($('#panel')).getPropertyValue('--accent-rgb'));  // the step's own colour
 }
 async function finishSetup(skipped) {
   const mode = startupMode(P.data);
