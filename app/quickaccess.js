@@ -174,11 +174,32 @@ async function songLike() {
   SP.song.liked = r.liked; tick(760, .05); renderSys();
   toast(r.liked ? T('Added to Liked Songs in Spotify') : T('Removed from Liked Songs in Spotify'), 2500);
 }
+// the track line under the song: how far in, and the time left, moving on by itself between the player's updates
+function songPos() {
+  const g = SP.song; if (!g?.dur) return null;
+  g.t0 ||= Date.now();
+  return Math.min(g.dur, g.pos + (g.playing === false ? 0 : (Date.now() - g.t0) / 1000));
+}
+const clockText = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function songTime() {
+  const p = songPos(); if (p == null) return '';
+  return `<div class="sp-track"><div class="hub-bar"><i style="width:${(p / SP.song.dur * 100).toFixed(2)}%"></i></div><span>-${clockText(SP.song.dur - p)}</span></div>`;
+}
+setInterval(() => {
+  if (!SP.open || !SP.song?.dur || SP.song.playing === false) return;
+  const p = songPos(), el = document.querySelector('#syspanel .sp-music .sp-track');
+  if (el) { el.querySelector('i').style.width = `${(p / SP.song.dur * 100).toFixed(2)}%`; el.querySelector('span').textContent = `-${clockText(SP.song.dur - p)}`; }
+  if (p >= SP.song.dur && !SP.song.ended) {  // the song has ended: what's playing now
+    SP.song.ended = true;
+    setTimeout(() => api('/api/nowplaying').then(s => { if (SP.open) { SP.song = s?.title ? s : null; renderSys(); } }).catch(() => {}), 1500);
+  }
+}, 1000);
 async function sysMedia() {
   if (SP.m === 3) return SP.song?.spotify && songLike();
   const action = ['media-prev', 'media-play', 'media-next'][SP.m];
   try { await api('/api/overlay', { action }); } catch (e) { return toast(e.message); }
-  if (action === 'media-play' && SP.song) { SP.song.playing = !SP.song.playing; renderSys(); }  // shown at once; Windows' word follows
+  if (action === 'media-play' && SP.song) { const p = songPos(); if (p != null) { SP.song.pos = p; SP.song.t0 = Date.now(); } SP.song.playing = !SP.song.playing; renderSys(); }  // shown at once; Windows' word follows
   clearTimeout(sysMedia.t);
   sysMedia.t = setTimeout(() => api('/api/nowplaying').then(s => { if (SP.open) { SP.song = s?.title ? s : null; renderSys(); } }).catch(() => {}), 900);
 }
@@ -341,7 +362,7 @@ function renderSys() {
     : r.id === 'volume'
     ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>${T('Volume')}<b>${SP.muted ? T('Muted') : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
     : r.id === 'music'
-    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
+    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small>${songTime()}</div>`
       + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2], ...(SP.song.spotify ? [MEDIA_ICONS[3][SP.song.liked ? 1 : 0]] : [])].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
     : r.id === 'power'
     ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`

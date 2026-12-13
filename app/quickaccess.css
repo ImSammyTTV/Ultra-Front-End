@@ -62,6 +62,11 @@ body.sys-open .sp-box { transform: none; }
 #syspanel .sp-list .sp-music + .sp-power { margin-top: 1.4vh; }
 .sp-music .sp-text { flex: 1; min-width: 0; }
 .sp-music .sp-text > div, .sp-music .sp-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#syspanel .sp-music .sp-text > .sp-track { display: flex; align-items: center; gap: .9vh; margin-top: .55vh; }  /* the track line and the time left */
+.sp-music .sp-track .hub-bar { flex: 1; margin: 0; height: .4vh; }
+.sp-music .sp-track .hub-bar i { transition: width 1s linear; }  /* moves on smoothly, a second at a time */
+.sp-row.sel.sp-music .sp-track .hub-bar { background: rgba(255, 255, 255, .22); }  /* the row isn't highlighted: the bar stays light */
+.sp-music .sp-track span { font-size: 1.35vh; color: rgba(255, 255, 255, .62); font-variant-numeric: tabular-nums; flex: none; }
 .sp-mbtns { display: flex; gap: .6vh; flex: none; }
 .sp-art { width: 4.6vh; height: 4.6vh; flex: none; border-radius: .8vh; object-fit: cover; background: rgba(255, 255, 255, .08); }
 .sp-mb { width: 5.4vh; height: 4.6vh; border-radius: 2.3vh; display: grid; place-items: center; }

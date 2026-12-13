@@ -8964,7 +8964,13 @@ if ($s) {
       if ($ms.Length -gt 0 -and $ms.Length -le 4MB) { $art = [Convert]::ToBase64String($ms.ToArray()) }
     }
   } catch {}
-  @{ title = $p.Title; artist = $p.Artist; playing = ($s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'); art = $art; app = $s.SourceAppUserModelId } | ConvertTo-Json -Compress
+  $pos = 0; $dur = 0; $at = 0
+  try {  # where the song is: the player says where it was at a moment (it updates that when it plays, pauses or skips)
+    $tl = $s.GetTimelineProperties()
+    $dur = ($tl.EndTime - $tl.StartTime).TotalSeconds; $pos = ($tl.Position - $tl.StartTime).TotalSeconds
+    $at = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+  } catch {}
+  @{ title = $p.Title; artist = $p.Artist; playing = ($s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'); art = $art; app = $s.SourceAppUserModelId; pos = $pos; dur = $dur; at = $at } | ConvertTo-Json -Compress
 } else { '{}' }
 """
 NP_ART = {"key": "", "data": b"", "type": ""}  # the latest album art, served at /api/nowplaying/art
@@ -8980,6 +8986,15 @@ def now_playing():
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return {}
     MEDIA_APP[0] = out.pop("app", "") or MEDIA_APP[0]
+    # the track line: seconds in and the song's length, as of now (the player's moment, moved on by the time since when it's playing)
+    try:
+        dur, pos, at = float(out.pop("dur", 0) or 0), float(out.pop("pos", 0) or 0), float(out.pop("at", 0) or 0)
+    except (TypeError, ValueError):
+        dur = pos = at = 0
+    if 1 < dur < 6 * 3600 and 0 <= pos <= dur + 5:
+        if out.get("playing") and 0 < time.time() * 1000 - at < 6 * 3600 * 1000:
+            pos += time.time() - at / 1000
+        out.update(dur=round(dur), pos=round(min(pos, dur), 1))
     art = out.pop("art", "") or ""
     if art:  # kept here and served by its own address: the page asks for it again only when the picture changes
         import hashlib
