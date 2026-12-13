@@ -84,7 +84,12 @@ body.sys-open .sp-box { transform: none; }
 /* Quick Access: the game, music and app volumes fold down under Volume */
 .sp-row.sp-mix, .sp-row.sp-fold { margin-left: 3vh; }
 .sp-row.sp-fold.fresh { animation: spMixIn .35s var(--ease) backwards; }
-.sp-row.sp-music .sp-art { width: 4.6vh; height: 4.6vh; border-radius: .8vh; }  /* a small song row, like the in-game menu */
+.sp-row.sp-music .sp-art { width: 7.6vh; height: 7.6vh; border-radius: 1.2vh; box-shadow: 0 .6vh 1.8vh rgba(0, 0, 0, .35); }  /* the song's cover, big enough to see */
+/* behind the song: its cover again, blurred and dimmed, like light from it */
+#syspanel .sp-row.sp-music.has-art { position: relative; overflow: hidden; isolation: isolate; padding-top: 1.6vh; padding-bottom: 1.6vh; margin-top: .6vh; border-radius: 2.4vh; }
+.sp-music .sp-blur { position: absolute; inset: -40%; z-index: -1; background: center / cover no-repeat; filter: blur(4.5vh) saturate(1.5) brightness(.75); opacity: .7; pointer-events: none; }
+.sp-music .sp-blur.song-in { animation: spBlurIn .8s var(--ease) backwards; }
+@keyframes spBlurIn { from { opacity: 0; } }
 .sp-foot { flex: none; display: flex; flex-direction: column; gap: .4vh; padding-top: 1vh; }  /* stays at the bottom while the rest scrolls */
 .sp-row.sp-mix.fresh { animation: spMixIn .35s var(--ease) backwards; }  /* only as it opens, not on every volume step */
 @keyframes spMixIn { from { opacity: 0; transform: translateY(-1.2vh); } }

@@ -362,7 +362,7 @@ function renderSys() {
     : r.id === 'volume'
     ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>${T('Volume')}<b>${SP.muted ? T('Muted') : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
     : r.id === 'music'
-    ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
+    ? `<div class="sp-row sp-music${SP.song.art ? ' has-art' : ''}" data-i="${i}">${SP.song.art ? `<div class="sp-blur" style="background-image:url('${esc(SP.song.art)}')"></div>` : ''}${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2], ...(SP.song.spotify ? [MEDIA_ICONS[3][SP.song.liked ? 1 : 0]] : [])].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div>${songTime()}</div>`
     : r.id === 'power'
     ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
@@ -372,7 +372,7 @@ function renderSys() {
   $('#syspanel .sp-foot').innerHTML = html.filter((h, i) => SP.rows[i].foot).join('');
   // a new song: its art and name fade in
   const songKey = SP.song ? `${SP.song.title}|${SP.song.artist}` : '';
-  if (songKey && SP.songKey && songKey !== SP.songKey) document.querySelectorAll('#syspanel .sp-music .sp-art, #syspanel .sp-music .sp-text').forEach(e => e.classList.add('song-in'));
+  if (songKey && SP.songKey && songKey !== SP.songKey) document.querySelectorAll('#syspanel .sp-music .sp-art, #syspanel .sp-music .sp-text, #syspanel .sp-music .sp-blur').forEach(e => e.classList.add('song-in'));
   SP.songKey = songKey;
   // a category just opened: its rows fade in one after another
   if (SP.catFresh || SP.foldFresh) { let n = 0; document.querySelectorAll('#syspanel .sp-row').forEach(e => { const r = SP.rows[+e.dataset.i];
