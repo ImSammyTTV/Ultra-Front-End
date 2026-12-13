@@ -125,8 +125,8 @@ There is no account, analytics or tracking, and your library stays on your PC.
 - **Trailers.** It plays trailers from YouTube, and fetches a trailer once to cut screenshots when a game has none.
 - **Emulators.** It downloads emulators and RetroArch cores from their official sources (winget, libretro, Dolphin,
   GitHub), only when you install one.
-- **Your accounts.** It connects to SteamGridDB and RetroAchievements only if you add your own API key, and to Epic
-  Games only if you sign in to your Epic account (for your library, its artwork and friends).
+- **Your accounts.** It connects to SteamGridDB and RetroAchievements only if you add your own API key, and to Steam or Epic
+  Games only if you sign in to that account (for your library, its artwork and friends).
 - **Updates and languages.** It checks GitHub for updates, and downloads a language other than English from this
   project's GitHub page when you choose it, or when Windows is set to it.
 - **The Store.** The Store page asks Steam for games, prices and release dates, using your Windows country. With Steam

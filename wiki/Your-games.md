@@ -9,8 +9,8 @@ A Steam game that's being updated still counts as installed, so it shows **Play*
 
 ## Accounts (Settings › Accounts)
 
-- **Steam:** your profile link and a free Steam Web API key bring in games you own but haven't installed, with playtime and achievements.
-- **Epic Games:** sign in on Epic's own site; the frontend never sees your password.
+- **Steam:** scan the QR code with the Steam app on your phone and approve. It brings in games you own but haven't installed, with playtime, achievements and friends. A Steam Web API key still works instead.
+- **Epic Games:** scan the QR code with your phone's camera, sign in on Epic's page and confirm (or type the short code at epicgames.com/activate). You can also sign in on this PC instead. The frontend never sees your password.
 - **SteamGridDB** (optional): more artwork to choose from. See [Artwork and game info](Artwork-and-game-info.md).
 - **RetroAchievements** (optional): achievements for emulated games.
 
