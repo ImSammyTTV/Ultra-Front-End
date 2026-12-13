@@ -90,13 +90,19 @@ class Bot(discord.Client):
 
     async def on_ready(self):
         print(f"Signed in as {self.user} ({self.user.id})", flush=True)
-        if self.user.avatar is None:  # the logo, once
+        # The logo and the banner (discord-bot/art), once: only while the bot has none
+        want = {}
+        if self.user.avatar is None:
+            want["avatar"] = LOGO
+        if getattr(self.user, "banner", None) is None:
+            want["banner"] = f"{RAW}/discord-bot/art/banner.png"
+        for field, url in want.items():
             try:
-                data = await asyncio.to_thread(lambda: urllib.request.urlopen(LOGO, timeout=15).read())
-                await self.user.edit(avatar=data)
+                data = await asyncio.to_thread(lambda u=url: urllib.request.urlopen(u, timeout=15).read())
+                await self.user.edit(**{field: data})
+                print(f"set {field}", flush=True)
             except Exception as e:
-                print(f"avatar: {e}", flush=True)
-
+                print(f"{field}: {e}", flush=True)
 
 bot = Bot()
 
