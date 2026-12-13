@@ -311,13 +311,6 @@ function sysRows() {
       sub: T('Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change', { button: btn('a') }),
       run: () => api('/api/hud', {}).then(r => { SP.qa.perf = { mode: r.mode }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }] : []),
     ]),
-    // Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on battery where there is one)
-    ...group(N('Power'), [
-    ...(SP.qa?.powermode ? [{ id: 'powermode', ic: 'bolt', label: T('Power mode'), value: powerNames()[SP.qa.powermode], sub: T('Left and right change it'), run: () => {} }] : []),
-    ...procRows(),
-    // the low battery notice's level, only where there is a battery (Settings › General has it too)
-    ...(SP.qa?.lowBattery != null ? [{ id: 'lowbatt', ic: 'battery', label: T('Low battery notice'), value: SP.qa.lowBattery ? `${SP.qa.lowBattery}%` : T('Off'), sub: T('Left and right change it'), run: () => {} }] : []),
-    ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
     // Friends and Settings on their own, outside the categories

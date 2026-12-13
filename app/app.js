@@ -4471,7 +4471,8 @@ function panelItems() {
     ...autologonRows(d),
     { kind: 'head', label: T('Power') },
     { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
-    // only on a PC with a battery (a handheld or a laptop); also in Quick Access › Power
+    ...powerSettingRows(),
+    // only on a PC with a battery (a handheld or a laptop)
     ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),
       choices: LOW_BATTERY_STEPS.map(v => ({ value: v, label: v ? `${v}%` : T('Off') })), cur: d.options.lowBattery, set: setLowBattery }] : []),
     // Instant on: when the PC wakes with no game left open, the app comes to the front, ready on the home screen
@@ -5264,6 +5265,25 @@ function openWake() {
 async function setStartup(mode) {
   try { P.data = { ...P.data, ...(await api('/api/options', { startup: mode })) }; } catch (e) { toast(e.message); }
   renderPanel();
+}
+// Settings › General › Power: Windows' power mode, and the active power plan's processor limit and boost (plugged in, and on
+// battery where there is one). Written to Windows, so they stay after the app closes.
+async function powerDo(body) { try { SP.qa = await api('/api/qa', body); } catch (e) { toast(e.message); } renderPanel(); }
+function powerSettingRows() {
+  const q = SP.qa;
+  if (!q) { if (!powerSettingRows.asked) { powerSettingRows.asked = true; api('/api/qa').then(r => { SP.qa = r; if (P.open) renderPanel(); }).catch(() => {}); } return []; }
+  const p = q.proc;
+  return [
+    ...(q.powermode ? [{ kind: 'row', label: T('Power mode'), sub: T('Left and right change it'), choices: Object.entries(powerNames()).map(([value, label]) => ({ value, label })), cur: q.powermode,
+      set: v => powerDo({ action: 'powermode', name: v }) }] : []),
+    ...(!p ? [] : (p.battery ? [[false, T('Plugged in · saved to power plan')], [true, T('On battery · saved to power plan')]] : [[false, T('Saved to your Windows power plan')]]).flatMap(([dc, sub]) => {
+      const max = p[dc ? 'maxDc' : 'maxAc'], boost = p[dc ? 'boostDc' : 'boostAc'];
+      const steps = [...new Set([...PROC_LIMITS, ...(max == null ? [] : [max])])].sort((a, b) => a - b);  // Windows' own value (99%, say) stays a choice
+      return [...(max == null ? [] : [{ kind: 'row', label: T('Processor limit'), sub, choices: steps.map(v => ({ value: v, label: `${v}%` })), cur: max, set: v => powerDo({ action: 'proc', which: 'max', dc, value: v }) }]),
+        ...(boost == null ? [] : [{ kind: 'row', label: T('Processor boost'), value: onOff(boost > 0), sub, act: () => powerDo({ action: 'proc', which: 'boost', dc, value: !(boost > 0) }) }])];
+    })),
+    ...(p && (p.changed || p.maxAc < 100 || (p.battery && p.maxDc < 100)) ? [{ kind: 'row', label: T('Reset to Windows defaults'), sub: T('Limit 100%, boost as it was before'), act: () => powerDo({ action: 'procreset' }) }] : []),
+  ];
 }
 async function setLowBattery(level) {
   try { P.data = { ...P.data, ...(await api('/api/options', { lowBattery: level })) }; } catch (e) { toast(e.message); }
