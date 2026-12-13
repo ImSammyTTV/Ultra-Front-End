@@ -5369,7 +5369,7 @@ function setupItems(d, prof) {
     case 'setup-welcome': return [
       { kind: 'html', html: `<div class="sw-hero"><img class="sw-logo" src="assets/logo.png" alt=""><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p>${storeStrip(d)}</div>` },
       { kind: 'row', ic: icon('next'), label: T('Get started'), primary: true, act: () => setupGo(1) },
-      { kind: 'row', ic: icon('exit'), label: T('Skip setup'), sub: T('Go straight to your games with the recommended settings'), act: () => finishSetup(true) },
+      { kind: 'row', ic: icon('exit'), label: T('Skip setup'), sub: T('Use the recommended settings'), act: () => finishSetup(true) },
     ];
     // what reaches the internet and what changes on the PC, before any of it happens (SignPath's code signing terms ask for both)
     case 'setup-privacy': {
