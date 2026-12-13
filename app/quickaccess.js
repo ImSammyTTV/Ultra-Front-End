@@ -343,7 +343,7 @@ function sysRows() {
     { id: 'power', foot: true, run: () => SP.p < barMe() ? QA_HOST.profiles() : powerPick(powerChoices()[SP.p - barMe()]) },  // the bottom bar: the profile, and the power buttons on its right (left and right pick one)
   ];
 }
-// Over a game (the in-game menu): its own choices, in the order that menu always had them. Close game asks for A twice.
+// Over a game (the in-game menu): its own choices, in the order that menu always had them. Close game closes it at once.
 function gameRows() {
   const g = SP.game;
   if (!g) return [];
@@ -357,11 +357,7 @@ function gameRows() {
     leave('screenshot', 'image', T('Take screenshot')), ...(g.replay ? [leave('replay', 'record', T('Save the last {n} seconds', { n: g.replay }))] : []), leave('record', 'record', g.recording ? T('Stop recording') : T('Record video')),
     ...(g.pause ? [leave('pause', 'pause', T('Pause game'))] : []),
     leave('frontend', 'home', T('Go to Home menu')),
-    { id: 'game-close', ic: 'close', warn: true, label: SP.confirm === 'game-close' ? T('Select again to close') : T('Close game'), run: () => {
-      if (SP.confirm === 'game-close') return QA_HOST.leave('close');
-      SP.confirm = 'game-close'; renderSys();  // armed for 4 seconds, or until the highlight moves off it
-      clearTimeout(SP.confirmT); SP.confirmT = setTimeout(() => { SP.confirm = null; if (SP.open) renderSys(); }, 4000);
-    } }];
+    { id: 'game-close', ic: 'close', warn: true, label: T('Close game'), run: () => QA_HOST.leave('close') }];
 }
 // The time line: Do not disturb is the bell up by the time; Y (or a click) turns it on and off
 function sysClock() {

@@ -686,16 +686,8 @@ async function setQuick(g, on) {
   } catch (e) { toast(e.message, 5000); }
 }
 const canPause = g => RUN.has(g.id) && QUICK.has(g.id) && !PAUSED.has(g.id);
-// Close game ends the game without saving, so like Restart and Shut down it asks for a second A
-let closeAsk = null, closeAskT;
-function askClose(g) {
-  if (closeAsk === g.id) { closeAsk = null; return closeRunning(g); }
-  closeAsk = g.id; clearTimeout(closeAskT);
-  closeAskT = setTimeout(() => { closeAsk = null; if (D.open) renderActions(); if (Q.open) quickRelabel(); }, 4000);
-  if (D.open) renderActions();
-  if (Q.open) quickRelabel();
-  toast(T('Press {button} again to close it. Unsaved progress is lost.', { button: btn('a') }), 4000);
-}
+// Close game closes it with one press
+const askClose = g => closeRunning(g);
 async function closeRunning(g) {
   try { await api('/api/running/close', { id: g.id }); RUN.delete(g.id); showRunning(); toast(T('{title} closed', { title: g.title })); watchRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions(); }
   catch (e) { toast(e.message); }
@@ -1623,7 +1615,7 @@ function detailActions() {
   return [
     { label: RUN.has(g.id) ? T('Resume') : g.installed === false ? T('Install') : T('Play'), html: ICON_PLAY, primary: true, run: () => launchGame(g) },
     ...(canPause(g) ? [{ label: T('Pause'), html: icon('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? T('Press {button} again', { button: btn('a') }) : T('Close game'), html: icon('close'), run: () => askClose(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: T('Close game'), html: icon('close'), run: () => askClose(g) }] : []),
     ...(D.data?.trailers?.length ? [{ label: T('Watch trailer'), html: ICON_FILM, run: () => openViewer(0) }] : []),
     { label: '', html: ICON_MORE, more: true, run: () => { D.menu = true; D.mi = 0; renderActions(); } },
   ];  // no Back button: B (or Esc) goes back
@@ -3652,7 +3644,7 @@ function quickItems(g) {
   const svg = n => n === 'play' ? ICON_PLAY : icon(n);
   return [  // no Play: A on the cover (or the details page) starts a game, so Y then A never starts one by mistake
     ...(canPause(g) ? [{ label: T('Pause game'), ic: svg('bolt'), run: () => pauseGame(g) }] : []),
-    ...(RUN.has(g.id) ? [{ label: closeAsk === g.id ? T('Press {button} again to close', { button: btn('a') }) : T('Close game'), ic: svg('close'), warn: true, stay: closeAsk !== g.id, run: () => askClose(g) }] : []),
+    ...(RUN.has(g.id) ? [{ label: T('Close game'), ic: svg('close'), warn: true, run: () => askClose(g) }] : []),
     ...(D.open ? [] : [{ label: T('Game details'), ic: svg('info'), run: () => openFromPage(g) }]),
     ...gameItems(g),
   ];
