@@ -20,5 +20,7 @@ New here? Start with **[Installing](Installing.md)**, then **[Getting around](Ge
 | [Settings](Settings.md) | What each Settings page holds |
 | [Troubleshooting](Troubleshooting.md) | When something doesn't work |
 
+**Questions?** Ask in #help on [the Discord server](https://discord.gg/9aNNBU8Sbq).
+
 **Found a bug or have an idea?** [Open an issue](https://github.com/ImSammyTTV/Ultra-Front-End/issues/new). Say what you
 expected and what happened, and attach `errors.log` if there is one (see [Troubleshooting](Troubleshooting.md)).

@@ -13,6 +13,7 @@
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases"><img src="https://img.shields.io/github/downloads/ImSammyTTV/Ultra-Front-End/total?style=for-the-badge&color=f5b400&label=Downloads" alt="Downloads"></a>
   <img src="assets/badges/windows.svg" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="assets/badges/license.svg" alt="MIT license"></a>
+  <a href="https://discord.gg/9aNNBU8Sbq"><img src="https://img.shields.io/badge/Join_us_on-Discord-5865f2?style=for-the-badge&logo=discord&logoColor=white" alt="Join us on Discord"></a>
   <a href="https://ko-fi.com/imsammy"><img src="https://img.shields.io/badge/Buy_me_a-drink-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white" alt="Buy me a drink on Ko-fi"></a>
 </p>
 
@@ -25,6 +26,7 @@
   <a href="https://ultrafrontend.app"><b>Website</b></a> ·
   <a href="#install"><b>Install</b></a> ·
   <a href="wiki/Home.md"><b>Wiki</b></a> ·
+  <a href="https://discord.gg/9aNNBU8Sbq"><b>Discord</b></a> ·
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/issues/new"><b>Report a bug</b></a>
 </p>
 
@@ -98,7 +100,7 @@ console's BIOS files in its `BIOS` folder (its `README.txt` lists them). [More a
 
 ## Help
 
-Something not working? See [Troubleshooting](wiki/Troubleshooting.md), or [open an issue](https://github.com/ImSammyTTV/Ultra-Front-End/issues/new)
+Something not working? See [Troubleshooting](wiki/Troubleshooting.md), ask in #help on [Discord](https://discord.gg/9aNNBU8Sbq), or [open an issue](https://github.com/ImSammyTTV/Ultra-Front-End/issues/new)
 with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\App\data` if there is one.
 
 ---
