@@ -163,3 +163,9 @@ The setup guide shows this when you first open the app, with **Find artwork & in
 [MIT](LICENSE) © ImSammyTTV. Third-party software and artwork: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Game artwork and names in the screenshots belong to their owners. Ultra Front End isn't affiliated with the stores or
 services it works with.
+
+### Name and logo
+
+The MIT license covers the code, not the name or the logo. You're welcome to fork Ultra Front End and share your own
+version, but please give it a different name and don't use the Ultra Front End logo, so nobody mistakes it for this
+project or its releases. Saying your version is "based on Ultra Front End" is fine. See [TRADEMARKS.md](TRADEMARKS.md).
