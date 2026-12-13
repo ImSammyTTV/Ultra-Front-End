@@ -4656,14 +4656,14 @@ function recorderRows(d, setup) {
   const job = rec.job && rec.job.state !== 'ready' ? rec.job : null, what = T('Record gameplay with sound from the in-game menu');
   const install = () => job && job.state !== 'failed' ? toast(T('It’s on its way'), 2500)
     : work(api('/api/extras/install', { name: 'recorder' })).then(r => { if (r) { toast(T('Setting up video recording…'), 3000); watchQueue(); } });
-  if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: setup ? T('Video recording: {what}', { what }) : T('Video recording'),
+  if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: T('Video recording'),
     value: job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : setup ? '' : T('Set up'),
     sub: job?.state === 'failed' ? T('Couldn’t set it up: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job) : job ? T('Downloading FFmpeg (about 80 MB, once)…')
-      : setup ? T('Press {button} to tick it. Ultra Front End downloads FFmpeg (about 80 MB, once) to record with', { button: btn('a') }) : T('{what}. Downloads FFmpeg (about 80 MB, once)', { what }),
+      : setup ? T('Downloads FFmpeg (about 80 MB, once)') : T('{what}. Downloads FFmpeg (about 80 MB, once)', { what }),
     ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'rec-rm';
   return [
-    { kind: 'row', key: 'rec', ic: icon('album'), label: setup ? T('Video recording: {what}', { what }) : T('Video recording'), value: setup ? '✓' : T('Ready'),
+    { kind: 'row', key: 'rec', ic: icon('album'), label: T('Video recording'), value: setup ? '✓' : T('Ready'),
       sub: T('Record video and take screenshots from the in-game menu; they appear in the Album'), act: () => toast(T('Ready: use Record video in the in-game menu'), 3000) },
     // Instant replay: the last moments of a game kept while it runs; View + Y (or the in-game menu) saves them
     ...(setup ? [] : [{ kind: 'row', key: 'replay', ic: icon('record'), label: T('Instant replay'),
@@ -4686,7 +4686,7 @@ function extraRows(d, setup) {  // the performance overlay: the app's own, it on
   if (!pm?.available) return [];
   const modes = { off: T('Off'), compact: T('Compact'), bar: T('Bar'), detailed: T('Detailed') };
   return [
-    { kind: 'row', key: 'pm', ic: icon('bolt'), label: setup ? T('Performance overlay: {what}', { what: T('FPS, frame times, CPU and GPU in games') }) : T('Performance overlay'),
+    { kind: 'row', key: 'pm', ic: icon('bolt'), label: T('Performance overlay'),
       value: setup && pm.rights === 'ready' ? '✓' : PM_RIGHTS[pm.rights], sub: { ready: T('Ready to show in games'), signout: T('Windows gives you the permission at your next sign-in'),
         needed: T('The performance overlay needs Windows’ permission to read frame times') }[pm.rights], act: () => pm.rights === 'needed' ? allowPerf() : toast(PM_RIGHTS[pm.rights], 3000) },
     ...(setup || !pm.mode ? [] : [{ kind: 'row', key: 'pm-mode', label: T('Show in games'), value: modes[pm.mode] || pm.mode[0].toUpperCase() + pm.mode.slice(1),
@@ -5266,7 +5266,8 @@ const SETUP_TITLES = { 'setup-welcome': T('Ultra Front End'), 'setup-privacy': T
   'setup-games': T('Emulators & games'), 'setup-systems': T('Your systems'), 'setup-extras': T('Extras'), 'setup-startup': T('Starting up'), 'setup-done': T('All done') };
 // Start with Windows: the choices, in Settings and in the setup guide
 const STARTUP = [
-  { mode: 'background', label: T('Start in the background'), sub: T('Nothing opens, but the controller’s guide button (Xbox or Steam), holding View + Start, or the tray icon brings the frontend up straight away') },
+  { mode: 'background', label: T('Start in the background'), sub: T('Nothing opens, but the controller’s guide button (Xbox or Steam), holding View + Start, or the tray icon brings the frontend up straight away'),
+    setupSub: T('The guide button brings it up straight away') },
   { mode: 'open', label: T('Open the frontend'), sub: T('It opens full screen when you sign in, like a console') },
   { mode: 'off', label: T('Don’t start with Windows'), sub: T('Open it yourself when you want it') },
 ];
@@ -5355,24 +5356,33 @@ async function finishSetup(skipped) {
   if (skipped === true && API && mode !== 'off')
     toast(mode === 'open' ? T('Ultra Front End will open when you sign in to Windows. Change it in Settings › General.') : T('Ultra Front End will start in the background when you sign in to Windows. Change it in Settings › General.'), 6000);
 }
+// The setup guide's welcome: the stores and launchers, each ticked once it's connected or installed on this PC
+function storeStrip(d) {
+  const acc = d.accounts || {}, on = id => (d.launchers || []).some(l => l.id === id && l.installed);
+  const list = [['steam', 'Steam', acc.steam || on('steam')], ['epicgames', 'Epic Games', acc.epic || on('epic')], ['gogdotcom', 'GOG', acc.gog || on('gog')],
+    ['xbox', 'Xbox', on('xbox')], ['ea', 'EA app', on('ea')], ['ubisoft', 'Ubisoft Connect', on('ubisoft')], ['battledotnet', 'Battle.net', on('battlenet')], ['rockstargames', 'Rockstar', on('rockstar')]];
+  return `<div class="sw-stores">${list.map(([logo, name, done], i) => `<div class="sw-store${done ? ' done' : ''}" style="--i:${i}"><span class="ticon plogo" style="--logo:url(assets/platforms/${logo}.svg)"></span>${done ? '<b class="sw-tick">✓</b>' : ''}<small>${esc(name)}</small></div>`).join('')}</div>`;
+}
 function setupItems(d, prof) {
   const acc = d.accounts, next = { kind: 'row', ic: icon('next'), label: T('Next'), primary: true, act: () => setupGo(1) };
   switch (P.view) {
     case 'setup-welcome': return [
-      { kind: 'html', html: `<div class="sw-hero"><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p></div>` },
+      { kind: 'html', html: `<div class="sw-hero"><img class="sw-logo" src="assets/logo.png" alt=""><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p>${storeStrip(d)}</div>` },
       { kind: 'row', ic: icon('next'), label: T('Get started'), primary: true, act: () => setupGo(1) },
       { kind: 'row', ic: icon('exit'), label: T('Skip setup'), sub: T('Go straight to your games with the recommended settings'), act: () => finishSetup(true) },
     ];
     // what reaches the internet and what changes on the PC, before any of it happens (SignPath's code signing terms ask for both)
     case 'setup-privacy': {
       return [
-        { kind: 'note', label: T('No account, ads or tracking: your library stays on this device. Press {button} to turn a choice on or off. You can change them later in Settings.', { button: btn('a') }) },
+        { kind: 'note', label: T('No account, ads or tracking. Your library stays on this PC.') },
         { kind: 'row', label: T('Find artwork & info online'), value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
-          sub: T('Covers, logos, backgrounds and descriptions, looked up by your games’ names on Steam, libretro, Wikipedia and Wikidata') },
+          sub: T('Covers and descriptions from Steam, libretro, Wikipedia and Wikidata') },
         { kind: 'row', label: T('Keep games on screen'), value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
-          sub: T('Adds SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 to your Windows account’s settings, so SDL games stay on screen when the in-game menu opens. Turning it off removes it') },
-        { kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
-        { kind: 'note', label: T('Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.') },
+          sub: T('Sets SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 for your account, so games stay up behind the in-game menu') },
+        // everything else that reaches the internet, one press away rather than a wall of text
+        { kind: 'row', key: 'priv-more', ic: icon('globe'), label: T('What else uses the internet'), value: P.privMore ? '▴' : '▾', act: () => { P.privMore = !P.privMore; renderPanel(); } },
+        ...(P.privMore ? [{ kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
+          { kind: 'note', label: T('Updates come from GitHub and install when you’re not playing, emulators download from their own projects only when you choose to install them, and accounts you connect (Steam, Epic, GOG, SteamGridDB, RetroAchievements) are only contacted for your own library and artwork. Nothing optional is looked up until you finish this guide.') }] : []),
         next,
       ];
     }
@@ -5388,8 +5398,8 @@ function setupItems(d, prof) {
       ...zoneRows(prof.timezone, z => saveProfile({ timezone: z }).then(() => { P.data.profile = PROFILE; setupGo(1); })),
     ];
     case 'setup-accounts': return [
-      { kind: 'note', label: d.steamDetected ? T('Your installed Steam games are already here: connecting Steam adds the ones you haven’t installed. Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.')
-        : T('Connect the stores you use to see every game you own. Each needs a key or code from its website, easiest with a keyboard, so it’s fine to skip this and do it later in Settings › Accounts.') },
+      { kind: 'note', label: d.steamDetected ? T('Your installed Steam games are already here. Connect your stores to add the rest, now or later in Settings › Accounts.')
+        : T('Connect your stores to see every game you own, now or later in Settings › Accounts.') },
       acc.steam ? { kind: 'row', logo: 'steam', label: 'Steam', value: T('✓ Connected'), sub: acc.steam.local ? T('Steam on this PC · {account}', { account: acc.steam.label }) : T('{n} games', { n: acc.steam.count }), act: () => {} } : { kind: 'row', logo: 'steam', label: T('Connect Steam'), sub: T('Every game you own on Steam'), act: () => setView('steam') },
       acc.epic ? { kind: 'row', logo: 'epicgames', label: 'Epic Games', value: T('✓ Connected'), sub: T('{n} games', { n: acc.epic.count }), act: () => {} } : { kind: 'row', logo: 'epicgames', label: T('Connect Epic Games'), sub: T('Every game you own on Epic'), act: () => setView('epic') },
       { kind: 'note', label: T('Optional: more artwork. Your games already get covers without it.') },
@@ -5400,7 +5410,7 @@ function setupItems(d, prof) {
     case 'setup-games': {
       const withEmu = d.platforms.filter(p => p.emulator), pc = d.libraries.filter(l => l.type === 'pc' && !l.provider);
       return [
-        { kind: 'note', label: T('Emulated games: pick one ROMs folder and the frontend makes a subfolder for every console. Drop your ROMs and ISOs into the right one.') },
+        { kind: 'note', label: T('Pick a ROMs folder. A folder for each console goes inside it.') },
         ...(d.romRoot ? [{ kind: 'row', label: T('ROMs folder'), sub: d.romRoot, value: T('✓ Change'), act: chooseRomRoot }]
           : [{ kind: 'row', label: T('Use C:\\Ultra-Front-End\\ROMs (recommended)'),
             sub: T('A folder for each system you play goes inside'), value: T('Use'), act: () => chooseRomRoot(true) },
@@ -5426,7 +5436,7 @@ function setupItems(d, prof) {
         sub: todo.length ? Tn(todo.length, 'Installs the emulators for {n} ticked system', 'Installs the emulators for {n} ticked systems') : P.pick.size ? Tn(P.pick.size, '{n} system ticked', '{n} systems ticked') : '',
         act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast(T('Installing… Windows may ask once for permission. You can carry on'), 5000); watchQueue(); } setupGo(1); } } };
       return [
-        { kind: 'note', label: T('Which systems do you play? Press {button} to tick or untick one. Each gets its own folder in your ROMs folder, and its emulator is installed for you.', { button: btn('a') }) },
+        { kind: 'note', label: T('Which systems do you play? Tick them with {button} and their emulators install for you.', { button: btn('a') }) },
         ...queueLine(d.queue),
         ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: Tn(todo.length, 'Install emulators for {n} system', 'Install emulators for {n} systems'),
           sub: T('One at a time, from each emulator’s own project. You can carry on while they install'),
@@ -5444,15 +5454,15 @@ function setupItems(d, prof) {
       const rec = d.extras?.recorder;
       const chosen = rec?.installed || rec?.job && rec.job.state !== 'failed';
       return [
-        { kind: 'note', label: T('Optional extras. Press {button} to tick one and it installs. You can add or remove them later in Settings › General.', { button: btn('a') }) },
+        { kind: 'note', label: T('Optional. Tick one with {button} to install it.', { button: btn('a') }) },
         ...recorderRows(d, true),
         ...extraRows(d, true),
         { ...next, key: 'extras-next', label: chosen ? T('Next') : T('Skip'), sub: chosen ? '' : T('Nothing extra for now') },
       ];
     }
     case 'setup-startup': return [
-      { kind: 'note', label: T('Should Ultra Front End start when you sign in to Windows? You can change this later in Settings › General, or from its tray icon.') },
-      ...STARTUP.map(s => ({ kind: 'row', label: s.mode === 'background' ? T('{label} (recommended)', { label: s.label }) : s.label, sub: s.sub,
+      { kind: 'note', label: T('Should Ultra Front End start when you sign in to Windows?') },
+      ...STARTUP.map(s => ({ kind: 'row', label: s.mode === 'background' ? T('{label} (recommended)', { label: s.label }) : s.label, sub: s.setupSub || s.sub,
         value: startupMode(d) === s.mode ? '✓' : '', act: () => setStartup(s.mode) })),
       ...autologonRows(d, true),
       next,
@@ -5657,7 +5667,8 @@ function renderPanel() {
     const logo = it.logo || it.img;  // logos are drawn white through a mask; a name with an extension is used as-is
     const lead = logo ? `<span class="ticon plogo ${logo.split('.')[0]}" style="--logo:url(assets/platforms/${logo.includes('.') ? logo : logo + '.svg'})"></span>`
       : it.ic ? `<span class="pic">${it.ic}</span>` : (it.kind === 'row' || it.kind === 'info') && !it.thumb ? `<span class="pic">${icon(rowIcon(it.label))}</span>` : '';
-    return `<div class="prow${on}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
+    const tickd = logo && /✓/.test(it.value || '');  // connected or installed: a tick on its logo too (the setup guide shows it)
+    return `<div class="prow${on}${tickd ? ' tickd' : ''}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
   };
   const plain = padText(draw(-1));
   if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
