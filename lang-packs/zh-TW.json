@@ -1422,7 +1422,6 @@
  "L": "左",
  "R": "右",
  "Case": "充電盒",
- "Network and display": "網路與顯示",
  "Network": "網路",
  "{n}% signal": "訊號 {n}%",
  "Not connected · {button} shows networks": "未連線 · {button} 顯示網路",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "請先在 Spotify 中播放一首歌曲",
  "Connect Spotify in Settings › Accounts first": "請先在設定 › 帳號中連接 Spotify",
  "Spotify can’t like this one": "Spotify 無法為這首歌按讚",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒絕了請求。只有建立該應用程式的帳戶擁有 Spotify Premium 時，開發者應用程式才能使用。"
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒絕了請求。只有建立該應用程式的帳戶擁有 Spotify Premium 時，開發者應用程式才能使用。",
+ "Display": "顯示"
 }

@@ -40,7 +40,18 @@ body.sys-open .sp-box { transform: none; }
 .sp-list { flex: 1; min-height: 0; overflow: hidden; gap: .4vh; }
 #syspanel .sp-box { padding-top: 5vh; }
 #syspanel .sp-box { padding-bottom: 6.4vh; }  /* the button hints sit in the corner below the last row */
-#syspanel .sp-box:has(.sp-foot .sp-music) { padding-bottom: 2.8vh; }  /* the song at the bottom: it sits close to the edge, no empty strip under it */
+#syspanel .sp-box:has(.sp-foot .sp-bar) { padding-bottom: 2.4vh; }  /* the profile bar at the bottom: close to the edge, no empty strip under it */
+/* the bottom bar: the profile on the left, the power buttons as icons on the right */
+#syspanel .sp-row.sp-bar { justify-content: space-between; gap: 1.6vh; margin-top: 1vh; padding: 1.2vh 1.2vh 0; min-height: 0; border-radius: 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+.sp-bar .sp-me { display: flex; align-items: center; gap: 1.2vh; flex: 0 1 auto; min-width: 0; font-size: 2.2vh; padding: .3vh 1.6vh .3vh .3vh; border-radius: 2.6vh; }
+.sp-row.sel .sp-me.on { background: #fff; color: var(--menu-ink); }  /* picked: A opens the profiles */
+.sp-bar .sp-me-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-bar.asking .sp-me-name { color: #ff8a80; }  /* Restart or Shut down waiting for a second press */
+.sp-bar .sp-av { width: 4.2vh; height: 4.2vh; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: rgba(255, 255, 255, .14); font-size: 2vh; font-weight: 600; }
+.sp-bar .sp-av img { width: 100%; height: 100%; object-fit: cover; }
+.sp-bar .sp-pws { display: flex; gap: .4vh; flex: none; }
+.sp-bar .sp-pw { flex: none; width: 5.4vh; height: 4.6vh; padding: 0; border-radius: 2.3vh; justify-content: center; }
+.sp-bar .sp-pw svg { width: 2.6vh; height: 2.6vh; }
 #syspanel .sp-time { margin-bottom: 2vh; display: flex; align-items: center; }
 .sp-dnd { margin-right: 1.4vh; display: flex; align-items: center; gap: .8vh; cursor: pointer; opacity: .55; }
 .sp-dnd svg { width: 2.6vh; height: 2.6vh; }

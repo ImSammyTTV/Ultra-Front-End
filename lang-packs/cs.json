@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Pouzdro",
- "Network and display": "Síť a displej",
  "Network": "Síť",
  "{n}% signal": "Signál {n}%",
  "Not connected · {button} shows networks": "Nepřipojeno · {button} ukáže sítě",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Nejdřív ve Spotify přehraj skladbu",
  "Connect Spotify in Settings › Accounts first": "Nejdřív připoj Spotify v Nastavení › Účty",
  "Spotify can’t like this one": "Spotify tuto skladbu nemůže označit",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify to odmítl. Vývojářské aplikace fungují, jen když má účet, který aplikaci vytvořil, Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify to odmítl. Vývojářské aplikace fungují, jen když má účet, který aplikaci vytvořil, Spotify Premium.",
+ "Display": "Displej"
 }

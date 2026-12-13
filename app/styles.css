@@ -1725,6 +1725,7 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 body.ptr.touch:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
 /* the name opens the profiles, the clock Quick Access; Up from the row highlights the name like a selected button */
 .user, .status { cursor: pointer; }
+header .user { display: none; }  /* the profile is on Quick Access's bottom bar, where A on it changes profile */
 .user .avatar, .user .uname { transition: transform .18s ease-out, box-shadow .25s, color .25s; }
 body.zone--1 .user .avatar { transform: scale(1.1); box-shadow: 0 0 0 .35vh var(--accent), 0 0 3vh var(--accent-glow); }
 body.zone--1 .user .uname { color: #fff; text-shadow: 0 0 1.5vh var(--accent-glow); }

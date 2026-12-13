@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Θήκη",
- "Network and display": "Δίκτυο και οθόνη",
  "Network": "Δίκτυο",
  "{n}% signal": "Σήμα {n}%",
  "Not connected · {button} shows networks": "Μη συνδεδεμένο · το {button} δείχνει δίκτυα",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Παίξε πρώτα ένα τραγούδι στο Spotify",
  "Connect Spotify in Settings › Accounts first": "Σύνδεσε πρώτα το Spotify στις Ρυθμίσεις › Λογαριασμοί",
  "Spotify can’t like this one": "Το Spotify δεν μπορεί να κάνει «μου αρέσει» σε αυτό",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Το Spotify το απέρριψε. Οι εφαρμογές προγραμματιστών λειτουργούν μόνο όταν ο λογαριασμός που δημιούργησε την εφαρμογή έχει Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Το Spotify το απέρριψε. Οι εφαρμογές προγραμματιστών λειτουργούν μόνο όταν ο λογαριασμός που δημιούργησε την εφαρμογή έχει Spotify Premium.",
+ "Display": "Οθόνη"
 }

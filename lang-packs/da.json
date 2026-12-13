@@ -1422,7 +1422,6 @@
  "L": "V",
  "R": "H",
  "Case": "Etui",
- "Network and display": "Netværk og skærm",
  "Network": "Netværk",
  "{n}% signal": "{n}% signal",
  "Not connected · {button} shows networks": "Ikke forbundet · {button} viser netværk",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Afspil først en sang i Spotify",
  "Connect Spotify in Settings › Accounts first": "Forbind først Spotify i Indstillinger › Konti",
  "Spotify can’t like this one": "Spotify kan ikke like denne",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify afviste det. Udviklerapps virker kun, når kontoen, der oprettede appen, har Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify afviste det. Udviklerapps virker kun, når kontoen, der oprettede appen, har Spotify Premium.",
+ "Display": "Skærm"
 }

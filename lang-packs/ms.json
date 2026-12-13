@@ -1422,7 +1422,6 @@
  "L": "K",
  "R": "Ka",
  "Case": "Bekas",
- "Network and display": "Rangkaian dan paparan",
  "Network": "Rangkaian",
  "{n}% signal": "Isyarat {n}%",
  "Not connected · {button} shows networks": "Tidak disambungkan · {button} menunjukkan rangkaian",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Mainkan lagu dalam Spotify dahulu",
  "Connect Spotify in Settings › Accounts first": "Sambung Spotify dalam Tetapan › Akaun dahulu",
  "Spotify can’t like this one": "Spotify tidak dapat menyukai lagu ini",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify menolaknya. Apl pembangun hanya berfungsi jika akaun yang mencipta apl itu mempunyai Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify menolaknya. Apl pembangun hanya berfungsi jika akaun yang mencipta apl itu mempunyai Spotify Premium.",
+ "Display": "Paparan"
 }

@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "เคส",
- "Network and display": "เครือข่ายและจอแสดงผล",
  "Network": "เครือข่าย",
  "{n}% signal": "สัญญาณ {n}%",
  "Not connected · {button} shows networks": "ไม่ได้เชื่อมต่อ · {button} แสดงเครือข่าย",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "เล่นเพลงใน Spotify ก่อน",
  "Connect Spotify in Settings › Accounts first": "เชื่อมต่อ Spotify ที่ การตั้งค่า › บัญชี ก่อน",
  "Spotify can’t like this one": "Spotify กดถูกใจเพลงนี้ไม่ได้",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ปฏิเสธ แอปสำหรับนักพัฒนาจะใช้ได้เฉพาะเมื่อบัญชีที่สร้างแอปมี Spotify Premium"
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ปฏิเสธ แอปสำหรับนักพัฒนาจะใช้ได้เฉพาะเมื่อบัญชีที่สร้างแอปมี Spotify Premium",
+ "Display": "จอแสดงผล"
 }

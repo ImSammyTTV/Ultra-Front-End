@@ -1231,7 +1231,7 @@ function move(dx, dy) {
   if (S.busy) return;
   if (SH.on && shelfMove(dx, dy)) return;  // Shelves: along a shelf and between shelves (leaving the first or last one goes on below)
   if (dy) {
-    const z = clamp(S.zone + dy, API ? -1 : 0, 2);  // -1: the profile corner above the row, 0 the row, 1 the buttons, 2 the tabs
+    const z = clamp(S.zone + dy, 0, 2);  // 0 the row, 1 the buttons, 2 the tabs (the profile is on Quick Access's bottom bar)
     if (z === S.zone) return;
     S.zone = z; tick(420, .06); update(); return;
   }
@@ -3895,6 +3895,8 @@ function closePages() {
 // ---------- Quick Access (quickaccess.js, shared with the in-game menu): what it does in the app ----------
 Object.assign(QA_HOST, {
   helper: API, quit: quitFrontend, message: messageFriend,
+  me: () => ({ html: avatarHTML(), name: PROFILE.name || T('Player') }),  // the profile, on Quick Access's bottom bar
+  profiles: () => { closeSys(); openProfiles(); },  // A on it: the profiles card, to change to another
   games: () => { const now = LIB.find(g => RUN.has(g.id)); return now ? [{ ic: 'pad', label: now.title, sub: T('Running · A resumes'), run: () => { closeSys(); resumeGame(now); } }] : []; },
   // the app's own sounds: their level, and A turns them off and on (changing the level while they're off switches them on)
   ui: { on: () => S.sound, level: () => S.uiVolume ?? 60, toggle: () => { S.sound = !S.sound; save(); }, set: v => { S.uiVolume = v; S.sound = true; save(); } },

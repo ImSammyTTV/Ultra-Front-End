@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Custodia",
- "Network and display": "Rete e schermo",
  "Network": "Rete",
  "{n}% signal": "Segnale {n}%",
  "Not connected · {button} shows networks": "Non connesso · {button} mostra le reti",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Riproduci prima un brano su Spotify",
  "Connect Spotify in Settings › Accounts first": "Collega prima Spotify in Impostazioni › Account",
  "Spotify can’t like this one": "Spotify non può mettere mi piace a questo brano",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ha rifiutato. Le app per sviluppatori funzionano solo se l’account che ha creato l’app ha Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ha rifiutato. Le app per sviluppatori funzionano solo se l’account che ha creato l’app ha Spotify Premium.",
+ "Display": "Schermo"
 }

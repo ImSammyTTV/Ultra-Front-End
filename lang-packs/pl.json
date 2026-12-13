@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Etui",
- "Network and display": "Sieć i ekran",
  "Network": "Sieć",
  "{n}% signal": "Sygnał: {n}%",
  "Not connected · {button} shows networks": "Niepołączono · {button} pokazuje sieci",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Najpierw odtwórz utwór w Spotify",
  "Connect Spotify in Settings › Accounts first": "Najpierw połącz Spotify w Ustawienia › Konta",
  "Spotify can’t like this one": "Spotify nie może polubić tego utworu",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify odmówił. Aplikacje deweloperskie działają tylko wtedy, gdy konto, które utworzyło aplikację, ma Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify odmówił. Aplikacje deweloperskie działają tylko wtedy, gdy konto, które utworzyło aplikację, ma Spotify Premium.",
+ "Display": "Ekran"
 }

@@ -1422,7 +1422,6 @@
  "L": "左",
  "R": "右",
  "Case": "充电盒",
- "Network and display": "网络和显示",
  "Network": "网络",
  "{n}% signal": "信号 {n}%",
  "Not connected · {button} shows networks": "未连接 · 按 {button} 显示网络",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "请先在 Spotify 中播放一首歌曲",
  "Connect Spotify in Settings › Accounts first": "请先在设置 › 账号中连接 Spotify",
  "Spotify can’t like this one": "Spotify 无法点赞这首歌",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒绝了请求。只有创建该应用的帐户拥有 Spotify Premium 时，开发者应用才能使用。"
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒绝了请求。只有创建该应用的帐户拥有 Spotify Premium 时，开发者应用才能使用。",
+ "Display": "显示"
 }

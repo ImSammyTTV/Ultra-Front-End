@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "ケース",
- "Network and display": "ネットワークとディスプレイ",
  "Network": "ネットワーク",
  "{n}% signal": "電波強度{n}%",
  "Not connected · {button} shows networks": "未接続 · {button}でネットワークを表示",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "先にSpotifyで曲を再生してください",
  "Connect Spotify in Settings › Accounts first": "先に設定 › アカウントでSpotifyに接続してください",
  "Spotify can’t like this one": "Spotifyではこの曲に「いいね」できません",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify に拒否されました。開発者アプリは、アプリを作成したアカウントが Spotify Premium の場合のみ使えます。"
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify に拒否されました。開発者アプリは、アプリを作成したアカウントが Spotify Premium の場合のみ使えます。",
+ "Display": "ディスプレイ"
 }

@@ -1422,7 +1422,6 @@
  "L": "V",
  "R": "O",
  "Case": "Kotelo",
- "Network and display": "Verkko ja näyttö",
  "Network": "Verkko",
  "{n}% signal": "Signaali {n} %",
  "Not connected · {button} shows networks": "Ei yhteyttä · {button} näyttää verkot",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Soita ensin kappale Spotifyssa",
  "Connect Spotify in Settings › Accounts first": "Yhdistä ensin Spotify kohdassa Asetukset › Tilit",
  "Spotify can’t like this one": "Spotify ei voi tykätä tästä",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify hylkäsi tämän. Kehittäjäsovellukset toimivat vain, jos sovelluksen tehneellä tilillä on Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify hylkäsi tämän. Kehittäjäsovellukset toimivat vain, jos sovelluksen tehneellä tilillä on Spotify Premium.",
+ "Display": "Näyttö"
 }

@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Case",
- "Network and display": "Netwerk en beeldscherm",
  "Network": "Netwerk",
  "{n}% signal": "{n}% signaal",
  "Not connected · {button} shows networks": "Niet verbonden · {button} toont netwerken",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Speel eerst een nummer af in Spotify",
  "Connect Spotify in Settings › Accounts first": "Verbind eerst Spotify in Instellingen › Accounts",
  "Spotify can’t like this one": "Spotify kan dit nummer niet leuk vinden",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify weigerde dit. Ontwikkelaarsapps werken alleen als het account dat de app heeft gemaakt Spotify Premium heeft."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify weigerde dit. Ontwikkelaarsapps werken alleen als het account dat de app heeft gemaakt Spotify Premium heeft.",
+ "Display": "Beeldscherm"
 }

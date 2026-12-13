@@ -1422,7 +1422,6 @@
  "L": "B",
  "R": "J",
  "Case": "Tok",
- "Network and display": "Hálózat és kijelző",
  "Network": "Hálózat",
  "{n}% signal": "{n}% jel",
  "Not connected · {button} shows networks": "Nincs csatlakozva · {button}: hálózatok mutatása",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Előbb játssz le egy számot a Spotifyban",
  "Connect Spotify in Settings › Accounts first": "Előbb csatlakoztasd a Spotifyt a Beállítások › Fiókok alatt",
  "Spotify can’t like this one": "A Spotify nem tudja kedvelni ezt a számot",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "A Spotify ezt elutasította. A fejlesztői alkalmazások csak akkor működnek, ha az alkalmazást létrehozó fióknak van Spotify Premium előfizetése."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "A Spotify ezt elutasította. A fejlesztői alkalmazások csak akkor működnek, ha az alkalmazást létrehozó fióknak van Spotify Premium előfizetése.",
+ "Display": "Kijelző"
 }

@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Estojo",
- "Network and display": "Rede e ecrã",
  "Network": "Rede",
  "{n}% signal": "Sinal de {n}%",
  "Not connected · {button} shows networks": "Sem ligação · {button} mostra as redes",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Reproduz primeiro uma música no Spotify",
  "Connect Spotify in Settings › Accounts first": "Liga primeiro o Spotify em Definições › Contas",
  "Spotify can’t like this one": "O Spotify não pode gostar desta música",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "O Spotify recusou. As apps de programador só funcionam se a conta que criou a app tiver Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "O Spotify recusou. As apps de programador só funcionam se a conta que criou a app tiver Spotify Premium.",
+ "Display": "Ecrã"
 }

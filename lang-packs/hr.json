@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Kutija",
- "Network and display": "Mreža i zaslon",
  "Network": "Mreža",
  "{n}% signal": "Signal {n}%",
  "Not connected · {button} shows networks": "Nije povezano · {button} prikazuje mreže",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Prvo pokreni pjesmu u Spotifyju",
  "Connect Spotify in Settings › Accounts first": "Prvo poveži Spotify u Postavke › Računi",
  "Spotify can’t like this one": "Spotify ne može označiti ovu pjesmu",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify je to odbio. Njegove aplikacije za razvojne programere rade samo ako račun koji je izradio aplikaciju ima Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify je to odbio. Njegove aplikacije za razvojne programere rade samo ako račun koji je izradio aplikaciju ima Spotify Premium.",
+ "Display": "Zaslon"
 }

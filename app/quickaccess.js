@@ -195,6 +195,9 @@ setInterval(() => {
     setTimeout(() => api('/api/nowplaying').then(s => { if (SP.open) { SP.song = s?.title ? s : null; renderSys(); } }).catch(() => {}), 1500);
   }
 }, 1000);
+// the bottom bar's stops: the profile first (where the app can change profile), then the power buttons
+const barMe = () => QA_HOST.profiles ? 1 : 0;
+const barSize = () => barMe() + powerChoices().length;
 async function sysMedia() {
   if (SP.m === 3) return SP.song?.spotify && songLike();
   const action = ['media-prev', 'media-play', 'media-next'][SP.m];
@@ -242,7 +245,7 @@ function sysRows() {
   // grouped like a console's quick menu: a heading over each set, skipped when moving
   // each kind of setting folds under one row (A opens or closes it); all start closed
   SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'battery', Controller: 'pad', Network: 'webglobe', 'Network and display': 'webglobe', More: 'settings', Power: 'power' };
+  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'battery', Controller: 'pad', Network: 'webglobe', Display: 'monitor', 'Network and display': 'webglobe', More: 'settings', Power: 'power' };
   const group = (head, rows, more) => !rows.length ? [] : head === 'Games' ? rows : [
     { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: Tv(head), value: SP.cats[head] ? '▴' : '▾', ...more,
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
@@ -291,10 +294,13 @@ function sysRows() {
       ...(QA_HOST.page && QA_HOST.helper ? [{ ic: 'target', label: T('Controller tester'), sub: T('See every button and stick respond'), run: () => { closeSys(); QA_HOST.page('tester'); } }] : []),
       ...(QA_HOST.page ? [{ ic: 'sliders', label: T('Controller settings'), sub: T('The quick-menu button and more'), run: () => { closeSys(); QA_HOST.page('pad'); } }] : []),
     ]),
-    ...group(SP.qa?.brightness != null || SP.qa?.display || SP.qa?.hdr?.supported || SP.qa?.perf ? N('Network and display') : N('Network'), [
+    ...group(N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
       sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
       run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
+    ]),
+    // the screen: brightness, its mode, HDR and the performance overlay
+    ...group(N('Display'), [
     ...(SP.qa?.brightness != null ? [{ id: 'bright', ic: 'sun', label: T('Brightness'), value: `${SP.qa.brightness}%`, sub: T('Left and right change it'), run: () => {} }] : []),
     ...displayRows(),
     // Windows' HDR switch for the screen the app is on, when that screen reports HDR
@@ -318,8 +324,8 @@ function sysRows() {
     ...(QA_HOST.message ? [{ ic: 'friends', id: 'fold-friends', label: T('Friends'), sub: SP.friends || '', value: chev('friends'), run: () => sysView('friends') }  /* always inside Quick Access, never the full page */, ...fold('friends')] : []),
     ...(QA_HOST.page ? [{ ic: 'settings', label: T('Settings'), run: () => { closeSys(); QA_HOST.page('settings'); } }] : []),
     // the power choices, like the in-game menu; Restart and Shut down ask for A twice
-    { id: 'power', foot: true, run: () => powerPick(powerChoices()[SP.p]) },  // the power buttons, icons with their names, left and right pick one
-    ...(SP.song ? [{ id: 'music', foot: true, run: sysMedia }] : []),  // the song that's playing, always last, pinned to the bottom
+    ...(SP.song ? [{ id: 'music', foot: true, run: sysMedia }] : []),  // the song that's playing, pinned to the bottom
+    { id: 'power', foot: true, run: () => SP.p < barMe() ? QA_HOST.profiles() : powerPick(powerChoices()[SP.p - barMe()]) },  // the bottom bar: the profile, and the power buttons on its right (left and right pick one)
   ];
 }
 // Over a game (the in-game menu): its own choices, in the order that menu always had them. Close game asks for A twice.
@@ -354,7 +360,7 @@ function renderSys() {
   SP.i = clamp(SP.i, 0, SP.rows.length - 1);
   while (SP.rows[SP.i]?.head && SP.i < SP.rows.length - 1) SP.i++;
   sysClock();
-  SP.p = clamp(SP.p || 0, 0, powerChoices().length - 1);
+  SP.p = clamp(SP.p || 0, 0, barSize() - 1);
   if (SP.m > 2 && !SP.song?.spotify) SP.m = 2;  // the + is only there for a song playing in Spotify
   const html = SP.rows.map((r, i) => r.head ? `<div class="sp-head">${esc(r.head)}</div>` : r.mix
     ? (() => { const ui = r.mix === 'ui', v = ui ? QA_HOST.ui.level() : SP.qa.mixer[r.mix], on = !ui || QA_HOST.ui.on();
@@ -365,7 +371,11 @@ function renderSys() {
     ? `<div class="sp-row sp-music${SP.song.art ? ' has-art' : ''}" data-i="${i}">${SP.song.art ? `<div class="sp-blur" style="background-image:url('${esc(SP.song.art)}')"></div>` : ''}${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2], ...(SP.song.spotify ? [MEDIA_ICONS[3][SP.song.liked ? 1 : 0]] : [])].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div>${songTime()}</div>`
     : r.id === 'power'
-    ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
+    ? (() => { const me = QA_HOST.me?.(), pc = powerChoices(), off = barMe(), p = pc[SP.p - off], warn = SP.confirm === p?.id;
+        // the profile on the left (A on it changes profile); while a power button is picked the words name it (they're icons only)
+        const words = warn ? T('Press {button} again', { button: btn('a') }) : SP.i === i && p ? p.label : me?.name || '';
+        return `<div class="sp-row sp-power sp-bar${warn ? ' asking' : ''}" data-i="${i}"><div class="sp-me${off && SP.p === 0 ? ' on' : ''}" data-j="0">${me ? `<span class="sp-av">${me.html}</span>` : ''}<span class="sp-me-name">${esc(words)}</span></div>`
+          + `<div class="sp-pws">${pc.map((x, j) => `<div class="sp-pw${j + off === SP.p ? ' on' : ''}${SP.confirm === x.id ? ' warn' : ''}" data-j="${j + off}" title="${esc(x.label)}">${icon(x.ic)}</div>`).join('')}</div></div>`; })()
     : `<div class="sp-row${r.warn ? ' warn' : ''}${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
   // the power choices and the song stay put at the bottom; the rest scrolls above them
   $('#syspanel .sp-list').innerHTML = (typeof padText === 'function' ? padText : x => x)(html.filter((h, i) => !SP.rows[i].foot).join(''));
@@ -465,7 +475,7 @@ function sysSide(dir) {
   if (row === 'lowbatt') { const s = LOW_BATTERY_STEPS, to = s[clamp(s.indexOf(SP.qa.lowBattery) + dir, 0, s.length - 1)]; return to === SP.qa.lowBattery ? undefined : qaDo({ action: 'lowbattery', value: to }); }
   if (row === 'music') { const n = clamp(SP.m + dir, 0, SP.song?.spotify ? 3 : 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
-  const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
+  const n = clamp(SP.p + dir, 0, barSize() - 1);
   if (n !== SP.p) { SP.p = n; SP.confirm = null; tick(700, .03); renderSys(); }
 }
 // Sound output, Bluetooth, Wi-Fi and Friends fold open under their row, like Volume, instead of a page of their own
@@ -609,7 +619,7 @@ document.getElementById('syspanel').addEventListener('wheel', e => {
 }, { passive: false });  // the mouse wheel moves like up and down
 document.getElementById('syspanel').addEventListener('click', e => {
   const r = e.target.closest('.sp-row');
-  const pw = e.target.closest('.sp-pw'), bar = e.target.closest('.sp-vol:not(.sp-mix)') && !e.target.closest('svg') && $('#syspanel .sp-vol:not(.sp-mix) .hub-bar')?.getBoundingClientRect();  // (the mixer's rows do their own thing on A)
+  const pw = e.target.closest('.sp-pw, .sp-bar .sp-me'), bar = e.target.closest('.sp-vol:not(.sp-mix)') && !e.target.closest('svg') && $('#syspanel .sp-vol:not(.sp-mix) .hub-bar')?.getBoundingClientRect();  // (the mixer's rows do their own thing on A)
   if (pw) SP.p = +pw.dataset.j;
   const mb = e.target.closest('.sp-mb');
   if (mb) SP.m = +mb.dataset.j;

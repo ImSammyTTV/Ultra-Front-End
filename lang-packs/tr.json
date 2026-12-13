@@ -1422,7 +1422,6 @@
  "L": "L",
  "R": "R",
  "Case": "Kutu",
- "Network and display": "Ağ ve ekran",
  "Network": "Ağ",
  "{n}% signal": "%{n} sinyal",
  "Not connected · {button} shows networks": "Bağlı değil · {button} ağları gösterir",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Önce Spotify’da bir şarkı çal",
  "Connect Spotify in Settings › Accounts first": "Önce Ayarlar › Hesaplar’da Spotify’ı bağla",
  "Spotify can’t like this one": "Spotify bu şarkıyı beğenemiyor",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify bunu reddetti. Geliştirici uygulamaları yalnızca uygulamayı oluşturan hesapta Spotify Premium varsa çalışır."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify bunu reddetti. Geliştirici uygulamaları yalnızca uygulamayı oluşturan hesapta Spotify Premium varsa çalışır.",
+ "Display": "Ekran"
 }

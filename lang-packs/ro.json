@@ -1422,7 +1422,6 @@
  "L": "S",
  "R": "D",
  "Case": "Carcasă",
- "Network and display": "Rețea și afișaj",
  "Network": "Rețea",
  "{n}% signal": "Semnal {n}%",
  "Not connected · {button} shows networks": "Neconectat · {button} arată rețelele",
@@ -2341,5 +2340,6 @@
  "Play a song in Spotify first": "Redă mai întâi o melodie în Spotify",
  "Connect Spotify in Settings › Accounts first": "Conectează mai întâi Spotify în Setări › Conturi",
  "Spotify can’t like this one": "Spotify nu poate aprecia această melodie",
- "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify a refuzat. Aplicațiile pentru dezvoltatori funcționează doar dacă contul care a creat aplicația are Spotify Premium."
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify a refuzat. Aplicațiile pentru dezvoltatori funcționează doar dacă contul care a creat aplicația are Spotify Premium.",
+ "Display": "Ecran"
 }
