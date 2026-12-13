@@ -116,6 +116,8 @@ There is no account, analytics or tracking, and your library stays on your PC.
 - **Artwork and details.** The frontend looks up your games' names on Steam, libretro, Wikipedia, Wikidata and
   Metacritic. Only the name is sent: to Steam's store search, for instance, which also finds the cover of a game from
   another shop that has none. Turn off **Find artwork & info online** in Settings to skip the artwork and description lookups.
+- **Spotify.** Only if you connect it, with a Spotify app of your own: it asks Spotify whether the song playing is in
+  your Liked Songs, and saves it there when you select +.
 - **Trailers.** It plays trailers from YouTube, and fetches a trailer once to cut screenshots when a game has none.
 - **Emulators.** It downloads emulators and RetroArch cores from their official sources (winget, libretro, Dolphin,
   GitHub), only when you install one.

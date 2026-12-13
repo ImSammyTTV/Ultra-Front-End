@@ -16,7 +16,7 @@ New here? Start with **[Installing](Installing.md)**, then **[Getting around](Ge
 | [Artwork and game info](Artwork-and-game-info.md) | Covers, backgrounds, logos, descriptions, trailers and SteamGridDB |
 | [Album](Album.md) | Screenshots and recordings, trimming and exporting them |
 | [Updates](Updates.md) | How updates install |
-| [Add-ons](Add-ons.md) | Weather, theme music and more, and writing your own |
+| [Add-ons](Add-ons.md) | The add-on store (Weather, Theme music, Bambu Lab and more), and writing your own |
 | [Settings](Settings.md) | What each Settings page holds |
 | [Troubleshooting](Troubleshooting.md) | When something doesn't work |
 
