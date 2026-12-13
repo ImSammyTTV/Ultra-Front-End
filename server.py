@@ -295,7 +295,7 @@ PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 
 SELF_FILE = sys.executable
 BUILD = "%d-%d" % (int(os.path.getmtime(SELF_FILE)), os.path.getsize(SELF_FILE)) if getattr(sys, "frozen", False) else "source"
 QUIT = [lambda: os._exit(0)]  # how this helper leaves when a newer build takes over; Game Frontend.exe takes its tray icon down too
-VERSION = "1.3.2"  # the release this is; tools/release.py publishes it as tag v<VERSION>
+VERSION = "1.3.3"  # the release this is; tools/release.py publishes it as tag v<VERSION>
 UPDATE_REPO = "ImSammyTTV/Ultra-Front-End"  # whose GitHub releases a copy of the exe keeps itself current from
 # A development build: .github/workflows/dev-build.yml sets this to its number. Such a copy opens only with an access key
 # (devkey.py), which supporters and testers get from the Discord bot's /devkey; a release leaves it empty. Any copy takes a
