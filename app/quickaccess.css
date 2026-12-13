@@ -62,7 +62,8 @@ body.sys-open .sp-box { transform: none; }
 #syspanel .sp-list .sp-music + .sp-power { margin-top: 1.4vh; }
 .sp-music .sp-text { flex: 1; min-width: 0; }
 .sp-music .sp-text > div, .sp-music .sp-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#syspanel .sp-music .sp-text > .sp-track { display: flex; align-items: center; gap: .9vh; margin-top: .55vh; }  /* the track line and the time left */
+#syspanel .sp-row.sp-music { flex-wrap: wrap; row-gap: .9vh; }  /* the track line goes on a line of its own, under the cover, name and buttons */
+#syspanel .sp-music > .sp-track { display: flex; align-items: center; gap: 1.2vh; flex: 0 0 100%; }  /* the track line and the time left, the menu's full width */
 .sp-music .sp-track .hub-bar { flex: 1; margin: 0; height: .4vh; }
 .sp-music .sp-track .hub-bar i { transition: width 1s linear; }  /* moves on smoothly, a second at a time */
 .sp-row.sel.sp-music .sp-track .hub-bar { background: rgba(255, 255, 255, .22); }  /* the row isn't highlighted: the bar stays light */
