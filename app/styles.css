@@ -846,6 +846,8 @@ body.setup-mode .pbox { width: min(96vh, 90vw / var(--scale, 1)); height: calc(1
 body.setup-mode .ptitle { font-size: 5vh; font-weight: 700; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.4vh; flex: 1; letter-spacing: -.01em; animation: swRow .6s var(--ease) both; }
 body.setup-mode .ptop { justify-content: center; margin-bottom: 2.4vh; }
 body.setup-mode .pbox.hero .ptitle { display: none; }  /* (Welcome and All done have their own big heading) */
+body.setup-mode .pbox.hero .prow { justify-content: center; text-align: center; }  /* their buttons sit in the middle, like the heading over them */
+body.setup-mode .pbox.hero .prow-main { flex: none; }
 body.setup-mode .plist { padding: 3vh 4vh; margin: 0 -4vh; scrollbar-width: none;
   -webkit-mask: linear-gradient(transparent, #000 5vh, #000 calc(100% - 6vh), transparent); mask: linear-gradient(transparent, #000 5vh, #000 calc(100% - 6vh), transparent); }
 body.setup-mode .plist > * { animation: swRow .5s var(--ease) both; }  /* the rows come in one after another */
