@@ -3969,25 +3969,34 @@ function openWindows() {
   P.win = null; P.winPick = null; setView('windows');
   api('/api/windows').then(r => { P.win = r; }).catch(e => { P.win = { error: e.message }; }).finally(() => { if (P.open && P.view === 'windows') renderPanel(); });
 }
-// Connect Steam by QR code: the Steam app on a phone scans it and approves; this page asks every few seconds until then
-function steamQrRows() {
+// Connecting an account by QR code (Steam, Epic): the phone scans it and approves; the page asks every few seconds until then
+const QR_SIGNIN = {
+  steam: { api: '/api/accounts/steam/qr', ok: 'Steam connected', title: 'Sign in with the Steam app',
+    say: () => T('On your phone, open the Steam app, tap the shield, then Scan a QR code'), scanned: () => T('Scanned. Approve it in the Steam app') },
+  epic: { api: '/api/accounts/epic/qr', ok: 'Epic connected', title: 'Sign in with your phone',
+    say: q => T('Scan with your phone’s camera, sign in to Epic and confirm.') + (q.code ? '<br>' + T('Or go to epicgames.com/activate and type {code}', { code: `<b class="sqr-pin">${esc(q.code)}</b>` }) : '') },
+};
+function qrRows(view) {
   if (!API) return [];
-  if (!P.sqr) { P.sqr = { svg: '' }; steamQrStep('start'); }
-  const q = P.sqr;
+  P.qr ||= {};
+  if (!P.qr[view]) { P.qr[view] = { svg: '' }; qrStep(view, 'start'); }
+  const q = P.qr[view], c = QR_SIGNIN[view];
   return [
-    { kind: 'html', html: `<div class="sqr">${q.svg ? `<div class="sqr-code">${q.svg}</div>` : `<div class="sqr-code wait"></div>`}<div class="sqr-say"><b>${T('Sign in with the Steam app')}</b>`
-      + `<span>${q.error ? esc(q.error) : q.scanned ? T('Scanned. Approve it in the Steam app') : T('On your phone, open the Steam app, tap the shield, then Scan a QR code')}</span></div></div>` },
+    { kind: 'html', html: `<div class="sqr">${q.svg ? `<div class="sqr-code">${q.svg}</div>` : `<div class="sqr-code wait"></div>`}<div class="sqr-say"><b>${T(c.title)}</b>`
+      + `<span>${q.error ? esc(q.error) : q.scanned && c.scanned ? c.scanned() : c.say(q)}</span></div></div>` },
   ];
 }
-async function steamQrStep(action) {
-  if (P.view !== 'steam' || !P.open) { P.sqr = null; return; }
+async function qrStep(view, action) {
+  if (P.view !== view || !P.open) { if (P.qr) P.qr[view] = null; return; }
+  const c = QR_SIGNIN[view];
   let r;
-  try { r = await api('/api/accounts/steam/qr', { action }); } catch (e) { if (P.sqr) { P.sqr.error = e.message; renderPanel(); } setTimeout(() => steamQrStep('start'), 8000); return; }
-  if (!P.sqr || P.view !== 'steam') return;
-  if (r.done) { P.sqr = null; return work(Promise.resolve(null), T('Steam connected'), subReturn()); }
-  Object.assign(P.sqr, { error: '', scanned: !!r.scanned }, r.svg ? { svg: r.svg } : {});
+  try { r = await api(c.api, { action }); } catch (e) { if (P.qr?.[view]) { P.qr[view].error = e.message; renderPanel(); } setTimeout(() => qrStep(view, 'start'), 8000); return; }
+  const q = P.qr?.[view];
+  if (!q || P.view !== view) return;
+  if (r.done) { P.qr[view] = null; return work(Promise.resolve(null), T(c.ok), subReturn()); }
+  Object.assign(q, { error: '', scanned: !!r.scanned }, r.svg ? { svg: r.svg, code: r.code || '' } : {});
   renderPanel();
-  setTimeout(() => steamQrStep('poll'), 5000);
+  setTimeout(() => qrStep(view, 'poll'), 5000);
 }
 function windowsRows(w) {
   if (!w) return [{ kind: 'note', label: T('Loading…') }];
@@ -4359,7 +4368,7 @@ function panelItems() {
         act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), T('Steam connected'), subReturn()) },
       { kind: 'head', label: T('Also show games that aren’t installed') }]
       : [{ kind: 'note', label: T('Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.') }]),
-    ...steamQrRows(),
+    ...(acc.steam && !acc.steam.local ? [] : qrRows('steam')),  // (already connected: just Disconnect)
     { kind: 'row', key: 'steam-keyway', ic: icon('key'), label: T('Use a Steam Web API key instead'), value: P.steamKey ? T('Hide') : '', act: () => { P.steamKey = !P.steamKey; renderPanel(); } },
     ...(P.steamKey ? [
     { kind: 'note', label: STEAM_KEY_STEPS },
@@ -4442,13 +4451,16 @@ function panelItems() {
     ];
   }
   if (P.view === 'epic') return [
-    { kind: 'note', label: T('Epic has no official way to share your library, so this signs in the way Epic’s own launcher does. You sign in on Epic’s own website; this app never sees your password.') },
+    { kind: 'note', label: T('Shows every game you own on Epic. You sign in on Epic’s own page; this app never sees your password.') },
+    ...(acc.epic ? [] : qrRows('epic')),
+    { kind: 'row', key: 'epic-codeway', ic: icon('link'), label: T('Sign in on this PC instead'), value: P.epicCode ? T('Hide') : '', act: () => { P.epicCode = !P.epicCode; renderPanel(); } },
+    ...(P.epicCode ? [
     { kind: 'row', label: T('1. Open Epic sign-in'), sub: T('Opens in your web browser'), act: () => api('/api/accounts/epic/open', {}).then(() => toast(T('Opened in your browser'))) },
     { kind: 'note', label: T('After signing in, the page shows a short block of text containing "authorizationCode". Copy it (or the whole page) and paste it below. Codes expire after a few minutes.') },
     { kind: 'input', id: 'code', label: T('2. Paste the code'), secret: true, value: '', placeholder: 'authorizationCode…' },
-    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), T('Epic connected'), subReturn()) },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/epic', { code: val('code') }), T('Epic connected'), subReturn()) }] : []),
     ...disconnect('epic', 'Epic Games'),
-    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
+    { kind: 'row', ic: icon('back'), label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'gog') return [
     { kind: 'note', label: T('GOG has no official way to share your wishlist, so this uses GOG Galaxy’s own sign-in. You sign in on GOG’s website; this app never sees your password.') },

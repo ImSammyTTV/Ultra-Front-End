@@ -1874,6 +1874,65 @@ def epic_login(code_text):
     return {"refresh_token": tok["refresh_token"], "account_id": tok.get("account_id"), "name": tok.get("displayName")}
 
 
+# Signing in to Epic with a QR code: the phone opens Epic's own sign-in page (epicgames.com/activate) and confirms; no
+# code to copy. Epic only allows this for its device client, so that sign-in is swapped straight away for the launcher
+# one the library needs (an exchange code), and the device sign-in is ended.
+EPIC_DEVICE_CLIENT = ("98f7e42c2e3a4f86a74eb43fbb41ed39", "0a2449a2-001a-451e-afec-3e812901c4d7")
+EPIC_ACCOUNT = "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/"
+EPIC_QR = {}
+
+
+def epic_device_call(path, form=None, bearer=None, method=None):
+    auth = f"bearer {bearer}" if bearer else "basic " + base64.b64encode(":".join(EPIC_DEVICE_CLIENT).encode()).decode()
+    data = urllib.parse.urlencode(form).encode() if form is not None else None
+    req = urllib.request.Request(EPIC_ACCOUNT + path, data=data, method=method, headers={
+        "Authorization": auth, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": EPIC_UA})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            code = json.loads(e.read() or b"{}").get("errorCode") or ""
+        except ValueError:
+            code = ""
+        raise ValueError("epic:" + code) from None
+
+
+def epic_qr_start():
+    """A new QR code to scan: {svg, code} (the code is for typing in at epicgames.com/activate instead)."""
+    app = epic_device_call("token", {"grant_type": "client_credentials"})
+    r = epic_device_call("deviceAuthorization", {"prompt": "login"}, bearer=app["access_token"])
+    EPIC_QR.clear()
+    EPIC_QR.update(device=r["device_code"], url=r["verification_uri_complete"], code=r.get("user_code", ""))
+    return {"svg": qr_svg(EPIC_QR["url"]), "code": EPIC_QR["code"]}
+
+
+def epic_qr_poll():
+    """Whether the phone has confirmed yet: {waiting}, a fresh {svg, code} when the old one ran out, or {done}."""
+    if not EPIC_QR:
+        return epic_qr_start()
+    try:
+        dev = epic_device_call("token", {"grant_type": "device_code", "device_code": EPIC_QR["device"]})
+    except ValueError as e:
+        if "authorization_pending" in str(e) or "slow_down" in str(e):
+            return {"waiting": True}
+        return {**epic_qr_start(), "waiting": True}  # ran out (ten minutes) or was turned down: a new one
+    EPIC_QR.clear()
+    try:
+        exchange = epic_device_call("exchange", bearer=dev["access_token"])["code"]
+    finally:
+        try:
+            epic_device_call("sessions/kill/" + urllib.parse.quote(dev["access_token"]), bearer=dev["access_token"], method="DELETE")
+        except (ValueError, urllib.error.URLError):
+            pass
+    tok = epic_token({"grant_type": "exchange_code", "exchange_code": exchange})
+    accounts = load("accounts.json", {})
+    accounts["epic"] = {"refresh_token": tok["refresh_token"], "account_id": tok.get("account_id"), "name": tok.get("displayName")}
+    store("accounts.json", accounts)
+    scan()
+    return {"done": True}
+
+
 EPIC_DIR = r"C:\ProgramData\Epic\EpicGamesLauncher"
 
 
@@ -18839,6 +18898,11 @@ class Handler(SimpleHTTPRequestHandler):
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
+            if path == "/api/accounts/epic/qr":  # {action: start | poll}: sign in by scanning a QR code with a phone
+                try:
+                    return self.reply(epic_qr_start() if body.get("action") == "start" else epic_qr_poll())
+                except (urllib.error.URLError, KeyError, ValueError):
+                    raise ValueError(T("Epic couldn't be reached. Try again.")) from None
             if path == "/api/accounts/epic/open":
                 open_link(EPIC_LOGIN_URL)
                 return self.reply({"ok": True})
