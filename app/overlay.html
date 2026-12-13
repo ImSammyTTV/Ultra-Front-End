@@ -86,7 +86,9 @@ async function go(action) {
   awayTimer = setTimeout(() => window.pywebview?.api?.quit(), 5000);
   api('/api/overlay', { action }).catch(() => { clearTimeout(awayTimer); busy = false; slide(true); });
 }
-Object.assign(QA_HOST, { helper: true, leave: go, stay: action => api('/api/overlay', { action }).catch(() => {}) });
+let me = null;  // the profile, on the bottom bar as at home (changing profile waits until the game is closed)
+Object.assign(QA_HOST, { helper: true, leave: go, stay: action => api('/api/overlay', { action }).catch(() => {}),
+  me: () => me && { html: faceHTML(me), name: me.name || T('Player') } });
 const hm = m => m < 60 ? T('{n} min', { n: m }) : T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 // The helper names a press by the button it was; the frontend's Settings › Controllers can move what a button does, and tells the
 // helper, which sends it along with each reply (null: as they came), with Select and Back swapped for a game set to that.
@@ -149,7 +151,8 @@ let started = false;
 window.hidden = () => { clearTimeout(awayTimer); busy = false; SP.open = false; document.body.classList.remove('on'); };
 async function wake() {
   busy = false;
-  const s = await api('/api/overlay?tip').catch(() => ({}));  // the menu still works without the game's details
+  const [s, p] = await Promise.all([api('/api/overlay?tip').catch(() => ({})), api('/api/profile').catch(() => null)]);  // the menu still works without them
+  if (p) me = p;
   $('#tip').textContent = s.tip || '';  // once per game, then not again
   uiLevel = s.sound || 0;
   document.documentElement.style.setProperty('--scale', s.scale || 1);

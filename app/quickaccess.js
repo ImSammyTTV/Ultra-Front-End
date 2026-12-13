@@ -18,6 +18,19 @@ const QA_HOST = {};
 // where on the screen the performance overlay goes; none chosen: the bar along the top edge, the others top right
 const HUD_PLACES = () => [['top-left', T('Top left')], ['top', T('Top')], ['top-right', T('Top right')], ['bottom-left', T('Bottom left')], ['bottom', T('Bottom')], ['bottom-right', T('Bottom right')]];
 const hudPlace = pm => pm.place || (pm.mode === 'bar' ? 'top' : 'top-right');
+// the profile icons to choose from (Settings › Profile), shared with Quick Access over a game, which shows the profile too
+const AVATARS = [
+  ['pad', '#38bdf8', '#1d4ed8'], ['star', '#fbbf24', '#ea580c'], ['bolt', '#a3e635', '#15803d'], ['heart', '#fb7185', '#be123c'],
+  ['moon', '#a5b4fc', '#4338ca'], ['flame', '#fb923c', '#b91c1c'], ['crown', '#fde047', '#a16207'], ['ghost', '#e2e8f0', '#64748b'],
+  ['planet', '#5eead4', '#0f766e'], ['rocket', '#f0abfc', '#7e22ce'], ['cat', '#fcd34d', '#c2410c'], ['leaf', '#86efac', '#166534'],
+];
+// a profile's picture, icon or first letter
+function faceHTML(p) {
+  if (p.avatar === 'picture' && p.picture) return `<img src="${esc(p.picture)}" alt="">`;
+  const a = AVATARS.find(x => x[0] === p.avatar);
+  if (a) return `<span class="av-ico" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${icon(a[0])}</span>`;
+  return esc((p.name || T('Player')).trim().charAt(0).toUpperCase());
+}
 const ICONS = {
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>',
   upload: '<path d="M12 15V4"/><path d="M7 8.5l5-5 5 5"/><path d="M5 20h14"/>',

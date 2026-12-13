@@ -104,11 +104,6 @@ async function api(path, body) {
   return j;
 }
 // ---------- profile: name, icon, time zone ----------
-const AVATARS = [
-  ['pad', '#38bdf8', '#1d4ed8'], ['star', '#fbbf24', '#ea580c'], ['bolt', '#a3e635', '#15803d'], ['heart', '#fb7185', '#be123c'],
-  ['moon', '#a5b4fc', '#4338ca'], ['flame', '#fb923c', '#b91c1c'], ['crown', '#fde047', '#a16207'], ['ghost', '#e2e8f0', '#64748b'],
-  ['planet', '#5eead4', '#0f766e'], ['rocket', '#f0abfc', '#7e22ce'], ['cat', '#fcd34d', '#c2410c'], ['leaf', '#86efac', '#166534'],
-];
 const TIMEZONES = ['America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York', 'America/Halifax', 'America/Sao_Paulo',
   'Europe/London', 'Europe/Dublin', 'Europe/Lisbon', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Rome', 'Europe/Athens',
   'Europe/Istanbul', 'Europe/Moscow', 'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Shanghai',
@@ -130,12 +125,7 @@ const timeIn = z => { try { return new Date().toLocaleTimeString(LOC('en-US'), {
 // The profile's time zone as a date option; one this browser doesn't know (an old or hand-edited config) means this PC's
 const zoneOpt = (z = PROFILE.timezone) => { if (!z || z === 'auto') return {}; try { Intl.DateTimeFormat('en-US', { timeZone: z }); return { timeZone: z }; } catch { return {}; } };
 const dateIn = (z, short) => new Date().toLocaleDateString(LOC('en-US'), { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', ...zoneOpt(z) });  // short: where room is tight
-function avatarHTML(p = PROFILE) {
-  if (p.avatar === 'picture' && p.picture) return `<img src="${esc(p.picture)}" alt="">`;
-  const a = AVATARS.find(x => x[0] === p.avatar);
-  if (a) return `<span class="av-ico" style="background:linear-gradient(135deg,${a[1]},${a[2]})">${icon(a[0])}</span>`;
-  return esc((p.name || T('Player')).trim().charAt(0).toUpperCase());
-}
+const avatarHTML = (p = PROFILE) => faceHTML(p);
 function renderProfile() {
   $('.user .avatar').innerHTML = avatarHTML();
   $('.user .uname').textContent = PROFILE.name || T('Player');

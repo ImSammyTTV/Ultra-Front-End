@@ -49,6 +49,8 @@ body.sys-open .sp-box { transform: none; }
 .sp-bar.asking .sp-me-name { color: #ff8a80; }  /* Restart or Shut down waiting for a second press */
 .sp-bar .sp-av { width: 4.2vh; height: 4.2vh; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: rgba(255, 255, 255, .14); font-size: 2vh; font-weight: 600; }
 .sp-bar .sp-av img { width: 100%; height: 100%; object-fit: cover; }
+.sp-bar .sp-av .av-ico { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; }
+.sp-bar .sp-av .av-ico svg { width: 55%; height: 55%; }
 .sp-bar .sp-pws { display: flex; gap: .4vh; flex: none; }
 .sp-bar .sp-pw { flex: none; width: 5.4vh; height: 4.6vh; padding: 0; border-radius: 2.3vh; justify-content: center; }
 .sp-bar .sp-pw svg { width: 2.6vh; height: 2.6vh; }
