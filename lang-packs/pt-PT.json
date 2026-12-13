@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "A cópia 2 tem uma pasta própria do Dolphin para os cartões de memória, jogos guardados da Wii e estados, com as suas definições copiadas, por isso os jogos guardados da cópia 1 nunca são substituídos",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "O RetroArch corre em janela e continua a jogar quando a outra janela tem o foco. Ligue os dois comandos antes de começar: o primeiro que o Windows encontrou é o do jogador 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Ligue primeiro os dois comandos. Da primeira vez, escolha o comando do jogador 2 em Config › Input and hotkeys da segunda janela: o melonDS lembra-se dele para essa janela. Jogos com jogo local sem fios conseguem encontrar-se.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "O Dolphin corre em janela e continua a ler o comando quando a outra janela tem o foco. Ligue primeiro os dois comandos: a cópia 2 usa o segundo."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "O Dolphin corre em janela e continua a ler o comando quando a outra janela tem o foco. Ligue primeiro os dois comandos: a cópia 2 usa o segundo.",
+ "Added to Favourite songs": "Adicionada às Músicas favoritas",
+ "Removed from Favourite songs": "Removida das Músicas favoritas",
+ "Favourite songs": "Músicas favoritas",
+ "Press {button} again to remove it": "Prima {button} novamente para a remover",
+ "{y} removes": "{y} remove",
+ "No favourite songs yet": "Ainda não há músicas favoritas",
+ "Press + by the song that’s playing to save it here": "Prima + junto à música a tocar para a guardar aqui",
+ "Songs you saved with the + by the song that’s playing": "Músicas que guardou com o + junto à música a tocar",
+ "Nothing is playing": "Não está a tocar nada"
 }

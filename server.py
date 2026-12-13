@@ -307,7 +307,7 @@ KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessi
 # other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
 # its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
 PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json", "filters.json", "first-seen.json",  # accounts, favourites and the rest, play time, saved filters, when each game first showed up
-                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
+                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json", "songs.json"}  # what came from those accounts
 PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
 PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
 
@@ -8993,7 +8993,69 @@ def now_playing():
                 kind = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8" else "image/bmp" if data[:2] == b"BM" else ""
                 NP_ART.update(key=key, data=data, type=kind or "application/octet-stream")
             out["art"] = f"/api/nowplaying/art?v={key}"
+    NP_LAST.clear()
+    NP_LAST.update(out, art_key=NP_ART["key"] if art else "", app=MEDIA_APP[0])
+    out["fav"] = song_key(out) in {song_key(x) for x in songs_list()}
     return out
+
+
+# ---------- favourite songs: the + by the song that's playing saves it here, whatever app plays it ----------
+# Windows' media controls have no like button, and each music service keeps its likes to itself, so the app keeps its own
+# list (per profile, songs.json): title, artist, the app that played it and its cover (a copy in data/songs, by its hash).
+NP_LAST = {}
+SONGS_MAX = 2000
+
+
+def song_key(x):
+    return (str(x.get("title") or "").strip().casefold(), str(x.get("artist") or "").strip().casefold())
+
+
+def songs_list():
+    v = load("songs.json", [])
+    return [x for x in v if isinstance(x, dict) and isinstance(x.get("title"), str) and x["title"]] if isinstance(v, list) else []
+
+
+def song_art_path(key):
+    return os.path.join(DATA, "songs", key + ".img") if re.fullmatch(r"[0-9a-f]{12}", key or "") else None
+
+
+def songs_view():
+    return {"songs": [{"title": x["title"], "artist": str(x.get("artist") or ""), "app": str(x.get("app") or ""), "at": x.get("at", 0),
+                       "art": f"/api/songs/art?k={x['art']}" if song_art_path(x.get("art")) and os.path.isfile(song_art_path(x["art"])) else ""}
+                      for x in songs_list()]}
+
+
+def song_app_name(aumid):
+    """"Spotify.exe" or a Store app's "SpotifyAB.SpotifyMusic_...!Spotify" -> "Spotify"."""
+    name = re.split(r"[!\\/]", str(aumid or ""))[-1]
+    name = re.sub(r"\.exe$", "", name, flags=re.I)
+    return (name[:1].upper() + name[1:40]) if re.fullmatch(r"[\w .&+-]{1,60}", name) else ""
+
+
+def songs_toggle(remove=None):
+    """The song that's playing in or out of the list (or `remove`: {title, artist}, from the list itself)."""
+    songs = songs_list()
+    if remove is not None:
+        key = song_key(remove)
+        keep = [x for x in songs if song_key(x) != key]
+        store("songs.json", keep)
+        return {**songs_view(), "fav": False}
+    if not NP_LAST.get("title"):
+        raise ValueError(T("Nothing is playing"))
+    key = song_key(NP_LAST)
+    if any(song_key(x) == key for x in songs):
+        store("songs.json", [x for x in songs if song_key(x) != key])
+        return {**songs_view(), "fav": False}
+    entry = {"title": str(NP_LAST["title"])[:200], "artist": str(NP_LAST.get("artist") or "")[:200], "app": song_app_name(NP_LAST.get("app")), "at": int(time.time())}
+    if NP_LAST.get("art_key") == NP_ART["key"] and NP_ART["data"] and NP_ART["type"].startswith("image/") and len(NP_ART["data"]) < 4 * 1048576:
+        path = song_art_path(NP_ART["key"])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not os.path.isfile(path):
+            with open(path, "wb") as f:
+                f.write(NP_ART["data"])
+        entry["art"] = NP_ART["key"]
+    store("songs.json", ([entry] + songs)[:SONGS_MAX])
+    return {**songs_view(), "fav": True}
 
 
 def overlay_tip(title):
@@ -17177,6 +17239,24 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(overlay_wake("hide" if want == "hide" else "open"))
         if path == "/api/nowplaying":
             return self.reply(now_playing())
+        if path == "/api/songs":  # the favourite songs, newest first
+            return self.reply(songs_view())
+        if path == "/api/songs/art":
+            key = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
+            art = song_art_path(key)
+            if not art or not os.path.isfile(art):
+                return self.send_error(404)
+            with open(art, "rb") as f:
+                data = f.read()
+            kind = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8" else "image/bmp" if data[:2] == b"BM" else ""
+            if not kind:
+                return self.send_error(404)
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            return self.wfile.write(data)
         if path == "/api/nowplaying/art":
             if not NP_ART["data"] or not NP_ART["type"].startswith("image/"):
                 return self.send_error(404)
@@ -17970,6 +18050,9 @@ class Handler(SimpleHTTPRequestHandler):
                     names = [body["name"]] if isinstance(body.get("name"), str) else [*EMU_UPDATES["github"], *EMU_UPDATES["winget"]]
                     queue_emulator_updates(names)
                 return self.reply(settings_view())
+            if path == "/api/songs":  # the + by the song that's playing: {} for that song, {remove: {title, artist}} from the list
+                rm = body.get("remove")
+                return self.reply(songs_toggle(rm if isinstance(rm, dict) else None))
             if path == "/api/downloads/sleep":  # the Downloads page's Sleep when done
                 return self.reply(sleep_after_set(body.get("on")))
             if path in ("/api/downloads/cancel", "/api/downloads/retry"):  # the Downloads page: one job of the install queue, by its id

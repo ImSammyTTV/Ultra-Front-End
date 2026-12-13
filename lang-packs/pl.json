@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopia 2 ma własny folder Dolphina na karty pamięci, zapisy z Wii i stany gry, ze skopiowanymi Twoimi ustawieniami, więc zapisy kopii 1 nigdy nie są nadpisywane",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch działa w oknie i gra dalej, gdy aktywne jest drugie okno. Podłącz oba kontrolery przed startem: pierwszy znaleziony przez Windows należy do gracza 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Najpierw podłącz oba kontrolery. Za pierwszym razem wybierz kontroler gracza 2 w Config › Input and hotkeys drugiego okna: melonDS zapamięta go dla tego okna. Gry z lokalną grą bezprzewodową mogą się nawzajem znaleźć.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin działa w oknie i dalej odczytuje swój kontroler, gdy aktywne jest drugie okno. Najpierw podłącz oba kontrolery: kopia 2 używa drugiego."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin działa w oknie i dalej odczytuje swój kontroler, gdy aktywne jest drugie okno. Najpierw podłącz oba kontrolery: kopia 2 używa drugiego.",
+ "Added to Favourite songs": "Dodano do Ulubionych utworów",
+ "Removed from Favourite songs": "Usunięto z Ulubionych utworów",
+ "Favourite songs": "Ulubione utwory",
+ "Press {button} again to remove it": "Naciśnij ponownie {button}, aby usunąć",
+ "{y} removes": "{y} usuwa",
+ "No favourite songs yet": "Brak ulubionych utworów",
+ "Press + by the song that’s playing to save it here": "Naciśnij + przy odtwarzanym utworze, aby zapisać go tutaj",
+ "Songs you saved with the + by the song that’s playing": "Utwory zapisane przyciskiem + przy odtwarzanym utworze",
+ "Nothing is playing": "Nic nie jest odtwarzane"
 }

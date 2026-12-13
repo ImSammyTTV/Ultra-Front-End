@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kópia 2 má vlastný priečinok Dolphinu pre pamäťové karty, uložené hry z Wii a stavy, so skopírovanými vašimi nastaveniami, takže uložené hry kópie 1 sa nikdy neprepíšu",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch beží v okne a hrá ďalej, aj keď má fokus druhé okno. Pred začiatkom pripojte oba ovládače: prvý, ktorý Windows našiel, patrí hráčovi 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Najprv pripojte oba ovládače. Prvýkrát vyberte ovládač hráča 2 v druhom okne v Config › Input and hotkeys: melonDS si ho pre to okno zapamätá. Hry s miestnou bezdrôtovou hrou sa navzájom nájdu.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin beží v okne a číta svoj ovládač, aj keď má fokus druhé okno. Najprv pripojte oba ovládače: kópia 2 používa druhý."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin beží v okne a číta svoj ovládač, aj keď má fokus druhé okno. Najprv pripojte oba ovládače: kópia 2 používa druhý.",
+ "Added to Favourite songs": "Pridané do Obľúbených skladieb",
+ "Removed from Favourite songs": "Odstránené z Obľúbených skladieb",
+ "Favourite songs": "Obľúbené skladby",
+ "Press {button} again to remove it": "Stlačte znova {button} na odstránenie",
+ "{y} removes": "{y} odstráni",
+ "No favourite songs yet": "Zatiaľ žiadne obľúbené skladby",
+ "Press + by the song that’s playing to save it here": "Stlačte + pri hrajúcej skladbe a uložte ju sem",
+ "Songs you saved with the + by the song that’s playing": "Skladby uložené tlačidlom + pri hrajúcej skladbe",
+ "Nothing is playing": "Nič nehrá"
 }

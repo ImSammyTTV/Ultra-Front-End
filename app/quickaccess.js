@@ -165,8 +165,26 @@ const ICON_MUSIC = icon('music');
 const MEDIA_ICONS = [
   '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
   ['<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>', '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'],
-  '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>'];
+  '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>',
+  // the + saves the song to Favourite songs (the app's own list, for any music app); a tick once it's there
+  ['<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>', '<svg viewBox="0 0 24 24"><path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></svg>']];
+async function songFav() {
+  try { const r = await api('/api/songs', {}); SP.song.fav = r.fav; SP.songs = r.songs; } catch (e) { return toast(e.message); }
+  tick(760, .05); renderSys();
+  toast(SP.song.fav ? T('Added to Favourite songs') : T('Removed from Favourite songs'), 2500);
+}
+async function songsLoad() {
+  try { SP.songs = (await api('/api/songs')).songs; } catch (e) { SP.songs = []; toast(e.message); }
+  if (SP.open && (SP.view === 'songs' || SP.fold === 'songs')) renderSys();
+}
+async function songRemove(x) {
+  SP.confirm = null;
+  try { SP.songs = (await api('/api/songs', { remove: { title: x.title, artist: x.artist } })).songs; } catch (e) { return toast(e.message); }
+  if (SP.song && SP.song.title === x.title && (SP.song.artist || '') === x.artist) SP.song.fav = false;
+  toast(T('Removed from Favourite songs'), 2500); renderSys();
+}
 async function sysMedia() {
+  if (SP.m === 3) return SP.song && songFav();
   const action = ['media-prev', 'media-play', 'media-next'][SP.m];
   try { await api('/api/overlay', { action }); } catch (e) { return toast(e.message); }
   if (action === 'media-play' && SP.song) { SP.song.playing = !SP.song.playing; renderSys(); }  // shown at once; Windows' word follows
@@ -187,6 +205,11 @@ function sysRows() {
       : [{ ic: 'headset', label: T('Nothing new found'), sub: T('Check it’s in pairing mode, then search again') }]),
     ...(SP.btFound === null ? [] : [{ ic: 'search', label: SP.btFound ? T('Search again') : T('Search for new devices'), sub: T('Pairs headphones and speakers right here'), run: btScan }]), back];  // one row while it searches
   // Bluetooth controllers: the paired ones (Y twice forgets one), and a search that pairs new ones in pairing mode
+  if (SP.view === 'songs') return [{ head: T('Favourite songs') },
+    ...(SP.songs == null ? [{ ic: 'music', label: T('Loading…') }] : SP.songs.length ? SP.songs.map(x => ({ ic: 'music', cover: x.art, label: x.title,
+      sub: SP.confirm === 'song' + x.title + '|' + x.artist ? T('Press {button} again to remove it', { button: btn('y') }) : [x.artist, x.app, T('{y} removes', { y: btn('y') })].filter(Boolean).join(' · '),
+      run: () => {}, opt: () => SP.confirm === 'song' + x.title + '|' + x.artist ? songRemove(x) : (SP.confirm = 'song' + x.title + '|' + x.artist, renderSys()) }))
+      : [{ ic: 'music', label: T('No favourite songs yet'), sub: T('Press + by the song that’s playing to save it here') }]), back];
   if (SP.view === 'btpad') return [{ head: T('Bluetooth controllers') },
     ...(SP.btPads == null ? [{ ic: 'pad', label: T('Loading…') }] : SP.btPads.map(d => ({ ic: 'pad', label: devName(d.name), value: d.connected ? T('Connected') : '',
       sub: SP.confirm === 'padforget' + d.id ? T('Press {button} again to forget it', { button: btn('y') }) : d.connected ? T('Connected · {y} forgets', { y: btn('y') }) : T('Paired · turn it on to connect · {y} forgets', { y: btn('y') }),
@@ -228,6 +251,7 @@ function sysRows() {
       ...[['media', T('Music Volume')], ['game', T('Game Volume')]].filter(([k]) => SP.qa?.mixer?.[k] != null).map(([k, label]) => ({ id: 'mix-' + k, mix: k, label, run: () => {} })),
       // the app's own sounds: their level, and A turns them off and on
       ...(QA_HOST.ui ? [{ id: 'mix-ui', mix: 'ui', label: T('UI Volume'), run: () => { QA_HOST.ui.toggle(); if (QA_HOST.ui.on()) tick(760, .08); renderSys(); } }] : [])]),
+    { ic: 'heart', label: T('Favourite songs'), id: 'fold-songs', value: chev('songs'), sub: T('Songs you saved with the + by the song that’s playing'), run: () => { sysView('songs'); if (SP.fold === 'songs') { SP.songs = SP.songs || null; songsLoad(); } } }, ...fold('songs'),
     // where the sound plays: A opens the list of speakers, headsets and TVs (left and right still step through them)
     ...(SP.qa?.outputs?.length ? [{ ic: /head|ear|airpod|buds|bose|qc/i.test(SP.qa.outputs.find(o => o.on)?.name || '') ? 'headset' : 'speakerbox', label: T('Sound output'),
       id: 'fold-output', sub: shortDev(SP.qa.outputs.find(o => o.on)?.name || T('Choose one')), value: chev('output'), run: () => sysView('output') }, ...fold('output')] : []),
@@ -332,7 +356,7 @@ function renderSys() {
     ? `<div class="sp-row sp-vol${SP.mixOpen ? ' open' : ''}" data-i="${i}">${icon(SP.muted ? 'mute' : 'volume')}<div class="sp-text"><div>${T('Volume')}<b>${SP.muted ? T('Muted') : SP.volume}<em class="sp-chev">${SP.mixOpen ? '▴' : '▾'}</em></b></div><div class="hub-bar"><i style="width:${SP.muted ? 0 : SP.volume}%"></i></div></div></div>`
     : r.id === 'music'
     ? `<div class="sp-row sp-music" data-i="${i}">${SP.song.art ? `<img class="sp-art" src="${esc(SP.song.art)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON_MUSIC))">` : icon('music')}<div class="sp-text"><div>${esc(SP.song.title)}</div><small>${esc([SP.song.playing === false ? T('Paused') : T('Now playing'), SP.song.artist].filter(Boolean).join(' · '))}</small></div>`
-      + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2]].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
+      + `<div class="sp-mbtns">${[MEDIA_ICONS[0], MEDIA_ICONS[1][SP.song.playing === false ? 0 : 1], MEDIA_ICONS[2], MEDIA_ICONS[3][SP.song.fav ? 1 : 0]].map((svg, j) => `<span class="sp-mb${j === SP.m ? ' on' : ''}" data-j="${j}">${svg}</span>`).join('')}</div></div>`
     : r.id === 'power'
     ? `<div class="sp-row sp-power" data-i="${i}">${powerChoices().map((p, j) => `<div class="sp-pw${j === SP.p ? ' on' : ''}${SP.confirm === p.id ? ' warn' : ''}" data-j="${j}">${icon(p.ic)}<span>${SP.confirm === p.id ? T('Press {button} again', { button: btn('a') }) : p.label}</span></div>`).join('')}</div>`
     : `<div class="sp-row${r.warn ? ' warn' : ''}${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
@@ -432,7 +456,7 @@ function sysSide(dir) {
   }
   if (row?.startsWith('proc-boost-')) return SP.rows[SP.i].run();
   if (row === 'lowbatt') { const s = LOW_BATTERY_STEPS, to = s[clamp(s.indexOf(SP.qa.lowBattery) + dir, 0, s.length - 1)]; return to === SP.qa.lowBattery ? undefined : qaDo({ action: 'lowbattery', value: to }); }
-  if (row === 'music') { const n = clamp(SP.m + dir, 0, 2); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
+  if (row === 'music') { const n = clamp(SP.m + dir, 0, 3); if (n !== SP.m) { SP.m = n; tick(700, .03); renderSys(); } return; }
   if (row !== 'power') return;
   const n = clamp(SP.p + dir, 0, powerChoices().length - 1);
   if (n !== SP.p) { SP.p = n; SP.confirm = null; tick(700, .03); renderSys(); }

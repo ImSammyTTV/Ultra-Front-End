@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "La còpia 2 té una carpeta pròpia de Dolphin per a les targetes de memòria, les partides de Wii i els estats, amb la teva configuració copiada, així que les partides de la còpia 1 mai se sobreescriuen",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch s’executa en finestra i continua jugant mentre l’altra finestra té el focus. Connecta els dos comandaments abans de començar: el primer que va trobar Windows és el del jugador 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Connecta primer els dos comandaments. La primera vegada, tria el comandament del jugador 2 a Config › Input and hotkeys de la segona finestra: melonDS el recorda per a aquella finestra. Els jocs amb joc local sense fil es poden trobar entre ells.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin s’executa en finestra i continua llegint el comandament mentre l’altra finestra té el focus. Connecta primer els dos comandaments: la còpia 2 fa servir el segon."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin s’executa en finestra i continua llegint el comandament mentre l’altra finestra té el focus. Connecta primer els dos comandaments: la còpia 2 fa servir el segon.",
+ "Added to Favourite songs": "Afegida a Cançons preferides",
+ "Removed from Favourite songs": "Treta de Cançons preferides",
+ "Favourite songs": "Cançons preferides",
+ "Press {button} again to remove it": "Torna a prémer {button} per treure-la",
+ "{y} removes": "{y} la treu",
+ "No favourite songs yet": "Encara no hi ha cançons preferides",
+ "Press + by the song that’s playing to save it here": "Prem + al costat de la cançó que sona per desar-la aquí",
+ "Songs you saved with the + by the song that’s playing": "Cançons que has desat amb el + al costat de la cançó que sona",
+ "Nothing is playing": "No s’està reproduint res"
 }

@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "副本 2 拥有自己的 Dolphin 文件夹，用于记忆卡、Wii 存档和即时存档，并复制了你的设置，因此副本 1 的存档永远不会被覆盖",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch 以窗口模式运行，另一个窗口获得焦点时仍会继续运行。开始前请连接两个手柄：Windows 先找到的那个属于玩家 1。",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "请先连接两个手柄。第一次时，在第二个窗口的 Config › Input and hotkeys 中选择玩家 2 的手柄：melonDS 会为该窗口记住它。支持本地无线联机的游戏可以互相找到。",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin 以窗口模式运行，另一个窗口获得焦点时仍会读取其手柄。请先连接两个手柄：副本 2 使用第二个。"
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin 以窗口模式运行，另一个窗口获得焦点时仍会读取其手柄。请先连接两个手柄：副本 2 使用第二个。",
+ "Added to Favourite songs": "已添加到收藏歌曲",
+ "Removed from Favourite songs": "已从收藏歌曲中移除",
+ "Favourite songs": "收藏歌曲",
+ "Press {button} again to remove it": "再次按 {button} 将其移除",
+ "{y} removes": "{y} 移除",
+ "No favourite songs yet": "还没有收藏歌曲",
+ "Press + by the song that’s playing to save it here": "按正在播放歌曲旁的 + 即可保存到这里",
+ "Songs you saved with the + by the song that’s playing": "用正在播放歌曲旁的 + 保存的歌曲",
+ "Nothing is playing": "没有正在播放的内容"
 }

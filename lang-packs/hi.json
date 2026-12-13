@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "कॉपी 2 का अपना Dolphin फ़ोल्डर है, मेमोरी कार्ड, Wii सेव और सेव स्टेट के लिए, जिसमें आपकी सेटिंग कॉपी की गई हैं, ताकि कॉपी 1 की सेव कभी ओवरराइट न हों",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch विंडो में चलता है और दूसरी विंडो पर फ़ोकस होने पर भी खेलता रहता है। शुरू करने से पहले दोनों कंट्रोलर जोड़ें: Windows को पहले मिला कंट्रोलर खिलाड़ी 1 का है।",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "पहले दोनों कंट्रोलर जोड़ें। पहली बार, दूसरी विंडो के Config › Input and hotkeys में खिलाड़ी 2 का कंट्रोलर चुनें: melonDS उस विंडो के लिए उसे याद रखता है। लोकल वायरलेस प्ले वाले गेम एक-दूसरे को ढूँढ सकते हैं।",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin विंडो में चलता है और दूसरी विंडो पर फ़ोकस होने पर भी अपना कंट्रोलर पढ़ता रहता है। पहले दोनों कंट्रोलर जोड़ें: कॉपी 2 दूसरा इस्तेमाल करती है।"
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin विंडो में चलता है और दूसरी विंडो पर फ़ोकस होने पर भी अपना कंट्रोलर पढ़ता रहता है। पहले दोनों कंट्रोलर जोड़ें: कॉपी 2 दूसरा इस्तेमाल करती है।",
+ "Added to Favourite songs": "पसंदीदा गानों में जोड़ा गया",
+ "Removed from Favourite songs": "पसंदीदा गानों से हटाया गया",
+ "Favourite songs": "पसंदीदा गाने",
+ "Press {button} again to remove it": "हटाने के लिए {button} फिर दबाएँ",
+ "{y} removes": "{y} हटाता है",
+ "No favourite songs yet": "अभी कोई पसंदीदा गाना नहीं",
+ "Press + by the song that’s playing to save it here": "चल रहे गाने के पास + दबाकर उसे यहाँ सहेजें",
+ "Songs you saved with the + by the song that’s playing": "चल रहे गाने के पास + से सहेजे गए गाने",
+ "Nothing is playing": "कुछ नहीं चल रहा"
 }

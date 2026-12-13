@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "사본 2에는 메모리 카드, Wii 저장, 상태 저장을 위한 전용 Dolphin 폴더가 있고 설정이 복사되어 있어 사본 1의 저장이 덮어써지지 않습니다",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch는 창 모드로 실행되며 다른 창에 포커스가 있어도 계속 플레이됩니다. 시작하기 전에 컨트롤러 두 개를 연결하세요. Windows가 먼저 찾은 컨트롤러가 플레이어 1용입니다.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "먼저 컨트롤러 두 개를 연결하세요. 처음에는 두 번째 창의 Config › Input and hotkeys에서 플레이어 2의 컨트롤러를 선택하세요. melonDS가 그 창에 맞게 기억합니다. 로컬 무선 플레이를 지원하는 게임은 서로를 찾을 수 있습니다.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin은 창 모드로 실행되며 다른 창에 포커스가 있어도 컨트롤러를 계속 읽습니다. 먼저 컨트롤러 두 개를 연결하세요. 사본 2는 두 번째 컨트롤러를 사용합니다."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin은 창 모드로 실행되며 다른 창에 포커스가 있어도 컨트롤러를 계속 읽습니다. 먼저 컨트롤러 두 개를 연결하세요. 사본 2는 두 번째 컨트롤러를 사용합니다.",
+ "Added to Favourite songs": "즐겨찾는 노래에 추가했습니다",
+ "Removed from Favourite songs": "즐겨찾는 노래에서 삭제했습니다",
+ "Favourite songs": "즐겨찾는 노래",
+ "Press {button} again to remove it": "삭제하려면 {button}을(를) 다시 누르세요",
+ "{y} removes": "{y} 삭제",
+ "No favourite songs yet": "아직 즐겨찾는 노래가 없습니다",
+ "Press + by the song that’s playing to save it here": "재생 중인 노래 옆의 +를 눌러 여기에 저장하세요",
+ "Songs you saved with the + by the song that’s playing": "재생 중인 노래 옆의 +로 저장한 노래",
+ "Nothing is playing": "재생 중인 항목이 없습니다"
 }

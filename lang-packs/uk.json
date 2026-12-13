@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Копія 2 має власну теку Dolphin для карт пам’яті, збережень Wii і швидких збережень, з вашими скопійованими налаштуваннями, тож збереження копії 1 ніколи не перезаписуються",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch працює у вікні й продовжує гру, поки у фокусі інше вікно. Підключіть обидва контролери перед початком: перший знайдений Windows належить гравцю 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Спершу підключіть обидва контролери. Першого разу виберіть контролер гравця 2 у другому вікні в Config › Input and hotkeys: melonDS запам’ятає його для цього вікна. Ігри з локальною бездротовою грою зможуть знайти одна одну.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin працює у вікні й продовжує читати свій контролер, поки у фокусі інше вікно. Спершу підключіть обидва контролери: копія 2 використовує другий."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin працює у вікні й продовжує читати свій контролер, поки у фокусі інше вікно. Спершу підключіть обидва контролери: копія 2 використовує другий.",
+ "Added to Favourite songs": "Додано до Улюблених пісень",
+ "Removed from Favourite songs": "Вилучено з Улюблених пісень",
+ "Favourite songs": "Улюблені пісні",
+ "Press {button} again to remove it": "Натисніть {button} ще раз, щоб вилучити",
+ "{y} removes": "{y} вилучає",
+ "No favourite songs yet": "Улюблених пісень поки немає",
+ "Press + by the song that’s playing to save it here": "Натисніть + біля пісні, що грає, щоб зберегти її тут",
+ "Songs you saved with the + by the song that’s playing": "Пісні, збережені кнопкою + біля пісні, що грає",
+ "Nothing is playing": "Нічого не відтворюється"
 }

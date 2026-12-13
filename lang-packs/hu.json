@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "A 2. példánynak saját Dolphin-mappája van a memóriakártyákhoz, Wii-mentésekhez és állapotmentésekhez, a beállításai átmásolva, így az 1. példány mentései sosem íródnak felül",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "A RetroArch ablakban fut, és akkor is fut tovább, ha a másik ablak van fókuszban. Indítás előtt csatlakoztassa mindkét kontrollert: amelyiket a Windows elsőként találta, az az 1. játékosé.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Előbb csatlakoztassa mindkét kontrollert. Első alkalommal válassza ki a 2. játékos kontrollerét a második ablakban a Config › Input and hotkeys menüben: a melonDS megjegyzi azt annak az ablaknak. A helyi vezeték nélküli játékot támogató játékok megtalálják egymást.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "A Dolphin ablakban fut, és akkor is olvassa a kontrollerét, ha a másik ablak van fókuszban. Előbb csatlakoztassa mindkét kontrollert: a 2. példány a másodikat használja."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "A Dolphin ablakban fut, és akkor is olvassa a kontrollerét, ha a másik ablak van fókuszban. Előbb csatlakoztassa mindkét kontrollert: a 2. példány a másodikat használja.",
+ "Added to Favourite songs": "Hozzáadva a Kedvenc dalokhoz",
+ "Removed from Favourite songs": "Eltávolítva a Kedvenc dalok közül",
+ "Favourite songs": "Kedvenc dalok",
+ "Press {button} again to remove it": "Nyomja meg újra a(z) {button} gombot az eltávolításhoz",
+ "{y} removes": "{y}: eltávolítás",
+ "No favourite songs yet": "Még nincs kedvenc dal",
+ "Press + by the song that’s playing to save it here": "Nyomja meg a + gombot a szóló dal mellett, hogy ide mentse",
+ "Songs you saved with the + by the song that’s playing": "A szóló dal melletti + gombbal mentett dalok",
+ "Nothing is playing": "Semmi sem szól"
 }

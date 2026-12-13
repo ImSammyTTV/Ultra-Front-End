@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopia 2 har en egen Dolphin-mapp för minneskort, Wii-sparfiler och sparlägen, med dina inställningar kopierade, så kopia 1:s sparfiler skrivs aldrig över",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch körs i fönster och fortsätter spela medan det andra fönstret har fokus. Anslut båda handkontrollerna innan du börjar: den första Windows hittade är spelare 1:s.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Anslut båda handkontrollerna först. Första gången väljer du spelare 2:s handkontroll i det andra fönstrets Config › Input and hotkeys: melonDS kommer ihåg den för det fönstret. Spel med lokalt trådlöst spel kan hitta varandra.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin körs i fönster och fortsätter läsa sin handkontroll medan det andra fönstret har fokus. Anslut båda handkontrollerna först: kopia 2 använder den andra."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin körs i fönster och fortsätter läsa sin handkontroll medan det andra fönstret har fokus. Anslut båda handkontrollerna först: kopia 2 använder den andra.",
+ "Added to Favourite songs": "Tillagd i Favoritlåtar",
+ "Removed from Favourite songs": "Borttagen från Favoritlåtar",
+ "Favourite songs": "Favoritlåtar",
+ "Press {button} again to remove it": "Tryck på {button} igen för att ta bort den",
+ "{y} removes": "{y} tar bort",
+ "No favourite songs yet": "Inga favoritlåtar än",
+ "Press + by the song that’s playing to save it here": "Tryck på + vid låten som spelas för att spara den här",
+ "Songs you saved with the + by the song that’s playing": "Låtar du sparat med + vid låten som spelas",
+ "Nothing is playing": "Inget spelas"
 }

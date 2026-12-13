@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Salinan 2 punya folder Dolphin sendiri untuk kartu memori, simpanan Wii, dan save state, dengan pengaturan Anda disalin ke dalamnya, jadi simpanan salinan 1 tidak pernah tertimpa",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch berjalan dalam jendela dan tetap bermain saat jendela lain sedang aktif. Sambungkan kedua kontroler sebelum mulai: yang pertama ditemukan Windows adalah milik pemain 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Sambungkan kedua kontroler dulu. Pertama kali, pilih kontroler pemain 2 di Config › Input and hotkeys pada jendela kedua: melonDS mengingatnya untuk jendela itu. Game dengan main nirkabel lokal bisa saling menemukan.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin berjalan dalam jendela dan tetap membaca kontrolernya saat jendela lain sedang aktif. Sambungkan kedua kontroler dulu: salinan 2 memakai yang kedua."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin berjalan dalam jendela dan tetap membaca kontrolernya saat jendela lain sedang aktif. Sambungkan kedua kontroler dulu: salinan 2 memakai yang kedua.",
+ "Added to Favourite songs": "Ditambahkan ke Lagu favorit",
+ "Removed from Favourite songs": "Dihapus dari Lagu favorit",
+ "Favourite songs": "Lagu favorit",
+ "Press {button} again to remove it": "Tekan {button} lagi untuk menghapusnya",
+ "{y} removes": "{y} menghapus",
+ "No favourite songs yet": "Belum ada lagu favorit",
+ "Press + by the song that’s playing to save it here": "Tekan + di samping lagu yang diputar untuk menyimpannya di sini",
+ "Songs you saved with the + by the song that’s playing": "Lagu yang Anda simpan dengan + di samping lagu yang diputar",
+ "Nothing is playing": "Tidak ada yang diputar"
 }

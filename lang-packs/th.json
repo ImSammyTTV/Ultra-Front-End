@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "สำเนา 2 มีโฟลเดอร์ Dolphin ของตัวเองสำหรับเมมโมรีการ์ด เซฟ Wii และเซฟสเตต พร้อมคัดลอกการตั้งค่าของคุณไว้ เซฟของสำเนา 1 จึงไม่ถูกเขียนทับ",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch ทำงานแบบหน้าต่างและเล่นต่อแม้อีกหน้าต่างจะถูกโฟกัส ต่อคอนโทรลเลอร์ทั้งสองก่อนเริ่ม: ตัวแรกที่ Windows พบเป็นของผู้เล่น 1",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "ต่อคอนโทรลเลอร์ทั้งสองก่อน ครั้งแรกให้เลือกคอนโทรลเลอร์ของผู้เล่น 2 ใน Config › Input and hotkeys ของหน้าต่างที่สอง: melonDS จะจำไว้สำหรับหน้าต่างนั้น เกมที่เล่นไร้สายในพื้นที่ได้จะหากันเจอ",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin ทำงานแบบหน้าต่างและยังอ่านคอนโทรลเลอร์ต่อแม้อีกหน้าต่างจะถูกโฟกัส ต่อคอนโทรลเลอร์ทั้งสองก่อน: สำเนา 2 ใช้ตัวที่สอง"
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin ทำงานแบบหน้าต่างและยังอ่านคอนโทรลเลอร์ต่อแม้อีกหน้าต่างจะถูกโฟกัส ต่อคอนโทรลเลอร์ทั้งสองก่อน: สำเนา 2 ใช้ตัวที่สอง",
+ "Added to Favourite songs": "เพิ่มในเพลงโปรดแล้ว",
+ "Removed from Favourite songs": "นำออกจากเพลงโปรดแล้ว",
+ "Favourite songs": "เพลงโปรด",
+ "Press {button} again to remove it": "กด {button} อีกครั้งเพื่อนำออก",
+ "{y} removes": "{y} นำออก",
+ "No favourite songs yet": "ยังไม่มีเพลงโปรด",
+ "Press + by the song that’s playing to save it here": "กด + ข้างเพลงที่กำลังเล่นเพื่อบันทึกไว้ที่นี่",
+ "Songs you saved with the + by the song that’s playing": "เพลงที่คุณบันทึกด้วย + ข้างเพลงที่กำลังเล่น",
+ "Nothing is playing": "ไม่มีอะไรกำลังเล่น"
 }

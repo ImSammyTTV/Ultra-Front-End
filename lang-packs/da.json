@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopi 2 har sin egen Dolphin-mappe til hukommelseskort, Wii-gemte spil og save states med dine indstillinger kopieret ind, så kopi 1’s gemte spil aldrig overskrives",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch kører i vindue og spiller videre, mens det andet vindue har fokus. Tilslut begge controllere, før du starter: den første, Windows fandt, er spiller 1’s.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Tilslut begge controllere først. Første gang skal du vælge spiller 2’s controller i det andet vindues Config › Input and hotkeys: melonDS husker den for det vindue. Spil med lokal trådløs leg kan finde hinanden.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin kører i vindue og læser fortsat sin controller, mens det andet vindue har fokus. Tilslut begge controllere først: kopi 2 bruger den anden."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin kører i vindue og læser fortsat sin controller, mens det andet vindue har fokus. Tilslut begge controllere først: kopi 2 bruger den anden.",
+ "Added to Favourite songs": "Føjet til Favoritsange",
+ "Removed from Favourite songs": "Fjernet fra Favoritsange",
+ "Favourite songs": "Favoritsange",
+ "Press {button} again to remove it": "Tryk på {button} igen for at fjerne den",
+ "{y} removes": "{y} fjerner",
+ "No favourite songs yet": "Ingen favoritsange endnu",
+ "Press + by the song that’s playing to save it here": "Tryk på + ved sangen, der spiller, for at gemme den her",
+ "Songs you saved with the + by the song that’s playing": "Sange, du har gemt med + ved sangen, der spiller",
+ "Nothing is playing": "Der afspilles intet"
 }

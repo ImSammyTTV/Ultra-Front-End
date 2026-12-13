@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopiolla 2 on oma Dolphin-kansio muistikorteille, Wii-tallennuksille ja tilatallennuksille, ja asetuksesi on kopioitu siihen, joten kopion 1 tallennuksia ei koskaan korvata",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch toimii ikkunassa ja jatkaa peliä, vaikka toinen ikkuna on aktiivinen. Yhdistä molemmat ohjaimet ennen aloitusta: ensimmäinen Windowsin löytämä on pelaajan 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Yhdistä ensin molemmat ohjaimet. Valitse ensimmäisellä kerralla pelaajan 2 ohjain toisen ikkunan kohdassa Config › Input and hotkeys: melonDS muistaa sen sille ikkunalle. Paikallista langatonta peliä tukevat pelit löytävät toisensa.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin toimii ikkunassa ja lukee ohjaintaan, vaikka toinen ikkuna on aktiivinen. Yhdistä ensin molemmat ohjaimet: kopio 2 käyttää toista."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin toimii ikkunassa ja lukee ohjaintaan, vaikka toinen ikkuna on aktiivinen. Yhdistä ensin molemmat ohjaimet: kopio 2 käyttää toista.",
+ "Added to Favourite songs": "Lisätty suosikkikappaleisiin",
+ "Removed from Favourite songs": "Poistettu suosikkikappaleista",
+ "Favourite songs": "Suosikkikappaleet",
+ "Press {button} again to remove it": "Poista painamalla {button} uudelleen",
+ "{y} removes": "{y} poistaa",
+ "No favourite songs yet": "Ei vielä suosikkikappaleita",
+ "Press + by the song that’s playing to save it here": "Tallenna soiva kappale tänne painamalla sen vieressä olevaa +",
+ "Songs you saved with the + by the song that’s playing": "Kappaleet, jotka tallensit soivan kappaleen vieressä olevalla +",
+ "Nothing is playing": "Mitään ei soi"
 }

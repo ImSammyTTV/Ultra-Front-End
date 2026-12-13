@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "La copia 2 ha una cartella di Dolphin tutta sua per memory card, salvataggi Wii e stati, con le tue impostazioni copiate, così i salvataggi della copia 1 non vengono mai sovrascritti",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch gira in finestra e continua a giocare mentre l’altra finestra ha il focus. Collega entrambi i controller prima di iniziare: il primo trovato da Windows è del giocatore 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Collega prima entrambi i controller. La prima volta, scegli il controller del giocatore 2 in Config › Input and hotkeys della seconda finestra: melonDS lo ricorda per quella finestra. I giochi con gioco locale wireless possono trovarsi a vicenda.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin gira in finestra e continua a leggere il controller mentre l’altra finestra ha il focus. Collega prima entrambi i controller: la copia 2 usa il secondo."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin gira in finestra e continua a leggere il controller mentre l’altra finestra ha il focus. Collega prima entrambi i controller: la copia 2 usa il secondo.",
+ "Added to Favourite songs": "Aggiunto ai Brani preferiti",
+ "Removed from Favourite songs": "Rimosso dai Brani preferiti",
+ "Favourite songs": "Brani preferiti",
+ "Press {button} again to remove it": "Premi di nuovo {button} per rimuoverlo",
+ "{y} removes": "{y} rimuove",
+ "No favourite songs yet": "Ancora nessun brano preferito",
+ "Press + by the song that’s playing to save it here": "Premi + accanto al brano in riproduzione per salvarlo qui",
+ "Songs you saved with the + by the song that’s playing": "Brani salvati con il + accanto al brano in riproduzione",
+ "Nothing is playing": "Non è in riproduzione nulla"
 }

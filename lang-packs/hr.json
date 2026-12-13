@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopija 2 ima vlastitu mapu Dolphina za memorijske kartice, Wii spremanja i stanja, s kopiranim vašim postavkama, pa se spremanja kopije 1 nikad ne prepisuju",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch radi u prozoru i nastavlja igru dok je drugi prozor u fokusu. Spojite oba kontrolera prije početka: prvi koji je Windows pronašao pripada igraču 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Najprije spojite oba kontrolera. Prvi put odaberite kontroler igrača 2 u drugom prozoru pod Config › Input and hotkeys: melonDS ga pamti za taj prozor. Igre s lokalnom bežičnom igrom mogu pronaći jedna drugu.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin radi u prozoru i nastavlja čitati svoj kontroler dok je drugi prozor u fokusu. Najprije spojite oba kontrolera: kopija 2 koristi drugi."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin radi u prozoru i nastavlja čitati svoj kontroler dok je drugi prozor u fokusu. Najprije spojite oba kontrolera: kopija 2 koristi drugi.",
+ "Added to Favourite songs": "Dodano u Omiljene pjesme",
+ "Removed from Favourite songs": "Uklonjeno iz Omiljenih pjesama",
+ "Favourite songs": "Omiljene pjesme",
+ "Press {button} again to remove it": "Ponovno pritisnite {button} za uklanjanje",
+ "{y} removes": "{y} uklanja",
+ "No favourite songs yet": "Još nema omiljenih pjesama",
+ "Press + by the song that’s playing to save it here": "Pritisnite + uz pjesmu koja svira da je spremite ovdje",
+ "Songs you saved with the + by the song that’s playing": "Pjesme spremljene s + uz pjesmu koja svira",
+ "Nothing is playing": "Ništa se ne reproducira"
 }

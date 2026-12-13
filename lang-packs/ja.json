@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "コピー 2 にはメモリーカード、Wii のセーブ、ステートセーブ用の専用 Dolphin フォルダーがあり、設定はコピー済みです。コピー 1 のセーブが上書きされることはありません",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch はウィンドウで動作し、もう一方のウィンドウにフォーカスがあってもプレイを続けます。開始前にコントローラーを 2 台接続してください。Windows が最初に見つけたものがプレイヤー 1 用です。",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "先にコントローラーを 2 台接続してください。初回は 2 つ目のウィンドウの Config › Input and hotkeys でプレイヤー 2 のコントローラーを選んでください。melonDS はそのウィンドウ用に記憶します。ローカル通信に対応したゲームは互いを見つけられます。",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin はウィンドウで動作し、もう一方のウィンドウにフォーカスがあってもコントローラーを読み取り続けます。先にコントローラーを 2 台接続してください。コピー 2 は 2 台目を使います。"
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin はウィンドウで動作し、もう一方のウィンドウにフォーカスがあってもコントローラーを読み取り続けます。先にコントローラーを 2 台接続してください。コピー 2 は 2 台目を使います。",
+ "Added to Favourite songs": "お気に入りの曲に追加しました",
+ "Removed from Favourite songs": "お気に入りの曲から削除しました",
+ "Favourite songs": "お気に入りの曲",
+ "Press {button} again to remove it": "もう一度 {button} を押すと削除します",
+ "{y} removes": "{y} で削除",
+ "No favourite songs yet": "お気に入りの曲はまだありません",
+ "Press + by the song that’s playing to save it here": "再生中の曲の横にある + を押すとここに保存されます",
+ "Songs you saved with the + by the song that’s playing": "再生中の曲の横の + で保存した曲",
+ "Nothing is playing": "何も再生されていません"
 }

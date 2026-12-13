@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Копие 2 има собствена папка на Dolphin за картите с памет, записите от Wii и състоянията, с копирани ваши настройки, така че записите на копие 1 никога не се презаписват",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch работи в прозорец и продължава играта, докато другият прозорец е на фокус. Свържете и двата контролера, преди да започнете: първият, открит от Windows, е на играч 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Първо свържете и двата контролера. Първия път изберете контролера на играч 2 във втория прозорец в Config › Input and hotkeys: melonDS го запомня за този прозорец. Игрите с локална безжична игра могат да се открият една друга.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin работи в прозорец и продължава да чете контролера си, докато другият прозорец е на фокус. Първо свържете и двата контролера: копие 2 използва втория."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin работи в прозорец и продължава да чете контролера си, докато другият прозорец е на фокус. Първо свържете и двата контролера: копие 2 използва втория.",
+ "Added to Favourite songs": "Добавена в Любими песни",
+ "Removed from Favourite songs": "Премахната от Любими песни",
+ "Favourite songs": "Любими песни",
+ "Press {button} again to remove it": "Натиснете {button} отново, за да я премахнете",
+ "{y} removes": "{y} премахва",
+ "No favourite songs yet": "Още няма любими песни",
+ "Press + by the song that’s playing to save it here": "Натиснете + до песента, която звучи, за да я запазите тук",
+ "Songs you saved with the + by the song that’s playing": "Песни, запазени с + до песента, която звучи",
+ "Nothing is playing": "Нищо не се възпроизвежда"
 }

@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Bản 2 có thư mục Dolphin riêng cho thẻ nhớ, dữ liệu lưu Wii và trạng thái lưu, với cài đặt của bạn được sao chép vào, nên dữ liệu lưu của bản 1 không bao giờ bị ghi đè",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch chạy trong cửa sổ và vẫn tiếp tục chơi khi cửa sổ kia đang được chọn. Hãy kết nối cả hai tay cầm trước khi bắt đầu: tay cầm Windows tìm thấy đầu tiên là của người chơi 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Hãy kết nối cả hai tay cầm trước. Lần đầu, chọn tay cầm của người chơi 2 trong Config › Input and hotkeys của cửa sổ thứ hai: melonDS sẽ nhớ nó cho cửa sổ đó. Các trò chơi có chơi không dây cục bộ có thể tìm thấy nhau.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin chạy trong cửa sổ và vẫn đọc tay cầm khi cửa sổ kia đang được chọn. Hãy kết nối cả hai tay cầm trước: bản 2 dùng tay cầm thứ hai."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin chạy trong cửa sổ và vẫn đọc tay cầm khi cửa sổ kia đang được chọn. Hãy kết nối cả hai tay cầm trước: bản 2 dùng tay cầm thứ hai.",
+ "Added to Favourite songs": "Đã thêm vào Bài hát yêu thích",
+ "Removed from Favourite songs": "Đã xóa khỏi Bài hát yêu thích",
+ "Favourite songs": "Bài hát yêu thích",
+ "Press {button} again to remove it": "Nhấn {button} lần nữa để xóa",
+ "{y} removes": "{y} để xóa",
+ "No favourite songs yet": "Chưa có bài hát yêu thích",
+ "Press + by the song that’s playing to save it here": "Nhấn + cạnh bài đang phát để lưu vào đây",
+ "Songs you saved with the + by the song that’s playing": "Các bài bạn đã lưu bằng + cạnh bài đang phát",
+ "Nothing is playing": "Không có gì đang phát"
 }

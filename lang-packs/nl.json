@@ -2312,5 +2312,14 @@
  "Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over": "Kopie 2 heeft een eigen Dolphin-map voor geheugenkaarten, Wii-opslag en savestates, met je instellingen erin gekopieerd, zodat de opgeslagen spellen van kopie 1 nooit worden overschreven",
  "RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.": "RetroArch draait in een venster en speelt door terwijl het andere venster de focus heeft. Sluit beide controllers aan voor je begint: de eerste die Windows vond is van speler 1.",
  "Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.": "Sluit eerst beide controllers aan. Kies de eerste keer de controller van speler 2 in Config › Input and hotkeys van het tweede venster: melonDS onthoudt hem voor dat venster. Games met lokaal draadloos spelen kunnen elkaar vinden.",
- "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin draait in een venster en blijft zijn controller lezen terwijl het andere venster de focus heeft. Sluit eerst beide controllers aan: kopie 2 gebruikt de tweede."
+ "Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.": "Dolphin draait in een venster en blijft zijn controller lezen terwijl het andere venster de focus heeft. Sluit eerst beide controllers aan: kopie 2 gebruikt de tweede.",
+ "Added to Favourite songs": "Toegevoegd aan Favoriete nummers",
+ "Removed from Favourite songs": "Verwijderd uit Favoriete nummers",
+ "Favourite songs": "Favoriete nummers",
+ "Press {button} again to remove it": "Druk nogmaals op {button} om het te verwijderen",
+ "{y} removes": "{y} verwijdert",
+ "No favourite songs yet": "Nog geen favoriete nummers",
+ "Press + by the song that’s playing to save it here": "Druk op + bij het nummer dat speelt om het hier te bewaren",
+ "Songs you saved with the + by the song that’s playing": "Nummers die je hebt bewaard met de + bij het nummer dat speelt",
+ "Nothing is playing": "Er wordt niets afgespeeld"
 }
