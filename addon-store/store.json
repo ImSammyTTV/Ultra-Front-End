@@ -11,8 +11,8 @@
       "files": [
         {
           "name": "addon.js",
-          "sha256": "b1ca8c676d553d7ae6ff2200e862f9ee47918ee972bd30ed9cab21ec1d02d1b1",
-          "size": 5584
+          "sha256": "b326c7ef95015de196ee940c7afbb31c5bb926d4c8ad29d026bf1f6edad0ff2f",
+          "size": 5510
         },
         {
           "name": "addon.json",
@@ -63,8 +63,8 @@
       "files": [
         {
           "name": "addon.js",
-          "sha256": "fc5bb2ab4a8bc1e548552b832b659f1819b9d187feeefe1fc4593fd431f35fcb",
-          "size": 12017
+          "sha256": "49bd4c2956d3702af58df2b474239bf30255e7bd00bdb8791fc54402c2e3d3ea",
+          "size": 11844
         },
         {
           "name": "addon.json",
@@ -89,8 +89,8 @@
       "files": [
         {
           "name": "addon.js",
-          "sha256": "37eae0a499cdd92c6158fd5e9c063f6a99dcc361c601ebaf3949e753128422dd",
-          "size": 2996
+          "sha256": "544dad4e462a452cd556fdaf325fef3f60bbb1899bbd352c20e6fc9e586a8aca",
+          "size": 2948
         },
         {
           "name": "addon.json",
