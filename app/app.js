@@ -4038,7 +4038,21 @@ async function devAct(action) {
   if (!r.ok) return toast(r.error, 6000);
   if (action === 'copy') toast(T('Copied. Paste it in #dev-previews on Discord'), 4000);
   else if (action === 'paste') toast(T('Key added'), 3000);
-  else updateNow('check');  // follows the download and install, as Update now does
+  else followSwitch(r, action);
+}
+// Joining or leaving goes all the way by itself (download, then install): About follows it to the end, past the moment
+// the download is ready, and says where it's going rather than asking for Update now
+async function followSwitch(u, action) {
+  toast(action === 'join' ? T('Switching to dev builds…') : T('Going back to the normal version…'), 4000);
+  for (let i = 0; i < 480 && ['checking', 'downloading', 'ready', 'installing'].includes(u.state); i++) {
+    await new Promise(r => setTimeout(r, 500));
+    try { u = await api('/api/update'); } catch { return; }  // the helper is changing over: the new one opens the frontend again
+    if (P.data) P.data.update = u;
+    if (P.open && P.view === 'about') renderPanel();
+  }
+  if (u.error) toast(u.error, 6000);
+  else if (u.state === 'installed') toast(T('Version {version} takes over the next time the frontend opens', { version: u.latest }), 5000);
+  else if (!u.latest) toast(action === 'join' ? T('There’s no dev build newer than this version yet') : T('You have the newest version'), 5000);
 }
 async function updateNow(action) {
   let u;
