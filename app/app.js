@@ -5274,7 +5274,7 @@ const STARTUP = [
 ];
 const startupMode = d => d?.options?.startup || 'background';
 // Signing in to Windows by itself, so the PC goes straight to the frontend. Windows asks for administrator permission;
-// an account with a password types it into Windows' own User Accounts window, never into this app.
+// an account with a password types it once on the keyboard here: checked with Windows, handed to it, never kept.
 function autologonRows(d, setup) {
   const al = d.autologon;
   if (!al?.available) return [];
@@ -5282,21 +5282,23 @@ function autologonRows(d, setup) {
   const sub = al.on ? T('Windows skips its sign-in screen when the PC starts and when it wakes from sleep')
     : sure ? T('Anyone who turns on this PC is signed in as you. Press {button} again to turn it on', { button: btn('a') })
     : al.other ? T('Windows signs in {other} by itself now. Turn it on to sign in {user} instead', { other: al.other, user: al.user })
-    : T('Skip Windows’ sign-in screen, so the PC goes straight to Ultra Front End. Windows asks for permission first');
+    : T('Skip Windows’ sign-in screen, so the PC goes straight to Ultra Front End');
   return [
     { kind: 'row', key: 'autologon', warn: sure, label: T('Sign in to Windows automatically'), value: setup ? (al.on ? '✓' : '') : al.other && !al.on ? T('Another account') : onOff(al.on), sub,
       act: () => al.on || sure ? setAutologon(!al.on, al) : (P.confirm = 'autologon', renderPanel()) },
     ...(al.other && !al.on ? [{ kind: 'row', key: 'autologon-off', label: T('Stop signing in {other} automatically', { other: al.other }), sub: T('Windows asks for the sign-in again'), act: () => setAutologon(false, al) }] : []),
   ];
 }
-async function setAutologon(on, al) {
+async function setAutologon(on, al, password) {
   P.confirm = null;
-  toast(on ? T('Answer Windows’ prompt. If your account has a password, Windows’ User Accounts window opens: select {user}, untick “Users must enter a user name and password”, choose OK, then type your Windows password', { user: al.user }) : T('Answer Windows’ prompt…'), on ? 20000 : 6000);
-  const r = await work(api('/api/autologon', { on }));
+  if (on && password !== undefined) toast(T('Answer Windows’ prompt…'), 6000);
+  else if (!on) toast(T('Answer Windows’ prompt…'), 6000);
+  const r = await work(api('/api/autologon', { on, ...(password ? { password } : {}) }));
   if (!r) return;
-  // a password goes into Windows' own window: it was open (and waited for) by the time this answer came
-  if (r.autologonState === 'cancelled') toast(T('Nothing changed: the User Accounts window was closed'), 5000);
-  else toast(on ? T('Windows will sign you in by itself') : T('Windows will ask you to sign in again'), 4000);
+  // an account with a password: asked for once, on the keyboard, then Windows' prompt
+  if (r.autologonState === 'password') return openSearch(null, pw => { if (pw) setAutologon(true, al, pw); },
+    { id: 'winpw', label: T('Your Windows password for {user} (not your PIN)', { user: al.user }), max: 256, secret: true });
+  toast(on ? T('Windows will sign you in by itself') : T('Windows will ask you to sign in again'), 4000);
 }
 // Settings › General › What can wake this PC: the list comes from Windows a moment after the page opens
 function openWake() {

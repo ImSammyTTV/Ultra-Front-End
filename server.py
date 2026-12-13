@@ -16858,8 +16858,10 @@ def run_elevated(program, params, wait=120000):
 
 
 # ---------- signing in to Windows automatically (an option: the setup guide's start-up step and Settings > General) ----------
-# The app never sees a password. An account without one is set up here; for one with a password, Windows' own User
-# Accounts window (netplwiz) asks for it and keeps it encrypted. Either way waking from sleep stops asking too.
+# An account without a password is set up straight away. For one with a password the app asks for it once, checks it with
+# Windows, and hands it to the administrator script through a one-time pipe only administrators can open (never a
+# command line or a file); Windows keeps it encrypted (an LSA secret, as its own User Accounts window does). The app
+# keeps no copy. Either way waking from sleep stops asking too.
 WINLOGON = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
 
 
@@ -16926,6 +16928,99 @@ def blank_password():
     return True if err == 1327 else False if err == 1326 else None
 
 
+def check_password(password):
+    """Whether this is the account's Windows password: Windows is asked to sign the account in, and the sign-in is closed
+    again. A Microsoft account is tried by its email too. Raises when Windows says the account is locked."""
+    import ctypes
+    import ctypes.wintypes as W
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32")
+    adv.LogonUserW.argtypes = [W.LPCWSTR, W.LPCWSTR, W.LPCWSTR, W.DWORD, W.DWORD, ctypes.POINTER(W.HANDLE)]
+    k32.CloseHandle.argtypes = [W.HANDLE]
+    tries = [(os.environ.get("USERNAME", ""), ".")] + [(n, "MicrosoftAccount") for n in sorted(my_sign_in_names()) if "@" in n]
+    for user, domain in tries:
+        token = W.HANDLE()
+        if adv.LogonUserW(user, domain, password, 2, 0, ctypes.byref(token)):  # LOGON32_LOGON_INTERACTIVE
+            k32.CloseHandle(token)
+            return True
+        err = ctypes.get_last_error()
+        if err == 1909:
+            raise ValueError(T("Windows has locked this account for a while after too many tries"))
+        if err in (1330, 1907):  # the password is right but has expired, or must be changed first
+            raise ValueError(T("Windows wants this password changed first. Change it, then try again"))
+    return False
+
+
+def hand_over(secret, run):
+    """Give the administrator script a secret through a one-time named pipe that only administrators (and the system)
+    can open, so it is never on a command line, in a file or in a log. run(name) starts the script with the pipe's
+    name and returns its exit code. The pipe is closed as soon as it has been read, or when the script ends."""
+    import ctypes
+    import ctypes.wintypes as W
+    import secrets
+    import threading
+    k32, adv = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+
+    class SA(ctypes.Structure):
+        _fields_ = [("nLength", W.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p), ("bInheritHandle", W.BOOL)]
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [W.LPCWSTR, W.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    k32.CreateNamedPipeW.restype = W.HANDLE
+    k32.CreateNamedPipeW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, W.DWORD, W.DWORD, W.DWORD, W.DWORD, ctypes.POINTER(SA)]
+    k32.ConnectNamedPipe.argtypes = [W.HANDLE, ctypes.c_void_p]
+    k32.WriteFile.argtypes = [W.HANDLE, ctypes.c_char_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    k32.FlushFileBuffers.argtypes = k32.DisconnectNamedPipe.argtypes = k32.CloseHandle.argtypes = [W.HANDLE]
+    k32.OpenThread.restype = W.HANDLE
+    k32.OpenThread.argtypes = [W.DWORD, W.BOOL, W.DWORD]
+    k32.CancelSynchronousIo.argtypes = [W.HANDLE]
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    sd = ctypes.c_void_p()
+    if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P(A;;GA;;;BA)(A;;GA;;;SY)", 1, ctypes.byref(sd), None):
+        raise ValueError(T("Windows couldn't change the sign-in setting"))
+    name = "ufe-" + secrets.token_hex(16)
+    try:  # outbound, first instance only (nothing can be waiting under this name), local callers only, one caller
+        pipe = k32.CreateNamedPipeW("\\\\.\\pipe\\" + name, 0x2 | 0x80000, 0x8, 1, 4096, 0, 0,
+                                    ctypes.byref(SA(ctypes.sizeof(SA), sd, False)))
+    finally:
+        k32.LocalFree(sd)
+    if not pipe or pipe == W.HANDLE(-1).value:
+        raise ValueError(T("Windows couldn't change the sign-in setting"))
+    data = secret.encode("utf-16-le")
+    lock, state, started = threading.Lock(), {"open": True}, threading.Event()
+
+    def close():
+        with lock:
+            if state["open"]:
+                state["open"] = False
+                k32.DisconnectNamedPipe(pipe)
+                k32.CloseHandle(pipe)
+
+    def serve():
+        state["tid"] = threading.get_native_id()
+        started.set()
+        if k32.ConnectNamedPipe(pipe, None) or ctypes.get_last_error() == 535:  # ERROR_PIPE_CONNECTED
+            with lock:
+                if state["open"]:
+                    done = W.DWORD()
+                    k32.WriteFile(pipe, data, len(data), ctypes.byref(done), None)
+                    k32.FlushFileBuffers(pipe)  # until the script has read it
+        close()  # the script reads to the end
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    started.wait(5)
+    try:
+        return run(name)
+    finally:
+        for _ in range(20):  # the script ended without reading it (the prompt was cancelled): stop waiting for it
+            if not t.is_alive():
+                break
+            h = k32.OpenThread(0x0001, False, state.get("tid", 0))  # THREAD_TERMINATE, which CancelSynchronousIo needs
+            if h:
+                k32.CancelSynchronousIo(h)
+                k32.CloseHandle(h)
+            t.join(.1)
+        close()
+
+
 def ps_text(text):
     """A string for the administrator script, passed as data (base64) so no name can break out of it."""
     return "([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + base64.b64encode(str(text).encode("utf-16-le")).decode() + "')))"
@@ -16956,7 +17051,7 @@ function Hello-Back {
   Remove-ItemProperty $keep HelloBefore
 }
 """
-AUTOLOGON_FORGET = r"""
+AUTOLOGON_LSA = r"""
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class UfeLsa {
@@ -16972,14 +17067,23 @@ public static class UfeLsa {
     U key = new U(); key.Buffer = Marshal.StringToHGlobalUni(name); key.Length = (ushort)(name.Length * 2); key.MaximumLength = (ushort)(key.Length + 2);
     try { return LsaStorePrivateData(policy, ref key, IntPtr.Zero); } finally { Marshal.FreeHGlobal(key.Buffer); LsaClose(policy); }
   }
+  public static uint Store(string name, string secret) {
+    A a = new A(); a.Length = Marshal.SizeOf(typeof(A)); IntPtr policy;
+    uint r = LsaOpenPolicy(IntPtr.Zero, ref a, 0x00F0FFF, out policy);
+    if (r != 0) return r;
+    U key = new U(); key.Buffer = Marshal.StringToHGlobalUni(name); key.Length = (ushort)(name.Length * 2); key.MaximumLength = (ushort)(key.Length + 2);
+    U data = new U(); data.Buffer = Marshal.StringToHGlobalUni(secret); data.Length = (ushort)(secret.Length * 2); data.MaximumLength = (ushort)(data.Length + 2);
+    IntPtr d = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(U)));
+    try { Marshal.StructureToPtr(data, d, false); return LsaStorePrivateData(policy, ref key, d); }
+    finally { Marshal.ZeroFreeGlobalAllocUnicode(data.Buffer); Marshal.FreeHGlobal(d); Marshal.FreeHGlobal(key.Buffer); LsaClose(policy); }
+  }
 }
 '@
-[void][UfeLsa]::Forget('DefaultPassword')
 """
-AUTOLOGON_CANCELLED = 3  # the User Accounts window was closed without turning it on: everything was put back
+AUTOLOGON_FORGET = AUTOLOGON_LSA + "[void][UfeLsa]::Forget('DefaultPassword')\n"
 
 
-def autologon_script(on, blank):
+def autologon_script(on, blank, pipe=""):
     """The administrator script: no file on disk, so nothing can swap it before Windows' prompt. The account is named as
     data: the person approving Windows' prompt can be a different administrator, so the script can't ask who it runs as."""
     user = os.environ.get("USERNAME", "")
@@ -16997,35 +17101,38 @@ def autologon_script(on, blank):
                        "Remove-ItemProperty $w AutoLogonCount -ErrorAction SilentlyContinue\n"  # it would turn itself off after that many
                        "Set-ItemProperty $w AutoAdminLogon '1'\n"
                        "Set-Wake 0\nexit 0\n")
-    # A password: Windows' User Accounts window asks for it. Waited for: done, the rest follows; closed, all is put back.
-    return head + ("Hello-Off\n"
-                   "$was = @{ on = (Get-Value $w 'AutoAdminLogon'); user = (Get-Value $w 'DefaultUserName'); dom = (Get-Value $w 'DefaultDomainName') }\n"
-                   "if ($was.on -ne '1') { Set-ItemProperty $w DefaultUserName $u; Set-ItemProperty $w DefaultDomainName $dom }  # its name box starts on this account\n"
-                   "$p = Start-Process \"$env:SystemRoot\\System32\\netplwiz.exe\" -PassThru\n"
-                   "$p.WaitForExit()\n"
-                   "$now = @{ on = (Get-Value $w 'AutoAdminLogon'); user = (Get-Value $w 'DefaultUserName') }\n"
-                   "if ($now.on -eq '1' -and ($was.on -ne '1' -or $now.user -ne $was.user)) {\n"
-                   "  Remove-ItemProperty $w AutoLogonCount -ErrorAction SilentlyContinue\n"
-                   "  Set-Wake 0\n  exit 0\n}\n"
-                   "if ($was.on -ne '1') {\n"
-                   "  foreach ($n in 'user', 'dom') { $name = @{ user = 'DefaultUserName'; dom = 'DefaultDomainName' }[$n]\n"
-                   "    if ($null -eq $was[$n]) { Remove-ItemProperty $w $name -ErrorAction SilentlyContinue } else { Set-ItemProperty $w $name $was[$n] } }\n"
-                   "}\n"
-                   f"Hello-Back\nexit {AUTOLOGON_CANCELLED}\n")
+    # A password: read from the one-time pipe (hand_over), kept by Windows encrypted, never written in the clear
+    return head + (f"$pipe = {ps_text(pipe)}\n"
+                   "$c = New-Object IO.Pipes.NamedPipeClientStream('.', $pipe, [IO.Pipes.PipeDirection]::In)\n"
+                   "$c.Connect(15000)\n"
+                   "$m = New-Object IO.MemoryStream\n$c.CopyTo($m)\n$c.Dispose()\n"
+                   "$pw = [Text.Encoding]::Unicode.GetString($m.ToArray())\n$m.Dispose()\n"
+                   "if (-not $pw) { exit 1 }\n"
+                   "Hello-Off\n"  # 'only allow Windows Hello sign-in' would stand in the way; put back when it's turned off
+                   + AUTOLOGON_LSA +
+                   "if ([UfeLsa]::Store('DefaultPassword', $pw) -ne 0) { $pw = $null; Hello-Back; exit 1 }\n"
+                   "$pw = $null\n"
+                   "Set-ItemProperty $w DefaultUserName $u\n"
+                   "Set-ItemProperty $w DefaultDomainName $dom\n"
+                   "foreach ($n in 'DefaultPassword', 'AutoLogonCount') { Remove-ItemProperty $w $n -ErrorAction SilentlyContinue }\n"  # one in the clear would win
+                   "Set-ItemProperty $w AutoAdminLogon '1'\n"
+                   "Set-Wake 0\nexit 0\n")
 
 
-def set_autologon(on):
-    """Turn signing in automatically on or off, after Windows' administrator prompt: 'on', 'off', or 'cancelled' when
-    Windows' User Accounts window was closed without turning it on."""
+def set_autologon(on, password=""):
+    """Turn signing in automatically on or off, after Windows' administrator prompt: 'on', 'off', or 'password' when the
+    account has a password and none was given (the app then asks for it). A wrong password stops before the prompt."""
     blank = blank_password() if on else None
+    if on and not blank and not password:
+        return "password"
+    if on and not blank and not check_password(password):
+        raise ValueError(T("That isn't the Windows password for this account"))
     powershell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-    encoded = base64.b64encode(autologon_script(on, blank).encode("utf-16-le")).decode()
-    window = on and not blank
-    if window:  # Windows opens it behind the fullscreen frontend
-        bring_forward("netplwiz.exe", "User Accounts", timeout=90)
-    code = run_elevated(powershell, f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}", wait=900000 if window else 120000)
-    if window and code == AUTOLOGON_CANCELLED:
-        return "cancelled"
+
+    def run(pipe=""):
+        encoded = base64.b64encode(autologon_script(on, blank, pipe).encode("utf-16-le")).decode()
+        return run_elevated(powershell, f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+    code = hand_over(password, run) if on and not blank else run()
     if code:
         raise ValueError(T("Windows couldn't change the sign-in setting"))
     return "on" if on else "off"
@@ -17902,7 +18009,7 @@ class Handler(SimpleHTTPRequestHandler):
                 queue_launcher(body.get("id") or "")
                 return self.reply(settings_view())
             if path == "/api/autologon":  # after Windows' administrator prompt
-                state = set_autologon(bool(body.get("on")))
+                state = set_autologon(bool(body.get("on")), str(body.get("password") or "")[:256])
                 return self.reply({**settings_view(), "autologonState": state})
             if path in ("/api/extras/install", "/api/extras/remove", "/api/extras/permission"):
                 if path.endswith("permission"):  # the performance overlay's: waits for Windows' prompt to be answered
