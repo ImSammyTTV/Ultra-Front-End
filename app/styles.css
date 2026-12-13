@@ -838,6 +838,18 @@ body.setup-mode #panel::before, body.setup-mode #panel::after { content: ""; pos
 body.setup-mode #panel::before { background: rgb(var(--accent-rgb)); opacity: .32; left: -12vh; top: -18vh; animation: swDrift 22s ease-in-out infinite alternate; }
 body.setup-mode #panel::after { background: #6366f1; opacity: .22; right: -16vh; bottom: -24vh; animation: swDrift 26s ease-in-out infinite alternate-reverse; }
 @keyframes swDrift { to { transform: translate(30vh, 18vh) scale(1.2); } }
+/* each step its own colour: its highlight, progress dot, glow and the lights behind it */
+body.setup-mode #panel[data-step] { --accent: rgb(var(--accent-rgb)); --accent-glow: rgb(var(--accent-rgb) / .55); }
+body.setup-mode #panel[data-step="setup-welcome"] { --accent-rgb: 56 189 248; --accent-soft: #bfe6ff; }
+body.setup-mode #panel[data-step="setup-privacy"] { --accent-rgb: 52 211 153; --accent-soft: #c0f5e0; }
+body.setup-mode #panel[data-step="setup-profile"] { --accent-rgb: 167 139 250; --accent-soft: #ddd6fe; }
+body.setup-mode #panel[data-step="setup-time"] { --accent-rgb: 251 191 36; --accent-soft: #fde9b0; }
+body.setup-mode #panel[data-step="setup-accounts"] { --accent-rgb: 251 113 133; --accent-soft: #fecdd6; }
+body.setup-mode #panel[data-step="setup-games"] { --accent-rgb: 251 146 60; --accent-soft: #fed7aa; }
+body.setup-mode #panel[data-step="setup-systems"] { --accent-rgb: 45 212 191; --accent-soft: #b8f5ea; }
+body.setup-mode #panel[data-step="setup-extras"] { --accent-rgb: 129 140 248; --accent-soft: #d4d8fd; }
+body.setup-mode #panel[data-step="setup-startup"] { --accent-rgb: 244 114 182; --accent-soft: #fbcfe8; }
+body.setup-mode #panel[data-step="setup-done"] { --accent-rgb: 74 222 128; --accent-soft: #c8f7d8; }
 /* the blurred home screen behind the steps floats about very slowly (translate and scale add to its own transform) */
 body.setup-mode #world, body.setup-mode main { animation: swFloatBg 48s ease-in-out infinite alternate; }
 @keyframes swFloatBg { 0% { translate: 0 0; scale: 1.06; } 33% { translate: -2.5vw 1.5vh; scale: 1.1; } 66% { translate: 2vw -2vh; scale: 1.08; } 100% { translate: -1vw 2.5vh; scale: 1.12; } }

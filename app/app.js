@@ -5378,7 +5378,7 @@ function setupItems(d, prof) {
         { kind: 'row', label: T('Find artwork & info online'), value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
           sub: T('Covers and descriptions from Steam, libretro, Wikipedia and Wikidata') },
         { kind: 'row', label: T('Keep games on screen'), value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
-          sub: T('Stops some games from disappearing when you open the in-game menu. Changes one Windows setting, and turning it off puts it back') },
+          sub: T('Stops games vanishing behind the in-game menu. Changes one Windows setting') },
         // everything else that reaches the internet, one press away rather than a wall of text
         { kind: 'row', key: 'priv-more', ic: icon('globe'), label: T('What else uses the internet'), value: P.privMore ? '▴' : '▾', act: () => { P.privMore = !P.privMore; renderPanel(); } },
         ...(P.privMore ? [{ kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
@@ -5643,7 +5643,8 @@ function renderPanel() {
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
   $('#panel .pbox').classList.toggle('sub', !!(page && (SUB_VIEW[P.view] || P.br)));  // a page under a category has its own title
-  $('#panel .pbox').classList.toggle('hero', !!P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));  // (the card keeps its size; these two sit in the middle of it)
+  $('#panel .pbox').classList.toggle('hero', !!P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));
+  if (P.setup && SETUP_STEPS.includes(P.view)) $('#panel').dataset.step = P.view; else delete $('#panel').dataset.step;  // each step of the guide has its own colour  // (the card keeps its size; these two sit in the middle of it)
   // Moving the highlight only moves the highlight: rewriting the list restarted every animated preview and redrew every
   // picture, which flickered. The list is written again only when what it shows has changed.
   const selI = inSide ? -1 : focusable[P.focus], list = $('#panel .plist');
