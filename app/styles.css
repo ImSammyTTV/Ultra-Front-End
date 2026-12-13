@@ -1920,14 +1920,13 @@ body.ptr .prow:hover .ps { -webkit-line-clamp: unset; }  /* and the row the mous
 #albumpage { gap: 1.6vh; }
 #albumpage .al-grid { row-gap: 1.1vh; }
 #albumpage .al-game { margin-top: .2vh; font-size: 2vh; }
-/* a mouse over a home button: it lifts, leans and glows like the chosen game's cover */
+/* a mouse over a home button: it looks just as when the controller picks it */
 .btn .ring { transition: transform .18s ease-out, box-shadow .25s; }
 .btn .ring::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
   background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .45), transparent 62%); }
 @media (hover: hover) {
-  body:not(.idle) .btn:hover .ring { transform: perspective(60vh) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.13);
-    box-shadow: 0 0 0 .35vh var(--accent), 0 0 3.4vh var(--accent-glow), 0 1.8vh 3.6vh rgba(0, 0, 0, .45); }
-  body:not(.idle) .btn:hover .ring::after { opacity: 1; }
+  /* the same white as the controller's choice, no blue ring */
+  body:not(.idle) .btn:hover .ring { transform: scale(1.08); border-color: #fff; background: rgba(255, 255, 255, .92); color: #0e1014; box-shadow: 0 1.4vh 3vh rgba(0, 0, 0, .35); }
 }
 /* the row of games fades out as it runs off the right-hand side */
 .spot-tiles { -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent); mask-image: linear-gradient(90deg, #000 78%, transparent); }
