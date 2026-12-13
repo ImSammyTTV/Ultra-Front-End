@@ -477,9 +477,9 @@ def already_open():
     if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
         return False
     user32 = ctypes.windll.user32
-    hwnd = server.frontend_window()
-    if hwnd and other_build_window(hwnd):
+    if other_build_window():
         return False
+    hwnd = server.frontend_window()
     if hwnd:
         if user32.IsIconic(ctypes.c_void_p(hwnd)):  # restoring a fullscreen window that isn't minimized would knock it out of fullscreen
             user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
@@ -487,10 +487,10 @@ def already_open():
     return True
 
 
-def other_build_window(hwnd):
+def other_build_window():
     """A dev build opened while a release's window is open, or the other way round: they're different apps (a dev build asks
     for its key first), so that window is closed and this one takes over (replace_old_helper then stops its helper). Not while
-    a game is going or the in-game menu is open: then that window is just brought forward, as for a second start."""
+    a game is going or the in-game menu is open: then it's left alone, as for a second start."""
     if not getattr(sys, "frozen", False):
         return False
     ping = helper_get("/api/ping")
@@ -500,12 +500,25 @@ def other_build_window(hwnd):
     if running is None or menu is None or running.get("games") or menu.get("open") or menu.get("recording"):
         return False
     import ctypes
-    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)  # WM_CLOSE: it closes as if its X was pressed
+    user32 = ctypes.windll.user32
+    # its window is found through its helper's folder: usually not this one (the installed app and a downloaded dev build)
+    pid = ping.get("pid") or port_owner(server.PORT)
+    folder = os.path.normcase(os.path.dirname(server.process_image(pid) or "")) if pid else ""
+    user32.FindWindowExW.restype = ctypes.c_void_p
+    user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    hwnd = None
+    while folder:
+        hwnd = user32.FindWindowExW(None, hwnd, None, "Ultra Front End")
+        if not hwnd or os.path.normcase(os.path.dirname(server.process_image(window_pid(hwnd)) or "")) == folder:
+            break
+    if not folder or not hwnd:
+        return False
+    user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)  # WM_CLOSE: it closes as if its X was pressed
     deadline = time.time() + 10
-    while server.frontend_window() and time.time() < deadline:
+    while user32.IsWindow(ctypes.c_void_p(hwnd)) and time.time() < deadline:
         time.sleep(0.2)
     window_log(f"closed the {'release' if server.DEV_BUILD else 'dev build'}'s window to take over")
-    return not server.frontend_window()
+    return not user32.IsWindow(ctypes.c_void_p(hwnd))
 
 
 MINIMIZERS = "overlay-games.json"  # {game program: True if it minimizes when it loses the focus}, learned as the menu opens
