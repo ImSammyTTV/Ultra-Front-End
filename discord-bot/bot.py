@@ -30,6 +30,8 @@ DEV_ROLES = {"Supporter", "Tester", "Moderator", "Developer"}  # who /devkey giv
 DEV_DAYS = 35  # how long a key works: a lapsed supporter's runs out, an active one types /devkey again
 DEV_DOWNLOAD = f"https://github.com/{REPO}/releases/download/dev/UltraFrontEnd-Dev.exe"
 DEV_SIGNING = Path.home() / ".config" / "ufe-bot" / "devkey.pem"
+DEV_ISSUED = Path.home() / ".config" / "ufe-bot" / "devkeys.json"  # which PCs each person has had keys for, and when
+DEV_MAX_PCS = 3  # different PCs one person can have keys for within DEV_DAYS (stops keys being made for friends)
 
 _cache = {}
 
@@ -177,38 +179,73 @@ async def faq_complete(inter: discord.Interaction, current: str):
     return [app_commands.Choice(name=i["q"][:100], value=i["q"][:100]) for i in items if current.lower() in i["q"].lower()][:25]
 
 
-def dev_key(user_id):
-    """An access key for dev builds: UFE1.<payload>.<Ed25519 signature>, base64url (the format devkey.py checks)."""
+def tidy_code(code):
+    """A PC's code as the key screen shows it (7KQ2-M9XD-4TZA), or "" if it isn't one."""
+    raw = "".join(ch for ch in (code or "").upper() if ch.isalnum())
+    if len(raw) != 12 or not all(ch in "ABCDEFGHJKLMNPQRSTUVWXYZ2345678" + "9" for ch in raw):
+        return ""
+    return "-".join(raw[i:i + 4] for i in range(0, 12, 4))
+
+
+def allow_pc(user_id, code):
+    """Notes that this person had a key for this PC: False when it would be more than DEV_MAX_PCS recent PCs."""
+    try:
+        issued = json.loads(DEV_ISSUED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        issued = {}
+    now, uid = int(time.time()), str(user_id)
+    pcs = {c: t for c, t in issued.get(uid, {}).items() if now - t < DEV_DAYS * 86400}
+    if code not in pcs and len(pcs) >= DEV_MAX_PCS:
+        return False
+    pcs[code] = now
+    issued[uid] = pcs
+    DEV_ISSUED.write_text(json.dumps(issued), encoding="utf-8")
+    return True
+
+
+def dev_key(user_id, code):
+    """An access key for dev builds on one PC: UFE1.<payload>.<Ed25519 signature>, base64url (devkey.py checks it)."""
     from cryptography.hazmat.primitives import serialization
     signer = serialization.load_pem_private_key(DEV_SIGNING.read_bytes(), None)
     expiry = int(time.time()) + DEV_DAYS * 86400
-    payload = json.dumps({"u": str(user_id), "e": expiry}, separators=(",", ":")).encode()
+    payload = json.dumps({"u": str(user_id), "m": code, "e": expiry}, separators=(",", ":")).encode()
     b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
     return f"UFE1.{b64(payload)}.{b64(signer.sign(payload))}", expiry
 
 
 @bot.tree.command(description="Your access key for dev builds (supporters and testers)")
-async def devkey(inter: discord.Interaction):
+@app_commands.describe(code="The code the dev build shows for your PC, like 7KQ2-M9XD-4TZA")
+async def devkey(inter: discord.Interaction, code: str):
     roles = {r.name for r in getattr(inter.user, "roles", [])}
     if not roles & DEV_ROLES:
         await inter.response.send_message(
             "Dev builds are for supporters and testers. Become a supporter at https://ko-fi.com/imsammy/tiers "
             "(link your Discord when you join and the role arrives by itself), then type /devkey again.", ephemeral=True)
         return
+    pc = tidy_code(code)
+    if not pc:
+        await inter.response.send_message(
+            f"That isn't a PC code. Open the dev build ([download]({DEV_DOWNLOAD})): its key screen shows your PC's code, "
+            "like 7KQ2-M9XD-4TZA. Then type /devkey with that code.", ephemeral=True)
+        return
+    if not await asyncio.to_thread(allow_pc, inter.user.id, pc):
+        await inter.response.send_message(
+            f"You've had keys for {DEV_MAX_PCS} different PCs in the last {DEV_DAYS} days, the most there can be. "
+            "Ask a moderator if you've changed PC.", ephemeral=True)
+        return
     try:
-        key, expiry = dev_key(inter.user.id)
+        key, expiry = dev_key(inter.user.id, pc)
     except Exception as e:
         print(f"devkey: {e}", flush=True)
         await inter.response.send_message("Couldn't make a key just now. Tell a moderator.", ephemeral=True)
         return
-    print(f"devkey for {inter.user.id}", flush=True)
+    print(f"devkey for {inter.user.id} on {pc}", flush=True)
     e = discord.Embed(title="Your dev build access key", color=AMBER, description=(
         f"```\n{key}\n```\n"
-        f"1. **[Download the dev build]({DEV_DOWNLOAD})** and put it in a folder of its own.\n"
-        f"2. Quit Ultra Front End from the tray if it's running, then open the dev build.\n"
-        f"3. Paste this key and press Unlock.\n\n"
-        f"It works until <t:{expiry}:D>. Type /devkey again any time for a fresh one. "
-        f"It's yours: please don't share it. Dev builds are unfinished, so keep backups."))
+        f"Paste it into the dev build's key screen and press Unlock.\n\n"
+        f"It works on the PC with the code **{pc}** only, until <t:{expiry}:D>. "
+        f"Type /devkey with the same code any time for a fresh one. Dev builds are unfinished, so keep backups.\n"
+        f"Not got it yet? **[Download the dev build]({DEV_DOWNLOAD})**."))
     await inter.response.send_message(embed=e, ephemeral=True)
 
 

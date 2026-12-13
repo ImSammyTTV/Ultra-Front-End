@@ -4,8 +4,9 @@ A dev build (server.DEV_BUILD set by .github/workflows/dev-build.yml) opens only
 get one from the Discord bot's /devkey (discord-bot/bot.py), which signs it on the Pi with a private key that never leaves
 it. This file only checks keys, against the public half (server.DEV_PUBLIC_KEY), so a copy of the app can't make one.
 
-A key is  UFE1.<payload>.<signature>  (base64url): the payload is JSON {"u": Discord user id, "e": expiry, unix time},
-signed with Ed25519. The check is the plain reference maths (RFC 8032), so the exe needs nothing new.
+A key is  UFE1.<payload>.<signature>  (base64url): the payload is JSON {"u": Discord user id, "m": this PC's code,
+"e": expiry, unix time}, signed with Ed25519. The PC's code (machine_code) is shown on the key screen and given to
+/devkey, so a key works on that one PC only: passed to someone else, it says it's for another PC. The check is the plain reference maths (RFC 8032), so the exe needs nothing new.
 """
 import base64
 import hashlib
@@ -13,6 +14,7 @@ import html
 import json
 import os
 import time
+import uuid
 
 # ---------------------------------------------------------------- Ed25519 (verify only, RFC 8032 section 6)
 _P = 2 ** 255 - 19
@@ -87,12 +89,38 @@ def verify(public, message, signature):
 
 
 # ---------------------------------------------------------------- keys
+_CODE = []
+
+
+def machine_code():
+    """This PC's code, like 7KQ2-M9XD-4TZA: from Windows' own id for the installation (MachineGuid), hashed so the id
+    itself never leaves the PC. The same every time on the same Windows; another PC's is different."""
+    if not _CODE:
+        ident = ""
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+                ident = str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        except (ImportError, OSError):
+            ident = "node-%x" % uuid.getnode()
+        raw = base64.b32encode(hashlib.sha256(b"ufe-devkey:" + ident.strip().lower().encode()).digest()).decode()
+        raw = raw.replace("O", "8").replace("I", "9")[:12]  # (no letters that look like 0 and 1)
+        _CODE.append("-".join(raw[i:i + 4] for i in range(0, 12, 4)))
+    return _CODE[0]
+
+
+def same_code(a, b):
+    tidy = lambda c: "".join(ch for ch in str(c or "").upper() if ch.isalnum())
+    return bool(tidy(a)) and tidy(a) == tidy(b)
+
+
 def _b64(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def check(key, public_hex, now=None):
-    """(expiry, "") for a good key, or (0, why not) in words."""
+def check(key, public_hex, now=None, code=None):
+    """(expiry, "") for a good key for this PC (or for code), or (0, why not) in words."""
     key = "".join((key or "").split())
     parts = key.split(".")
     if len(parts) != 3 or parts[0] != "UFE1":
@@ -105,8 +133,10 @@ def check(key, public_hex, now=None):
         return 0, "That key is damaged. Copy it again from Discord."
     if not verify(bytes.fromhex(public_hex), payload, signature):
         return 0, "That key isn't valid for this build."
+    if not same_code(info.get("m"), code or machine_code()):
+        return 0, "That key is for another PC. Keys work on one PC only: type /devkey with this PC's code below."
     if expiry < (now or time.time()):
-        return 0, "That key has run out. Type /devkey on Discord for a new one."
+        return 0, "That key has run out. Type /devkey with this PC's code for a new one."
     return expiry, ""
 
 
@@ -132,7 +162,7 @@ class Keys:
             self.seen = (key, check(key, self.public))
         expiry, why = self.seen[1]
         if expiry and expiry < time.time():  # ran out while the app was open
-            return 0, "Your key has run out. Type /devkey on Discord for a new one."
+            return 0, "Your key has run out. Type /devkey with this PC's code for a new one."
         return expiry, why
 
     def ok(self):
@@ -153,6 +183,7 @@ class Keys:
 
 def page(build, why=""):
     """The screen a dev build shows instead of the app until it has a key."""
+    code = machine_code()
     note = f'<p class="why">{html.escape(why)}</p>' if why else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Ultra Front End dev build</title>
@@ -169,13 +200,19 @@ textarea:focus{{outline:2px solid #f5a524;border-color:transparent}}
 button{{margin-top:16px;padding:12px 26px;border:0;border-radius:999px;background:#f5a524;color:#1a1206;font:600 16px "Segoe UI",sans-serif;cursor:pointer}}
 button:disabled{{opacity:.6}}
 .why{{color:#ff9b8a;margin:14px 0 0}}
+.code{{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:14px 18px;border-radius:14px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.35)}}
+.code b{{font:600 22px Consolas,monospace;letter-spacing:.06em;color:#fff}}
+.code span{{color:#c9c9d4;font-size:13px}}
+.code button{{margin:0 0 0 auto;padding:8px 16px;font-size:14px}}
 a{{color:#f5a524}}
 </style></head><body><div class="card">
 <div class="tag">Dev build {html.escape(str(build))}</div>
 <h1>Enter your access key</h1>
-<p>Dev builds are for supporters and testers. Type <b>/devkey</b> in <b>#dev-previews</b> on the
-<a href="https://discord.gg/9aNNBU8Sbq" target="_blank" rel="noopener">Discord server</a> and paste the key here.
+<p>Dev builds are for supporters and testers. In <b>#dev-previews</b> on the
+<a href="https://discord.gg/9aNNBU8Sbq" target="_blank" rel="noopener">Discord server</a>, type
+<b>/devkey code:{code}</b> and paste the key it gives you here. Each key works on this PC only.
 Want access? Become a <a href="https://ko-fi.com/imsammy/tiers" target="_blank" rel="noopener">supporter on Ko-fi</a>.</p>
+<div class="code"><div><span>This PC's code</span><br><b id="pc">{code}</b></div><button id="copy">Copy</button></div>
 <textarea id="key" placeholder="UFE1...." spellcheck="false" autofocus></textarea>
 <button id="go">Unlock</button>
 <div id="why">{note}</div>
@@ -194,5 +231,6 @@ async function unlock() {{
   go.disabled = false;
 }}
 go.onclick = unlock;
+document.getElementById("copy").onclick = e => {{ navigator.clipboard.writeText("/devkey code:{code}").then(() => e.target.textContent = "Copied"); }};
 box.addEventListener("keydown", e => {{ if (e.key === "Enter") {{ e.preventDefault(); unlock(); }} }});
 </script></body></html>""".encode("utf-8")
