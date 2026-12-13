@@ -103,25 +103,11 @@ features.forEach((section, n) => {
 shotButton.onclick = () => show(current);
 
 const preview = find('#launcher-tour');
-const playback = find('.playback');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-function updatePlayback() {
-  const label = preview.paused ? 'Play animation' : 'Pause animation';
-  playback.setAttribute('aria-label', label);
-  playback.title = label;
-  playback.querySelector('path').setAttribute('d',preview.paused ? 'M6 3v18l14-9z' : 'M6 4h4v16H6zm8 0h4v16h-4z');
-}
-function playPreview() {
-  preview.muted = true;
-  preview.play().catch(updatePlayback);
-}
-function setMotion() {
+function setMotion() {  // (still for anyone who asks their system for less motion)
   preview.autoplay = !motion.matches;
   if (motion.matches) preview.pause();
-  else playPreview();
-  updatePlayback();
+  else { preview.muted = true; preview.play().catch(() => {}); }
 }
-preview.onplay = preview.onpause = updatePlayback;
-playback.onclick = () => preview.paused ? playPreview() : preview.pause();
 motion.addEventListener('change',setMotion);
 setMotion();
