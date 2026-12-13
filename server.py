@@ -9012,7 +9012,7 @@ def now_playing():
 # page in the browser (PKCE: no secret on this PC) through the app's Spotify app (SPOTIFY_CLIENT), or through the person's
 # own free Spotify app when they set one up (Spotify lets an app in development connect only its owner and five people
 # they add). The sign-in stays in the profile's accounts.json: {"spotify": {client, refresh, access, exp}}.
-SPOTIFY_CLIENT = ""  # the Client ID of Ultra Front End's own Spotify app (not a secret)
+SPOTIFY_CLIENT = "26affdc613d4478a980ab2aee0f866c0"  # the Client ID of Ultra Front End's own Spotify app (not a secret)
 SPOTIFY_DASH = "https://developer.spotify.com/dashboard"
 SPOTIFY_SCOPES = "user-read-currently-playing user-library-read user-library-modify"
 SPOTIFY_SIGNIN = {}  # state -> (verifier, client id, redirect, when, profile)
