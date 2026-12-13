@@ -4809,35 +4809,46 @@ def store_game_named(name):
 
 
 def metacritic_score(title):
-    """A game's Metacritic score for games Steam has none for (not on Steam, or a store that doesn't show it): the number on its
-    Metacritic page, found by the game's name. 0 when there's no page or no score; None when it couldn't be asked (not saved).
-    Each answer is kept a week, so the site is asked about a game once."""
+    """A game's Metacritic score for games Steam has none for (not on Steam, or a store that doesn't show it). 0 when there's
+    no page or no score; None when it couldn't be asked."""
+    page = metacritic_page(title)
+    return None if page is None else page["score"]
+
+
+def metacritic_page(title):
+    """What a game's Metacritic page says, found by the game's name, for PC and emulated games alike: {"score": the critics'
+    score out of 100, "user": the players' score out of 10}, each 0 when there's none. None when it couldn't be asked (not
+    saved). Each answer is kept a week, so the site is asked about a game once."""
     name = metadata_title(title)
     slug = re.sub(r"[^a-z0-9]+", "-", unicodedata_ascii(name).lower()).strip("-")
     if not slug:
-        return 0
+        return {"score": 0, "user": 0}
     cache = load("metacritic-cache.json", {})
     hit = cache.get(slug)
-    if hit and time.time() - hit["t"] < 7 * 86400:
-        return hit["score"]
+    if hit and "user" in hit and time.time() - hit["t"] < 7 * 86400:  # (saved before the user score was read: asked again)
+        return {"score": hit["score"], "user": hit["user"]}
     try:
         req = urllib.request.Request(f"https://www.metacritic.com/game/{slug}/", headers={"User-Agent": UA, "Accept-Language": "en"})
         with urllib.request.urlopen(req, timeout=10) as r:
             page = r.read(1_500_000).decode("utf-8", "ignore")
     except urllib.error.HTTPError as e:
-        score = 0 if e.code == 404 else None
+        score, user = (0, 0) if e.code == 404 else (None, None)
     except (urllib.error.URLError, TimeoutError, OSError):
         return None
     else:
         heading = re.search(r"<title>\s*(.*?)\s*(?:Reviews|for\s)", page, re.S)
-        rating = re.search(r'"ratingValue"\s*:\s*"?(\d{1,3})"?', page)
         # the page must be this game's (its name matches), not a search result or a neighbour with a similar address
-        score = int(rating.group(1)) if heading and rating and metadata_key(html.unescape(heading.group(1))) == metadata_key(name) else 0
+        mine = bool(heading) and metadata_key(html.unescape(heading.group(1))) == metadata_key(name)
+        rating = re.search(r'"ratingValue"\s*:\s*"?(\d{1,3})"?', page)
+        # the players' score is the round badge at the top ("User score 9.1 out of 10"); single reviews' badges are square
+        users = re.search(r'rounded-full"\s+title="User score (\d{1,2}(?:\.\d)?) out of 10"', page)
+        score = int(rating.group(1)) if mine and rating else 0
+        user = float(users.group(1)) if mine and users and 0 < float(users.group(1)) <= 10 else 0
     if score is None:
         return None
-    cache[slug] = {"t": time.time(), "score": score}
+    cache[slug] = {"t": time.time(), "score": score, "user": user}
     store("metacritic-cache.json", dict(list(cache.items())[-1000:]))
-    return score
+    return {"score": score, "user": user}
 
 
 def unicodedata_ascii(text):
@@ -4921,10 +4932,12 @@ def remote_info(g, appid, local):
     d.update(store_info)
     if store_info:
         d.setdefault("metacritic", None)  # Steam answered: no score is an answer too, so it isn't asked again for a week
-    if not d.get("metacritic") and g.get("source") != "Emulators" and cfg["onlineCovers"]:
-        score = metacritic_score(g["title"])  # not on Steam (or Steam shows none): Metacritic's own page
-        if score is not None:
-            d["metacritic"] = score or None
+    if cfg["onlineCovers"]:  # Metacritic's own page: the players' score, and the critics' when Steam shows none (or for a ROM)
+        mc = metacritic_page(g["title"])
+        if mc is not None:
+            if not d.get("metacritic"):
+                d["metacritic"] = mc["score"] or None
+            d["userScore"] = mc["user"] or None
     sg = quiet(sgdb_f, {})
     d["hero"] = (cdn + "library_hero.jpg" if quiet(hero_ok, False) else "") or epic.get("hero", "") or sg.get("hero", "")
     d["logo"] = (cdn + "logo.png" if quiet(logo_ok, False) else "") or epic.get("logo", "") or sg.get("logo", "")
@@ -5391,26 +5404,30 @@ def ra_progress(g):
                        "badge": f"{RA_MEDIA}/Badge/{a.get('BadgeName')}{'' if a.get('DateEarned') else '_lock'}.png"} for a in items]}
 
 
+def has_scores(d):
+    return "metacritic" in d and "userScore" in d
+
+
 def fill_metacritic(g):
-    """Adds the Metacritic score to a game's saved details when they don't have one yet (saved before it was shown): only the
-    score is asked for (Steam's page, then Metacritic's own), not the whole details lookup again."""
+    """Adds the Metacritic score and the user score to a game's saved details when they don't have them yet (saved before
+    they were shown, or an emulated game's): only the scores are asked for (Steam's page, then Metacritic's own), not the
+    whole details lookup again."""
     hit = load("info-cache.json", {}).get(g["id"])
-    if not hit or "metacritic" in hit.get("d", {}) or g.get("isFolder") or g.get("source") == "Emulators":
+    if not hit or has_scores(hit.get("d", {})) or g.get("isFolder"):
         return
-    score = None
-    appid = steam_appid_for(g) if g.get("appid") else None
+    score = hit["d"].get("metacritic")
+    appid = steam_appid_for(g) if g.get("appid") and g.get("source") != "Emulators" and "metacritic" not in hit["d"] else None
     if appid:
         try:
             score = steam_store_info(appid).get("metacritic")
         except Exception:
             return  # Steam couldn't be asked: the next start tries again
-    if not score:
-        score = metacritic_score(g["title"])
-        if score is None:
-            return
+    mc = metacritic_page(g["title"])
+    if mc is None:
+        return
     cache = load("info-cache.json", {})
-    if g["id"] in cache and "metacritic" not in cache[g["id"]].get("d", {}):
-        cache[g["id"]]["d"]["metacritic"] = score or None
+    if g["id"] in cache and not has_scores(cache[g["id"]].get("d", {})):
+        cache[g["id"]]["d"].update(metacritic=score or mc["score"] or None, userScore=mc["user"] or None)
         store("info-cache.json", cache)
 
 
@@ -5432,10 +5449,10 @@ def warm_details():
         except Exception:
             pass
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
-    if config()["onlineCovers"]:  # then the Metacritic score for games whose details were saved without one
+    if config()["onlineCovers"]:  # then the scores for games whose details were saved without them
         for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
             try:
-                had = "metacritic" in load("info-cache.json", {}).get(g["id"], {}).get("d", {})
+                had = has_scores(load("info-cache.json", {}).get(g["id"], {}).get("d", {}))
                 fill_metacritic(g)
                 if not had:
                     time.sleep(1.5)

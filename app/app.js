@@ -1855,7 +1855,7 @@ function renderDetails() {
   const metaLine = root.querySelector('.d-meta');
   metaLine.innerHTML = '<span class="d-mt"></span>';  // one line: the words shorten with … when long, the score stays at the end
   metaLine.firstChild.textContent = [g.system || g.group, ...(d?.genres || []), d?.developer].filter(Boolean).join('   ·   ');
-  if (d?.metacritic && S.score !== false) metaLine.insertAdjacentHTML('beforeend', `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}" title="${esc(T('Metacritic score'))}">${d.metacritic}<small>Metacritic</small></span>`);  // at the end of the line, which never wraps
+  metaLine.insertAdjacentHTML('beforeend', scoreBadges(d));  // at the end of the line, which never shortens them
   root.querySelector('.d-desc').textContent = d?.description || '';
   if (D.row === -2 && !descCut()) D.row = 0;  // the text came out shorter: nothing left to open
   const shots = mediaItems().map((m, i) => `<div class="d-media${m.kind === 'video' ? ' video' : ''}" data-i="${i}"><img src="${esc(m.thumb)}" alt="" loading="lazy">${m.kind === 'video' ? `<span class="pb">${ICON_PLAY}</span>` : ''}</div>`).join('');
@@ -1863,6 +1863,12 @@ function renderDetails() {
   renderNews();
   renderStats();
   renderActions();
+}
+// The scores at the end of a game's line: Metacritic's critics (out of 100) and its players (out of 10), each as Settings › Review scores says
+function scoreBadges(d) {
+  const mc = S.score !== false && d?.metacritic, us = S.scoreUsers !== false && d?.userScore;
+  return (mc ? `<span class="d-mc ${mc >= 75 ? 'good' : mc >= 50 ? 'mixed' : 'bad'}" title="${esc(T('Metacritic score'))}">${mc}<small>Metacritic</small></span>` : '')
+    + (us ? `<span class="d-mc ${us >= 7.5 ? 'good' : us >= 5 ? 'mixed' : 'bad'}" title="${esc(T('User score'))}">${(+us).toFixed(1)}<small>${esc(T('User score'))}</small></span>` : '');
 }
 // Emulated games have no news: that column is their RetroAchievements list.
 const isEmu = () => D.game?.source === 'Emulators';
@@ -2483,7 +2489,7 @@ function drawGamePage() {
   const n = GP.n, d = GP.d, have = ownedGame(n), info = gpRoot.querySelector('.gp-info');
   const meta = [...(d?.genres || []), d?.developer, d?.released].filter(Boolean).join('   ·   ');
   info.innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.row ? rowName(n.row) : '')}</div><h2>${esc(n.name)}</h2>
-    <div class="gp-meta">${esc(meta)}${d?.metacritic && S.score !== false ? `<span class="d-mc ${d.metacritic >= 75 ? 'good' : d.metacritic >= 50 ? 'mixed' : 'bad'}">${d.metacritic}<small>Metacritic</small></span>` : ''}</div>
+    <div class="gp-meta">${esc(meta)}${scoreBadges(d)}</div>
     <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(Tv(n.price) || (n.soon ? T('Coming soon') : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
     <div class="gp-btns">${gpButtons().map((b, i) => `<button class="gp-btn" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>
     <p>${esc(d ? d.description || d.error || '' : T('Loading details…'))}</p>`;
@@ -5834,7 +5840,7 @@ async function mountPreview(st) {
       q('.d-logo').innerHTML = logo ? `<img src="${esc(logo)}" alt="${esc(g?.title || '')}">` : `<h1>${esc(g?.title || '')}</h1>`;
       const mc = S.score !== false && d?.metacritic;
       q('.d-meta').innerHTML = `<span class="d-mt">${esc([g?.system || g?.group, ...(d?.genres || (g?.genres || []).slice(0, 3)), d?.developer].filter(Boolean).join('   ·   '))}</span>`
-        + (mc ? `<span class="d-mc ${mc >= 75 ? 'good' : mc >= 50 ? 'mixed' : 'bad'}">${mc}<small>Metacritic</small></span>` : scene === 'detail' ? '<span class="d-mc good">··<small>Metacritic</small></span>' : '');
+        + (mc ? scoreBadges(d) : scene === 'detail' ? '<span class="d-mc good">··<small>Metacritic</small></span>' : '');
       q('.d-desc').textContent = d?.description || '';
       q('.d-stats').innerHTML = [[N('Playtime'), fmtTime(g?.minutes || 0)], [N('Last played'), fmtDate(g?.lastPlayed)], ...(d?.achievements?.total > 0 ? [[N('Achievements'), `${d.achievements.done} / ${d.achievements.total}`]] : []),
         ...(d?.released ? [[N('Released'), d.released]] : [])].map(([k, v]) => `<div class="d-stat"><b>${esc(v)}</b><span>${Tv(k)}</span></div>`).join('');
