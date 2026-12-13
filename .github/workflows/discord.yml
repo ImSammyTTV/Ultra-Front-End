@@ -1,0 +1,37 @@
+# Discord: posts every release's notes to #announcements on the Discord server, through tools/discord_release.py.
+# It runs when a release is published from a PC (tools/release.py), and after the Release workflow, whose own releases
+# don't start other workflows. Actions › Discord › Run workflow posts one by its tag (v1.3.2), e.g. to post it again.
+# Needs the repository secret DISCORD_WEBHOOK: the address of a webhook made in #announcements.
+name: Discord
+
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to post, e.g. v1.3.2 (empty: the latest)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post to Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+        run: python3 tools/discord_release.py $TAG
