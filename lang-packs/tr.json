@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify bunu reddetti. Oturum açma, Spotify uygulamasının sahibi (Premium ile) ve ekledikleri kişiler için çalışır.",
  "Play a song in Spotify first": "Önce Spotify’da bir şarkı çal",
  "Connect Spotify in Settings › Accounts first": "Önce Ayarlar › Hesaplar’da Spotify’ı bağla",
- "Spotify can’t like this one": "Spotify bu şarkıyı beğenemiyor"
+ "Spotify can’t like this one": "Spotify bu şarkıyı beğenemiyor",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify bunu reddetti. Geliştirici uygulamaları yalnızca uygulamayı oluşturan hesapta Spotify Premium varsa çalışır."
 }

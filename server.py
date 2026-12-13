@@ -8995,15 +8995,14 @@ def now_playing():
             out["art"] = f"/api/nowplaying/art?v={key}"
     NP_LAST.clear()
     NP_LAST.update(title=out.get("title") or "", artist=out.get("artist") or "")
-    if media_is_spotify() and out.get("title"):  # the + to like it in Spotify: liked or not, once Spotify has said
+    if media_is_spotify() and out.get("title") and isinstance(load("accounts.json", {}).get("spotify"), dict):  # the + to like it in Spotify, once connected
         out["spotify"] = True
-        if isinstance(load("accounts.json", {}).get("spotify"), dict):
-            try:
-                got = spotify_song(out["title"], out.get("artist"))
-                if got and got[0]:
-                    out["liked"] = got[1]
-            except (ValueError, *NET_ERRORS):
-                pass
+        try:
+            got = spotify_song(out["title"], out.get("artist"))
+            if got and got[0]:
+                out["liked"] = got[1]
+        except (ValueError, *NET_ERRORS):
+            pass
     return out
 
 
@@ -9012,7 +9011,7 @@ def now_playing():
 # page in the browser (PKCE: no secret on this PC) through the app's Spotify app (SPOTIFY_CLIENT), or through the person's
 # own free Spotify app when they set one up (Spotify lets an app in development connect only its owner and five people
 # they add). The sign-in stays in the profile's accounts.json: {"spotify": {client, refresh, access, exp}}.
-SPOTIFY_CLIENT = "26affdc613d4478a980ab2aee0f866c0"  # the Client ID of Ultra Front End's own Spotify app (not a secret)
+SPOTIFY_CLIENT = ""  # a Client ID built in for everyone (empty: each person makes their own Spotify app, as Spotify allows only a few people per app)
 SPOTIFY_DASH = "https://developer.spotify.com/dashboard"
 SPOTIFY_SCOPES = "user-read-currently-playing user-library-read user-library-modify"
 SPOTIFY_SIGNIN = {}  # state -> (verifier, client id, redirect, when, profile)
@@ -9063,6 +9062,12 @@ def spotify_finish(query):
         return False, T("Spotify didn’t finish the sign-in. Try again in Ultra Front End.")
     if not tok.get("refresh_token") or not tok.get("access_token"):
         return False, T("Spotify didn’t finish the sign-in. Try again in Ultra Front End.")
+    try:  # Spotify signs in anyone, then refuses requests from an app whose owner has no Premium: say so now, not at the first +
+        spotify_api("GET", "/me/library/contains?uris=spotify%3Atrack%3A4uLU6hMCjMI75M1A2tKUQC", tok["access_token"])
+    except ValueError:
+        return False, T("Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.")
+    except NET_ERRORS:
+        pass
     folder = profile_folder(s[4])
     with SPOTIFY_LOCK:
         accounts = load("accounts.json", {}, folder)

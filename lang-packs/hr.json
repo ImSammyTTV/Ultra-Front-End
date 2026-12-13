@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify je to odbio. Njegova prijava radi za vlasnika Spotify aplikacije, uz Premium, i osobe koje on doda.",
  "Play a song in Spotify first": "Prvo pokreni pjesmu u Spotifyju",
  "Connect Spotify in Settings › Accounts first": "Prvo poveži Spotify u Postavke › Računi",
- "Spotify can’t like this one": "Spotify ne može označiti ovu pjesmu"
+ "Spotify can’t like this one": "Spotify ne može označiti ovu pjesmu",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify je to odbio. Njegove aplikacije za razvojne programere rade samo ako račun koji je izradio aplikaciju ima Spotify Premium."
 }

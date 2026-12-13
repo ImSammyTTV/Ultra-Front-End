@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify가 거부했습니다. 이 로그인은 Spotify 앱 소유자(Premium)와 그가 추가한 사람에게만 작동합니다.",
  "Play a song in Spotify first": "먼저 Spotify에서 곡을 재생하세요",
  "Connect Spotify in Settings › Accounts first": "먼저 설정 › 계정에서 Spotify를 연결하세요",
- "Spotify can’t like this one": "Spotify에서 이 곡에 좋아요를 누를 수 없습니다"
+ "Spotify can’t like this one": "Spotify에서 이 곡에 좋아요를 누를 수 없습니다",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify에서 거부했습니다. 개발자 앱은 앱을 만든 계정이 Spotify Premium일 때만 작동합니다."
 }

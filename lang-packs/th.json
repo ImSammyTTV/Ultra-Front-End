@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify ปฏิเสธ การลงชื่อเข้าใช้นี้ใช้ได้กับเจ้าของแอป Spotify ที่มี Premium และคนที่เขาเพิ่มเท่านั้น",
  "Play a song in Spotify first": "เล่นเพลงใน Spotify ก่อน",
  "Connect Spotify in Settings › Accounts first": "เชื่อมต่อ Spotify ที่ การตั้งค่า › บัญชี ก่อน",
- "Spotify can’t like this one": "Spotify กดถูกใจเพลงนี้ไม่ได้"
+ "Spotify can’t like this one": "Spotify กดถูกใจเพลงนี้ไม่ได้",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ปฏิเสธ แอปสำหรับนักพัฒนาจะใช้ได้เฉพาะเมื่อบัญชีที่สร้างแอปมี Spotify Premium"
 }

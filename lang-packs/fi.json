@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify hylkäsi tämän. Sen kirjautuminen toimii Spotify-sovelluksen omistajalle (Premiumilla) ja hänen lisäämilleen henkilöille.",
  "Play a song in Spotify first": "Soita ensin kappale Spotifyssa",
  "Connect Spotify in Settings › Accounts first": "Yhdistä ensin Spotify kohdassa Asetukset › Tilit",
- "Spotify can’t like this one": "Spotify ei voi tykätä tästä"
+ "Spotify can’t like this one": "Spotify ei voi tykätä tästä",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify hylkäsi tämän. Kehittäjäsovellukset toimivat vain, jos sovelluksen tehneellä tilillä on Spotify Premium."
 }

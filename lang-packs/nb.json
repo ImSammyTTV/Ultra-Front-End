@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "Spotify avviste dette. Påloggingen fungerer for eieren av Spotify-appen, med Premium, og de han legger til.",
  "Play a song in Spotify first": "Spill av en sang i Spotify først",
  "Connect Spotify in Settings › Accounts first": "Koble til Spotify i Innstillinger › Kontoer først",
- "Spotify can’t like this one": "Spotify kan ikke like denne"
+ "Spotify can’t like this one": "Spotify kan ikke like denne",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify avviste dette. Utviklerapper fungerer bare når kontoen som laget appen har Spotify Premium."
 }

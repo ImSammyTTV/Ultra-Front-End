@@ -2340,5 +2340,6 @@
  "Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.": "A Spotify elutasította. A bejelentkezés a Spotify-alkalmazás tulajdonosának (Premiummal) és az általa hozzáadott embereknek működik.",
  "Play a song in Spotify first": "Előbb játssz le egy számot a Spotifyban",
  "Connect Spotify in Settings › Accounts first": "Előbb csatlakoztasd a Spotifyt a Beállítások › Fiókok alatt",
- "Spotify can’t like this one": "A Spotify nem tudja kedvelni ezt a számot"
+ "Spotify can’t like this one": "A Spotify nem tudja kedvelni ezt a számot",
+ "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "A Spotify ezt elutasította. A fejlesztői alkalmazások csak akkor működnek, ha az alkalmazást létrehozó fióknak van Spotify Premium előfizetése."
 }
