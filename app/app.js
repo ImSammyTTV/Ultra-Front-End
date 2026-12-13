@@ -4355,9 +4355,8 @@ function panelItems() {
   }
   if (P.view === 'steam') return [  // the Steam on this PC first, no key; then in the order they're done: get the key, fill in both, check privacy, connect
     ...(d.steamSuggestedId && !(acc.steam && !acc.steam.local) ? [
-      { kind: 'row', label: T('Use the Steam on this PC'), sub: T('Signed in as {name}. Reads what Steam already holds here: no key, no sign-in', { name: d.steamUser || T('this account') }), value: acc.steam?.local ? T('✓ In use') : '', primary: !acc.steam?.local,
+      { kind: 'row', ic: icon('monitor'), label: T('Use the Steam on this PC'), sub: T('Signed in as {name}. Shows the games installed here', { name: d.steamUser || T('this account') }), value: acc.steam?.local ? T('✓ In use') : '', primary: !acc.steam?.local,
         act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), T('Steam connected'), subReturn()) },
-      { kind: 'note', label: T('This shows the games installed on this PC. To see every game you own, sign in below.') },
       { kind: 'head', label: T('Also show games that aren’t installed') }]
       : [{ kind: 'note', label: T('Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.') }]),
     ...steamQrRows(),
@@ -4370,7 +4369,7 @@ function panelItems() {
     { kind: 'note', label: T('Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.') },
     { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), T('Steam connected'), subReturn()) }] : []),
     ...disconnect('steam', 'Steam'),
-    { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
+    { kind: 'row', ic: icon('back'), label: T('Back'), act: () => setView(subReturn()) },
   ];
   if (P.view === 'ra') return [
     { kind: 'note', label: T('RetroAchievements adds achievements to classic games. Sign in on retroachievements.org (free), then copy the Web API key from your settings page. Sign in to RetroAchievements inside your emulators too (RetroArch, DuckStation, PCSX2, Dolphin…) so they can unlock achievements while you play.') },
