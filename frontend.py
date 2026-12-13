@@ -478,11 +478,34 @@ def already_open():
         return False
     user32 = ctypes.windll.user32
     hwnd = server.frontend_window()
+    if hwnd and other_build_window(hwnd):
+        return False
     if hwnd:
         if user32.IsIconic(ctypes.c_void_p(hwnd)):  # restoring a fullscreen window that isn't minimized would knock it out of fullscreen
             user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
         user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
     return True
+
+
+def other_build_window(hwnd):
+    """A dev build opened while a release's window is open, or the other way round: they're different apps (a dev build asks
+    for its key first), so that window is closed and this one takes over (replace_old_helper then stops its helper). Not while
+    a game is going or the in-game menu is open: then that window is just brought forward, as for a second start."""
+    if not getattr(sys, "frozen", False):
+        return False
+    ping = helper_get("/api/ping")
+    if not ping or (ping.get("dev") or "") == server.DEV_BUILD:
+        return False
+    running, menu = helper_get("/api/running"), helper_get("/api/overlay")
+    if running is None or menu is None or running.get("games") or menu.get("open") or menu.get("recording"):
+        return False
+    import ctypes
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)  # WM_CLOSE: it closes as if its X was pressed
+    deadline = time.time() + 10
+    while server.frontend_window() and time.time() < deadline:
+        time.sleep(0.2)
+    window_log(f"closed the {'release' if server.DEV_BUILD else 'dev build'}'s window to take over")
+    return not server.frontend_window()
 
 
 MINIMIZERS = "overlay-games.json"  # {game program: True if it minimizes when it loses the focus}, learned as the menu opens
