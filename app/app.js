@@ -3065,9 +3065,9 @@ $('#newspage').addEventListener('click', e => {
 // covers; choosing one jumps to it in the row and opens its details.
 const SR = { open: false, zone: 'kb', row: 1, col: 0, r: 0, results: [], scope: null, prompt: null, entry: null, shift: false };  // scope: 'pc' / 'emu' from the Library / Emulators page
 // laid out like a real keyboard (the rows are staggered in styles.css)
-const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ['#+=', N('Space'), N('Clear')]];
+const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', [...'ZXCVBNM', '#+='], [N('Space'), N('Clear')]];
 // searching: #+= gives the symbols game names use (& : ' - and the rest); ABC goes back
-const KB_SEARCH_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', N('Space'), N('Clear')]];
+const KB_SEARCH_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?', 'ABC'], [',', '.', '/', N('Space'), N('Clear')]];
 // Typing into a Settings field (SR.entry) adds Shift, the symbols names and keys use, and Paste
 const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', N('Paste'), N('Done')]];
 // The #+= key swaps the letters for every other symbol (Wi-Fi passwords and keys use them); ABC swaps back. Same five rows, so the highlight stays put.
