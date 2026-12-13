@@ -3091,7 +3091,7 @@ function openSearch(scope = null, prompt = null, entry = null) {
   $('#srq').value = entry ? val(entry.id) : ''; searchRun(); tick(600, .07);
 }
 function kbDraw() {
-  $('#search .sr-kb').classList.toggle('sym', !!(SR.entry && SR.sym));  // (the symbols page has no wide Shift key)
+  $('#search .sr-kb').classList.toggle('sym', !!SR.sym);  // (the symbols page has no wide Shift key)
   $('#search .sr-kb').innerHTML = kbRows().map((_, r) => `<div class="sr-krow">${kbRow(r).map((k, c) =>
     `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Space' ? ' space' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ ' + T('Delete') : k === 'Shift' ? '⇧ ' + T('Shift')
       : k.length > 1 ? Tv(k) : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it

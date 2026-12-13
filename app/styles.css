@@ -2230,6 +2230,7 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 #search:not(.entry) .sr-krow:last-child { justify-content: center; }
 #search:not(.entry) .sr-krow:last-child .sr-key.space { flex: none; width: calc(5 * var(--u) - 1.7 * var(--ku)); }
 #search:not(.entry) .sr-krow:last-child .sr-key:not(.space) { flex: none; }  /* #+= / ABC and Clear stay key-sized */
+#search:not(.entry) .sr-kb.sym .sr-krow { padding-left: 0; justify-content: center; }  /* symbols aren't a typing layout: centred rows */
 /* the row below, peeking in at the bottom of Discover and fading out */
 .spot-next { height: 9vh; overflow: hidden; margin-top: -1.8vh; opacity: .55; cursor: pointer;
   -webkit-mask-image: linear-gradient(#000 25%, transparent); mask-image: linear-gradient(#000 25%, transparent); }
