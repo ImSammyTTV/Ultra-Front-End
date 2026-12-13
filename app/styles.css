@@ -737,8 +737,8 @@ body.settings-page .pcat-lr { display: none; }  /* no button hints beside the ca
 .prow .pv { font-size: 1.8vh; color: var(--accent-soft); max-width: 40%; text-align: right; }  /* a long value wraps instead of squeezing the label */
 .prow.primary .pl { font-weight: 600; }
 /* Connect Steam: the QR code to scan with the Steam app, and what to do beside it */
-.sqr { display: flex; align-items: center; gap: 3vh; margin: 1vh 0 2vh; padding: 2vh; border-radius: 3vh; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
-.sqr-code { flex: none; width: 22vh; height: 22vh; border-radius: 1.6vh; overflow: hidden; background: #fff; }
+.sqr { display: flex; align-items: center; gap: 3vh; margin: 1vh 2.6vh 2vh; padding: 1.8vh; border-radius: 3vh; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.sqr-code { flex: none; width: 19vh; height: 19vh; border-radius: 1.6vh; overflow: hidden; background: #fff; }
 .sqr-code svg { display: block; width: 100%; height: 100%; }
 .sqr-code.wait { background: rgba(255, 255, 255, .08); animation: pulse 1.4s ease-in-out infinite alternate; }
 .sqr-say { display: flex; flex-direction: column; gap: 1vh; font-size: 1.9vh; color: rgba(238, 244, 255, .75); line-height: 1.4; }
@@ -2211,7 +2211,7 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 #search.entry .sr-krow:nth-child(4) { padding-left: 0; }
 #search.entry .sr-kb:not(.sym) .sr-krow:nth-child(4) .sr-key:first-child { width: calc(2.25 * var(--u) - 1.7 * var(--ku)); }
 #search.entry .sr-krow:nth-child(-n+4) .sr-key:last-child { flex: 1; }
-#search.entry .sr-krow:last-child .sr-key.space, #search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: 1; min-width: 0; }
+#search.entry .sr-krow:last-child .sr-key.space, #search:not(.entry) .sr-krow:last-child .sr-key.space { flex: 1; min-width: 0; }
 #search.entry .sr-krow:last-child .sr-key:not(.space) { flex: none; }  /* (Space is marked, not counted: the symbols page has more keys before it) */
 #search.entry .sr-krow:last-child .sr-key.wide:first-child { min-width: 0; }  /* the #+= / ABC key: the Search keyboard's long first key is its space bar */
 .pl-text { font-size: 1.7vh; line-height: 1.55; color: rgba(255, 255, 255, .78); }
@@ -2228,7 +2228,8 @@ body.gp-open #gamepage { opacity: 1; pointer-events: auto; }
 .pl-shops div.on, .pl-shops div:hover { background: rgb(var(--accent-rgb) / .22); box-shadow: inset 0 0 0 .22vh var(--accent); }
 /* the search keyboard: a space bar of ordinary length, centred under the letters */
 #search:not(.entry) .sr-krow:last-child { justify-content: center; }
-#search:not(.entry) .sr-krow:last-child .sr-key:first-child { flex: none; width: calc(5 * var(--u) - 1.7 * var(--ku)); }
+#search:not(.entry) .sr-krow:last-child .sr-key.space { flex: none; width: calc(5 * var(--u) - 1.7 * var(--ku)); }
+#search:not(.entry) .sr-krow:last-child .sr-key:not(.space) { flex: none; }  /* #+= / ABC and Clear stay key-sized */
 /* the row below, peeking in at the bottom of Discover and fading out */
 .spot-next { height: 9vh; overflow: hidden; margin-top: -1.8vh; opacity: .55; cursor: pointer;
   -webkit-mask-image: linear-gradient(#000 25%, transparent); mask-image: linear-gradient(#000 25%, transparent); }

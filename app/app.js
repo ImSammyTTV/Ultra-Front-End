@@ -3065,13 +3065,15 @@ $('#newspage').addEventListener('click', e => {
 // covers; choosing one jumps to it in the row and opens its details.
 const SR = { open: false, zone: 'kb', row: 1, col: 0, r: 0, results: [], scope: null, prompt: null, entry: null, shift: false };  // scope: 'pc' / 'emu' from the Library / Emulators page
 // laid out like a real keyboard (the rows are staggered in styles.css)
-const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', [N('Space'), N('Clear')]];
+const KB_ROWS = [[...'1234567890', 'Delete'], 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ['#+=', N('Space'), N('Clear')]];
+// searching: #+= gives the symbols game names use (& : ' - and the rest); ABC goes back
+const KB_SEARCH_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', N('Space'), N('Clear')]];
 // Typing into a Settings field (SR.entry) adds Shift, the symbols names and keys use, and Paste
 const KB_TEXT = [[...'1234567890', 'Delete'], [...'QWERTYUIOP-'], [..."ASDFGHJKL':"], ['Shift', ...'ZXCVBNM./'], ['#+=', '@', '_', 'Space', 'Clear', N('Paste'), N('Done')]];
 // The #+= key swaps the letters for every other symbol (Wi-Fi passwords and keys use them); ABC swaps back. Same five rows, so the highlight stays put.
 const KB_SYM = [[...'1234567890', 'Delete'], [...'!@#$%^&*()'], [...'-_=+[]{}\\|'], [...';:\'"`~<>?'], ['ABC', ',', '.', '/', 'Space', 'Clear', 'Paste', 'Done']];
 // A secret (password, key) gets a Show / Hide key before Done; on the symbols page Done is last in the same way
-const kbRows = () => !SR.entry ? KB_ROWS : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? N('Hide') : N('Show'), 'Done'] : row);
+const kbRows = () => !SR.entry ? (SR.sym ? KB_SEARCH_SYM : KB_ROWS) : (SR.sym ? KB_SYM : KB_TEXT).map((row, r, all) => r === all.length - 1 && SR.entry.secret ? [...row.slice(0, -1), SR.reveal ? N('Hide') : N('Show'), 'Done'] : row);
 // (Done joins only the last row of the naming keyboard: the number row is an array too)
 const kbRow = r => { const row = kbRows()[r]; return typeof row === 'string' ? [...row] : SR.prompt && !SR.entry && r === kbRows().length - 1 ? [...row, 'Done'] : row; };
 const kbCase = k => SR.shift ? k : k.toLowerCase();
@@ -3093,6 +3095,8 @@ function kbDraw() {
   $('#search .sr-kb').innerHTML = kbRows().map((_, r) => `<div class="sr-krow">${kbRow(r).map((k, c) =>
     `<div class="sr-key${k.length > 1 ? ' wide' : ''}${k === 'Space' ? ' space' : ''}${k === 'Shift' && SR.shift ? ' on' : ''}" data-r="${r}" data-c="${c}">${k === 'Delete' ? '⌫ ' + T('Delete') : k === 'Shift' ? '⇧ ' + T('Shift')
       : k.length > 1 ? Tv(k) : SR.entry ? kbCase(k) : SR.prompt ? k.toLowerCase() : k}</div>`).join('')}</div>`).join('');  // a name types in lower case until Done capitalises it
+  const field = $('#search .sr-field'), kb = $('#search .sr-kb');
+  requestAnimationFrame(() => { if (field && kb.offsetWidth) { field.style.width = kb.offsetWidth + 'px'; field.style.maxWidth = '100%'; } });  // the box as wide as the keyboard under it
 }
 function closeSearch() {
   const entry = SR.entry, under = SR.under;
