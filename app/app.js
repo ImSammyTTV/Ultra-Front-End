@@ -4282,6 +4282,17 @@ function panelItems() {
     { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/itad', { key: val('itadkey') }), T('IsThereAnyDeal connected'), subReturn()) },
     { kind: 'row', label: T('Back'), act: panelBack },
   ];
+  if (P.view === 'spotify') return [
+    { kind: 'note', label: T('The + by the song that’s playing in Spotify likes it, so it’s in your Liked Songs.') },
+    ...(P.data?.spotifyApp ? [{ kind: 'row', label: T('Sign in to Spotify'), sub: T('Spotify’s sign-in page opens in your web browser'), primary: true, act: () => spotifyConnect('') },
+      { kind: 'note', label: T('If Spotify says no: it lets this app connect only a few people. Use a free Spotify app of your own instead (it needs Spotify Premium):') }]
+      : [{ kind: 'note', label: T('Spotify needs a free developer app of your own for this, made with a Spotify Premium account. It takes about two minutes:') }]),
+    { kind: 'note', label: T('1. Choose “Open Spotify for Developers” below and sign in.\n2. Choose “Create app”. Give it any name and description.\n3. Under Redirect URIs, add {uri}\n4. Tick Web API, agree and save.\n5. Copy the Client ID from the app’s page, paste it below and choose Sign in.', { uri: 'http://127.0.0.1:8137/spotify/callback' }) },
+    { kind: 'row', label: T('Open Spotify for Developers'), sub: T('In your web browser'), act: () => api('/api/accounts/spotify/open', {}).then(() => toast(T('Opened in your browser'))) },
+    { kind: 'input', id: 'spclient', label: T('Client ID'), value: '', placeholder: T('Paste the Client ID here') },
+    { kind: 'row', label: T('Sign in'), primary: !P.data?.spotifyApp, act: () => spotifyConnect(val('spclient')) },
+    { kind: 'row', label: T('Back'), act: panelBack },
+  ];
   if (P.view === 'sgdb') return [
     ...(P.game ? [{ kind: 'note', label: T('Changing a cover, logo or background uses SteamGridDB, a free artwork site. Connect it once here.') }] : []),
     { kind: 'note', label: T('Optional. Covers already come from Steam for Steam games and from libretro for emulated ones, with no account. SteamGridDB, a free community site, adds a choice of covers, backgrounds and logos for every game, animated covers and backgrounds, and covers for Switch games.') },
@@ -4357,6 +4368,8 @@ function panelItems() {
       : { kind: 'row', label: T('Connect IsThereAnyDeal (optional)'), sub: T('Compare game prices across shops'), act: () => setView('itad') }) },
     { ic: icon('crown'), ...(acc.ra ? accountRow(acc.ra, 'acc-ra', 'RetroAchievements', 'ra', T('Connected · {account} · {n} points', { account: acc.ra.label, n: acc.ra.points }), { name: 'ra' })
       : { kind: 'row', label: T('Connect RetroAchievements'), sub: T('Achievements for your ROMs and emulated games'), act: () => setView('ra') }) },
+    { ic: icon('music'), ...(acc.spotify ? accountRow(acc.spotify, 'acc-spotify', 'Spotify', 'spotify', T('Connected · the + by the song that’s playing likes it in Spotify'), { name: 'spotify' })
+      : { kind: 'row', label: T('Connect Spotify'), sub: T('Like the song that’s playing with the + in Quick Access'), act: () => d.spotifyApp ? spotifyConnect('') : setView('spotify') }) },
     ...GAME_SERVICES.map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
       const found = d.options[service.id + 'Local'] && d.services?.[service.id]?.count;
@@ -4731,6 +4744,19 @@ async function changeAppLocation(g, reset = false) {
   toast(reset ? T('Default app location restored') : T('App location updated'));
 }
 // Emulated games also get libretro's box art and screens, so their picker works without SteamGridDB.
+// Spotify's sign-in page opens in the browser; this waits for it to come back (the browser lands on the app's own address)
+async function spotifyConnect(client) {
+  try { await api('/api/accounts/spotify', { client }); } catch (e) { return toast(e.message); }
+  toast(T('Finish signing in to Spotify in your browser'), 4000);
+  clearInterval(spotifyConnect.t); let n = 0;
+  spotifyConnect.t = setInterval(async () => {
+    if (++n > 90) return clearInterval(spotifyConnect.t);
+    let d; try { d = await api('/api/settings'); } catch { return; }
+    if (!d.accounts?.spotify || d.accounts.spotify.status) return;
+    clearInterval(spotifyConnect.t); P.data = d; toast(T('Spotify connected'), 2500);
+    if (P.view === 'spotify') panelBack(); else renderPanel();
+  }, 2000);
+}
 function artOrConnect(kind) { P.artKind = kind; P.data?.accounts?.sgdb || (P.artKind !== 'logo' && P.game?.source === 'Emulators') ? openArt(kind) : setView('sgdb'); }
 function openArt(kind = 'cover') { P.artKind = kind; P.view = 'art'; P.art = { loading: true, games: [], grids: [], current: null }; P.focus = 0; renderPanel(); loadArt({}); }
 async function chooseArt(url) {

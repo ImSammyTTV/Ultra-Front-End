@@ -307,7 +307,7 @@ KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessi
 # other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
 # its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
 PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json", "filters.json", "first-seen.json",  # accounts, favourites and the rest, play time, saved filters, when each game first showed up
-                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json", "songs.json"}  # what came from those accounts
+                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
 PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
 PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
 
@@ -479,7 +479,7 @@ def fail_text(name, e):
 
 # How each account's last use went, for its row in Settings > Accounts and one toast when it fails. Kept in memory only
 # (the next use says again); kind: "ok", "expired" (the sign-in or key isn't accepted), "offline" or "error".
-ACCOUNT_NAMES = {"steam": "Steam", "epic": "Epic", "gog": "GOG", "sgdb": "SteamGridDB", "itad": "IsThereAnyDeal", "ra": "RetroAchievements"}
+ACCOUNT_NAMES = {"steam": "Steam", "epic": "Epic", "gog": "GOG", "sgdb": "SteamGridDB", "itad": "IsThereAnyDeal", "ra": "RetroAchievements", "spotify": "Spotify"}
 ACCOUNT_STATUS = {}  # account -> {"kind", "text" (plain, no time), "at" (when), "stale" (an older list is shown)}
 
 
@@ -8994,68 +8994,158 @@ def now_playing():
                 NP_ART.update(key=key, data=data, type=kind or "application/octet-stream")
             out["art"] = f"/api/nowplaying/art?v={key}"
     NP_LAST.clear()
-    NP_LAST.update(out, art_key=NP_ART["key"] if art else "", app=MEDIA_APP[0])
-    out["fav"] = song_key(out) in {song_key(x) for x in songs_list()}
+    NP_LAST.update(title=out.get("title") or "", artist=out.get("artist") or "")
+    if media_is_spotify() and out.get("title"):  # the + to like it in Spotify: liked or not, once Spotify has said
+        out["spotify"] = True
+        if isinstance(load("accounts.json", {}).get("spotify"), dict):
+            try:
+                got = spotify_song(out["title"], out.get("artist"))
+                if got and got[0]:
+                    out["liked"] = got[1]
+            except (ValueError, *NET_ERRORS):
+                pass
     return out
 
 
-# ---------- favourite songs: the + by the song that's playing saves it here, whatever app plays it ----------
-# Windows' media controls have no like button, and each music service keeps its likes to itself, so the app keeps its own
-# list (per profile, songs.json): title, artist, the app that played it and its cover (a copy in data/songs, by its hash).
+# ---------- Spotify: the + by the song that's playing likes it in Spotify ----------
+# Windows' media controls have no like button, so the + asks Spotify itself. "Connect Spotify" opens Spotify's own sign-in
+# page in the browser (PKCE: no secret on this PC) through the app's Spotify app (SPOTIFY_CLIENT), or through the person's
+# own free Spotify app when they set one up (Spotify lets an app in development connect only its owner and five people
+# they add). The sign-in stays in the profile's accounts.json: {"spotify": {client, refresh, access, exp}}.
+SPOTIFY_CLIENT = ""  # the Client ID of Ultra Front End's own Spotify app (not a secret)
+SPOTIFY_DASH = "https://developer.spotify.com/dashboard"
+SPOTIFY_SCOPES = "user-read-currently-playing user-library-read user-library-modify"
+SPOTIFY_SIGNIN = {}  # state -> (verifier, client id, redirect, when, profile)
+SPOTIFY_LIKED = {}  # (title, artist) of the song playing -> (track uri or "", liked, when asked), so Spotify is asked once a song
+SPOTIFY_LOCK = threading.Lock()
+SPOTIFY_REDIRECT = "http://127.0.0.1:8137/spotify/callback"  # what a Spotify app lists as its Redirect URI (any port works for this kind of sign-in)
 NP_LAST = {}
-SONGS_MAX = 2000
 
 
 def song_key(x):
     return (str(x.get("title") or "").strip().casefold(), str(x.get("artist") or "").strip().casefold())
 
 
-def songs_list():
-    v = load("songs.json", [])
-    return [x for x in v if isinstance(x, dict) and isinstance(x.get("title"), str) and x["title"]] if isinstance(v, list) else []
+def media_is_spotify():
+    return "spotify" in (MEDIA_APP[0] or "").lower()
 
 
-def song_art_path(key):
-    return os.path.join(DATA, "songs", key + ".img") if re.fullmatch(r"[0-9a-f]{12}", key or "") else None
+def spotify_signin_url(client=""):
+    """Spotify's sign-in page, for the app's own Spotify app or the person's (`client`, its Client ID)."""
+    import secrets
+    client = (client or SPOTIFY_CLIENT).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", client):
+        raise ValueError(T("Paste the Client ID from your Spotify app’s settings"))
+    verifier = secrets.token_urlsafe(72)[:96]
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    state, now = secrets.token_urlsafe(24), time.time()
+    for k in [k for k, v in SPOTIFY_SIGNIN.items() if now - v[3] > 900]:
+        SPOTIFY_SIGNIN.pop(k, None)
+    redirect = f"http://127.0.0.1:{PORT}/spotify/callback"
+    SPOTIFY_SIGNIN[state] = (verifier, client, redirect, now, PROFILE["id"])
+    return "https://accounts.spotify.com/authorize?" + urllib.parse.urlencode({
+        "client_id": client, "response_type": "code", "redirect_uri": redirect, "state": state, "scope": SPOTIFY_SCOPES,
+        "code_challenge_method": "S256", "code_challenge": challenge})
 
 
-def songs_view():
-    return {"songs": [{"title": x["title"], "artist": str(x.get("artist") or ""), "app": str(x.get("app") or ""), "at": x.get("at", 0),
-                       "art": f"/api/songs/art?k={x['art']}" if song_art_path(x.get("art")) and os.path.isfile(song_art_path(x["art"])) else ""}
-                      for x in songs_list()]}
+def spotify_finish(query):
+    """Spotify's sign-in page came back to /spotify/callback: the code becomes the saved sign-in. Returns a sentence for the tab."""
+    s = SPOTIFY_SIGNIN.pop(query.get("state", ""), None)
+    if not s or time.time() - s[3] > 900:
+        return False, T("This sign-in has run out. Choose Connect Spotify in Ultra Front End again.")
+    if query.get("error") or not query.get("code"):
+        return False, T("Spotify wasn’t connected. You can close this tab.")
+    try:
+        tok = http_json("https://accounts.spotify.com/api/token", urllib.parse.urlencode({
+            "grant_type": "authorization_code", "code": query["code"], "redirect_uri": s[2], "client_id": s[1], "code_verifier": s[0]}).encode(),
+            {"Content-Type": "application/x-www-form-urlencoded"})
+    except NET_ERRORS:
+        return False, T("Spotify didn’t finish the sign-in. Try again in Ultra Front End.")
+    if not tok.get("refresh_token") or not tok.get("access_token"):
+        return False, T("Spotify didn’t finish the sign-in. Try again in Ultra Front End.")
+    folder = profile_folder(s[4])
+    with SPOTIFY_LOCK:
+        accounts = load("accounts.json", {}, folder)
+        accounts["spotify"] = {"client": s[1], "refresh": tok["refresh_token"], "access": tok["access_token"],
+                               "exp": time.time() + int(tok.get("expires_in") or 3600) - 60}
+        store("accounts.json", accounts, folder)
+    ACCOUNT_STATUS.pop("spotify", None)
+    SPOTIFY_LIKED.clear()
+    return True, T("Spotify is connected. You can close this tab and go back to Ultra Front End.")
 
 
-def song_app_name(aumid):
-    """"Spotify.exe" or a Store app's "SpotifyAB.SpotifyMusic_...!Spotify" -> "Spotify"."""
-    name = re.split(r"[!\\/]", str(aumid or ""))[-1]
-    name = re.sub(r"\.exe$", "", name, flags=re.I)
-    return (name[:1].upper() + name[1:40]) if re.fullmatch(r"[\w .&+-]{1,60}", name) else ""
+def spotify_token():
+    """A working access token for the profile's Spotify sign-in (renewed when it has run out), or None with none saved."""
+    with SPOTIFY_LOCK:
+        accounts = load("accounts.json", {})
+        acc = accounts.get("spotify")
+        if not isinstance(acc, dict) or not acc.get("refresh"):
+            return None
+        if acc.get("access") and time.time() < acc.get("exp", 0):
+            return acc["access"]
+        try:
+            tok = http_json("https://accounts.spotify.com/api/token", urllib.parse.urlencode({
+                "grant_type": "refresh_token", "refresh_token": acc["refresh"], "client_id": acc["client"]}).encode(),
+                {"Content-Type": "application/x-www-form-urlencoded"}, timeout=10)
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401):  # the sign-in was taken back or has run out (180 days): connect again
+                ACCOUNT_STATUS["spotify"] = {"kind": "expired", "text": T("Sign-in expired"), "at": int(time.time()), "stale": False}
+                raise ValueError(T("Spotify’s sign-in has run out. Connect it again in Settings › Accounts.")) from e
+            raise
+        acc.update(access=tok["access_token"], exp=time.time() + int(tok.get("expires_in") or 3600) - 60, refresh=tok.get("refresh_token") or acc["refresh"])
+        store("accounts.json", accounts)
+        return acc["access"]
 
 
-def songs_toggle(remove=None):
-    """The song that's playing in or out of the list (or `remove`: {title, artist}, from the list itself)."""
-    songs = songs_list()
-    if remove is not None:
-        key = song_key(remove)
-        keep = [x for x in songs if song_key(x) != key]
-        store("songs.json", keep)
-        return {**songs_view(), "fav": False}
-    if not NP_LAST.get("title"):
-        raise ValueError(T("Nothing is playing"))
-    key = song_key(NP_LAST)
-    if any(song_key(x) == key for x in songs):
-        store("songs.json", [x for x in songs if song_key(x) != key])
-        return {**songs_view(), "fav": False}
-    entry = {"title": str(NP_LAST["title"])[:200], "artist": str(NP_LAST.get("artist") or "")[:200], "app": song_app_name(NP_LAST.get("app")), "at": int(time.time())}
-    if NP_LAST.get("art_key") == NP_ART["key"] and NP_ART["data"] and NP_ART["type"].startswith("image/") and len(NP_ART["data"]) < 4 * 1048576:
-        path = song_art_path(NP_ART["key"])
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if not os.path.isfile(path):
-            with open(path, "wb") as f:
-                f.write(NP_ART["data"])
-        entry["art"] = NP_ART["key"]
-    store("songs.json", ([entry] + songs)[:SONGS_MAX])
-    return {**songs_view(), "fav": True}
+def spotify_api(method, path, token):
+    req = urllib.request.Request("https://api.spotify.com/v1" + path, method=method, data=b"" if method in ("PUT", "DELETE") else None,
+                                 headers={"Authorization": "Bearer " + token, "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            raise ValueError(T("Spotify turned this down. Its sign-in works for the Spotify app’s owner, with Premium, and the people they add.")) from e
+        raise
+    try:
+        return json.loads(body) if body.strip() else None
+    except ValueError:
+        return None
+
+
+def spotify_song(title, artist, fresh=False):
+    """(track uri, liked) for the song Windows names, asked of Spotify once a song; uri "" when Spotify isn't playing it as a
+    track of its own (an ad, a podcast, a local file, or already the next song). None with no sign-in or no answer."""
+    key = song_key({"title": title, "artist": artist})
+    got = SPOTIFY_LIKED.get(key)
+    if got and not fresh and (got[0] or time.time() - got[2] < 20):
+        return got[:2]
+    tok = spotify_token()
+    if not tok:
+        return None
+    item = (spotify_api("GET", "/me/player/currently-playing", tok) or {}).get("item") or {}
+    uri = item.get("uri") or ""
+    if not uri.startswith("spotify:track:") or str(item.get("name") or "").strip().casefold() != key[0]:
+        uri = ""
+    liked = bool(uri) and bool((spotify_api("GET", "/me/library/contains?uris=" + urllib.parse.quote(uri, safe=""), tok) or [False])[0])
+    SPOTIFY_LIKED.clear()  # only the song playing is kept
+    SPOTIFY_LIKED[key] = (uri, liked, time.time())
+    return uri, liked
+
+
+def spotify_like():
+    """The + by the song: like it in Spotify, or take the like off when it's liked."""
+    if not media_is_spotify() or not NP_LAST.get("title"):
+        raise ValueError(T("Play a song in Spotify first"))
+    if not isinstance(load("accounts.json", {}).get("spotify"), dict):
+        raise ValueError(T("Connect Spotify in Settings › Accounts first"))
+    got = spotify_song(NP_LAST["title"], NP_LAST.get("artist"), fresh=True)
+    if not got or not got[0]:
+        raise ValueError(T("Spotify can’t like this one"))
+    uri, liked = got
+    spotify_api("DELETE" if liked else "PUT", "/me/library?uris=" + urllib.parse.quote(uri, safe=""), spotify_token())
+    SPOTIFY_LIKED[song_key(NP_LAST)] = (uri, not liked, time.time())
+    return {"liked": not liked}
 
 
 def overlay_tip(title):
@@ -14470,6 +14560,8 @@ def settings_view():
         acc["gog"] = {"label": "connected", "status": account_failed("gog")}
     if "sgdb" in accounts:
         acc["sgdb"] = {"label": "API key saved", "status": account_failed("sgdb")}
+    if isinstance(accounts.get("spotify"), dict):
+        acc["spotify"] = {"label": "", "status": account_failed("spotify")}
     if "itad" in accounts:
         acc["itad"] = {"label": "API key saved", "status": account_failed("itad")}
     if "ra" in accounts:
@@ -14481,7 +14573,7 @@ def settings_view():
     services["amazon"]["count"], services["amazon"]["notInstalled"] = AMAZON_FOUND["installed"], AMAZON_FOUND["missing"]
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
                         "startup": cfg.get("startup"), "lowBattery": low_battery_limit(),
-                        "replay": replay_length(), "replayOk": bool(own_ffmpeg() or ffmpeg_path()) and bool(replay_encoder()[1])}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc,
+                        "replay": replay_length(), "replayOk": bool(own_ffmpeg() or ffmpeg_path()) and bool(replay_encoder()[1])}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc, "spotifyApp": bool(SPOTIFY_CLIENT),
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
             "emuUpdates": {"checked": EMU_UPDATES["checked"], "list": [{"name": n, "to": i.get("to", ""), "systems": i["systems"], "installer": k == "winget"}
@@ -17239,24 +17331,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(overlay_wake("hide" if want == "hide" else "open"))
         if path == "/api/nowplaying":
             return self.reply(now_playing())
-        if path == "/api/songs":  # the favourite songs, newest first
-            return self.reply(songs_view())
-        if path == "/api/songs/art":
-            key = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
-            art = song_art_path(key)
-            if not art or not os.path.isfile(art):
-                return self.send_error(404)
-            with open(art, "rb") as f:
-                data = f.read()
-            kind = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8" else "image/bmp" if data[:2] == b"BM" else ""
-            if not kind:
-                return self.send_error(404)
+        if path == "/spotify/callback":  # Spotify's sign-in page sends the browser back here
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()}
+            ok, text = spotify_finish(q)
+            page = (f'<!DOCTYPE html><meta charset="utf-8"><title>Ultra Front End</title><body style="margin:0;height:100vh;display:grid;place-items:center;'
+                    f'background:#0b1220;color:#fff;font:20px Segoe UI,sans-serif;text-align:center"><div><div style="font-size:48px">{"✓" if ok else "×"}</div>'
+                    f'<p>{html.escape(text)}</p></div>').encode("utf-8")
             self.send_response(200)
-            self.send_header("Content-Type", kind)
-            self.send_header("Cache-Control", "max-age=86400")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
             self.end_headers()
-            return self.wfile.write(data)
+            return self.wfile.write(page)
         if path == "/api/nowplaying/art":
             if not NP_ART["data"] or not NP_ART["type"].startswith("image/"):
                 return self.send_error(404)
@@ -18050,9 +18135,14 @@ class Handler(SimpleHTTPRequestHandler):
                     names = [body["name"]] if isinstance(body.get("name"), str) else [*EMU_UPDATES["github"], *EMU_UPDATES["winget"]]
                     queue_emulator_updates(names)
                 return self.reply(settings_view())
-            if path == "/api/songs":  # the + by the song that's playing: {} for that song, {remove: {title, artist}} from the list
-                rm = body.get("remove")
-                return self.reply(songs_toggle(rm if isinstance(rm, dict) else None))
+            if path == "/api/spotify/like":  # the + by the song that's playing
+                return self.reply(spotify_like())
+            if path == "/api/accounts/spotify":  # {client}: the person's own Spotify app, or none for the app's: Spotify's sign-in page opens
+                open_link(spotify_signin_url(str(body.get("client") or "")))
+                return self.reply({"ok": True})
+            if path == "/api/accounts/spotify/open":
+                open_link(SPOTIFY_DASH)
+                return self.reply({"ok": True})
             if path == "/api/downloads/sleep":  # the Downloads page's Sleep when done
                 return self.reply(sleep_after_set(body.get("on")))
             if path in ("/api/downloads/cancel", "/api/downloads/retry"):  # the Downloads page: one job of the install queue, by its id

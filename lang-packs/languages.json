@@ -4,257 +4,257 @@
    "code": "bg",
    "name": "Български",
    "english": "Bulgarian",
-   "size": 266507,
-   "sha256": "b53f2ba3280588d3b3d722c8a10bfa3e1c43c178ed2c6f4cffb8223c99d99658",
-   "texts": 2323
+   "size": 270283,
+   "sha256": "747c05a36bcd87393448a5e565da402b66b921147c7ee4d29cdcdb9573d2cfcc",
+   "texts": 2342
   },
   {
    "code": "ca",
    "name": "Català",
    "english": "Catalan",
-   "size": 212079,
-   "sha256": "239dbc414c5ee96c9de1592b4251bdf9f96c60424bb99acd4e9319ab7c6e6288",
-   "texts": 2323
+   "size": 215282,
+   "sha256": "776455f70397b4bcac5146322e80a691b9173f3459b2e2cd8c67ed8a8a0756dc",
+   "texts": 2342
   },
   {
    "code": "zh-CN",
    "name": "简体中文",
    "english": "Chinese (Simplified)",
-   "size": 195499,
-   "sha256": "8d4975d6bcafa193ae287dbd11d2ae333fa94d43fcbe16dd444a8089622fc49c",
-   "texts": 2323
+   "size": 198465,
+   "sha256": "83e381f83ce73d1dd6353c651b2f074730c33aa7c2a11eec0e098ee48fb8c08b",
+   "texts": 2342
   },
   {
    "code": "zh-TW",
    "name": "繁體中文",
    "english": "Chinese (Traditional)",
-   "size": 198468,
-   "sha256": "175efcf2f4485963ee4019f08698f521351475eaa742afe5646676ae99a20a60",
-   "texts": 2323
+   "size": 201467,
+   "sha256": "6d6e155b61ffaa5b8aa4dd03613c60d9d2a0fcef17048f116f51f798dd27bec4",
+   "texts": 2342
   },
   {
    "code": "hr",
    "name": "Hrvatski",
    "english": "Croatian",
-   "size": 203010,
-   "sha256": "14ccd6205735da4de53a1a876f8bd7c23150af15bc5b89a97e711f3993a7743f",
-   "texts": 2323
+   "size": 206011,
+   "sha256": "87e85d46d1b1bb750697c918d5cd20f0d012a4c336d73a465ed3093efaabe4bc",
+   "texts": 2342
   },
   {
    "code": "cs",
    "name": "Čeština",
    "english": "Czech",
-   "size": 204238,
-   "sha256": "95cda1c9456a9e2a7aa8581eb27a835cb4316d194f5822d94e90f7d5c99036aa",
-   "texts": 2323
+   "size": 207351,
+   "sha256": "b141e539f0486e909f039c9e7e8fc2fc16a6ea7fd6c7f48da8e975c51c829989",
+   "texts": 2342
   },
   {
    "code": "da",
    "name": "Dansk",
    "english": "Danish",
-   "size": 201710,
-   "sha256": "92e10f42b29831d952c62f48e924394f4b8e8de6cf6d2257f104c1511a665b34",
-   "texts": 2323
+   "size": 204688,
+   "sha256": "4c829dd9c35b2fd744879e3defa73a369a9ef979dc77febba05e645166fa14f8",
+   "texts": 2342
   },
   {
    "code": "nl",
    "name": "Nederlands",
    "english": "Dutch",
-   "size": 206382,
-   "sha256": "2a61d3f4989559133a6f87847aaaf325ea8a54572a36b0971de20d57b0b01114",
-   "texts": 2323
+   "size": 209464,
+   "sha256": "96e6829f919cdd97412e33da0f9863dd26dafccbc28bd328713d71f46f45b847",
+   "texts": 2342
   },
   {
    "code": "fi",
    "name": "Suomi",
    "english": "Finnish",
-   "size": 208351,
-   "sha256": "16d2753305538775666918f421ce97125c710dd73cb85b00591af224fc5cf527",
-   "texts": 2323
+   "size": 211468,
+   "sha256": "b679087e19e60cd048cb839b8de113a611ff825de41b651fd44aae2edf13117b",
+   "texts": 2342
   },
   {
    "code": "fr",
    "name": "Français",
    "english": "French",
-   "size": 216624,
-   "sha256": "6528b9d8f45a4281f877936b0c62ad3ce7b58c6649d531d66058324daf6ae1ba",
-   "texts": 2323
+   "size": 219751,
+   "sha256": "e4703de240cacbe9cc97c37794f30fcae8ee047ac9d51ea33d1cd638c74232da",
+   "texts": 2342
   },
   {
    "code": "de",
    "name": "Deutsch",
    "english": "German",
-   "size": 212698,
-   "sha256": "22b32a7ed0b147dcf8e95e7852ca1e58a56b09af769fdce261242fc88380aeb0",
-   "texts": 2323
+   "size": 215950,
+   "sha256": "4209ade2fdd9d6c20547ddfc44eacbe6323f4961731dd38e59fc21ca5a3dc1cc",
+   "texts": 2342
   },
   {
    "code": "el",
    "name": "Ελληνικά",
    "english": "Greek",
-   "size": 290363,
-   "sha256": "28d4e825bd67af9c155d03e0445e31fdf0a0a9389046e304e736d508a9d2ab15",
-   "texts": 2323
+   "size": 294577,
+   "sha256": "7988d6181c4bcd25ef0e0931b6e154b837496ba14eb24bca19697d6672e94529",
+   "texts": 2342
   },
   {
    "code": "hi",
    "name": "हिन्दी",
    "english": "Hindi",
-   "size": 316072,
-   "sha256": "78dfd275d8b2284b26a0bd463ba1318a14eaef9fbaed2443cbe0fbf84f1ea57c",
-   "texts": 2323
+   "size": 320643,
+   "sha256": "2e75006ad155b4c4dbba02f92a5f1c3140955e52cea42d0fac0f46ed36a08c9e",
+   "texts": 2342
   },
   {
    "code": "hu",
    "name": "Magyar",
    "english": "Hungarian",
-   "size": 217520,
-   "sha256": "843baf77092ccade1b081826eb238a00b686887d1273f04f52d3c70b5e1f72b0",
-   "texts": 2323
+   "size": 220898,
+   "sha256": "3ebbcb718690719234404955073ea248efc1e1e441d11ee418ba05e62a55d107",
+   "texts": 2342
   },
   {
    "code": "id",
    "name": "Bahasa Indonesia",
    "english": "Indonesian",
-   "size": 199694,
-   "sha256": "3ff64364f3779381d4ee7cf622f0c7589a3cce45706ca1efd61ca5905e188949",
-   "texts": 2323
+   "size": 202708,
+   "sha256": "ba72d3dd16194cb382014501572832e3f09371dc59675c3ce17ba988d8ec07da",
+   "texts": 2342
   },
   {
    "code": "it",
    "name": "Italiano",
    "english": "Italian",
-   "size": 208373,
-   "sha256": "668334dabccfaaecd4f63cb56d91689473e29195afb7f8465b54a6aea8e342ab",
-   "texts": 2323
+   "size": 211468,
+   "sha256": "8cf158e52845c3be2f13973db933a637d36b03a86988c32242e05024d6bfc5e4",
+   "texts": 2342
   },
   {
    "code": "ja",
    "name": "日本語",
    "english": "Japanese",
-   "size": 244783,
-   "sha256": "2caf6f103019dc7ee3d99fb48e0bca32894e31895d4394621734042eb15cc702",
-   "texts": 2323
+   "size": 248328,
+   "sha256": "fdd3f5262c608b617362114c95ba11ece4ed198c35767c6417d473e8e0b9f1f0",
+   "texts": 2342
   },
   {
    "code": "ko",
    "name": "한국어",
    "english": "Korean",
-   "size": 223766,
-   "sha256": "827aff2c650a1ff09bf7f2386048d726f3149d62eea2bee26c4b63d76da5a3d1",
-   "texts": 2323
+   "size": 227031,
+   "sha256": "a7635749ba09f0c293862fd2affda6b93a33db834bdf88cdbf20ab8ee2cd4f2a",
+   "texts": 2342
   },
   {
    "code": "ms",
    "name": "Bahasa Melayu",
    "english": "Malay",
-   "size": 205896,
-   "sha256": "2dd355c39ae58bc54cfca5da6f7d91db22bd1679161316e8a22cfc3212270764",
-   "texts": 2323
+   "size": 208993,
+   "sha256": "b14082a40247612a613f0946b86a534ad89e50a4394e259f8d9b49123876a808",
+   "texts": 2342
   },
   {
    "code": "nb",
    "name": "Norsk bokmål",
    "english": "Norwegian",
-   "size": 202781,
-   "sha256": "055e5ad9c2b0f9fb8133cc91785a673091ca39bca8c3204b113aa19af9f6ffbf",
-   "texts": 2323
+   "size": 205760,
+   "sha256": "ef12135d3fb1a21edfe35f883b18c7bb25c0984b13336a38749a7f77a7e6ac1a",
+   "texts": 2342
   },
   {
    "code": "pl",
    "name": "Polski",
    "english": "Polish",
-   "size": 204838,
-   "sha256": "785d4454ef37f655ed8c42212d210b84880aea3acb15fe3f2afa351f3d063342",
-   "texts": 2323
+   "size": 207880,
+   "sha256": "3fce198e505568ba0450aa8d1d2a6aebe211c9dac7da258c3470b4f0853ca020",
+   "texts": 2342
   },
   {
    "code": "pt-BR",
    "name": "Português (Brasil)",
    "english": "Portuguese (Brazil)",
-   "size": 207930,
-   "sha256": "edd35db6a2f67ef75296ece36d4150eeb23fd209c2bb3e98a4c30a5d2e76a7da",
-   "texts": 2323
+   "size": 210933,
+   "sha256": "deb2fbed866eb00c00c17f12f4b852e3351683fb86b071e006de572457053742",
+   "texts": 2342
   },
   {
    "code": "pt-PT",
    "name": "Português (Portugal)",
    "english": "Portuguese (Portugal)",
-   "size": 207868,
-   "sha256": "6a1ad8d8454fc26e7f7de1c7ded60e56f78b5df6bfbdfcff3a95bf65b6b61fc7",
-   "texts": 2323
+   "size": 210962,
+   "sha256": "4b7a3300696d596c8f2bbfaf55cebcbdea14847b97cf471064834a0c4919cb71",
+   "texts": 2342
   },
   {
    "code": "ro",
    "name": "Română",
    "english": "Romanian",
-   "size": 209635,
-   "sha256": "99ec13565de9bbd62db4d125b20b0ae2d45083c48b5d8e2cd26c6b317aab2b78",
-   "texts": 2323
+   "size": 212797,
+   "sha256": "13449ac36123ccb57f500416369d0f5e48edb6994c88b5ff840cc1f33d35ea54",
+   "texts": 2342
   },
   {
    "code": "ru",
    "name": "Русский",
    "english": "Russian",
-   "size": 264694,
-   "sha256": "50bb0bf8c16276293024b4d1f73b071539f6cc47152fd5ce75accdc4be91803d",
-   "texts": 2323
+   "size": 268450,
+   "sha256": "49c36e5c53f424079ca14a8f40544092d51bdb958c5bc2843cbb8c1797d89f77",
+   "texts": 2342
   },
   {
    "code": "sk",
    "name": "Slovenčina",
    "english": "Slovak",
-   "size": 205954,
-   "sha256": "b140158e4173f18f449e727f48e8035686e97d100288f48fdfa8d1a4c2d6524f",
-   "texts": 2323
+   "size": 209049,
+   "sha256": "a0a1aae399994a6722ee5a5df5efa9818a01fe5b767516d18a9acc9778fa1f30",
+   "texts": 2342
   },
   {
    "code": "es",
    "name": "Español",
    "english": "Spanish",
-   "size": 210191,
-   "sha256": "241a5c16cef3bc9b98d5ddcfcc6c177094cc66dda738b0cf19ab1049f7450189",
-   "texts": 2323
+   "size": 213300,
+   "sha256": "bb48bf9fb230be8a3d5e060f0f0210af91485a1485c2524ef8771a876352be8f",
+   "texts": 2342
   },
   {
    "code": "sv",
    "name": "Svenska",
    "english": "Swedish",
-   "size": 205428,
-   "sha256": "682b3b50c4dd2e1c8db40739ae21d9d68dc955e93e96231eb5f41d38e43d07ae",
-   "texts": 2323
+   "size": 208486,
+   "sha256": "5f4d9f1a15c3429e8c19ec36dbf3eafcf3c2184a4137cfcde36acad3f737d991",
+   "texts": 2342
   },
   {
    "code": "th",
    "name": "ไทย",
    "english": "Thai",
-   "size": 308624,
-   "sha256": "98f6639332f3a1133d9a2368c75101322f049a5ed56b6a27a0644217c305408c",
-   "texts": 2323
+   "size": 313215,
+   "sha256": "671b807cdaf46123351f8b615eaaf0ce07e6d0e6671c8281d1bf4e2d03ac46a3",
+   "texts": 2342
   },
   {
    "code": "tr",
    "name": "Türkçe",
    "english": "Turkish",
-   "size": 207907,
-   "sha256": "0faa8aa4cd8de44ee8f7260e2c0552a65478cfba646920b740a707a4754e6f65",
-   "texts": 2323
+   "size": 211037,
+   "sha256": "8928fb80de6a2d202736dd7560c1e79f3462252f1842416b4c0988c91511b0de",
+   "texts": 2342
   },
   {
    "code": "uk",
    "name": "Українська",
    "english": "Ukrainian",
-   "size": 264485,
-   "sha256": "6ff074ac19a8b308dc6f15f3c9f29f0d89f6b3b531be62ecd0f2aba1a05c41e0",
-   "texts": 2323
+   "size": 268210,
+   "sha256": "faf10f018314a3812b2f452a9af954bdee016e439a515627fb8c19e6c0db3702",
+   "texts": 2342
   },
   {
    "code": "vi",
    "name": "Tiếng Việt",
    "english": "Vietnamese",
-   "size": 223771,
-   "sha256": "d06d05bf43248b162bea68446a34ef3002c200d0978c73620d1b0ff14493a2b1",
-   "texts": 2323
+   "size": 227189,
+   "sha256": "bf8903e06786111a3a7b875b782372422e571a6db997fa891a8f5266c7d27867",
+   "texts": 2342
   }
  ]
 }
