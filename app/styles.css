@@ -885,9 +885,20 @@ body.setup-mode .pbusy { position: absolute; right: 4.6vh; top: 11.6vh; }  /* (n
 .psteps { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; }  /* dots for the steps, "3 of 10" under them */
 .psteps > span { display: flex; gap: 1.2vh; }
 .psteps em { font-style: normal; font-size: 1.5vh; font-weight: 400; letter-spacing: .3em; text-transform: uppercase; opacity: .6; font-variant-numeric: tabular-nums; }
-.psteps i { width: 1vh; height: 1vh; border-radius: 50%; background: rgba(255, 255, 255, .18); transition: background .3s, width .4s var(--ease), border-radius .4s; }
-.psteps i.done { background: rgb(var(--accent-rgb) / .55); }
-.psteps i.on { width: 4.4vh; border-radius: 1vh; background: var(--accent); box-shadow: 0 0 1.2vh var(--accent-glow); }
+.psteps i { --c: var(--accent-rgb); width: 1vh; height: 1vh; border-radius: 50%; background: rgb(var(--c) / .28); transition: background .3s, width .4s var(--ease), border-radius .4s; }
+.psteps i.done { background: rgb(var(--c) / .85); }
+.psteps i.on { width: 4.4vh; border-radius: 1vh; background: rgb(var(--c)); box-shadow: 0 0 1.2vh rgb(var(--c) / .55); }
+/* each dot in its own step's colour (the same as the steps' below) */
+.psteps i:nth-child(1) { --c: 56 189 248; }
+.psteps i:nth-child(2) { --c: 52 211 153; }
+.psteps i:nth-child(3) { --c: 167 139 250; }
+.psteps i:nth-child(4) { --c: 251 191 36; }
+.psteps i:nth-child(5) { --c: 251 113 133; }
+.psteps i:nth-child(6) { --c: 251 146 60; }
+.psteps i:nth-child(7) { --c: 45 212 191; }
+.psteps i:nth-child(8) { --c: 129 140 248; }
+.psteps i:nth-child(9) { --c: 244 114 182; }
+.psteps i:nth-child(10) { --c: 74 222 128; }
 .sw-hero { text-align: center; padding: 0 2vh 3vh; display: flex; flex-direction: column; align-items: center; gap: 2.2vh; }
 .sw-logo { width: 11vh; height: 11vh; object-fit: contain; filter: drop-shadow(0 0 4vh var(--accent-glow)); animation: swLogo 1.1s var(--ease) both, swFloat 6s 1.1s ease-in-out infinite; }
 @keyframes swLogo { from { opacity: 0; transform: scale(.6) rotate(-8deg); } to { opacity: 1; transform: none; } }

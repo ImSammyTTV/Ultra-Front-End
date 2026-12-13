@@ -4276,7 +4276,8 @@ function panelItems() {
       { kind: 'row', label: T('Back'), act: () => setView('systems') },
     ];
   }
-  if (P.view?.startsWith('setup-')) return setupItems(d, prof);
+  if (P.view?.startsWith('setup-')) return [...setupItems(d, prof),  // every step after Welcome ends with Back, to change something on the one before (B does it too)
+    ...(SETUP_STEPS.indexOf(P.view) > 0 ? [{ kind: 'row', key: 'setup-back', ic: icon('back'), label: T('Back'), act: setupBack }] : [])];
   if (P.view === 'addons') return addonRows();
   if (P.view === 'addon-store') return addonStoreRows();
   if (P.view === 'languages') return langPackRows();
