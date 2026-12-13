@@ -134,7 +134,7 @@ def check(key, public_hex, now=None, code=None):
     if not verify(bytes.fromhex(public_hex), payload, signature):
         return 0, "That key isn't valid for this build."
     if not same_code(info.get("m"), code or machine_code()):
-        return 0, "That key is for another PC. Keys work on one PC only: type /devkey with this PC's code below."
+        return 0, "That key is for another PC. Keys work on one PC only: type /devkey with this PC's code."
     if expiry < (now or time.time()):
         return 0, "That key has run out. Type /devkey with this PC's code for a new one."
     return expiry, ""
@@ -200,6 +200,9 @@ textarea:focus{{outline:2px solid #f5a524;border-color:transparent}}
 button{{margin-top:16px;padding:12px 26px;border:0;border-radius:999px;background:#f5a524;color:#1a1206;font:600 16px "Segoe UI",sans-serif;cursor:pointer}}
 button:disabled{{opacity:.6}}
 .why{{color:#ff9b8a;margin:14px 0 0}}
+.row{{display:flex;gap:12px;align-items:center}}
+.alt{{background:rgba(255,255,255,.08);color:#e8e8ee;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}}
+button:disabled{{opacity:.5}}
 .code{{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:14px 18px;border-radius:14px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.35)}}
 .code b{{font:600 22px Consolas,monospace;letter-spacing:.06em;color:#fff}}
 .code span{{color:#c9c9d4;font-size:13px}}
@@ -214,7 +217,7 @@ a{{color:#f5a524}}
 Want access? Become a <a href="https://ko-fi.com/imsammy/tiers" target="_blank" rel="noopener">supporter on Ko-fi</a>.</p>
 <div class="code"><div><span>This PC's code</span><br><b id="pc">{code}</b></div><button id="copy">Copy</button></div>
 <textarea id="key" placeholder="UFE1...." spellcheck="false" autofocus></textarea>
-<button id="go">Unlock</button>
+<div class="row"><button id="go">Unlock</button><button id="back" class="alt">Back to the normal version</button></div>
 <div id="why">{note}</div>
 </div><script>
 const go = document.getElementById("go"), box = document.getElementById("key"), why = document.getElementById("why");
@@ -231,6 +234,17 @@ async function unlock() {{
   go.disabled = false;
 }}
 go.onclick = unlock;
-document.getElementById("copy").onclick = e => {{ navigator.clipboard.writeText("/devkey code:{code}").then(() => e.target.textContent = "Copied"); }};
+const post = body => fetch("/api/devkey", {{method: "POST", headers: {{"Content-Type": "application/json", "X-Frontend": "1"}}, body: JSON.stringify(body)}}).then(r => r.json());
+document.getElementById("back").onclick = async e => {{
+  e.target.disabled = true;
+  why.innerHTML = "";
+  const p = document.createElement("p"); p.className = "why"; why.append(p);
+  try {{
+    const j = await post({{action: "leave"}});
+    p.textContent = j.ok ? "Going back to the normal version. The app closes and opens again on it in a minute or so." : (j.error || "That didn't work.");
+    if (j.ok) p.style.color = "#c9c9d4"; else e.target.disabled = false;
+  }} catch (err) {{ p.textContent = "Couldn't reach the app. Try again."; e.target.disabled = false; }}
+}};
+document.getElementById("copy").onclick = e => {{ post({{action: "copy"}}).then(() => e.target.textContent = "Copied"); }};
 box.addEventListener("keydown", e => {{ if (e.key === "Enter") {{ e.preventDefault(); unlock(); }} }});
 </script></body></html>""".encode("utf-8")

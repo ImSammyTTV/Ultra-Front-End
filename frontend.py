@@ -70,7 +70,7 @@ def replace_old_helper():
     if not ping or ping.get("build") in (server.BUILD, "source"):
         return False
     if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION)
-            and server.load("update.json", {}).get("installing") != server.VERSION):
+            and server.load("update.json", {}).get("installing") != server.full_version()):
         return False  # a newer version than this one: an old download opened by mistake uses it
     pid = ping.get("pid") or port_owner(server.PORT)
     image = server.process_image(pid) if pid else ""

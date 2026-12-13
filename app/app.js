@@ -4010,7 +4010,35 @@ function updateRows(u) {
     // one press: it checks, downloads, and the frontend opens again on the new version (never over a game)
     ...(u.off ? [] : [{ kind: 'row', label: u.latest ? T('Update now to version {version}', { version: u.latest }) : T('Check for updates'),
       sub: u.latest ? T('The frontend closes and opens again on the new version') : T('If there’s a new version, it installs and the frontend opens again on it'),
-      act: () => updateNow('install') }])];
+      act: () => updateNow('install') }]),
+    ...devRows(u)];
+}
+// Dev builds, for supporters and testers: this PC's code goes to the Discord bot's /devkey, its key comes back on the
+// clipboard, and the app then updates itself to the dev builds (and back to the normal version when they leave)
+function devRows(u) {
+  if (!API || u.devCode == null) return [];
+  const until = u.devUntil ? new Date(u.devUntil * 1000).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const head = { kind: 'head', label: T('Dev builds') };
+  if (u.devChannel) return [head,
+    { kind: 'info', label: T('You’re on the dev builds'), sub: T('It updates to each new dev build by itself. Your key works until {date}.', { date: until }) },
+    { kind: 'row', key: 'dev-leave', label: T('Leave dev builds'), warn: P.confirm === 'dev-leave',
+      sub: P.confirm === 'dev-leave' ? T('Press {button} again to go back to the normal version', { button: btn('a') }) : T('Goes back to the normal version. Your games and settings stay as they are'),
+      act: () => { if (P.confirm !== 'dev-leave') { P.confirm = 'dev-leave'; return renderPanel(); } P.confirm = null; devAct('leave'); } }];
+  return [head,
+    { kind: 'note', narrow: true, label: T('Early versions for supporters and testers. In #dev-previews on the Discord server, type /devkey with this PC’s code, then copy the key the bot gives you.') },
+    { kind: 'row', key: 'dev-code', label: T('This PC’s code: {code}', { code: u.devCode }), sub: T('Copies /devkey code:{code}, ready to paste in Discord', { code: u.devCode }), act: () => devAct('copy') },
+    { kind: 'row', key: 'dev-key', label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
+    ...(u.devUntil ? [{ kind: 'row', key: 'dev-join', primary: true, label: T('Switch to dev builds'), sub: T('Downloads the newest dev build. The frontend closes and opens again on it'), act: () => devAct('join') }] : [])];
+}
+async function devAct(action) {
+  let r;
+  try { r = await api('/api/devkey', { action }); } catch (e) { return toast(e.message); }
+  if (P.data) P.data.update = r;
+  renderPanel();
+  if (!r.ok) return toast(r.error, 6000);
+  if (action === 'copy') toast(T('Copied. Paste it in #dev-previews on Discord'), 4000);
+  else if (action === 'paste') toast(T('Key added'), 3000);
+  else updateNow('check');  // follows the download and install, as Update now does
 }
 async function updateNow(action) {
   let u;
