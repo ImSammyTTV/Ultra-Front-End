@@ -4350,8 +4350,11 @@ function panelItems() {
       { kind: 'row', label: T('Back'), act: () => setView('systems') },
     ];
   }
-  if (P.view?.startsWith('setup-')) return [...setupItems(d, prof),  // every step after Welcome ends with Back, to change something on the one before (B does it too)
-    ...(SETUP_STEPS.indexOf(P.view) > 0 ? [{ kind: 'row', key: 'setup-back', ic: icon('back'), label: T('Back'), act: setupBack }] : [])];
+  if (P.view?.startsWith('setup-')) {  // Next and Back aren't rows: they're in the bottom right corner (RB / LB, E / Q, or a click), see setupNavDraw
+    const all = setupItems(d, prof);
+    P.setupNext = all.find(r => r.nav === 'next') || null;
+    return all.filter(r => r.nav !== 'next');
+  }
   if (P.view === 'addons') return addonRows();
   if (P.view === 'addon-store') return addonStoreRows();
   if (P.view === 'languages') return langPackRows();
@@ -5427,6 +5430,27 @@ function setupGo(dir) {
   P.returnTo = null; tick(dir > 0 ? 760 : 520, .06); setView(SETUP_STEPS[i + dir]);
 }
 const setupBack = () => setupGo(-1);
+const setupNavOn = () => P.open && P.setup && P.view?.startsWith('setup-') && SETUP_STEPS.indexOf(P.view) > 0;
+function setupNext() {
+  const n = P.setupNext;
+  if (!n || (P.working && Date.now() - P.workingAt < 30000)) return;
+  tick(880, .08); Promise.resolve(n.act()).catch(e => toast(e.message, 4000));
+}
+// The setup guide's Back and Next, in the bottom right corner: the pad's own buttons (or the keys, after a key press), and a click works too
+function setupNavDraw() {
+  let el = $('#setupnav');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'setupnav'; document.body.appendChild(el);
+    el.addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) b.dataset.nav === 'next' ? setupNext() : setupBack(); });
+  }
+  const on = setupNavOn();
+  el.classList.toggle('on', !!on);
+  if (!on) return;
+  const html = `<i class="sn-dev">${icon(lastSrc === 'key' ? 'keyboard' : 'pad')}</i><span data-nav="back">${glyph('lb')}<b>${T('Back')}</b></span>`
+    + (P.setupNext ? `<span data-nav="next" class="go">${glyph('rb')}<b>${esc(P.setupNext.label)}</b></span>` : '');
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+  el.style.setProperty('--accent-rgb', getComputedStyle($('#panel')).getPropertyValue('--accent-rgb'));  // the step's own colour
+}
 async function finishSetup(skipped) {
   const mode = startupMode(P.data);
   // skipped or not, the choices (or the defaults) apply; Keep games on screen changes nothing on the PC before this
@@ -5448,7 +5472,7 @@ function storeStrip(d) {
   return `<div class="sw-stores">${list.map(([logo, name, done], i) => `<div class="sw-store${done ? ' done' : ''}" style="--i:${i}"><span class="ticon plogo" style="--logo:url(assets/platforms/${logo}.svg)"></span>${done ? '<b class="sw-tick">✓</b>' : ''}<small>${esc(name)}</small></div>`).join('')}</div>`;
 }
 function setupItems(d, prof) {
-  const acc = d.accounts, next = { kind: 'row', ic: icon('next'), label: T('Next'), primary: true, act: () => setupGo(1) };
+  const acc = d.accounts, next = { kind: 'row', nav: 'next', ic: icon('next'), label: T('Next'), primary: true, act: () => setupGo(1) };
   switch (P.view) {
     case 'setup-welcome': return [
       { kind: 'html', html: `<div class="sw-hero"><img class="sw-logo" src="assets/logo.png" alt=""><div class="sw-big">${T('Welcome')}</div><p>${T('Let’s set up your game library. It takes a minute, and you can change everything later in Settings.')}</p>${storeStrip(d)}</div>` },
@@ -5499,7 +5523,7 @@ function setupItems(d, prof) {
           : [{ kind: 'row', label: T('Use C:\\Ultra-Front-End\\ROMs (recommended)'),
             sub: T('A folder for each system you play goes inside'), value: T('Use'), act: () => chooseRomRoot(true) },
             { kind: 'row', label: T('Choose a different folder'), sub: T('Somewhere else, like another drive'), value: T('Choose'), act: chooseRomRoot }]),
-        { kind: 'row', label: T('Find installed emulators'), sub: withEmu.length ? T('Ready: {list}', { list: withEmu.map(p => `${p.name} (${p.emulator})`).join(', ') }) : T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
+        { kind: 'row', ic: icon('search'), label: T('Find installed emulators'), sub: withEmu.length ? T('Ready: {list}', { list: withEmu.slice(0, 4).map(p => p.name).join(', ') + (withEmu.length > 4 ? ' ' + T('and {n} more', { n: withEmu.length - 4 }) : '') }) : T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
         { kind: 'row', label: T('+ Add a folder of PC games'), act: () => addLib('pc'), value: pc.length ? T('✓ Add another') : '',  // what's been added stays on show
           sub: pc.length ? pc.map(l => `${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`).join('; ') : T('Optional: games you installed without a launcher') },
         next,
@@ -6402,7 +6426,7 @@ function input(action) {
   const layers = SR.entry ? kb  // the keyboard is over the panel, typing into one of its fields
     : P.open && !Q.open  // (a Settings row's list of choices is over the panel)
     ? { up: () => panelMove(-1), down: () => panelMove(1), left: () => panelMoveX(-1), right: () => panelMoveX(1), ok: panelActivate, back: panelBack,
-        prevTab: () => catStep(-1), nextTab: () => catStep(1) }
+        prevTab: () => setupNavOn() ? setupBack() : catStep(-1), nextTab: () => setupNavOn() ? setupNext() : catStep(1) }
     : Q.open
       ? { up: () => quickMove(-1), down: () => quickMove(1), left: () => $('#quick.pill') && quickMove(-1), right: () => $('#quick.pill') && quickMove(1), ok: quickActivate, back: closeQuick, options: closeQuick }
     : TR.open
@@ -6525,7 +6549,7 @@ function glyph(k, raw) {  // raw, as for btn(): drawn as the pad's button even w
 }
 // Drawn after each press and when a page opens or closes, and only when what it would say has changed
 // The bar of button hints at the bottom right is no longer shown (hintsFor is kept: it still says what each button does).
-function hintsDraw() { safely(statusDraw); }
+function hintsDraw() { safely(statusDraw); safely(setupNavDraw); }
 // A page opening or closing shows in the body's classes (the launch screen in its own)
 let hintsBody = '';
 new MutationObserver(() => { if (document.body.className !== hintsBody) { hintsBody = document.body.className; safely(hintsDraw); } })
