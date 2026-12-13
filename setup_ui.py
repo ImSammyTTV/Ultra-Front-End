@@ -126,6 +126,116 @@ def use_language(code=None):
     return code
 
 
+# Choosing one here (the button at the top left): the list and the language come from the project's own lang-packs folder,
+# each checked against the size and SHA-256 the list gives, as the app does. The chosen one is put in the installed app's
+# data folder at the end of the install (data/lang/<code>.json, its packs.json note and lang.txt), so the app opens in it.
+PACKS_BASE = "https://raw.githubusercontent.com/ImSammyTTV/Ultra-Front-End/main/lang-packs/"
+_CHOSEN = {}  # "code", and "data" + "entry" for a downloaded one: written at the end of the install
+_LIST = []
+
+
+def pack_get(name, limit):
+    import urllib.parse
+    import urllib.request
+    req = urllib.request.Request(PACKS_BASE + urllib.parse.quote(name), headers={"User-Agent": "UltraFrontEnd-Setup"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        where = urllib.parse.urlparse(r.geturl())
+        if where.scheme != "https" or where.hostname != "raw.githubusercontent.com":
+            raise ValueError("unexpected")
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("too big")
+    return data
+
+
+def pack_list():
+    if not _LIST:
+        raw = json.loads(pack_get("languages.json", 256 * 1024).decode("utf-8-sig"))
+        for e in (raw.get("languages") if isinstance(raw, dict) else raw or [])[:300]:
+            if (isinstance(e, dict) and re.fullmatch(r"[a-z]{2,3}(-[A-Z]{2})?", str(e.get("code") or "")) and isinstance(e.get("name"), str)
+                    and 0 < len(e["name"]) <= 40 and "<" not in e["name"] and isinstance(e.get("size"), int) and 0 < e["size"] <= 4 * 1024 * 1024
+                    and re.fullmatch(r"[0-9a-f]{64}", str(e.get("sha256") or ""))):
+                _LIST.append({"code": e["code"], "name": e["name"], "size": e["size"], "sha256": e["sha256"]})
+    return _LIST
+
+
+def choose_language(code):
+    """Setup in another language, chosen from the list: downloaded and checked first. Returns "" or what went wrong."""
+    import hashlib
+    if code == "en":
+        _CHOSEN.clear(); _CHOSEN["code"] = "en"
+        _LANG.update(code="en", dict={})
+        return ""
+    entry = next((e for e in pack_list() if e["code"] == code), None)
+    if not entry:
+        return T("That language isn’t in the list")
+    data = pack_get(code + ".json", entry["size"])
+    if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        return T("The download didn’t match the list, so nothing was installed")
+    marks = lambda t: tuple(sorted(r.findall(t)) for r in (re.compile(r"\{\w+\}"), re.compile(r"<[^>]*>|&#?\w+;")))
+    raw = json.loads(data.decode("utf-8-sig"))
+    words = {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and v and len(v) <= 4000 and marks(k) == marks(v)} if isinstance(raw, dict) else {}
+    if not words:
+        return T("The download didn’t match the list, so nothing was installed")
+    _CHOSEN.clear(); _CHOSEN.update(code=code, data=data, entry=entry)
+    _LANG.update(code=code, dict=words)
+    return ""
+
+
+def lang_name():
+    """The name of the language Setup speaks, in that language (from the list when it was read, else the pack's own note)."""
+    code = _LANG.get("code", "en")
+    if code == "en":
+        return "English"
+    for e in _LIST:
+        if e["code"] == code:
+            return e["name"]
+    for folder in data_folders():
+        try:
+            with open(os.path.join(folder, "lang", "packs.json"), encoding="utf-8") as f:
+                name = json.load(f).get(code, {}).get("name")
+            if isinstance(name, str) and 0 < len(name) <= 40:
+                return name
+        except (OSError, ValueError, AttributeError):
+            continue
+    return code
+
+
+def keep_chosen_language():
+    """At the end of an install: the language chosen in Setup, put where the installed app looks for it."""
+    if not _CHOSEN.get("code"):
+        return
+    try:
+        with open(NOTE, encoding="utf-8") as f:
+            folder = f.read().strip()
+    except OSError:
+        folder = ""
+    for data_dir in ([folder] if folder and os.path.isdir(folder) else []) + [os.path.join(TARGET, "data"), os.path.join(LOCAL, NAME, "data")]:
+        try:
+            if _CHOSEN.get("data"):
+                lang_dir = os.path.join(data_dir, "lang")
+                os.makedirs(lang_dir, exist_ok=True)
+                code, entry = _CHOSEN["code"], _CHOSEN["entry"]
+                with open(os.path.join(lang_dir, code + ".json.tmp"), "wb") as f:
+                    f.write(_CHOSEN["data"])
+                os.replace(os.path.join(lang_dir, code + ".json.tmp"), os.path.join(lang_dir, code + ".json"))
+                try:
+                    with open(os.path.join(lang_dir, "packs.json"), encoding="utf-8") as f:
+                        noted = json.load(f)
+                except (OSError, ValueError):
+                    noted = {}
+                noted = noted if isinstance(noted, dict) else {}
+                noted[code] = {"name": entry["name"], "sha256": entry["sha256"], "at": int(time.time())}
+                with open(os.path.join(lang_dir, "packs.json"), "w", encoding="utf-8") as f:
+                    json.dump(noted, f, ensure_ascii=False)
+            os.makedirs(data_dir, exist_ok=True)
+            with open(os.path.join(data_dir, "lang.txt"), "w", encoding="utf-8") as f:
+                f.write(_CHOSEN["code"])
+            return
+        except OSError:
+            continue
+
+
 def T(text, **values):
     """A text in Setup's language, its {placeholders} filled in (tools/lang_check.py reads the literals)."""
     if "code" not in _LANG:
@@ -282,7 +392,26 @@ class Api:
     def info(self):
         here = os.path.dirname(sys.executable) if self.mode == "uninstall" and getattr(sys, "frozen", False) else TARGET
         return {"mode": self.mode, "version": version(), "installed": installed_version(), "target": here,
-                "user": os.environ.get("USERNAME") or "you"}
+                "user": os.environ.get("USERNAME") or "you", "langName": lang_name()}
+
+    def languages(self):
+        """The language button's list: English first, then the project's list by name (English alone when it can't be read)."""
+        try:
+            listed = sorted(({"code": e["code"], "name": e["name"]} for e in pack_list()), key=lambda e: e["name"].casefold())
+        except Exception:
+            listed = []
+        return {"current": _LANG.get("code", "en"), "list": [{"code": "en", "name": "English"}] + listed, "offline": not listed}
+
+    def language(self, code):
+        """Setup in the chosen language: the page is drawn again in it."""
+        try:
+            wrong = choose_language(str(code or ""))
+        except Exception:
+            wrong = T("Couldn’t download that language. Check the internet connection")
+        if wrong:
+            return wrong
+        self.window.load_html(page_html())
+        return ""
 
     def state(self):
         w = self.work
@@ -352,6 +481,7 @@ class Api:
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
             for name, value in (("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", size)):
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
+        keep_chosen_language()
         if old:
             self._say(T("Removing the old copy…"), 0.97)
             shutil.rmtree(old, ignore_errors=True)  # its settings are in the new folder now
@@ -458,6 +588,12 @@ class Api:
             self.window.destroy()
 
 
+def page_html():
+    with open(os.path.join(APP, "setup.html"), encoding="utf-8") as f:
+        return f.read().replace("{/*L10N*/}", json.dumps({"lang": _LANG["code"], "dict": _LANG["dict"]}).replace("</", "<\\/")).replace('src="icon.png"', 'src="data:image/png;base64,'
+                                + base64.b64encode(open(os.path.join(APP, "icon.png"), "rb").read()).decode() + '"')
+
+
 def round_corners(window):
     """Windows 11's rounded corners and shadow on the borderless window."""
     try:
@@ -487,9 +623,7 @@ def main(mode="install"):
             raise SystemExit(1)
         api.close()  # (an uninstall's folder goes once this has exited)
         raise SystemExit(0)
-    with open(os.path.join(APP, "setup.html"), encoding="utf-8") as f:
-        page = f.read().replace("{/*L10N*/}", json.dumps({"lang": _LANG["code"], "dict": _LANG["dict"]}).replace("</", "<\\/")).replace('src="icon.png"', 'src="data:image/png;base64,'
-                                + base64.b64encode(open(os.path.join(APP, "icon.png"), "rb").read()).decode() + '"')
+    page = page_html()
     title = T("Ultra Front End Uninstall") if mode == "uninstall" else T("Ultra Front End Setup")
     api.window = webview.create_window(title, html=page, js_api=api, width=820, height=540, resizable=False, frameless=True,
                                        easy_drag=False, background_color="#070c1a")

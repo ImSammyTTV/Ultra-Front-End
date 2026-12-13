@@ -1500,6 +1500,9 @@ body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 .hub-face { box-shadow: 0 0 0 .2vh rgba(255, 255, 255, .14); }
 .hub-row .hub-bar { margin-top: 1vh; height: .5vh; border-radius: 99px; background: rgba(255, 255, 255, .1); overflow: hidden; }
 .hub-row .hub-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: 0 0 1.2vh var(--accent-glow); }
+.hub-sleep { display: inline-flex; align-items: center; gap: .8vh; margin-left: 1.6vh; padding: .4vh 1.2vh; border-radius: 99px; background: rgba(255, 255, 255, .08); box-shadow: var(--glass-edge); color: var(--text); font-size: .9em; vertical-align: middle; }
+.hub-sleep svg { width: 1.8vh; height: 1.8vh; }
+.hub-sleep.on { background: var(--accent); color: #04121f; }
 .hub-row .hub-bar.share i { opacity: .75; } .hub-row.sel .hub-bar.share i { opacity: 1; }
 .yr-card, .yr-box { background: var(--glass), rgba(8, 16, 34, .3); box-shadow: var(--glass-edge); }
 .yr-months { display: flex; gap: .9vh; height: 13vh; }

@@ -153,7 +153,7 @@ async function wake() {
   $('#tip').textContent = s.tip || '';  // once per game, then not again
   uiLevel = s.sound || 0;
   document.documentElement.style.setProperty('--scale', s.scale || 1);
-  SP.game = { title: s.title || '', cover: s.cover || '', savestate: !!s.savestate, pause: !!s.pause, recording: !!s.recording,
+  SP.game = { title: s.title || '', cover: s.cover || '', savestate: !!s.savestate, pause: !!s.pause, recording: !!s.recording, replay: s.replay || 0,
     stats: s.session >= 0 ? (s.minutes ? T('This session {time} · Total {total}', { time: hm(s.session), total: hm(s.minutes) }) : T('This session {time}', { time: hm(s.session) })) : '' };
   SP.cats = { ...SP.cats, Game: true };  // it opens on the game's choices, Back to game highlighted
   openSys();

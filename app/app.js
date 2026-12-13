@@ -381,7 +381,10 @@ function pinRows(prof) {
   return [
     { kind: 'row', key: 'pin', more, label: T('Profile PIN'), value: onOff(prof.pin), act: prof.pin ? pinChange : () => pinNew(),
       sub: prof.pin ? T('Asked for when someone switches to this profile or the app starts on it. Select to change it') : T('Ask for a PIN before this profile can be used') },
-    ...(prof.pin ? [{ kind: 'row', key: 'pin-off', more, label: T('Remove PIN'), act: pinRemove },
+    ...(prof.pin ? [{ kind: 'row', key: 'pin-sleep', more, label: T('Ask for the PIN after sleep'), value: onOff(prof.pinSleep),
+        sub: T('When the PC wakes up, this profile is locked again until its PIN is entered'),
+        act: () => work(api('/api/profiles/pin', { action: 'sleep', on: !prof.pinSleep }).then(p => { PROFILE = { ...PROFILE, ...p }; if (P.data) P.data.profile = PROFILE; })) },
+      { kind: 'row', key: 'pin-off', more, label: T('Remove PIN'), act: pinRemove },
       { kind: 'row', key: 'pin-folder', more, ic: icon('folder'), label: T('Open this profile’s folder'), sub: T('Where its pin.json is'), act: () => api('/api/profiles/folder', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
     { kind: 'note', narrow: true, label: more },
   ];
@@ -389,12 +392,13 @@ function pinRows(prof) {
 
 // Everything that runs on Windows (Steam, Epic, folders, ports) is "PC"; emulated games use their console's name.
 // By maker, as the helper lists them (SYSTEM_GROUPS in server.py)
-const PLATFORM_ORDER = ['PC', 'PS5', 'PS4', 'PS3', 'PS2', 'PS1', 'PSP', 'PS Vita', 'Switch 2', 'Switch', 'Wii U', 'Wii', 'GameCube', 'N64', '64DD', 'SNES',
-  'NES', 'FDS', '3DS', 'DS', 'GBA', 'GBC', 'Game Boy', 'Virtual Boy', 'Pokemon Mini', 'Game & Watch', 'Xbox 360', 'Xbox',
-  'Dreamcast', 'Saturn', 'Sega CD', '32X', 'Genesis', 'Master System', 'Game Gear', 'SG-1000', 'NAOMI', 'NAOMI 2', 'Atomiswave', 'Model 3',
-  'PC Engine', 'PC Engine CD', 'PC-FX', 'Neo Geo', 'Neo Geo CD', 'Neo Geo Pocket', 'Atari Jaguar', 'Atari Lynx', 'Atari 7800', 'Atari 5200', 'Atari 2600',
-  'Atari ST', 'Atari 8-bit', 'WonderSwan', 'Arcade', '3DO', 'CD-i', 'ColecoVision', 'Intellivision', 'Vectrex', 'Odyssey 2', 'N-Gage',
-  'DOS', 'ScummVM', 'C64', 'VIC-20', 'Amiga', 'ZX Spectrum', 'Amstrad CPC', 'MSX', 'Apple II', 'Flash'];
+// PC first, then the systems newest first by when each came out (Arcade, which has no one date, last)
+const PLATFORM_ORDER = ['PC', 'Switch 2', 'PS5', 'Switch', 'PS4', 'Wii U', 'PS Vita', '3DS', 'Wii', 'PS3', 'Xbox 360', 'PSP', 'DS', 'N-Gage',
+  'Atomiswave', 'Pokemon Mini', 'Xbox', 'ScummVM', 'GameCube', 'GBA', 'NAOMI 2', 'PS2', '64DD', 'WonderSwan', 'Dreamcast', 'Neo Geo Pocket', 'GBC',
+  'NAOMI', 'Flash', 'Model 3', 'N64', 'Virtual Boy', 'PC-FX', 'PS1', 'Saturn', '32X', 'Neo Geo CD', 'Atari Jaguar', '3DO', 'Sega CD', 'CD-i', 'SNES',
+  'Game Gear', 'Neo Geo', 'Atari Lynx', 'Game Boy', 'PC Engine CD', 'Genesis', 'PC Engine', 'Atari 7800', 'FDS', 'Master System', 'Amiga',
+  'Atari ST', 'Amstrad CPC', 'MSX', 'NES', 'SG-1000', 'Vectrex', 'Atari 5200', 'ColecoVision', 'C64', 'ZX Spectrum', 'DOS', 'VIC-20', 'Game & Watch',
+  'Atari 8-bit', 'Intellivision', 'Odyssey 2', 'Atari 2600', 'Apple II', 'Arcade'];
 const platformOf = g => g.source === 'Emulators' ? (g.system || g.group) : 'PC';
 // Platform logos (Simple Icons, Wikimedia Commons) for the tab bar; consoles without a free logo of their own use their maker's.
 const SGDB_LOGO = 'steamgriddb.png';  // white-on-transparent version of SteamGridDB's logo
@@ -443,7 +447,7 @@ async function loadLibrary() {
   } else {
     LIB = (window.LIBRARY || []).map(g => ({ ...g, group: g.source === 'Ports' ? 'PC Ports' : g.source, installed: true, lastPlayed: Date.now() / 1000 - g.lastPlayed * 86400 }));
   }
-  // Tabs are platforms, in console-family order; only platforms with games get a tab.
+  // Tabs are platforms, PC then newest first (PLATFORM_ORDER); only platforms with games get a tab.
   // Hidden games stay out of every tab; they're listed under Settings > Hidden games.
   const rank = n => (PLATFORM_ORDER.indexOf(n) + 1) || 99;
   const platforms = [...new Set(LIB.filter(g => !g.hidden).map(platformOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -3770,7 +3774,7 @@ async function refreshHub() {
   let r, error = '';
   try { r = await api('/api/' + kind); } catch (e) { error = /404/.test(e.message) ? T('This needs the latest frontend update.') : e.message; }
   if (!HUB.open || kind !== HUB.kind) return;  // closed, or another hub opened meanwhile: this answer (and its next refresh) is over
-  if (r) { HUB.items = r.items; HUB.error = r.error || ''; } else HUB.error = error;
+  if (r) { HUB.items = r.items; HUB.error = r.error || ''; HUB.sleep = !!r.sleepAfter; } else HUB.error = error;
   HUB.loading = false;
   HUB.i = clamp(HUB.i, 0, Math.max(0, HUB.items.length - 1));
   renderHub();
@@ -3780,10 +3784,10 @@ async function refreshHub() {
 function hubRow(it, i) {
   if (HUB.kind === 'friends') return `<div class="hub-row${it.online ? '' : ' off'}" data-i="${i}"><img class="hub-face" src="${esc(it.avatar)}" alt="">
     <div class="hub-text"><div class="hub-name">${esc(it.name)}</div><div class="hub-sub${it.game ? ' playing' : ''}"><span class="hub-dot"></span>${esc(it.status)}</div></div></div>`;
-  const pct = it.total ? Math.round(it.done / it.total * 100) : 0;
+  const pct = it.total ? Math.round(it.done / it.total * 100) : it.pct != null ? Math.round(it.pct) : 0, bar = it.total || it.pct != null;
   return `<div class="hub-row" data-i="${i}"><div class="hub-art">${it.cover ? `<img src="${esc(it.cover)}" alt="">` : icon('download')}</div>
-    <div class="hub-text"><div class="hub-name">${esc(it.title)}</div><div class="hub-sub">${esc(Tv(it.status))}${it.total ? ' · ' + T('{done} of {total}', { done: gb(it.done), total: gb(it.total) }) : ''}</div>
-    ${it.total ? `<div class="hub-bar"><i style="width:${pct}%"></i></div>` : it.share ? `<div class="hub-bar share"><i style="width:${Math.max(2, Math.round(it.share * 100))}%"></i></div>` : ''}</div></div>`;
+    <div class="hub-text"><div class="hub-name">${esc(it.title)}</div><div class="hub-sub">${esc(Tv(it.status))}${it.total ? ' · ' + T('{done} of {total}', { done: gb(it.done), total: gb(it.total) }) : it.pct != null ? ' · ' + T('{n}%', { n: pct }) : ''}</div>
+    ${bar ? `<div class="hub-bar"><i style="width:${pct}%"></i></div>` : it.share ? `<div class="hub-bar share"><i style="width:${Math.max(2, Math.round(it.share * 100))}%"></i></div>` : ''}</div></div>`;
 }
 function renderHub() {
   const friends = HUB.kind === 'friends', stats = HUB.kind === 'stats', on = HUB.items.filter(f => f.online).length;
@@ -3792,6 +3796,7 @@ function renderHub() {
   $('#hubpage .np-sub').textContent = stats ? T('{hours} hours across {n} games', { hours: Math.round(total / 60).toLocaleString(LOC('en-US')), n: played.length })
     : friends ? (HUB.items.length ? T('{n} online of {total}', { n: on, total: HUB.items.length }) : T('Your Steam friends')) : HUB.items.length ? T('Press {button} to pause, resume or reorder them in Steam', { button: btn('a') }) : T('Steam downloads and games being unpacked');
   if (stats && HUB.yr) $('#hubpage .np-sub').innerHTML = yearHead(HUB.yr);
+  if (HUB.kind === 'downloads') $('#hubpage .np-sub').innerHTML = esc($('#hubpage .np-sub').textContent) + `<span class="hub-sleep${HUB.sleep ? ' on' : ''}">${icon('moon')}${esc(HUB.sleep ? T('Sleeps when everything is done') : T('Sleep when done'))} ${btn('y', 0, 1, 1)}</span>`;
   $('#hubpage .hub-grid').innerHTML = stats && HUB.yr ? yearHTML(HUB.yr) : HUB.items.map(hubRow).join('')
     || `<div class="d-empty">${esc(HUB.loading ? T('Loading…') : HUB.error || (friends ? T('No friends to show.') : stats ? T('Play a game and it will show up here.') : T('Nothing is downloading.')))}</div>`;
   hubFocus();
@@ -3838,6 +3843,12 @@ function yearHTML(Y) {
           ${d.sources.length ? `<h3>${esc(T('Where you played'))}</h3><div class="yr-split">${d.sources.map(r => `<i style="flex:${r.seconds}"></i>`).join('')}</div>
             <div class="yr-key">${d.sources.slice(0, 4).map(r => `<span>${esc(ST[r.name] || r.name)} ${esc(pct(r.share))}</span>`).join('')}</div>` : ''}</div></div></div>
     ${note}</div>`;
+}
+// Sleep when done: the PC stays awake while anything downloads or installs, then sleeps (the helper watches; never over a game)
+async function sleepWhenDone() {
+  try { const r = await api('/api/downloads/sleep', { on: !HUB.sleep }); HUB.items = r.items; HUB.sleep = !!r.sleepAfter; } catch (e) { return toast(e.message); }
+  tick(760, .05); renderHub(); safely(hintsDraw);
+  toast(HUB.sleep ? (HUB.items.length ? T('The PC goes to sleep once everything here is done') : T('Nothing is downloading, so the PC goes to sleep in a few minutes')) : T('The PC won’t go to sleep by itself'), 3500);
 }
 const hubConnects = () => HUB.kind === 'friends' && !HUB.items.length && !HUB.loading;  // no friends to show: A goes to Steam's account page
 function hubFocus() {
@@ -4448,7 +4459,9 @@ function panelItems() {
     // only on a PC with a battery (a handheld or a laptop); also in Quick Access › Power
     ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),
       choices: LOW_BATTERY_STEPS.map(v => ({ value: v, label: v ? `${v}%` : T('Off') })), cur: d.options.lowBattery, set: setLowBattery }] : []),
-    { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep'), act: openWake },
+    // Instant on: when the PC wakes with no game left open, the app comes to the front, ready on the home screen
+    { kind: 'row', label: T('Open after sleep'), value: onOff(d.options.wakeFront !== false), sub: T('When the PC wakes up, Ultra Front End comes to the front, ready to play (unless a game was left open)'), act: () => setOpt('wakeFront') },
+    { kind: 'row', label: T('What can wake this PC'), sub: T('The devices Windows lets wake it from sleep. A controller that can wake it is switched on in Windows’ Device Manager, under the controller’s Power Management'), act: openWake },
     { kind: 'head', label: T('In a game') },
     { kind: 'row', label: T('Game sound in Quick Access'), value: onOff(d.options.menuSound), sub: T('On: the game stays active while Quick Access is open over it, so its sound carries on, played more quietly; the game also still reads the controller. Off: the game is set aside, so it ignores the controller, but many games go silent'), act: () => setOpt('menuSound') },
     { kind: 'row', label: T('Do not disturb while playing'), value: onOff(d.options.dndWhilePlaying), sub: T('Windows’ notification pop-ups stay hidden while a game is running, and come back after'), act: () => setOpt('dndWhilePlaying') },
@@ -4600,9 +4613,21 @@ function recorderRows(d, setup) {
   return [
     { kind: 'row', key: 'rec', ic: icon('album'), label: setup ? T('Video recording: {what}', { what }) : T('Video recording'), value: setup ? '✓' : T('Ready'),
       sub: T('Record video and take screenshots from the in-game menu; they appear in the Album'), act: () => toast(T('Ready: use Record video in the in-game menu'), 3000) },
+    // Instant replay: the last moments of a game kept while it runs; View + Y (or the in-game menu) saves them
+    ...(setup ? [] : [{ kind: 'row', key: 'replay', ic: icon('record'), label: T('Instant replay'),
+      value: d.options?.replay ? T('{n} seconds', { n: d.options.replay }) : T('Off'),
+      sub: !d.options?.replayOk ? T('Needs a graphics card that can record video (NVIDIA, AMD or Intel)')
+        : d.options?.replay ? T('Keeps the last {n} seconds while you play. {view} + {y} saves them to the Album', { n: d.options.replay, view: btn('view', 0, 1, 1), y: btn('y', 0, 1, 1) })
+        : T('Keep the last moments of every game, ready to save with {view} + {y}. Select to change', { view: btn('view', 0, 1, 1), y: btn('y', 0, 1, 1) }),
+      act: () => d.options?.replayOk ? replayStep() : toast(T('Needs a graphics card that can record video (NVIDIA, AMD or Intel)'), 3500) }]),
     ...(setup ? [] : [{ kind: 'row', key: 'rec-rm', warn: rm, label: T('Remove video recording'), sub: rm ? T('Press {button} again to remove', { button: btn('a', 1) }) : T('Deletes FFmpeg from the data folder (your videos stay)'),
       act: () => rm ? work(api('/api/extras/remove', { name: 'recorder' }), T('Video recording removed')) : (P.confirm = 'rec-rm', renderPanel()) }]),
   ];
+}
+async function replayStep() {
+  const steps = [0, 15, 30, 60], now = P.data?.options?.replay || 0, next = steps[(steps.indexOf(now) + 1) % steps.length];
+  try { P.data = { ...P.data, ...(await api('/api/options', { replay: next })) }; } catch (e) { return toast(e.message); }
+  tick(760, .05); renderPanel();
 }
 function extraRows(d, setup) {  // the performance overlay: the app's own, it only needs Windows' permission to read frame times
   const pm = d.extras?.perf;
@@ -5133,12 +5158,14 @@ function sbsRows() {
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   const args = (n, v) => ({ kind: 'row', key: 'sbs-args' + n, ic: icon('keyboard'), label: T('Copy {n} arguments', { n }), value: v ? '' : T('None'), sub: v || T('Added after the program’s own, for example -windowed'),
     act: () => sbsType('args' + n, v, T('Arguments for copy {n} of {title}', { n, title: g.title })) });
-  const emu = d.kind === 'emu', ra = d.emu === 'retroarch', mel = d.emu === 'melonds';
+  const emu = d.kind === 'emu', ra = d.emu === 'retroarch', mel = d.emu === 'melonds', own = ['mesen', 'azahar'].includes(d.emu);  // own: copy 2 runs from a folder of its own
+  const emuName = { melonds: 'melonDS', dolphin: 'Dolphin', mesen: 'Mesen', azahar: 'Azahar' }[d.emu] || '';
   return [
     { kind: 'note', label: emu ? (ra ? T('Experimental. The game twice in RetroArch, one on each half of the screen: player 1 on the first controller, player 2 on the second. Each plays a game of their own.')
-      : T('Experimental. The game twice in {emu}, one on each half of the screen. Each player plays a game of their own.', { emu: mel ? 'melonDS' : 'Dolphin' }))
+      : T('Experimental. The game twice in {emu}, one on each half of the screen. Each player plays a game of their own.', { emu: emuName }))
       : T('Experimental. Two copies of the game, one on each half of the screen, to play together through the game’s own LAN or online menu. Nothing is added to the game: the app only starts it twice and places its windows.') },
     emu ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || (ra ? T('Copy 2 keeps its saves and save states in a folder of its own, so copy 1’s saves are never written over')
+      : own ? T('Copy 2 has a {emu} folder of its own for its saves and save states, with your settings copied in, so copy 1’s saves are never written over', { emu: emuName })
       : mel ? T('melonDS gives its second window save files of its own (ending .2), so copy 1’s saves are never written over. Save states are shared by both windows: use different slots')
       : T('Copy 2 has a Dolphin folder of its own for its memory cards, Wii saves and save states, with your settings copied in, so copy 1’s saves are never written over')) }
     : d.kind === 'direct' ? { kind: 'info', ic: icon('pad'), label: T('Program'), value: d.name, warn: !!d.problem, sub: d.problem || T('Started twice, straight from {path}', { path: d.exe }) }
@@ -5151,6 +5178,7 @@ function sbsRows() {
     { kind: 'row', key: 'sbs-bg', ic: icon('controllers'), label: T('Keep reading controllers in the background'), value: onOff(d.background),
       sub: T('Both copies get SDL’s setting for it, so a game made with SDL still reads its controller while the other copy has the focus'), act: () => sbsSet({ field: 'background', value: !d.background }) },
     { kind: 'info', ic: icon('info'), label: T('How it works'), sub: emu ? (ra ? T('RetroArch runs windowed and keeps playing while the other window has the focus. Connect both controllers before you start: the first one Windows found is player 1’s.')
+      : own ? T('{emu} runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.', { emu: emuName })
       : mel ? T('Connect both controllers first. The first time, choose player 2’s controller in the second window’s Config › Input and hotkeys: melonDS remembers it for that window. Games with local wireless play can find each other.')
       : T('Dolphin runs windowed and keeps reading its controller while the other window has the focus. Connect both controllers first: copy 2 uses the second one.')) : T('Needs a game that allows two copies and runs windowed or borderless. Easiest with one player on keyboard and mouse and one on a controller, or a game that lets each copy pick its controller. Each player may need their own copy of the game to play online.') },
     { kind: 'row', key: 'sbs-start', ic: ICON_PLAY, primary: true, label: d.step || (d.running ? T('Playing side by side') : T('Start side by side')), hint: d.step ? undefined : d.running ? T('Resume') : T('Start'),
@@ -6201,7 +6229,7 @@ function input(action) {
       ? kb
     : HUB.open
       ? { up: () => hubMove(0, -1), down: () => hubMove(0, 1), left: () => hubMove(-1, 0), right: () => hubMove(1, 0), ok: hubOpen, back: hubBack,
-          prevTab: () => HUB.yr && yearStep(-1), nextTab: () => HUB.yr && yearStep(1), options: () => HUB.kind === 'stats' && !HUB.yr && openYear() }
+          prevTab: () => HUB.yr && yearStep(-1), nextTab: () => HUB.yr && yearStep(1), options: () => HUB.kind === 'stats' ? !HUB.yr && openYear() : HUB.kind === 'downloads' && sleepWhenDone() }
     : LP.open
       ? { up: () => lpMove(0, -1), down: () => lpMove(0, 1), left: () => lpMove(-1, 0), right: () => lpMove(1, 0), ok: lpOpen, back: closeLibraryPage,
           prevTab: () => lpCat(-1), nextTab: () => lpCat(1), options: lpMenu, alt: lpSort }
@@ -6240,7 +6268,7 @@ function hintsFor() {
   }
   if (SR.open) return kb();
   if (HUB.open && HUB.yr) return [tabs(T('Year')), back()];
-  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), ...(HUB.kind === 'stats' ? [y(T('Your year'))] : []), back()];
+  if (HUB.open) return [...(HUB.items.length || hubConnects() ? [ok(hubConnects() ? T('Connect') : T('Open'))] : []), ...(HUB.kind === 'stats' ? [y(T('Your year'))] : HUB.kind === 'downloads' ? [y(HUB.sleep ? T('Don’t sleep') : T('Sleep when done'))] : []), back()];
   if (LP.open) return [ok(LP.zone === 'head' ? (LP.h ? T('Sort and filter') : T('Search')) : LP.zone === 'cats' ? T('Browse') : T('Open')), ...(LP.zone === 'grid' && lpGame() ? [y(T('Menu'))] : []), x(T('Sort and filter')), tabs(T('Category')), back()];
   if (AL.open) return [...(albumItems().length ? [ok(T('Open')), y(T('More'))] : []), tabs(T('Views')), back()];
   if (D.open) {

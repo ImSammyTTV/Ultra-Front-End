@@ -13,6 +13,8 @@ import http.client
 import glob
 import hashlib
 import html
+import collections
+import contextlib
 import json
 import math
 import os
@@ -141,6 +143,16 @@ def note_lang(code):
                 f.write(code)
         except OSError:
             pass
+
+
+def saved_lang():
+    """The language in data/lang.txt: the one the page last showed, or the one chosen in Setup before the first start."""
+    try:
+        with open(os.path.join(DATA, "lang.txt"), encoding="utf-8") as f:
+            code = f.read().strip()
+    except OSError:
+        return ""
+    return code if code == "en" or lang_ok(code) else ""
 
 
 _LANG_TRIED = set()
@@ -6190,6 +6202,7 @@ def session_start(game_id):
         record_play(s["game"], s["end"] - s["start"])
     threading.Timer(0.3, warm_overlay).start()  # the in-game menu, ready before the game's window is up
     threading.Timer(8, hud_start).start()  # an add-on's card, once the game is up
+    threading.Timer(6, replay_start, [game_id]).start()  # instant replay, when it's on
 
 
 def session_end(game_id=None, min_age=0):
@@ -6206,6 +6219,7 @@ def session_end(game_id=None, min_age=0):
         record_play(s["game"], s["end"] - s["start"])
         ingame_release(s["game"])  # its in-game helper, if one was in it, puts everything back
     if ended and not open_session():
+        replay_stop()
         dnd_for_game(False)
         game_fps_end()
         game_hdr_end()
@@ -6390,8 +6404,9 @@ def take_capture(mode):
     add_capture({"id": stamp, "kind": "screenshot", "file": stamp + ".png", "created": time.time(), "game": session["game"], "duration": 0})
 
 
-def speaker_audio(path, stop, info):
-    """Write what the default speakers are playing to a raw file (Windows' WASAPI loopback), filling silences so it stays in time."""
+def speaker_audio(path, stop, info, sink=None):
+    """Write what the default speakers are playing to a raw file (Windows' WASAPI loopback), filling silences so it stays in time.
+    sink: a function given each piece instead (instant replay keeps the last moments in memory)."""
     import ctypes
     from ctypes import wintypes as W
 
@@ -6429,12 +6444,13 @@ def speaker_audio(path, stop, info):
             return
         if call(client, 14, ptr, ptr)(client, guid("{C8ADBD64-E71E-48A0-A4DE-185C395CD317}"), ctypes.byref(capture)):
             return
-        info.update(rate=rate, channels=channels, format="f32le" if tag == 3 or (tag == 0xFFFE and bits == 32) else f"s{bits}le")
+        info.update(rate=rate, channels=channels, align=align, format="f32le" if tag == 3 or (tag == 0xFFFE and bits == 32) else f"s{bits}le")
         next_size = call(capture, 5, ptr)
         get = call(capture, 3, ptr, ptr, ptr, ptr, ptr)
         release = call(capture, 4, W.UINT)
         written = 0
-        with open(path, "wb") as f:
+        with (open(path, "wb") if path else contextlib.nullcontext()) as f:
+            put = sink or f.write
             call(client, 10)(client)
             info["start"] = time.time()
             while not stop.is_set():
@@ -6442,14 +6458,14 @@ def speaker_audio(path, stop, info):
                 if next_size(capture, ctypes.byref(size)) or not size.value:
                     behind = int((time.time() - info["start"]) * rate) - written
                     if behind > rate // 10:  # nothing playing: Windows sends nothing, so write the silence ourselves
-                        f.write(bytes(behind * align))
+                        put(bytes(behind * align))
                         written += behind
                     time.sleep(0.01)
                     continue
                 data, frames, flags = ptr(), W.UINT(), W.DWORD()
                 if get(capture, ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags), None, None):
                     break
-                f.write(bytes(frames.value * align) if flags.value & 2 else ctypes.string_at(data, frames.value * align))
+                put(bytes(frames.value * align) if flags.value & 2 else ctypes.string_at(data, frames.value * align))
                 written += frames.value
                 release(capture, frames.value)
             call(client, 11)(client)
@@ -6496,6 +6512,178 @@ def start_recording(game):
                 if done > 0:
                     audio["video_start"] = time.time() - done
     threading.Thread(target=watch, args=[RECORD["proc"]], daemon=True).start()
+
+
+# ---------- instant replay: the last moments of a game, kept while it runs, saved to the Album with View + Y ----------
+# Settings › General › Instant replay (off, 15, 30 or 60 seconds). While a game the app started runs, the recorder writes the
+# screen in 5-second pieces that go round in a circle in data/captures/replay (only ever its own files), with a keyframe every
+# second, and the speakers' sound is kept in memory. Saving joins the pieces that cover the last moments and the sound for
+# the same time into one video. Only with a graphics card's encoder: the processor's would cost the game too much, all the time.
+REPLAY_LENGTHS = (0, 15, 30, 60)
+REPLAY_PIECE = 5
+REPLAY = {"proc": None, "game": None, "dir": os.path.join(CAPTURES, "replay"), "vstart": 0.0, "audio": None, "lock": threading.Lock(), "saving": False}
+
+
+_REPLAY_JOB = [None]
+
+
+def end_with_helper(proc):
+    """Ties a recorder to this program: if the helper ever stops without stopping it (a crash), Windows ends it too, so it
+    never goes on recording the screen by itself. A Windows job object that closes its processes when its last handle goes."""
+    import ctypes
+    from ctypes import wintypes as W
+    k32 = ctypes.windll.kernel32
+    try:
+        if not _REPLAY_JOB[0]:
+            k32.CreateJobObjectW.restype = W.HANDLE
+            job = k32.CreateJobObjectW(None, None)
+
+            class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, only LimitFlags used
+                _fields_ = [("a", ctypes.c_int64 * 2), ("flags", W.DWORD), ("rest", ctypes.c_byte * 124)]
+            lim = Limits(); lim.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not job or not k32.SetInformationJobObject(W.HANDLE(job), 9, ctypes.byref(lim), ctypes.sizeof(lim)):
+                return
+            _REPLAY_JOB[0] = job
+        k32.OpenProcess.restype = W.HANDLE
+        h = k32.OpenProcess(0x0101, False, proc.pid)  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+        if h:
+            k32.AssignProcessToJobObject(W.HANDLE(_REPLAY_JOB[0]), W.HANDLE(h))
+            k32.CloseHandle(W.HANDLE(h))
+    except (OSError, AttributeError):
+        pass
+
+
+def replay_length():
+    v = config().get("replay", 0)
+    return v if v in REPLAY_LENGTHS else 0
+
+
+def replay_encoder():
+    ffmpeg = ffmpeg_path()
+    enc = video_encoder(ffmpeg) if ffmpeg else None
+    return (ffmpeg, enc) if enc and enc[0] in ("h264_nvenc", "h264_amf", "h264_qsv") else (ffmpeg, None)
+
+
+def replay_clear():
+    if os.path.isdir(REPLAY["dir"]):
+        for f in glob.glob(os.path.join(REPLAY["dir"], "piece*.ts")) + glob.glob(os.path.join(REPLAY["dir"], "save-*")):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
+def replay_start(game_id):
+    with REPLAY["lock"]:
+        session = open_session()
+        if REPLAY["proc"] or not replay_length() or not session or session["game"] != game_id or profile_locked():
+            return
+        ffmpeg, enc = replay_encoder()
+        if not enc:
+            return
+        os.makedirs(REPLAY["dir"], exist_ok=True)
+        replay_clear()
+        pieces = replay_length() // REPLAY_PIECE + 3
+        audio = {"stop": threading.Event(), "info": {}, "chunks": collections.deque(), "frames": 0}
+
+        def keep(data, a=audio):
+            a["chunks"].append((a["frames"], data))
+            align = a["info"].get("align") or 8
+            a["frames"] += len(data) // align
+            rate = a["info"].get("rate") or 48000
+            while a["chunks"] and a["chunks"][0][0] < a["frames"] - rate * (replay_length() + 2 * REPLAY_PIECE):
+                a["chunks"].popleft()
+        audio["thread"] = threading.Thread(target=speaker_audio, args=[None, audio["stop"], audio["info"], keep], daemon=True)
+        audio["thread"].start()
+        proc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-f", "lavfi", "-i", "ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra",
+                                 "-c:v", enc[0], *enc[1], "-pix_fmt", "yuv420p", "-g", "60", "-force_key_frames", "expr:gte(t,n_forced*1)",
+                                 "-f", "segment", "-segment_time", str(REPLAY_PIECE), "-segment_wrap", str(pieces), "-segment_format", "mpegts",
+                                 os.path.join(REPLAY["dir"], "piece%02d.ts")],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        end_with_helper(proc)
+        REPLAY.update(proc=proc, game=game_id, vstart=0.0, audio=audio, pieces=pieces)
+
+    def watch(p):  # each report says how much video there is: that dates the video against the clock, kept fresh
+        for line in p.stdout:
+            if line.startswith(b"out_time_us="):
+                try:
+                    done = int(line.split(b"=")[1]) / 1000000
+                except ValueError:
+                    continue
+                if done > 0 and REPLAY["proc"] is p:
+                    REPLAY["vstart"] = time.time() - done
+    threading.Thread(target=watch, args=[proc], daemon=True).start()
+
+
+def replay_stop():
+    with REPLAY["lock"]:
+        proc, audio = REPLAY["proc"], REPLAY["audio"]
+        REPLAY.update(proc=None, game=None, audio=None)
+    if proc:
+        try:
+            proc.stdin.write(b"q")
+            proc.stdin.close()
+            proc.wait(timeout=8)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            proc.kill()
+    if audio:
+        audio["stop"].set()
+    if not REPLAY["saving"]:
+        replay_clear()
+
+
+def replay_save():
+    """The last moments as a video in the Album, with the game's name. A card over the game says it's saved."""
+    proc, audio, vstart, length = REPLAY["proc"], REPLAY["audio"], REPLAY["vstart"], replay_length()
+    if not proc or not vstart or REPLAY["saving"] or profile_locked():
+        return
+    REPLAY["saving"] = True
+    hud_set("replay", {"icon": "record", "text": T("Saving the last {n} seconds…", n=length)})
+    try:
+        now = time.time()
+        vnow = now - vstart
+        cur, pieces = int(vnow // REPLAY_PIECE), REPLAY["pieces"]
+        first = max(int(max(0, vnow - length) // REPLAY_PIECE), cur - pieces + 2, 0)
+        start = max(math.ceil(vnow - length), first * REPLAY_PIECE)  # on a keyframe (one every second)
+        stamp = f"own-{int(now * 1000)}"
+        joined = os.path.join(REPLAY["dir"], f"save-{stamp}.ts")
+        with open(joined, "wb") as out:
+            for i in range(first, cur + 1):
+                try:
+                    with open(os.path.join(REPLAY["dir"], f"piece{i % pieces:02d}.ts"), "rb") as f:
+                        out.write(f.read())
+                except OSError:
+                    pass
+        args = [ffmpeg_path(), "-y", "-loglevel", "error", "-ss", f"{start - first * REPLAY_PIECE:.3f}", "-i", joined]
+        raw = None
+        info = audio["info"] if audio else {}
+        if audio and info.get("start") and info.get("rate"):
+            rate, align = info["rate"], info.get("align") or 8
+            begin = int((vstart + start - info["start"]) * rate)
+            raw = os.path.join(REPLAY["dir"], f"save-{stamp}.raw")
+            with open(raw, "wb") as f:
+                for at, data in list(audio["chunks"]):
+                    n = len(data) // align
+                    if at + n <= begin:
+                        continue
+                    f.write(data[max(0, begin - at) * align:])
+            args += ["-f", info["format"], "-ar", str(rate), "-ac", str(info["channels"]), "-i", raw, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k"]
+        video = os.path.join(CAPTURES, stamp + ".mp4")
+        args += ["-c:v", "copy", "-t", f"{vnow - start:.3f}", "-movflags", "+faststart", video]
+        done = subprocess.run(args, capture_output=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for f in (joined, raw):
+            if f and os.path.isfile(f):
+                os.remove(f)
+        if done.returncode or not os.path.isfile(video):
+            raise OSError("ffmpeg")
+        add_capture({"id": stamp, "kind": "video", "file": stamp + ".mp4", "created": now, "game": REPLAY["game"] or (open_session() or {}).get("game"), "duration": vnow - start})
+        hud_set("replay", {"icon": "record", "text": T("Saved the last {n} seconds", n=round(vnow - start)), "sub": T("It’s in the Album")})
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError):
+        log_error()
+        hud_set("replay", {"icon": "record", "text": T("Couldn’t save the replay")})
+    finally:
+        REPLAY["saving"] = False
+        threading.Timer(4, lambda: hud_set("replay", None)).start()
 
 
 def add_sound(ffmpeg, video, audio):
@@ -7302,7 +7490,7 @@ def export_view(path):
     return {"path": path, "name": os.path.basename(path), "folder": os.path.dirname(path), "size": os.path.getsize(path)}
 
 
-XINPUT_START, XINPUT_BACK, XINPUT_LB, XINPUT_RB, XINPUT_GUIDE = 0x0010, 0x0020, 0x0100, 0x0200, 0x0400
+XINPUT_START, XINPUT_BACK, XINPUT_LB, XINPUT_RB, XINPUT_GUIDE, XINPUT_Y = 0x0010, 0x0020, 0x0100, 0x0200, 0x0400, 0x8000
 
 
 def frontend_exe():
@@ -8824,7 +9012,7 @@ def overlay_state(tip=False):
     g = STATE["byId"].get(OVERLAY["game"]) or {}
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
-            "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "hud": hud_mode(), "savestate": bool(state_keys(OVERLAY["game"])),
+            "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "replay": replay_length() if REPLAY["proc"] else 0, "hud": hud_mode(), "savestate": bool(state_keys(OVERLAY["game"])),
             "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None, **PAGE_LOOK,
             **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
@@ -8919,6 +9107,8 @@ def overlay_action(action):
         focus_process(pids[0], timeout=6)
         if action == "screenshot":
             threading.Timer(0.8, take_capture, ["screenshot"]).start()
+        elif action == "replay":
+            threading.Thread(target=replay_save, daemon=True).start()
         elif action == "record":  # after the overlay has gone, so it isn't in the video
             threading.Timer(0.8, take_capture, ["record"]).start()
 
@@ -9353,6 +9543,9 @@ def watch_controller():
             held[i] = b
             XSTATE[i] = (now, b, st.pad.lt, st.pad.rt, st.pad.lx, st.pad.ly, st.pad.rx, st.pad.ry)
             pressed = b & ~was
+            if b & XINPUT_BACK and pressed & XINPUT_Y and now - last_fire > 1 and REPLAY["proc"]:  # View + Y: instant replay
+                last_fire = now
+                threading.Thread(target=replay_save, daemon=True).start()
             if b & XINPUT_BACK and pressed & (XINPUT_RB | XINPUT_LB) and now - last_fire > 1 and open_session():
                 last_fire = now
                 threading.Thread(target=take_capture, args=["record" if pressed & XINPUT_LB else "screenshot"], daemon=True).start()
@@ -11624,7 +11817,7 @@ def sbs_case_text(case):
 def sbs_kind(g):
     """"direct" for a PC game this app starts as its own program (.exe), "store" for one a store's launcher starts (a link,
     or a launcher program that hands over): the person chooses its program once. "emu" for an emulated game RetroArch,
-    melonDS or Dolphin plays: two windows, each player with saves that never meet (sbs_emu_cmds). "" where side by side
+    melonDS, Dolphin, Mesen or Azahar plays: two windows, each player with saves that never meet (sbs_emu_cmds). "" where side by side
     isn't offered: other emulators, cloud entries, folders, web pages, files Windows opens, games not installed."""
     L = g.get("launch") or {}
     if g.get("source") == "Emulators" and L.get("type") == "emu":
@@ -11693,7 +11886,7 @@ def sbs_program(g, o):
     return o["exe"], [], os.path.dirname(o["exe"])
 
 
-SBS_EMUS = (("retroarch", "RetroArch"), ("melonds", "melonDS"), ("dolphin", "Dolphin"))
+SBS_EMUS = (("retroarch", "RetroArch"), ("melonds", "melonDS"), ("dolphin", "Dolphin"), ("mesen", "Mesen"), ("azahar", "Azahar"))
 
 
 def sbs_emu_name(L):
@@ -11725,6 +11918,119 @@ def sbs_dolphin_user(exe):
             return out
         edit_text(path, second)
     return folder
+
+
+def sbs_copy2_dir(name):
+    pid = PROFILE["id"] or "main"
+    return os.path.join(DATA, "sidebyside", "copy2-" + safe_name(pid), name)
+
+
+SBS_COPY_LIMIT = 1536 * 1048576  # a program folder bigger than this holds more than the program (games, say): not copied
+
+
+def sbs_program_copy(exe, name, keep):
+    """Copy 2's own copy of an emulator's program folder (Mesen and Azahar have no way to point a second copy at other
+    settings except a folder of their own). keep(relative path, is_dir) says what's copied; the copy is made again when the
+    program changes (an update). Only the app's own folder is written to: the emulator's folder is only read."""
+    src, dst = real_dir(exe), sbs_copy2_dir(name)
+    mark, sig = os.path.join(dst, ".ufe-copy"), f"{os.path.normcase(exe)}|{os.path.getsize(exe)}|{int(os.path.getmtime(exe))}"
+    try:
+        if read(mark).strip() == sig and os.path.isfile(os.path.join(dst, os.path.basename(exe))):
+            return os.path.join(dst, os.path.basename(exe))
+    except OSError:
+        pass
+    files, total = [], 0
+    for root, dirs, names in os.walk(src):
+        rel = os.path.relpath(root, src)
+        dirs[:] = [d for d in dirs if keep(os.path.normpath(os.path.join(rel, d)), True)]
+        for n in names:
+            r = os.path.normpath(os.path.join(rel, n))
+            if keep(r, False):
+                files.append(r)
+                total += os.path.getsize(os.path.join(src, r))
+                if total > SBS_COPY_LIMIT:
+                    raise ValueError(T("{emu}’s folder holds too much to copy for a second window. Keep only the program in it", emu=name.capitalize()))
+    for r in files:
+        os.makedirs(os.path.dirname(os.path.join(dst, r)), exist_ok=True)
+        shutil.copy2(os.path.join(src, r), os.path.join(dst, r))
+    write_text(mark, sig)
+    return os.path.join(dst, os.path.basename(exe))
+
+
+def sbs_mesen(exe):
+    """Copy 2 of Mesen: a program copy in a folder of its own (a settings.json beside Mesen.exe makes that its home, so its
+    saves, save states and settings are there), with the person's settings copied in, set to allow a second copy and to read
+    controllers in the background, and player 1's controller bindings moved to the second pad (Mesen's own key codes)."""
+    home = mesen_home(exe)
+    if not home:
+        raise ValueError(T("Open Mesen once and finish its first-time setup, then try again"))
+    copy = sbs_program_copy(exe, "mesen", lambda r, d: not d and os.sep not in r and r.lower().endswith((".exe", ".dll")))
+    try:
+        conf = json.loads(read(os.path.join(home, "settings.json")))
+    except (OSError, ValueError):
+        raise ValueError(T("Open Mesen once and finish its first-time setup, then try again"))
+    if not isinstance(conf, dict):
+        raise ValueError(T("Open Mesen once and finish its first-time setup, then try again"))
+
+    def key(d, name):  # (Mesen writes its names in PascalCase; matched either way)
+        return next((k for k in d if k.lower() == name.lower()), name)
+
+    def pad2(code):  # XInput pads are 0x1000 + pad * 0x100 + button, DirectInput ones 0x2000 + pad * 0x100 + button: pad 1 -> pad 2
+        return code + 0x100 if isinstance(code, int) and (0x1000 <= code < 0x1100 or 0x2000 <= code < 0x2100) else code
+
+    def walk(node, port1=False):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if port1 and re.fullmatch(r"mapping\d", k, re.I) and isinstance(v, dict):
+                    node[k] = {b: pad2(c) for b, c in v.items()}
+                else:
+                    walk(v, port1 or k.lower() == "port1")
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, port1)
+    walk(conf)
+    pref = conf.setdefault(key(conf, "Preferences"), {})
+    if isinstance(pref, dict):
+        for name, value in (("SingleInstance", False), ("AllowBackgroundInput", True), ("PauseWhenInBackground", False),
+                            ("OverrideSaveDataFolder", False), ("OverrideSaveStateFolder", False)):
+            pref[key(pref, name)] = value
+    folder = os.path.dirname(copy)
+    write_text(os.path.join(folder, "settings.json"), json.dumps(conf, indent=2))
+    firmware = os.path.join(home, "Firmware")
+    if os.path.isdir(firmware):
+        shutil.copytree(firmware, os.path.join(folder, "Firmware"), dirs_exist_ok=True)
+    return copy
+
+
+def sbs_azahar(exe):
+    """Copy 2 of Azahar: a program copy with a user folder of its own (Azahar's portable mode), so its saves (sdmc, nand) and
+    save states are there. The person's settings are copied in each start, storage kept in that folder, and player 1's
+    controller moved to the second pad of its kind (port:1); the system files (sysdata) are copied too."""
+    d = real_dir(exe)
+    user = os.path.join(d, "user") if os.path.isdir(os.path.join(d, "user")) else os.path.join(appdata(), "Azahar")
+    copy = sbs_program_copy(exe, "azahar", lambda r, isdir: r.split(os.sep)[0].lower() != "user")
+    mine = os.path.join(os.path.dirname(copy), "user")
+    os.makedirs(os.path.join(mine, "config"), exist_ok=True)
+    if os.path.isdir(os.path.join(user, "sysdata")):
+        shutil.copytree(os.path.join(user, "sysdata"), os.path.join(mine, "sysdata"), dirs_exist_ok=True)
+    try:
+        lines = read(os.path.join(user, "config", "qt-config.ini")).splitlines()
+    except OSError:
+        lines = []
+    out, section = [], ""
+    for l in lines:
+        t = l.strip()
+        if t.startswith("["):
+            section = t
+        elif section == "[Controls]" and t.lower().startswith("profiles\\") and "engine:sdl" in t and "\\default=" not in t:
+            l = re.sub(r"port:0\b", "port:1", l)
+        elif section == "[Data Storage]" and re.match(r"use_custom_storage\s*=", t):
+            l = "use_custom_storage=false"
+        elif section == "[UI]" and re.match(r"pauseWhenInBackground\s*=", t):
+            l = "pauseWhenInBackground=false"
+        out.append(l)
+    write_text(os.path.join(mine, "config", "qt-config.ini"), "\n".join(out) + "\n")
+    return copy
 
 
 def sbs_emu_cfg(n):
@@ -11768,6 +12074,17 @@ def sbs_emu_cmds(g):
         # melonDS 1 runs a second window as its second instance: that one keeps its saves in files of its own (.ml2) and
         # its own controller choice, so both copies start the same way
         return [[L["emu"], *base], [L["emu"], *base]]
+    if kind == "mesen":
+        # windowed, reading controllers in the background, and nothing saved over the person's settings (Mesen's own
+        # command line). Copy 2 runs from its own folder (sbs_mesen) on the second pad
+        base = [a for a in base if a.lower() != "--fullscreen"]
+        once = ["--preferences.allowBackgroundInput=true", "--doNotSaveSettings"]
+        return [[L["emu"], *once, *base], [sbs_mesen(L["emu"]), *once, *base]]
+    if kind == "azahar":
+        # windowed (-w); Azahar always reads controllers in the background. Copy 2 runs from its own folder (sbs_azahar)
+        base = ["-w" if a in ("-f", "--fullscreen") else a for a in base]
+        base = base if "-w" in base else ["-w", *base]
+        return [[L["emu"], *base], [sbs_azahar(L["emu"]), *base]]
     if kind == "dolphin":
         # windowed, and reading its controller while the other window has the focus: Dolphin's own settings for this
         # start (-C, not saved). Copy 2 also has a Dolphin folder of its own (sbs_dolphin_user)
@@ -13531,7 +13848,7 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "dndWhilePlaying", "menuSound", "hudInApp", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "wakeFront", "dndWhilePlaying", "menuSound", "hudInApp", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
@@ -14101,7 +14418,8 @@ def settings_view():
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
     services["amazon"]["count"], services["amazon"]["notInstalled"] = AMAZON_FOUND["installed"], AMAZON_FOUND["missing"]
     return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
-                        "startup": cfg.get("startup"), "lowBattery": low_battery_limit()}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc,
+                        "startup": cfg.get("startup"), "lowBattery": low_battery_limit(),
+                        "replay": replay_length(), "replayOk": bool(own_ffmpeg() or ffmpeg_path()) and bool(replay_encoder()[1])}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc,
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
             "localSteamCount": STATE["counts"].get("Steam (installed)", 0), "romRoot": cfg.get("romRoot") or "", "platforms": platforms,
             "emuUpdates": {"checked": EMU_UPDATES["checked"], "list": [{"name": n, "to": i.get("to", ""), "systems": i["systems"], "installer": k == "winget"}
@@ -14121,6 +14439,7 @@ def profile(pid=None):
     p["picture"] = f"/api/avatar?id={pid}&v={int(os.path.getmtime(pic[0]))}" if pic else ""
     p["saves"] = os.path.join(profile_folder(pid), "saves") if pid else ""  # its own emulator saves (see profile_saves)
     p["pin"] = has_pin(pid)  # (see pin_check)
+    p["pinSleep"] = bool(p["pin"] and load(PIN_FILE, {}, profile_folder(pid)).get("afterSleep"))
     return p
 
 
@@ -16716,8 +17035,8 @@ class Handler(SimpleHTTPRequestHandler):
             lang = UI_LANG[0]
         elif want == "xx" or lang_fetch(want):
             lang = want
-        else:
-            lang = windows_language()
+        else:  # the language chosen in Setup (data/lang.txt), else Windows' own
+            lang = saved_lang() or windows_language()
             lang = lang if lang_fetch(lang) else "en"
         UI_LANG[0] = lang
         note_lang(lang)
@@ -16915,7 +17234,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"error": T("Not a year this can show")}, 400)
             return self.reply(year_view(int(y) if y else None))
         if path == "/api/downloads":
-            return self.reply({"items": steam_downloads()})
+            return self.reply(downloads_view())
         if path == "/api/windows":  # Settings > About > Windows and drivers
             return self.reply(windows_view())
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
@@ -17490,7 +17809,15 @@ class Handler(SimpleHTTPRequestHandler):
                     cfg["startup"] = body["startup"]
                 if low_battery_value(body.get("lowBattery")) is not None:
                     cfg["lowBattery"] = low_battery_value(body["lowBattery"])
+                if body.get("replay") in REPLAY_LENGTHS:  # Settings › General › Instant replay
+                    cfg["replay"] = body["replay"]
                 store("config.json", cfg)
+                if "replay" in body:  # on, off or a new length: the buffer starts again for a game that's running
+                    def again(game=(open_session() or {}).get("game")):
+                        replay_stop()
+                        if game:
+                            replay_start(game)
+                    threading.Thread(target=again, daemon=True).start()
                 if "startup" in body:
                     set_autostart(cfg["startup"])
                 if "keepOnScreen" in body:
@@ -17532,6 +17859,8 @@ class Handler(SimpleHTTPRequestHandler):
                 pin_unlock(body.get("pin"))
                 return self.reply({"ok": True})
             if path == "/api/profiles/pin":  # Settings › Profile: {action: set|remove, old, new} for the profile in use
+                if body.get("action") == "sleep":
+                    return self.reply(pin_sleep(body.get("on")))
                 return self.reply(pin_set(body.get("action"), body.get("old"), body.get("new")))
             if path == "/api/profiles/folder":  # the profile in use's folder in File Explorer (where its pin.json is)
                 open_target(profile_folder(PROFILE["id"]))
@@ -17641,6 +17970,8 @@ class Handler(SimpleHTTPRequestHandler):
                     names = [body["name"]] if isinstance(body.get("name"), str) else [*EMU_UPDATES["github"], *EMU_UPDATES["winget"]]
                     queue_emulator_updates(names)
                 return self.reply(settings_view())
+            if path == "/api/downloads/sleep":  # the Downloads page's Sleep when done
+                return self.reply(sleep_after_set(body.get("on")))
             if path in ("/api/downloads/cancel", "/api/downloads/retry"):  # the Downloads page: one job of the install queue, by its id
                 job = body.get("job")  # (a number: not "id", which the helper only takes as text)
                 if not isinstance(job, int) or isinstance(job, bool):
@@ -18067,16 +18398,84 @@ def exec_state(flags):
     return k.SetThreadExecutionState(flags)
 
 
+# ---------- the Downloads page: everything installing, in one list, and Sleep when done ----------
+# Steam's downloads (from its manifests), games being unpacked, installs handed to another store (followed until the scan
+# finds them installed: those stores keep no progress that can be read), and the app's own install queue (emulators,
+# launchers, tools). Sleep when done keeps the PC awake while any of that is busy, then puts it to sleep once all of it has
+# been quiet for a few minutes (the gaps between one Steam download and the next are short). Never while a game is running.
+SLEEP_AFTER = {"on": False, "quiet": 0.0}
+SLEEP_QUIET = 240  # seconds of nothing downloading before it sleeps
+
+
+def downloads_view():
+    items = steam_downloads()
+    with INSTALLS_LOCK:
+        others = [(gid, e) for gid, e in INSTALLS.items() if not e["appid"]]
+    for gid, e in others:
+        g = STATE["byId"].get(gid) or {}
+        items.append({"id": gid, "title": e["title"], "cover": g.get("cover", ""), "done": 0, "total": 0, "status": T("Installing in {store}", store=e["store"] or T("its store"))})
+    for j in QUEUE["jobs"]:
+        if j["state"] in ("installing", "waiting"):
+            items.append({"id": "", "title": j["emulator"], "cover": "", "done": 0, "total": 0, "pct": j.get("progress") if j["state"] == "installing" else None,
+                          "status": N("Updating") if j.get("update") else N("Installing") if j["state"] == "installing" else N("Waiting to install")})
+    return {"items": items, "sleepAfter": SLEEP_AFTER["on"]}
+
+
+def downloads_busy():
+    """Anything still downloading or installing (Steam's paused ones aren't: they wait for the person)."""
+    if downloading_now():
+        return True
+    with INSTALLS_LOCK:
+        if any(not e["appid"] for e in INSTALLS.values()):
+            return True
+    libs = steam_libraries()
+    for lib in libs:
+        for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
+            try:
+                if steam_install_state(ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState"))["state"] in ("downloading", "staging"):
+                    return True
+            except (OSError, ValueError):
+                continue
+    return False
+
+
+def sleep_after_set(on):
+    SLEEP_AFTER.update(on=bool(on), quiet=0.0)
+    return downloads_view()
+
+
+def sleep_after_tick(now):
+    """Every 15 seconds while Sleep when done is on: True keeps the PC awake; once quiet long enough, it sleeps."""
+    if not SLEEP_AFTER["on"]:
+        return False
+    if downloads_busy() or open_session():
+        SLEEP_AFTER["quiet"] = 0.0
+        return True
+    SLEEP_AFTER["quiet"] = SLEEP_AFTER["quiet"] or now
+    if now - SLEEP_AFTER["quiet"] >= SLEEP_QUIET:
+        SLEEP_AFTER.update(on=False, quiet=0.0)
+        system_power("sleep")
+        return False
+    return True
+
+
 def downloading_now():
     return (any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]) or bool(UNPACKING)
             or UPDATE["state"] == "downloading")
 
 
 def watch_keep_awake(every=3):
-    awake = False
+    awake, hold, last = False, False, 0.0
     try:
         while True:
-            want = downloading_now() and config().get("stayAwake", True) is not False
+            if time.time() - last >= 15:
+                last = time.time()
+                try:
+                    hold = sleep_after_tick(last)
+                except Exception:
+                    log_error()
+                    hold = False
+            want = hold or downloading_now() and config().get("stayAwake", True) is not False
             if want != awake:
                 exec_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED if want else ES_CONTINUOUS)
                 awake = want
@@ -18377,9 +18776,56 @@ def pin_set(action, old=None, new=None):
             os.remove(os.path.join(profile_folder(pid), PIN_FILE))
         else:
             salt = secrets.token_bytes(16)
-            store(PIN_FILE, {"salt": salt.hex(), "hash": pin_hash(new, salt).hex(), "n": PIN_ROUNDS}, profile_folder(pid))
+            keep = {k: v for k, v in load(PIN_FILE, {}, profile_folder(pid)).items() if k == "afterSleep"} if has_pin(pid) else {}
+            store(PIN_FILE, {**keep, "salt": salt.hex(), "hash": pin_hash(new, salt).hex(), "n": PIN_ROUNDS}, profile_folder(pid))
             PIN_OPEN.add(pid)  # (set from inside the profile: it stays open)
     return profile(pid)
+
+
+def pin_sleep(on):
+    """Settings › Profile › Ask for the PIN after sleep: kept in the profile's pin.json, so it goes when the PIN goes."""
+    with PROFILE_LOCK:
+        pid = PROFILE["id"]
+        if not has_pin(pid):
+            raise ValueError(T("This profile has no PIN"))
+        store(PIN_FILE, {**load(PIN_FILE, {}, profile_folder(pid)), "afterSleep": bool(on)}, profile_folder(pid))
+    return profile(pid)
+
+
+# ---------- waking from sleep: lock again (a profile that asks for its PIN after sleep), and the app in front ----------
+# Windows' "unbiased" clock stops while the PC sleeps and its ordinary tick count doesn't, so the gap between them grows by
+# the time asleep: a jump of more than 20 seconds between two looks means the PC has just woken.
+WAKE = {"at": 0.0}
+
+
+def asleep_ms():
+    import ctypes
+    unbiased = ctypes.c_ulonglong()
+    ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(unbiased))
+    ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+    return ctypes.windll.kernel32.GetTickCount64() - unbiased.value // 10000
+
+
+def watch_wake():
+    last = asleep_ms()
+    while True:
+        time.sleep(5)
+        try:
+            now = asleep_ms()
+            if now - last > 20000:
+                woke()
+            last = now
+        except Exception:
+            log_error()
+
+
+def woke():
+    WAKE["at"] = time.time()
+    pid = PROFILE["id"]
+    if has_pin(pid) and load(PIN_FILE, {}, profile_folder(pid)).get("afterSleep"):
+        PIN_OPEN.discard(pid)  # the page sees it at its next ping and shows the PIN pad
+    if config().get("wakeFront", True) and not open_session():  # Instant on: no game was left open, so the app comes first
+        threading.Timer(1.5, open_frontend).start()
 
 
 def pin_unlock(pin):
@@ -20150,6 +20596,7 @@ def main():
             threading.Thread(target=warm_discover, daemon=True).start()
             keep_running(watch_key_guard)  # Steam's desktop keys kept out of games it didn't start
             keep_running(watch_pad_mouse)
+            keep_running(watch_wake)  # waking from sleep: a profile's PIN again, and the app in front (Instant on)
         try:
             scan()
         except Exception:

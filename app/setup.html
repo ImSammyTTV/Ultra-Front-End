@@ -51,11 +51,24 @@
   .view { display: none; animation: in .45s var(--ease); }
   .view.on { display: block; }
   @keyframes in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .lang { position: fixed; top: 8px; left: 12px; z-index: 4; height: 32px; padding: 0 12px 0 10px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 16px;
+    background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); color: var(--text); font: 600 14px var(--ui); cursor: pointer; }
+  .lang:hover, .lang:focus-visible { background: rgba(255, 255, 255, .15); outline: none; }
+  .lang svg { width: 16px; height: 16px; }
+  .langs { position: fixed; top: 46px; left: 12px; z-index: 5; width: 280px; max-height: 380px; overflow-y: auto; padding: 6px; border-radius: 16px;
+    background: rgba(12, 22, 48, .92); backdrop-filter: blur(18px); box-shadow: 0 18px 50px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .14); animation: in .25s var(--ease); }
+  .langs button { display: flex; width: 100%; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--text); font: 15px var(--ui); cursor: pointer; text-align: left; }
+  .langs button:hover, .langs button:focus-visible { background: rgba(56, 189, 248, .2); outline: none; }
+  .langs button.on::after { content: "✓"; color: var(--accent); font-weight: 700; }
+  .langs .note { padding: 8px 12px; font-size: 13px; color: var(--dim); }
   .foot { position: fixed; left: 64px; bottom: 22px; z-index: 2; font-size: 13px; color: rgba(185, 198, 222, .7); }
 </style>
 </head>
 <body>
 <div class="bar pywebview-drag-region"><button class="close" id="x" title="Close">✕</button></div>
+<button class="lang" id="lang" title="Language" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span id="langName"></span></button>
+<div class="langs" id="langs" hidden></div>
 <canvas id="wave"></canvas>
 <main>
   <div class="brand pywebview-drag-region">
@@ -109,6 +122,32 @@ if (L10N.lang && L10N.lang !== 'en') {  // the words written in this page's own 
 }
 let MODE = 'install';
 
+// The language button (Setup only, before installing): the list comes from the project's own language list
+async function langOpen() {
+  const box = $('#langs');
+  if (!box.hidden) return langClose();
+  box.innerHTML = `<div class="note">${T('Loading…')}</div>`; box.hidden = false;
+  const r = await api().languages();
+  box.innerHTML = r.list.map(l => `<button data-code="${l.code}" class="${l.code === r.current ? 'on' : ''}"></button>`).join('')
+    + (r.offline ? `<div class="note">${T('More languages need an internet connection')}</div>` : '');
+  box.querySelectorAll('button').forEach((b, i) => { b.textContent = r.list[i].name; b.onclick = () => langPick(b.dataset.code, b); });
+  (box.querySelector('button.on') || box.querySelector('button'))?.focus();
+}
+function langClose() { $('#langs').hidden = true; $('#lang').focus(); }
+async function langPick(code, b) {
+  if (code === (L10N.lang || 'en')) return langClose();
+  b.textContent = T('Downloading…');
+  const wrong = await api().language(code);  // (the page is drawn again in the new language)
+  if (wrong) { $('#langs').innerHTML = `<div class="note"></div>`; $('#langs .note').textContent = wrong; }
+}
+$('#lang').onclick = langOpen;
+addEventListener('mousedown', e => { if (!$('#langs').hidden && !e.target.closest('#langs, #lang')) $('#langs').hidden = true; });
+addEventListener('keydown', e => {
+  if ($('#langs').hidden || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  const all = [...$('#langs').querySelectorAll('button')], at = all.indexOf(document.activeElement);
+  all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus(); e.preventDefault();
+});
+
 function show(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + id));
   const b = document.querySelector('#v-' + id + ' .btn'); if (b) setTimeout(() => b.focus(), 50);
@@ -120,6 +159,8 @@ async function start() {
   $('#ver').textContent = i.mode === 'uninstall' ? T('Uninstall') : T('Version {version}', { version: i.version });
   $('#foot').textContent = i.mode === 'uninstall' ? i.target : T('Installs to {folder}', { folder: i.target });
   if (i.mode === 'uninstall') return show('uninstall');
+  $('#lang').hidden = false;
+  $('#langName').textContent = i.langName || 'English';
   $('#intro').innerHTML = i.installed
     ? (i.installed === i.version ? T('Version {version} is already installed. <b>Install it again?</b> Your settings, games and captures stay as they are.', { version: i.version })
        : T('Version {installed} is installed. <b>Update it to {version}?</b> Your settings, games and captures stay as they are.', { installed: i.installed, version: i.version }))
@@ -143,6 +184,7 @@ async function follow(doneView) {
 }
 
 $('#go').onclick = async () => {
+  $('#lang').hidden = true; $('#langs').hidden = true;
   $('#workText').textContent = T('Installing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
   await api().install($('#desktop').checked);
@@ -160,7 +202,7 @@ $('#remove').onclick = async () => {
 };
 $('#keep').onclick = () => api().close();
 $('#bye').onclick = () => api().close();
-addEventListener('keydown', e => { if (e.key === 'Escape') api().close(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#langs').hidden) return langClose(); api().close(); } });
 
 // the intro's wave, gently moving
 const cv = $('#wave'), cx = cv.getContext('2d');
