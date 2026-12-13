@@ -5378,7 +5378,7 @@ function setupItems(d, prof) {
         { kind: 'row', label: T('Find artwork & info online'), value: d.options.onlineCovers ? '✓' : '', act: () => setOpt('onlineCovers'),
           sub: T('Covers and descriptions from Steam, libretro, Wikipedia and Wikidata') },
         { kind: 'row', label: T('Keep games on screen'), value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
-          sub: T('Sets SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 for your account, so games stay up behind the in-game menu') },
+          sub: T('Stops some games from disappearing when you open the in-game menu. Changes one Windows setting, and turning it off puts it back') },
         // everything else that reaches the internet, one press away rather than a wall of text
         { kind: 'row', key: 'priv-more', ic: icon('globe'), label: T('What else uses the internet'), value: P.privMore ? '▴' : '▾', act: () => { P.privMore = !P.privMore; renderPanel(); } },
         ...(P.privMore ? [{ kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
