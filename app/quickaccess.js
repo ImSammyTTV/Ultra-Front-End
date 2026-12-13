@@ -210,7 +210,7 @@ function sysRows() {
   // grouped like a console's quick menu: a heading over each set, skipped when moving
   // each kind of setting folds under one row (A opens or closes it); all start closed
   SP.cats = SP.cats || {};
-  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'pad', Controller: 'pad', Network: 'webglobe', 'Network and display': 'webglobe', More: 'settings', Power: 'power' };
+  const CAT_IC = { ...(window.addonQaIcons?.() || {}), Game: 'pad', Sound: 'music', Batteries: 'battery', Controller: 'pad', Network: 'webglobe', 'Network and display': 'webglobe', More: 'settings', Power: 'power' };
   const group = (head, rows, more) => !rows.length ? [] : head === 'Games' ? rows : [
     { id: 'cat-' + head, ic: CAT_IC[head] || 'settings', label: Tv(head), value: SP.cats[head] ? '▴' : '▾', ...more,
       run: () => { SP.cats[head] = !SP.cats[head]; SP.catFresh = SP.cats[head] ? head : ''; tick(700, .04); renderSys(); SP.catFresh = ''; } },
