@@ -1,0 +1,139 @@
+{
+  "id": "themes",
+  "title": "Theme music",
+  "description": "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.",
+  "author": "ImSammyTTV",
+  "version": "1.1",
+  "icon": "icon.png",
+  "script": "addon.js",
+  "translations": {
+    "bg": {
+      "Theme music": "Тематична музика",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Темата на играта звучи тихо на страницата ѝ и заглъхва, когато излезеш, намерена в YouTube и пускана през собствения му плеър. Икономия на данни, твои песни и Следваща песен, ако избере грешната."
+    },
+    "ca": {
+      "Theme music": "Música del tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "El tema d’un joc sona baixet a la seva pàgina i s’esvaeix quan surts, trobat a YouTube i reproduït amb el seu propi reproductor. Estalvi de dades, les teves cançons i Cançó següent si tria la incorrecta."
+    },
+    "cs": {
+      "Theme music": "Hudební znělky",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Znělka hry tiše hraje na její stránce a po odchodu se vytratí; najde se na YouTube a hraje ve vlastním přehrávači. Šetření dat, tvé vlastní písně a Další píseň, když vybere špatnou."
+    },
+    "da": {
+      "Theme music": "Temamusik",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Et spils tema spilles lavt på dets side og toner ud, når du forlader den, fundet på YouTube og afspillet i dens egen afspiller. Datasparer, dine egne sange og Næste sang, hvis den vælger forkert."
+    },
+    "de": {
+      "Theme music": "Titelmusik",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Die Titelmusik eines Spiels läuft leise auf seiner Seite und blendet aus, wenn du gehst; sie wird auf YouTube gefunden und im YouTube-Player abgespielt. Datensparmodus, deine eigenen Songs und „Nächster Song“, falls der falsche gewählt wird."
+    },
+    "el": {
+      "Theme music": "Θεματική μουσική",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Το θεματικό ενός παιχνιδιού παίζει σιγανά στη σελίδα του και σβήνει όταν φύγεις, βρίσκεται στο YouTube και παίζει από το δικό του πρόγραμμα αναπαραγωγής. Εξοικονόμηση δεδομένων, τα δικά σου τραγούδια και Επόμενο τραγούδι αν διαλέξει λάθος."
+    },
+    "es": {
+      "Theme music": "Música temática",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "El tema de un juego suena bajito en su página y se desvanece al salir; se busca en YouTube y se reproduce con su propio reproductor. Ahorro de datos, tus propias canciones y Siguiente canción si elige mal."
+    },
+    "fi": {
+      "Theme music": "Tunnusmusiikki",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Pelin tunnusmusiikki soi hiljaa sen sivulla ja häipyy, kun poistut; löytyy YouTubesta ja soitetaan sen omalla soittimella. Datansäästö, omat kappaleesi ja Seuraava kappale, jos se valitsee väärän."
+    },
+    "fr": {
+      "Theme music": "Musique de thème",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Le thème d’un jeu joue doucement sur sa page et s’efface quand tu pars ; il est trouvé sur YouTube et lu par son propre lecteur. Économiseur de données, tes propres chansons, et Chanson suivante s’il se trompe."
+    },
+    "hi": {
+      "Theme music": "थीम संगीत",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "गेम की थीम उसके पेज पर धीमे चलती है और आपके जाने पर फीकी पड़ जाती है, YouTube पर खोजी जाती है और उसके अपने प्लेयर से चलती है। डेटा सेवर, आपके अपने गाने, और ग़लत गाना चुनने पर अगला गाना।"
+    },
+    "hr": {
+      "Theme music": "Tematska glazba",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Tema igre tiho svira na njezinoj stranici i utišava se kad odeš, pronađena na YouTubeu i reproducirana vlastitim playerom. Štednja podataka, tvoje vlastite pjesme i Sljedeća pjesma ako odabere pogrešnu."
+    },
+    "hu": {
+      "Theme music": "Főcímzene",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "A játék főcímdala halkan szól az oldalán, és elhalkul, amikor elhagyod; a YouTube-on találja, és a saját lejátszóján játssza. Adatspórolás, saját számok, és Következő szám, ha rosszat választ."
+    },
+    "id": {
+      "Theme music": "Musik tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Tema game diputar pelan di halamannya dan memudar saat kamu pergi, dicari di YouTube dan diputar lewat pemutarnya sendiri. Hemat data, lagumu sendiri, dan Lagu berikutnya jika salah pilih."
+    },
+    "it": {
+      "Theme music": "Musica a tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Il tema di un gioco suona piano nella sua pagina e sfuma quando esci, trovato su YouTube e riprodotto dal suo lettore. Risparmio dati, i tuoi brani e Brano successivo se ne sceglie uno sbagliato."
+    },
+    "ja": {
+      "Theme music": "テーマ曲",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "ゲームのテーマ曲を、ゲームのページで小さな音で再生し、離れるとフェードアウトします。曲はYouTubeで探し、専用のプレーヤーで再生します。データ節約、自分の曲、違う曲が選ばれたときの「次の曲」が使えます。"
+    },
+    "ko": {
+      "Theme music": "테마 음악",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "게임 페이지에서 해당 게임의 테마가 작게 재생되고 나갈 때 사라집니다. YouTube에서 찾아 자체 플레이어로 재생합니다. 데이터 절약, 내 곡, 곡이 잘못 선택되었을 때의 다음 곡 기능이 있습니다."
+    },
+    "ms": {
+      "Theme music": "Muzik tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Tema permainan dimainkan perlahan pada halamannya dan pudar apabila anda keluar, dijumpai di YouTube dan dimainkan melalui pemainnya sendiri. Penjimat data, lagu anda sendiri, dan Lagu seterusnya jika ia memilih yang salah."
+    },
+    "nb": {
+      "Theme music": "Temamusikk",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Et spills tema spilles lavt på spillets side og tones ut når du går, funnet på YouTube og spilt via YouTubes egen spiller. Databesparelse, dine egne sanger, og Neste sang hvis den velger feil."
+    },
+    "nl": {
+      "Theme music": "Themamuziek",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Het thema van een game speelt zachtjes op zijn pagina en vervaagt wanneer je weggaat; het wordt op YouTube gevonden en via de eigen speler afgespeeld. Databesparing, je eigen nummers en Volgend nummer als het het verkeerde kiest."
+    },
+    "pl": {
+      "Theme music": "Muzyka przewodnia",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Motyw gry gra cicho na jej stronie i wycisza się po wyjściu, znajdowany na YouTube i odtwarzany przez jego własny odtwarzacz. Oszczędzanie danych, własne piosenki i Następna piosenka, jeśli wybierze złą."
+    },
+    "pt-BR": {
+      "Theme music": "Música-tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "O tema de um jogo toca baixinho na página dele e some aos poucos quando você sai; é encontrado no YouTube e tocado pelo player do próprio YouTube. Economia de dados, suas próprias músicas e Próxima música se escolher errado."
+    },
+    "pt-PT": {
+      "Theme music": "Música-tema",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "O tema de um jogo toca baixinho na página dele e esmorece quando sais; é encontrado no YouTube e tocado pelo leitor próprio. Poupança de dados, as tuas músicas e Música seguinte se escolher a errada."
+    },
+    "ro": {
+      "Theme music": "Muzică tematică",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Tema unui joc se aude încet pe pagina lui și dispare când pleci, găsită pe YouTube și redată prin propriul player. Economie de date, melodiile tale și Următoarea melodie dacă o alege pe cea greșită."
+    },
+    "ru": {
+      "Theme music": "Тема-музыка",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Тема игры тихо играет на её странице и затихает при выходе; ищется на YouTube и играет в собственном проигрывателе. Есть экономия трафика, твои песни и «Следующая песня», если выбрана не та."
+    },
+    "sk": {
+      "Theme music": "Tematická hudba",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Téma hry hrá potichu na jej stránke a po odchode sa vytratí; nájde sa na YouTube a hrá cez vlastný prehrávač. Šetrič dát, tvoje vlastné piesne a Ďalšia pieseň, ak vyberie nesprávnu."
+    },
+    "sv": {
+      "Theme music": "Temamusik",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Ett spels tema spelas tyst på dess sida och tonas ut när du lämnar den, hittas på YouTube och spelas i dess egen spelare. Dataspar, dina egna låtar och Nästa låt om den väljer fel."
+    },
+    "th": {
+      "Theme music": "เพลงธีม",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "เพลงธีมของเกมเล่นเบาๆ ในหน้าเกมและค่อยๆ เบาลงเมื่อคุณออก หาจาก YouTube และเล่นผ่านเครื่องเล่นของมันเอง มีโหมดประหยัดเน็ต เพลงของคุณเอง และเพลงถัดไปหากเลือกผิด"
+    },
+    "tr": {
+      "Theme music": "Tema müziği",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Bir oyunun teması sayfasında kısık çalar, ayrılınca azalarak biter; YouTube’da bulunur ve kendi oynatıcısıyla çalınır. Veri tasarrufu, kendi şarkıların ve yanlış seçerse Sonraki şarkı."
+    },
+    "uk": {
+      "Theme music": "Тематична музика",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Тема гри тихо грає на її сторінці й згасає, коли ти йдеш; береться з YouTube й грає у власному програвачі. Економія трафіку, твої власні пісні та «Наступна пісня», якщо обрано не ту."
+    },
+    "vi": {
+      "Theme music": "Nhạc chủ đề",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "Nhạc chủ đề của trò chơi phát nhỏ trên trang của nó và mờ dần khi bạn rời đi, tìm trên YouTube và phát qua trình phát riêng. Tiết kiệm dữ liệu, bài hát của riêng bạn, và Bài hát tiếp theo nếu chọn sai."
+    },
+    "zh-CN": {
+      "Theme music": "主题音乐",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "游戏的主题曲会在其页面上轻声播放，离开时淡出，从 YouTube 查找并通过其自带播放器播放。有省流模式、你自己的歌曲，以及选错时的“下一首歌”。"
+    },
+    "zh-TW": {
+      "Theme music": "主題音樂",
+      "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.": "遊戲的主題曲會在其頁面上輕聲播放，離開時淡出，歌曲從 YouTube 找到，並透過其自己的播放器播放。有省流量模式、你自己的歌曲，以及選錯時的「下一首歌」。"
+    }
+  }
+}

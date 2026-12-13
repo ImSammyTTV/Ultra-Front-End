@@ -1,0 +1,139 @@
+{
+  "id": "bambu",
+  "title": "Bambu Lab",
+  "description": "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.",
+  "author": "ImSammyTTV",
+  "version": "1.1",
+  "icon": "icon.png",
+  "script": "addon.js",
+  "translations": {
+    "bg": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Как върви 3D печатът ти, в малка карта върху играта в началото, при 25%, 50%, 75% и в края, със съобщение, когато е готов. Говори с принтера в домашната ти мрежа (LAN), не през облака."
+    },
+    "ca": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Com va la teva impressió 3D, en una targeta petita sobre el joc a l’inici, al 25%, 50%, 75% i al final, amb un missatge quan acaba. Es comunica amb la impressora a la xarxa de casa (LAN), no amb el núvol."
+    },
+    "cs": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Jak probíhá tvůj 3D tisk, v malé kartě přes hru na začátku, při 25 %, 50 %, 75 % a na konci, se zprávou po dokončení. Komunikuje s tiskárnou v domácí síti (LAN), ne přes cloud."
+    },
+    "da": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Hvordan din 3D-print går, i et lille kort over dit spil ved start, 25%, 50%, 75% og slutningen, med en besked, når det er færdigt. Taler med printeren på dit hjemmenetværk (LAN), ikke skyen."
+    },
+    "de": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Wie dein 3D-Druck vorankommt, in einer kleinen Karte über deinem Spiel zu Beginn, bei 25 %, 50 %, 75 % und am Ende, mit einer Meldung, wenn er fertig ist. Spricht über dein Heimnetzwerk (LAN) mit dem Drucker, nicht über die Cloud."
+    },
+    "el": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Πώς πάει η εκτύπωση 3D, σε μικρή κάρτα πάνω από το παιχνίδι σου στην αρχή, στο 25%, 50%, 75% και στο τέλος, με μήνυμα όταν τελειώσει. Μιλά με τον εκτυπωτή στο οικιακό δίκτυο (LAN), όχι στο cloud."
+    },
+    "es": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Cómo va tu impresión 3D, en una tarjeta pequeña sobre tu juego al inicio, al 25 %, 50 %, 75 % y al final, con un aviso cuando termina. Habla con la impresora en tu red doméstica (LAN), no con la nube."
+    },
+    "fi": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Miten 3D-tulostuksesi edistyy, pienenä korttina pelisi päällä alussa, 25 %, 50 %, 75 % ja lopussa, viestillä kun se on valmis. Keskustelee tulostimen kanssa kotiverkossasi (LAN), ei pilvessä."
+    },
+    "fr": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Où en est ton impression 3D, dans une petite carte sur ton jeu au début, à 25 %, 50 %, 75 % et à la fin, avec un message quand c’est fini. Il parle à l’imprimante sur ton réseau local (LAN), pas au cloud."
+    },
+    "hi": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "आपका 3D प्रिंट कैसा चल रहा है, शुरू में, 25%, 50%, 75% और अंत में आपके गेम के ऊपर एक छोटे कार्ड में, पूरा होने पर संदेश के साथ। यह क्लाउड से नहीं, आपके घर के नेटवर्क (LAN) पर प्रिंटर से बात करता है।"
+    },
+    "hr": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Kako ide tvoj 3D ispis, u maloj kartici preko igre na početku, na 25%, 50%, 75% i na kraju, s porukom kad je gotov. Komunicira s pisačem na tvojoj kućnoj mreži (LAN), ne s oblakom."
+    },
+    "hu": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Hogyan halad a 3D-nyomtatásod, egy kis kártyán a játékod fölött az elején, 25%-nál, 50%-nál, 75%-nál és a végén, üzenettel a végeztekor. A házi hálózaton (LAN) át beszél a nyomtatóval, nem a felhőn át."
+    },
+    "id": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Perkembangan cetak 3D-mu, dalam kartu kecil di atas game saat mulai, 25%, 50%, 75%, dan akhir, dengan pesan saat selesai. Berbicara ke printer di jaringan rumahmu (LAN), bukan cloud."
+    },
+    "it": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "L’andamento della tua stampa 3D, in una piccola scheda sopra il gioco all’inizio, al 25%, 50%, 75% e alla fine, con un messaggio a stampa finita. Parla con la stampante sulla rete di casa (LAN), non con il cloud."
+    },
+    "ja": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "3Dプリントの進行状況を、開始時、25%、50%、75%、終了時にゲームの上の小さなカードで表示し、完了時にメッセージを出します。クラウドではなく、家庭内ネットワーク(LAN)でプリンターと通信します。"
+    },
+    "ko": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "3D 프린트의 진행 상황을 시작, 25%, 50%, 75%, 종료 시점에 게임 위의 작은 카드로 보여 주고 완료되면 메시지를 표시합니다. 클라우드가 아닌 집 네트워크(LAN)의 프린터와 통신합니다."
+    },
+    "ms": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Bagaimana cetakan 3D anda berjalan, dalam kad kecil di atas permainan anda pada permulaan, 25%, 50%, 75% dan penamat, dengan mesej apabila siap. Berhubung dengan pencetak pada rangkaian rumah anda (LAN), bukan awan."
+    },
+    "nb": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Hvordan 3D-utskriften din går, i et lite kort over spillet ved start, 25 %, 50 %, 75 % og slutten, med en melding når den er ferdig. Snakker med skriveren på hjemmenettverket ditt (LAN), ikke skyen."
+    },
+    "nl": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Hoe je 3D-print vordert, in een kleine kaart over je game bij de start, 25%, 50%, 75% en het einde, met een bericht als hij klaar is. Praat met de printer op je thuisnetwerk (LAN), niet met de cloud."
+    },
+    "pl": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Jak idzie Twój druk 3D, w małej karcie nad grą na początku, przy 25%, 50%, 75% i na końcu, z komunikatem po zakończeniu. Łączy się z drukarką w sieci domowej (LAN), nie przez chmurę."
+    },
+    "pt-BR": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Como está indo sua impressão 3D, em um cartão pequeno sobre o jogo no início, em 25%, 50%, 75% e no fim, com um aviso quando terminar. Fala com a impressora na sua rede doméstica (LAN), não com a nuvem."
+    },
+    "pt-PT": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Como vai a tua impressão 3D, num pequeno cartão sobre o jogo no início, a 25%, 50%, 75% e no fim, com uma mensagem quando termina. Comunica com a impressora na rede doméstica (LAN), não com a nuvem."
+    },
+    "ro": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Cum merge printarea 3D, într-un mic card peste joc la început, la 25%, 50%, 75% și la final, cu un mesaj când e gata. Comunică cu imprimanta din rețeaua ta de acasă (LAN), nu prin cloud."
+    },
+    "ru": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Как идёт твоя 3D-печать: небольшая карточка поверх игры в начале, на 25%, 50%, 75% и в конце, с сообщением о завершении. Общается с принтером в домашней сети (LAN), а не через облако."
+    },
+    "sk": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Ako postupuje tvoja 3D tlač, v malej karte nad hrou na začiatku, pri 25 %, 50 %, 75 % a na konci, so správou po dokončení. Komunikuje s tlačiarňou v domácej sieti (LAN), nie cez cloud."
+    },
+    "sv": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Hur din 3D-utskrift går, i ett litet kort över spelet vid starten, 25%, 50%, 75% och slutet, med ett meddelande när den är klar. Pratar med skrivaren i ditt hemnätverk (LAN), inte molnet."
+    },
+    "th": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "ความคืบหน้าของงานพิมพ์ 3D ในการ์ดเล็กๆ ซ้อนบนเกมของคุณ ตอนเริ่ม 25% 50% 75% และตอนจบ พร้อมข้อความเมื่อเสร็จ สื่อสารกับเครื่องพิมพ์ในเครือข่ายบ้านของคุณ (LAN) ไม่ผ่านคลาวด์"
+    },
+    "tr": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "3D baskının nasıl gittiği, başlangıçta, %25, %50, %75 ve bitişte oyunun üstünde küçük bir kartta, bittiğinde de bir mesajla. Bulutla değil, ev ağındaki (LAN) yazıcıyla konuşur."
+    },
+    "uk": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Як іде твій 3D-друк, у маленькій картці поверх гри на початку, на 25%, 50%, 75% і в кінці, з повідомленням, коли готово. Звертається до принтера у твоїй домашній мережі (LAN), а не до хмари."
+    },
+    "vi": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "Tiến độ bản in 3D của bạn, trong một thẻ nhỏ phủ trên trò chơi lúc bắt đầu, 25%, 50%, 75% và khi kết thúc, kèm thông báo khi xong. Giao tiếp với máy in trong mạng gia đình (LAN), không qua đám mây."
+    },
+    "zh-CN": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "在游戏上方的小卡片中显示你的 3D 打印进度：开始、25%、50%、75% 和结束时各一次，完成时有提示。通过家庭网络（局域网）与打印机通信，不经过云端。"
+    },
+    "zh-TW": {
+      "Bambu Lab": "Bambu Lab",
+      "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.": "你的 3D 列印進度，會在開始、25%、50%、75% 和結束時，以小卡片顯示在遊戲上方，完成時並顯示訊息。與你家庭網路（LAN）中的印表機通訊，不經過雲端。"
+    }
+  }
+}

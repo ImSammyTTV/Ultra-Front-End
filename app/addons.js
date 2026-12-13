@@ -233,8 +233,8 @@ async function addonStoreInstall(a) {
 function addonStoreRows() {
   const s = ADDONS.store, back = { kind: 'row', label: T('Back'), act: () => setView('addons') };
   if (!s) return [{ kind: 'note', label: T('Loading…') }, back];
-  const rows = (s.addons || []).map(a => ({ kind: 'row', key: 'store-' + a.id, ic: `<span class="paddon-t">${icon('star')}${a.icon ? `<img class="paddon" src="${esc(a.icon)}" alt="">` : ''}</span>`, label: a.title,
-    sub: [a.description, a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name'),
+  const rows = (s.addons || []).map(a => ({ kind: 'row', key: 'store-' + a.id, ic: `<span class="paddon-t">${icon('star')}${a.icon ? `<img class="paddon" src="${esc(a.icon)}" alt="">` : ''}</span>`, label: Tv(a.title),
+    sub: [Tv(a.description), a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name'),
       a.installed && !a.update && T('Select to open its settings')].filter(Boolean).join(' · '),
     value: ADDONS.busy === a.id ? T('Installing…') : a.taken ? '' : a.update ? T('Update') : a.installed ? '✓ ' + T('Installed') : T('Install'),
     act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : a.installed && !a.update ? addonStoreShow(a) : addonStoreInstall(a) }));
@@ -265,7 +265,21 @@ async function addonScan(first) {
   for (const [id] of before) if (!ADDONS.catalog.some(a => a.id === id)) addonUnmount(id);  // its folder was deleted
   if (!first && typeof P !== 'undefined' && P.open && ADDONS.catalog.length !== before.size) renderPanel();
 }
+// Weather, Bambu Lab and Theme music came with the app until 1.3.2 and are in the add-on store now. One that was switched on
+// is fetched from the store by itself, once, with its settings kept; offline, it's tried again at the next start.
+const ADDONS_MOVED = ['weather', 'bambu', 'themes'];
+async function addonMoved() {
+  let got = false;
+  for (const id of ADDONS_MOVED) {
+    const st = addonState();
+    if (!ADDONS.folder || !st[id]?.installed || st[id].moved || ADDONS.catalog.some(a => a.id === id)) continue;
+    try { await api('/api/addons/store/install', { id }); got = true; const now = addonState(); now[id] = { ...(now[id] || {}), moved: true }; addonSave(now); }
+    catch (e) { console.error(e); }
+  }
+  if (got) await addonScan(false);
+}
 fetch('addons/catalog.json').then(r => r.json()).catch(() => []).then(list => { BUILTIN = list; return addonScan(true); })
+  .then(addonMoved)
   .then(() => setInterval(() => { if (document.visibilityState !== 'hidden') addonScan(false); }, 3000));
 // An add-on whose picture can't be loaded shows the tile's own mark instead of a broken image
 document.addEventListener('error', e => { if (e.target?.classList?.contains('paddon')) e.target.classList.add('gone'); }, true);

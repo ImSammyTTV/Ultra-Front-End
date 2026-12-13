@@ -85,7 +85,7 @@ api.hud(null);  // takes it away
 A small card over the game (top left unless you give it a `place`; let people choose it in your options) you're playing. It never takes the focus or the clicks, so the
 game keeps the controller. It's only there while a game is running, and hides while the in-game menu is open. Send
 it again at least every two minutes (an `api.every` does it), or it's taken away. Icons: `printer`, `bolt`, `music`,
-`clock`, `pad`, `bell`, `star`. The Bambu Lab add-on (`app/addons/bambu.js`) is a full example.
+`clock`, `pad`, `bell`, `star`. The Bambu Lab add-on (`addon-store/bambu/addon.js`) is a full example.
 
 ### Events
 
@@ -252,6 +252,8 @@ update or taken away when it's removed, and a folder of the person's own is neve
 To update your add-on, change it, raise `version` in `addon.json`, run `python tools/addon_store.py` again and open a
 new pull request. People who have it see **Update** in the store once that is merged.
 
-### Add-ons that ship with the app
+### The app's own add-ons
 
-The built-in ones (Weather, Theme music, Bambu Lab) live in `app/addons/` with an entry in `app/addons/catalog.json`.
+Weather, Theme music and Bambu Lab are in the store too (`addon-store/weather`, `themes` and `bambu`), and their words are in the
+app's own dictionaries. Until 1.3.2 they came with the app; one that was switched on is fetched from the store by itself.
+`app/addons/catalog.json` lists add-ons that ship inside the app: none now.

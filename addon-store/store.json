@@ -1,6 +1,32 @@
 {
   "addons": [
     {
+      "id": "bambu",
+      "title": "Bambu Lab",
+      "description": "How your 3D print is going, in a small card over your game at the start, 25%, 50%, 75% and the end, with a message when it's done. Talks to the printer on your home network (LAN), not the cloud.",
+      "author": "ImSammyTTV",
+      "version": "1.1",
+      "script": "addon.js",
+      "icon": "icon.png",
+      "files": [
+        {
+          "name": "addon.js",
+          "sha256": "b1ca8c676d553d7ae6ff2200e862f9ee47918ee972bd30ed9cab21ec1d02d1b1",
+          "size": 5584
+        },
+        {
+          "name": "addon.json",
+          "sha256": "019c5308e5ca4c12fcf75b87fb772fb10e76c3a1845aab5b2c8609874e38e438",
+          "size": 16235
+        },
+        {
+          "name": "icon.png",
+          "sha256": "67061145fdbb9985374ab3f4627d204a14a993b133dd3ae536f1cb4116793d33",
+          "size": 72404
+        }
+      ]
+    },
+    {
       "id": "break-reminder",
       "title": "Break reminder",
       "description": "How long you have been playing, in Quick Access, and a reminder to take a break if you want one. Talks to no site.",
@@ -23,6 +49,58 @@
           "name": "icon.png",
           "sha256": "47adcf36d41af8543cd84cec6190833fa9b343a7f8774084d89ce278dedb8615",
           "size": 9185
+        }
+      ]
+    },
+    {
+      "id": "themes",
+      "title": "Theme music",
+      "description": "A game's theme plays quietly on its page and fades out when you leave, found on YouTube and played through its own player. Data saver, your own songs, and Next song if it picks the wrong one.",
+      "author": "ImSammyTTV",
+      "version": "1.1",
+      "script": "addon.js",
+      "icon": "icon.png",
+      "files": [
+        {
+          "name": "addon.js",
+          "sha256": "fc5bb2ab4a8bc1e548552b832b659f1819b9d187feeefe1fc4593fd431f35fcb",
+          "size": 12017
+        },
+        {
+          "name": "addon.json",
+          "sha256": "683035377391e39e9f0eccf87a03051b1669a76758183594e19125c52c41327f",
+          "size": 16791
+        },
+        {
+          "name": "icon.png",
+          "sha256": "b511be44b1d5275c9210a60b5966557ff16f228771129fd5653e4ad130991c25",
+          "size": 62166
+        }
+      ]
+    },
+    {
+      "id": "weather",
+      "title": "Weather",
+      "description": "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.",
+      "author": "ImSammyTTV",
+      "version": "1.1",
+      "script": "addon.js",
+      "icon": "icon.png",
+      "files": [
+        {
+          "name": "addon.js",
+          "sha256": "37eae0a499cdd92c6158fd5e9c063f6a99dcc361c601ebaf3949e753128422dd",
+          "size": 2996
+        },
+        {
+          "name": "addon.json",
+          "sha256": "96801095d97be1f6190fea694b52c00dfb5af24a242a0bb0f0e0c31ef96dd472",
+          "size": 10608
+        },
+        {
+          "name": "icon.png",
+          "sha256": "972c1b99dfe2ee681dfbd02746b5d62a1b14005060a7538495e62faf36a634d8",
+          "size": 61536
         }
       ]
     }

@@ -3,8 +3,8 @@
 The English text is the key. It's collected from T("..."), Tn(n, "...", "...") and N("...") in app/*.js and the in-game menu
 (app/overlay.html), from index.html's own words (text, placeholder, title and aria-label, as tStatic() in app.js translates
 them), and from T(), Tn() and N() in server.py and hud.py. Tv() is the one for texts made at run time, and isn't read.
-Read after those (so the dictionaries' order stays as it was): the built-in add-ons' scripts (app/addons/*.js) and the title and
-description of each add-on in app/addons/catalog.json, and the Setup program: app/setup.html (its own words and its script) and
+Read after those (so the dictionaries' order stays as it was): the app's own add-ons in the store (addon-store/<id>/addon.js) and the title and
+description in each one's addon.json, and the Setup program: app/setup.html (its own words and its script) and
 the T() calls in setup_ui.py.
 
 Fails (exit 1) when a T/Tn/N call has no plain literal text, when a dictionary misses a key or has one the code no longer
@@ -23,7 +23,8 @@ APP = os.path.join(ROOT, "app")
 LANG_DIR = os.path.join(ROOT, "lang")  # the dictionaries kept complete here; tools/lang_packs.py copies them into lang-packs/
 JS_FILES = ["app.js", "quickaccess.js", "addons.js", "library.js"]  # in this order, so a dictionary reads roughly as the page does
 PY_FILES = ["server.py", "hud.py"]
-ADDON_DIR = os.path.join(APP, "addons")  # the built-in add-ons: every .js here, and catalog.json's title and description of each
+STORE_DIR = os.path.join(ROOT, "addon-store")
+OWN_ADDONS = ["bambu", "themes", "weather"]  # the app's own add-ons in the store: their words are in the dictionaries like the rest of the app's
 SETUP_FILES = ["setup_ui.py"]  # (app/setup.html is read too)
 NAMES = {"T": 1, "N": 1, "Tn": 3}  # how many arguments are read; Tn's first is the number, and isn't text
 PLACEHOLDER = re.compile(r"\{\w+\}")
@@ -252,15 +253,16 @@ def collect():
         found, bad = py_keys(read(os.path.join(ROOT, name)), name)
         keys += found
         problems += bad
-    for name in sorted(f for f in os.listdir(ADDON_DIR) if f.endswith(".js")):
-        found, bad = js_keys(read(os.path.join(ADDON_DIR, name)), "app/addons/" + name)
+    for aid in OWN_ADDONS:
+        found, bad = js_keys(read(os.path.join(STORE_DIR, aid, "addon.js")), f"addon-store/{aid}/addon.js")
         keys += found
         problems += bad
-    try:
-        for entry in json.loads(read(os.path.join(ADDON_DIR, "catalog.json"))):
-            keys += [(entry[f], f"app/addons/catalog.json:{entry['id']}") for f in ("title", "description") if entry.get(f)]
-    except (ValueError, KeyError, TypeError):
-        problems.append("app/addons/catalog.json: not a list of add-ons with an id")
+    for aid in OWN_ADDONS:
+        try:
+            entry = json.loads(read(os.path.join(STORE_DIR, aid, "addon.json")))
+            keys += [(entry[f], f"addon-store/{aid}/addon.json") for f in ("title", "description") if entry.get(f)]
+        except (ValueError, KeyError, TypeError):
+            problems.append(f"addon-store/{aid}/addon.json: can't be read")
     setup = read(os.path.join(APP, "setup.html"))
     page = PageWords()
     page.feed(setup)

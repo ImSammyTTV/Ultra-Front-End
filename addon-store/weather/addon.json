@@ -1,0 +1,139 @@
+{
+  "id": "weather",
+  "title": "Weather",
+  "description": "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.",
+  "author": "ImSammyTTV",
+  "version": "1.1",
+  "icon": "icon.png",
+  "script": "addon.js",
+  "translations": {
+    "bg": {
+      "Weather": "Време",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Температурата до часовника, в °C или °F, с влажността, ако я искаш. От Open-Meteo, безплатно и без акаунт."
+    },
+    "ca": {
+      "Weather": "Temps",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "La temperatura al costat del rellotge, en °C o °F, amb la humitat si vols. D’Open-Meteo, gratuït i sense compte."
+    },
+    "cs": {
+      "Weather": "Počasí",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Teplota vedle hodin, v °C nebo °F, na přání s vlhkostí. Z Open-Meteo, zdarma a bez účtu."
+    },
+    "da": {
+      "Weather": "Vejr",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperaturen ved siden af uret, i °C eller °F, med luftfugtighed, hvis du vil have det. Fra Open-Meteo, gratis og uden konto."
+    },
+    "de": {
+      "Weather": "Wetter",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Die Temperatur neben der Uhr, in °C oder °F, auf Wunsch mit der Luftfeuchtigkeit. Von Open-Meteo, kostenlos und ohne Konto."
+    },
+    "el": {
+      "Weather": "Καιρός",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Η θερμοκρασία δίπλα στο ρολόι, σε °C ή °F, με την υγρασία αν θέλεις. Από το Open-Meteo, δωρεάν και χωρίς λογαριασμό."
+    },
+    "es": {
+      "Weather": "El tiempo",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "La temperatura junto al reloj, en °C o °F, con la humedad si quieres. De Open-Meteo, gratis y sin cuenta."
+    },
+    "fi": {
+      "Weather": "Sää",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Lämpötila kellon vieressä, °C tai °F, halutessasi ilmankosteuden kanssa. Open-Meteosta, ilmainen ja ilman tiliä."
+    },
+    "fr": {
+      "Weather": "Météo",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "La température à côté de l’horloge, en °C ou °F, avec l’humidité si tu veux. Fournie par Open-Meteo, gratuit et sans compte."
+    },
+    "hi": {
+      "Weather": "मौसम",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "घड़ी के पास तापमान, °C या °F में, चाहें तो नमी के साथ। Open-Meteo से, मुफ़्त और बिना खाते के।"
+    },
+    "hr": {
+      "Weather": "Vrijeme",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperatura uz sat, u °C ili °F, s vlažnošću ako želiš. S Open-Meteo, besplatno i bez računa."
+    },
+    "hu": {
+      "Weather": "Időjárás",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "A hőmérséklet az óra mellett, °C-ban vagy °F-ben, a páratartalommal, ha kéred. Az Open-Meteótól, ingyenesen és fiók nélkül."
+    },
+    "id": {
+      "Weather": "Cuaca",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Suhu di samping jam, dalam °C atau °F, dengan kelembapan jika kamu mau. Dari Open-Meteo, gratis dan tanpa akun."
+    },
+    "it": {
+      "Weather": "Meteo",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "La temperatura accanto all’orologio, in °C o °F, con l’umidità se vuoi. Da Open-Meteo, gratuito e senza account."
+    },
+    "ja": {
+      "Weather": "天気",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "時計の横に気温を°Cまたは°Fで表示し、希望すれば湿度も表示します。Open-Meteoから取得します(無料、アカウント不要)。"
+    },
+    "ko": {
+      "Weather": "날씨",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "시계 옆에 °C 또는 °F로 온도를 표시하며, 원하면 습도도 표시합니다. 계정 없이 무료인 Open-Meteo에서 가져옵니다."
+    },
+    "ms": {
+      "Weather": "Cuaca",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Suhu di sebelah jam, dalam °C atau °F, dengan kelembapan jika anda mahu. Daripada Open-Meteo, percuma dan tanpa akaun."
+    },
+    "nb": {
+      "Weather": "Vær",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperaturen ved siden av klokken, i °C eller °F, med luftfuktighet om du vil. Fra Open-Meteo, gratis og uten konto."
+    },
+    "nl": {
+      "Weather": "Weer",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "De temperatuur naast de klok, in °C of °F, met de luchtvochtigheid als je wilt. Van Open-Meteo, gratis en zonder account."
+    },
+    "pl": {
+      "Weather": "Pogoda",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperatura obok zegara, w °C lub °F, z wilgotnością, jeśli chcesz. Z Open-Meteo, za darmo i bez konta."
+    },
+    "pt-BR": {
+      "Weather": "Clima",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "A temperatura ao lado do relógio, em °C ou °F, com a umidade se você quiser. Do Open-Meteo, grátis e sem conta."
+    },
+    "pt-PT": {
+      "Weather": "Meteorologia",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "A temperatura junto ao relógio, em °C ou °F, com a humidade se quiseres. Do Open-Meteo, grátis e sem conta."
+    },
+    "ro": {
+      "Weather": "Vremea",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperatura lângă ceas, în °C sau °F, cu umiditatea dacă vrei. De la Open-Meteo, gratuit și fără cont."
+    },
+    "ru": {
+      "Weather": "Погода",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Температура рядом с часами в °C или °F и влажность, если хочешь. От Open-Meteo, бесплатно и без аккаунта."
+    },
+    "sk": {
+      "Weather": "Počasie",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Teplota vedľa hodín v °C alebo °F, voliteľne s vlhkosťou. Z Open-Meteo, zadarmo a bez účtu."
+    },
+    "sv": {
+      "Weather": "Väder",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Temperaturen bredvid klockan, i °C eller °F, med luftfuktigheten om du vill. Från Open-Meteo, gratis och utan konto."
+    },
+    "th": {
+      "Weather": "สภาพอากาศ",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "อุณหภูมิข้างนาฬิกา เป็น °C หรือ °F พร้อมความชื้นหากต้องการ จาก Open-Meteo ฟรีและไม่ต้องมีบัญชี"
+    },
+    "tr": {
+      "Weather": "Hava durumu",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Saatin yanında °C ya da °F olarak sıcaklık, istersen nemle birlikte. Open-Meteo’dan, ücretsiz ve hesapsız."
+    },
+    "uk": {
+      "Weather": "Погода",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Температура біля годинника в °C чи °F, за бажання з вологістю. Від Open-Meteo, безкоштовно й без акаунта."
+    },
+    "vi": {
+      "Weather": "Thời tiết",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "Nhiệt độ cạnh đồng hồ, theo °C hoặc °F, kèm độ ẩm nếu bạn muốn. Từ Open-Meteo, miễn phí và không cần tài khoản."
+    },
+    "zh-CN": {
+      "Weather": "天气",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "在时钟旁显示温度（°C 或 °F），可选显示湿度。数据来自 Open-Meteo，免费且无需账号。"
+    },
+    "zh-TW": {
+      "Weather": "天氣",
+      "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.": "時鐘旁的溫度，以 °C 或 °F 顯示，也可顯示濕度。來自 Open-Meteo，免費且無需帳號。"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Add-ons
 
-Small extras you can install from **Settings › Add-ons**. Each one can be removed again, and leaves nothing behind.
+Small extras you can install from **Settings › Add-ons › Browse the add-on store**. Each one can be removed again, and leaves nothing behind. These are the app's own:
 
 | Add-on | What it does |
 |---|---|
