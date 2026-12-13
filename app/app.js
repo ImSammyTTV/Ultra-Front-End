@@ -3965,6 +3965,26 @@ function openWindows() {
   P.win = null; P.winPick = null; setView('windows');
   api('/api/windows').then(r => { P.win = r; }).catch(e => { P.win = { error: e.message }; }).finally(() => { if (P.open && P.view === 'windows') renderPanel(); });
 }
+// Connect Steam by QR code: the Steam app on a phone scans it and approves; this page asks every few seconds until then
+function steamQrRows() {
+  if (!API) return [];
+  if (!P.sqr) { P.sqr = { svg: '' }; steamQrStep('start'); }
+  const q = P.sqr;
+  return [
+    { kind: 'html', html: `<div class="sqr">${q.svg ? `<div class="sqr-code">${q.svg}</div>` : `<div class="sqr-code wait"></div>`}<div class="sqr-say"><b>${T('Sign in with the Steam app')}</b>`
+      + `<span>${q.error ? esc(q.error) : q.scanned ? T('Scanned. Approve it in the Steam app') : T('On your phone, open the Steam app, tap the shield, then Scan a QR code')}</span></div></div>` },
+  ];
+}
+async function steamQrStep(action) {
+  if (P.view !== 'steam' || !P.open) { P.sqr = null; return; }
+  let r;
+  try { r = await api('/api/accounts/steam/qr', { action }); } catch (e) { if (P.sqr) { P.sqr.error = e.message; renderPanel(); } setTimeout(() => steamQrStep('start'), 8000); return; }
+  if (!P.sqr || P.view !== 'steam') return;
+  if (r.done) { P.sqr = null; return work(Promise.resolve(null), T('Steam connected'), subReturn()); }
+  Object.assign(P.sqr, { error: '', scanned: !!r.scanned }, r.svg ? { svg: r.svg } : {});
+  renderPanel();
+  setTimeout(() => steamQrStep('poll'), 5000);
+}
 function windowsRows(w) {
   if (!w) return [{ kind: 'note', label: T('Loading…') }];
   if (w.error) return [{ kind: 'note', label: w.error }];
@@ -4333,15 +4353,18 @@ function panelItems() {
     ...(d.steamSuggestedId && !(acc.steam && !acc.steam.local) ? [
       { kind: 'row', label: T('Use the Steam on this PC'), sub: T('Signed in as {name}. Reads what Steam already holds here: no key, no sign-in', { name: d.steamUser || T('this account') }), value: acc.steam?.local ? T('✓ In use') : '', primary: !acc.steam?.local,
         act: () => acc.steam?.local ? setView(subReturn()) : work(api('/api/accounts/steam/local', {}), T('Steam connected'), subReturn()) },
-      { kind: 'note', label: T('This shows the games installed on this PC with their play time. Games you own but haven’t installed need a Steam Web API key.') },
+      { kind: 'note', label: T('This shows the games installed on this PC. To see every game you own, sign in below.') },
       { kind: 'head', label: T('Also show games that aren’t installed') }]
       : [{ kind: 'note', label: T('Connecting your account shows every game you own on Steam, including ones that aren’t installed. Playing them still needs the Steam app.') }]),
+    ...steamQrRows(),
+    { kind: 'row', key: 'steam-keyway', ic: icon('key'), label: T('Use a Steam Web API key instead'), value: P.steamKey ? T('Hide') : '', act: () => { P.steamKey = !P.steamKey; renderPanel(); } },
+    ...(P.steamKey ? [
     { kind: 'note', label: STEAM_KEY_STEPS },
     { kind: 'row', label: T('Open Steam’s API key page'), sub: T('Opens steamcommunity.com/dev/apikey in your web browser'), act: () => api('/api/accounts/steam/open', {}).then(() => toast(T('Opened in your browser'))) },
     { kind: 'input', id: 'profile', label: T('Steam profile link or ID'), value: d.steamSuggestedId || '', placeholder: 'https://steamcommunity.com/id/yourname' },
     { kind: 'input', id: 'key', label: T('Steam Web API key'), secret: true, value: '', placeholder: T('32 letters and numbers') },
     { kind: 'note', label: T('Your game details must be public: Steam › Profile › Edit Profile › Privacy Settings › Game details: Public.') },
-    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), T('Steam connected'), subReturn()) },
+    { kind: 'row', label: T('Connect'), primary: true, act: () => work(api('/api/accounts/steam', { profile: val('profile'), key: val('key') }), T('Steam connected'), subReturn()) }] : []),
     ...disconnect('steam', 'Steam'),
     { kind: 'row', label: T('Back'), act: () => setView(subReturn()) },
   ];

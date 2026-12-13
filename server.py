@@ -874,10 +874,267 @@ class StaleScan(Exception):
         self.games, self.cause = games, cause
 
 
+# ---------- QR codes (for signing in by phone): byte mode, error correction M, versions 1-9, as the QR standard lays out ----------
+QR_ECC_M = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22]  # error-correction codewords per block, by version
+QR_BLOCKS_M = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5]  # blocks, by version
+
+
+def _qr_mul(x, y):
+    z = 0
+    for i in reversed(range(8)):
+        z = (z << 1) ^ ((z >> 7) * 0x11D)
+        z ^= ((y >> i) & 1) * x
+    return z
+
+
+def _qr_raw_modules(ver):
+    n = (16 * ver + 128) * ver + 64
+    if ver >= 2:
+        a = ver // 7 + 2
+        n -= (25 * a - 10) * a - 55
+        if ver >= 7:
+            n -= 36
+    return n
+
+
+def _qr_penalty(m):
+    """How hard a pattern is to scan, by the standard's four rules: long runs, 2x2 blocks, finder look-alikes, balance."""
+    n, score = len(m), 0
+    lines = m + [list(c) for c in zip(*m)]
+    for line in lines:
+        run = 1
+        for i in range(1, n + 1):
+            if i < n and line[i] == line[i - 1]:
+                run += 1
+            else:
+                if run >= 5:
+                    score += run - 2
+                run = 1
+        s = "".join("1" if v else "0" for v in line)
+        score += 40 * sum(s.count(p) for p in ("10111010000", "00001011101"))
+    score += 3 * sum(1 for y in range(n - 1) for x in range(n - 1) if m[y][x] == m[y][x + 1] == m[y + 1][x] == m[y + 1][x + 1])
+    dark = sum(map(sum, m))
+    score += 10 * (abs(dark * 20 - n * n * 10) // (n * n))
+    return score
+
+
+def qr_matrix(text, mask=None):
+    """The QR code for a short text (up to about 180 bytes) as rows of booleans (True is dark). The mask is the one
+    easiest to scan unless one is given."""
+    if mask is None:
+        return min((qr_matrix(text, k) for k in range(8)), key=_qr_penalty)
+    data = text.encode("utf-8")
+    for ver in range(1, 10):
+        cap = _qr_raw_modules(ver) // 8 - QR_ECC_M[ver] * QR_BLOCKS_M[ver]
+        if len(data) + 2 <= cap:
+            break
+    else:
+        raise ValueError("too long for a QR code")
+    bits = [0, 1, 0, 0] + [(len(data) >> i) & 1 for i in reversed(range(8))]
+    for b in data:
+        bits += [(b >> i) & 1 for i in reversed(range(8))]
+    bits += [0] * min(4, cap * 8 - len(bits))
+    bits += [0] * (-len(bits) % 8)
+    words = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8)]
+    pad = 0xEC
+    while len(words) < cap:
+        words.append(pad)
+        pad ^= 0xEC ^ 0x11
+    # error correction (Reed-Solomon), then the blocks interleaved
+    deg, nblocks, raw = QR_ECC_M[ver], QR_BLOCKS_M[ver], _qr_raw_modules(ver) // 8
+    div, root = [0] * (deg - 1) + [1], 1
+    for _ in range(deg):
+        for j in range(deg):
+            div[j] = _qr_mul(div[j], root)
+            if j + 1 < deg:
+                div[j] ^= div[j + 1]
+        root = _qr_mul(root, 2)
+    nshort, shortlen = nblocks - raw % nblocks, raw // nblocks
+    blocks, k = [], 0
+    for i in range(nblocks):
+        dat = words[k:k + shortlen - deg + (0 if i < nshort else 1)]
+        k += len(dat)
+        rem = [0] * deg
+        for b in dat:
+            f = b ^ rem.pop(0)
+            rem.append(0)
+            for j, c in enumerate(div):
+                rem[j] ^= _qr_mul(c, f)
+        blocks.append(dat + ([0] if i < nshort else []) + rem)
+    final = [blk[i] for i in range(len(blocks[0])) for j, blk in enumerate(blocks) if i != shortlen - deg or j >= nshort]
+    # the fixed patterns
+    size = ver * 4 + 17
+    m = [[False] * size for _ in range(size)]
+    fn = [[False] * size for _ in range(size)]
+
+    def put(x, y, dark):
+        m[y][x], fn[y][x] = dark, True
+    for i in range(size):
+        put(6, i, i % 2 == 0)
+        put(i, 6, i % 2 == 0)
+    for cx, cy in ((3, 3), (size - 4, 3), (3, size - 4)):
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                if 0 <= cx + dx < size and 0 <= cy + dy < size:
+                    put(cx + dx, cy + dy, max(abs(dx), abs(dy)) not in (2, 4))
+    if ver > 1:
+        na = ver // 7 + 2
+        step = (ver * 8 + na * 3 + 5) // (na * 4 - 4) * 2
+        pos = [6] + sorted(size - 7 - i * step for i in range(na - 1))
+        for i, ax in enumerate(pos):
+            for j, ay in enumerate(pos):
+                if (i, j) in ((0, 0), (0, na - 1), (na - 1, 0)):
+                    continue
+                for dy in range(-2, 3):
+                    for dx in range(-2, 3):
+                        put(ax + dx, ay + dy, max(abs(dx), abs(dy)) != 1)
+
+    def format_bits(mask):
+        d = mask  # error correction M is 00
+        r = d
+        for _ in range(10):
+            r = (r << 1) ^ ((r >> 9) * 0x537)
+        b = ((d << 10) | r) ^ 0x5412
+        bit = lambda i: (b >> i) & 1 == 1
+        for i in range(6):
+            put(8, i, bit(i))
+        put(8, 7, bit(6))
+        put(8, 8, bit(7))
+        put(7, 8, bit(8))
+        for i in range(9, 15):
+            put(14 - i, 8, bit(i))
+        for i in range(8):
+            put(size - 1 - i, 8, bit(i))
+        for i in range(8, 15):
+            put(8, size - 15 + i, bit(i))
+        put(8, size - 8, True)
+    format_bits(0)
+    if ver >= 7:
+        r = ver
+        for _ in range(12):
+            r = (r << 1) ^ ((r >> 11) * 0x1F25)
+        b = (ver << 12) | r
+        for i in range(18):
+            a, c = size - 11 + i % 3, i // 3
+            put(a, c, (b >> i) & 1 == 1)
+            put(c, a, (b >> i) & 1 == 1)
+    # the data, in two-column zigzags from the bottom right
+    i, right = 0, size - 1
+    while right >= 1:
+        if right == 6:
+            right = 5
+        for vert in range(size):
+            for j in range(2):
+                x = right - j
+                y = size - 1 - vert if ((right + 1) & 2) == 0 else vert
+                if not fn[y][x] and i < len(final) * 8:
+                    m[y][x] = (final[i >> 3] >> (7 - (i & 7))) & 1 == 1
+                    i += 1
+        right -= 2
+    masks = [lambda x, y: (x + y) % 2 == 0, lambda x, y: y % 2 == 0, lambda x, y: x % 3 == 0, lambda x, y: (x + y) % 3 == 0,
+             lambda x, y: (x // 3 + y // 2) % 2 == 0, lambda x, y: x * y % 2 + x * y % 3 == 0,
+             lambda x, y: (x * y % 2 + x * y % 3) % 2 == 0, lambda x, y: ((x + y) % 2 + x * y % 3) % 2 == 0]
+    for y in range(size):
+        for x in range(size):
+            if not fn[y][x] and masks[mask](x, y):
+                m[y][x] = not m[y][x]
+    format_bits(mask)
+    return m
+
+
+def qr_svg(text):
+    """The QR code as a small SVG (dark on white, with the quiet margin scanners need)."""
+    m = qr_matrix(text)
+    n = len(m) + 8
+    path = "".join(f"M{x + 4},{y + 4}h1v1h-1z" for y, row in enumerate(m) for x, dark in enumerate(row) if dark)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" shape-rendering="crispEdges">'
+            f'<rect width="{n}" height="{n}" fill="#fff"/><path d="{path}" fill="#000"/></svg>')
+
+
+# ---------- signing in to Steam with a QR code (the Steam app on a phone approves it: no password, no key) ----------
+# Steam's own sign-in service, as its store and app use it. What comes back is a sign-in token for reading the account
+# (kept in accounts.json, like Epic's; removed when Steam is disconnected); short-lived access tokens are made from it.
+STEAM_AUTH = "https://api.steampowered.com/IAuthenticationService/"
+STEAM_QR = {}
+STEAM_ACCESS = {}
+
+
+def steam_auth_call(method, data):
+    req = urllib.request.Request(STEAM_AUTH + method + "/v1/", data=urllib.parse.urlencode(data).encode(), headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        result = r.headers.get("x-eresult")
+        body = json.loads(r.read() or b"{}").get("response") or {}
+    if result not in (None, "1"):
+        raise ValueError(result)
+    return body
+
+
+def jwt_claims(token):
+    """What a sign-in token says about itself (its middle part; not checked here, Steam checks it on use)."""
+    try:
+        part = token.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    except (IndexError, ValueError):
+        return {}
+
+
+def steam_qr_start():
+    """A new QR code to scan: {svg}."""
+    r = steam_auth_call("BeginAuthSessionViaQR", {"device_friendly_name": "Ultra Front End", "platform_type": 2})
+    STEAM_QR.clear()
+    STEAM_QR.update(client=r["client_id"], request=r["request_id"], url=r["challenge_url"], t=time.time())
+    return {"svg": qr_svg(r["challenge_url"])}
+
+
+def steam_qr_poll():
+    """Whether the code was approved yet: {waiting, svg (when Steam changed it)}, or {done} once Steam is connected."""
+    if not STEAM_QR:
+        return steam_qr_start()
+    try:
+        r = steam_auth_call("PollAuthSessionStatus", {"client_id": STEAM_QR["client"], "request_id": STEAM_QR["request"]})
+    except ValueError:  # it ran out (a few minutes): a fresh one
+        return {**steam_qr_start(), "waiting": True}
+    if r.get("new_challenge_url"):
+        STEAM_QR.update(client=r.get("new_client_id") or STEAM_QR["client"], url=r["new_challenge_url"])
+        return {"waiting": True, "scanned": bool(r.get("had_remote_interaction")), "svg": qr_svg(r["new_challenge_url"])}
+    token = r.get("refresh_token")
+    if not token:
+        return {"waiting": True, "scanned": bool(r.get("had_remote_interaction"))}
+    STEAM_QR.clear()
+    sid = str(jwt_claims(token).get("sub") or "")
+    if not re.fullmatch(r"7656\d{13}", sid):
+        raise ValueError(T("Steam didn't say which account signed in. Try again"))
+    acc = {"steamid": sid, "token": token, "name": r.get("account_name") or ""}
+    if r.get("access_token"):
+        STEAM_ACCESS.update(sid=sid, token=r["access_token"], exp=jwt_claims(r["access_token"]).get("exp", 0))
+    accounts = load("accounts.json", {})
+    accounts["steam"] = acc
+    store("accounts.json", accounts)
+    scan()
+    return {"done": True}
+
+
+def steam_access(acc):
+    """A short-lived access token for the account signed in by QR code, made from its sign-in token (kept a while)."""
+    if STEAM_ACCESS.get("sid") == acc["steamid"] and STEAM_ACCESS.get("exp", 0) - 300 > time.time():
+        return STEAM_ACCESS["token"]
+    try:
+        r = steam_auth_call("GenerateAccessTokenForApp", {"refresh_token": acc["token"], "steamid": acc["steamid"]})
+    except ValueError:
+        raise ValueError(T("Steam signed this PC out. Connect Steam again in Settings \u203a Accounts")) from None
+    STEAM_ACCESS.update(sid=acc["steamid"], token=r["access_token"], exp=jwt_claims(r["access_token"]).get("exp", 0))
+    return STEAM_ACCESS["token"]
+
+
+def steam_web_auth(acc):
+    """How the Steam Web API is asked about this account: its key, or (signed in by QR code) an access token."""
+    return {"key": acc["key"]} if acc.get("key") else {"access_token": steam_access(acc)}
+
+
 def scan_steam_account(acc):
     """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
     no internet doesn't drop the owned-but-not-installed games from the library."""
-    q = urllib.parse.urlencode({"key": acc["key"], "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
+    q = urllib.parse.urlencode({**steam_web_auth(acc), "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
     try:
         games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
     except (urllib.error.URLError, ValueError, KeyError) as e:
@@ -5005,19 +5262,20 @@ def achievements(g):
         ACH[g["id"]] = (time.time(), result)
         return None if result is GOG_FAILED else result
     acc = load("accounts.json", {}).get("steam")
-    if not acc or not acc.get("key") or not g.get("appid"):
+    if not acc or not (acc.get("key") or acc.get("token")) or not g.get("appid"):
         return None
     hit = ACH.get(g["id"])
     if hit and time.time() - hit[0] < 600:
         return hit[1]
-    q = urllib.parse.urlencode({"appid": g["appid"], "key": acc["key"], "steamid": acc["steamid"]})
+    auth = steam_web_auth(acc)
+    q = urllib.parse.urlencode({"appid": g["appid"], **auth, "steamid": acc["steamid"]})
     try:
         ach = http_json("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?" + q, timeout=8)["playerstats"].get("achievements") or []
     except Exception:
         ACH[g["id"]] = (time.time(), None)  # failed (often: the game has no stats): don't ask again straight away
         raise
     result = {"done": sum(a.get("achieved", 0) for a in ach), "total": len(ach), "source": "Steam",
-              "items": steam_ach_items(g["appid"], acc["key"], ach)} if ach else None
+              "items": steam_ach_items(g["appid"], auth, ach)} if ach else None
     ACH[g["id"]] = (time.time(), result)
     return result
 
@@ -5027,11 +5285,11 @@ def steam_icon(url):
     return re.sub(r"^https://[^/]+/steamcommunity/public/images/apps/", "https://shared.cloudflare.steamstatic.com/community_assets/images/apps/", url or "")
 
 
-def steam_ach_items(appid, key, player):
+def steam_ach_items(appid, auth, player):
     """Each Steam achievement with its name, description, icon (grey while locked), unlock time and how many players
     have it. Names and icons come from the game's schema, cached for a month; failing that, just the IDs."""
     def schema():
-        q = urllib.parse.urlencode({"appid": appid, "key": key, "l": "english"})
+        q = urllib.parse.urlencode({"appid": appid, **auth, "l": "english"})
         rows = http_json("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?" + q, timeout=8)
         rows = ((rows.get("game") or {}).get("availableGameStats") or {}).get("achievements") or []
         q = urllib.parse.urlencode({"gameid": appid})
@@ -5916,7 +6174,7 @@ def scan_all():
                     g["cover"] = old["cover"]
             games[g["id"]] = g
 
-    if (accounts.get("steam") or {}).get("key"):  # (one linked to this PC's Steam has none: the installed games below carry its play time)
+    if (accounts.get("steam") or {}).get("key") or (accounts.get("steam") or {}).get("token"):  # (one linked to this PC's Steam has neither: the installed games below carry its play time)
         add(N("Steam account"), lambda: scan_steam_account(accounts["steam"]))
     if cfg["steamLocal"]:
         add(N("Steam (installed)"), scan_steam_local)
@@ -13350,19 +13608,20 @@ FRIENDS = [0.0, []]
 def steam_friends():
     """Steam friends with who's online and what they're playing. The Steam key stays here; cached for a minute."""
     acc = load("accounts.json", {}).get("steam")
-    if not acc or not acc.get("key"):
-        raise ValueError(T("Friends need your Steam account connected with a Web API key. Do that in Settings \u203a Accounts"))
+    if not acc or not (acc.get("key") or acc.get("token")):
+        raise ValueError(T("Friends need your Steam account connected. Do that in Settings \u203a Accounts"))
     if time.time() - FRIENDS[0] < 60:
         return FRIENDS[1]
     base = "https://api.steampowered.com/"
-    q = urllib.parse.urlencode({"key": acc["key"], "steamid": acc["steamid"], "relationship": "friend"})
+    auth = steam_web_auth(acc)
+    q = urllib.parse.urlencode({**auth, "steamid": acc["steamid"], "relationship": "friend"})
     try:
         ids = [f["steamid"] for f in http_json(base + "ISteamUser/GetFriendList/v1/?" + q).get("friendslist", {}).get("friends", [])]
     except urllib.error.HTTPError:
         raise ValueError(T("Steam won't share your friends list. Set it to Public in your Steam privacy settings.")) from None
     people = []
     for i in range(0, len(ids), 100):
-        q = urllib.parse.urlencode({"key": acc["key"], "steamids": ",".join(ids[i:i + 100])})
+        q = urllib.parse.urlencode({**auth, "steamids": ",".join(ids[i:i + 100])})
         people += http_json(base + "ISteamUser/GetPlayerSummaries/v2/?" + q).get("response", {}).get("players", [])
     states = {1: T("Online"), 2: T("Busy"), 3: T("Away"), 4: T("Snooze"), 5: T("Looking to trade"), 6: T("Looking to play")}
     out = [{"id": p.get("steamid", ""), "name": p.get("personaname", T("Friend")), "avatar": p.get("avatarmedium", ""), "game": p.get("gameextrainfo", ""),
@@ -14724,8 +14983,8 @@ def settings_view():
     acc = {}
     users = steam_users()
     if "steam" in accounts:
-        key = accounts["steam"].get("key")  # no key: linked to the Steam on this PC
-        acc["steam"] = {"label": users.get(accounts["steam"]["steamid"]) or accounts["steam"]["steamid"], "local": not key,
+        key = accounts["steam"].get("key") or accounts["steam"].get("token")  # neither: linked to the Steam on this PC
+        acc["steam"] = {"label": users.get(accounts["steam"]["steamid"]) or accounts["steam"].get("name") or accounts["steam"]["steamid"], "local": not key,
                         "count": STATE["counts"].get("Steam account" if key else "Steam (installed)", 0), "status": account_failed("steam")}
     if "epic" in accounts:
         acc["epic"] = {"label": accounts["epic"].get("name") or T("connected"), "count": STATE["counts"].get("Epic account", 0), "status": account_failed("epic")}
@@ -18562,9 +18821,14 @@ class Handler(SimpleHTTPRequestHandler):
                 store("accounts.json", accounts)
                 scan()
                 return self.reply(settings_view())
+            if path == "/api/accounts/steam/qr":  # {action: start | poll}: sign in by scanning a QR code with the Steam app
+                try:
+                    return self.reply(steam_qr_start() if body.get("action") == "start" else steam_qr_poll())
+                except (urllib.error.URLError, KeyError, ValueError) as e:
+                    raise ValueError(str(e) if isinstance(e, ValueError) and not str(e).isdigit() else T("Steam couldn't be reached. Try again.")) from None
             if path == "/api/accounts/steam/local":  # the Steam signed in on this PC, with no key: see steam_users
                 accounts = load("accounts.json", {})
-                if (accounts.get("steam") or {}).get("key"):
+                if (accounts.get("steam") or {}).get("key") or (accounts.get("steam") or {}).get("token"):
                     raise ValueError(T("Steam is already connected with a key"))
                 if not steam_path():
                     raise ValueError(T("Steam isn't installed on this PC"))
