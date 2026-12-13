@@ -13206,7 +13206,91 @@ def driver_app(gpus=None):
 
 def windows_view():
     app = driver_app()
-    return {"windows": windows_version(), "gpus": gpu_list(), "restart": reboot_pending(), "driverApp": app["name"] if app else ""}
+    return {"windows": windows_version(), "gpus": gpu_list(), "restart": reboot_pending(), "driverApp": app["name"] if app else "",
+            "updates": {k: v for k, v in WU.items() if k != "lock"}}
+
+
+# ---------- Windows updates and drivers, from Settings > About > Windows and drivers ----------
+# Through Windows Update's own programming interface (the Update Agent), the same source as Windows Update in Settings:
+# looking needs no permission; installing goes through Windows' administrator prompt. Updates whose licence must be
+# accepted first are left for Windows Update, so nothing is accepted for anyone.
+WU = {"state": "", "list": [], "checked": 0, "error": "", "done": "", "lock": threading.Lock()}
+WU_SEARCH = "IsInstalled=0 and IsHidden=0"
+WU_SCAN = r"""$ErrorActionPreference = 'Stop'
+$s = New-Object -ComObject Microsoft.Update.Session
+$s.ClientApplicationID = 'Ultra Front End'
+$r = $s.CreateUpdateSearcher().Search('""" + WU_SEARCH + r"""')
+$out = foreach ($u in $r.Updates) {
+  [pscustomobject]@{ id = [string]$u.Identity.UpdateID; title = [string]$u.Title; driver = ($u.Type -eq 2); size = [int64]$u.MaxDownloadSize
+    recommended = [bool]$u.AutoSelectOnWebSites; licence = -not $u.EulaAccepted; restart = ($u.InstallationBehavior.RebootBehavior -ne 0) }
+}
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+ConvertTo-Json -Compress -Depth 3 @($out)
+"""
+WU_NOTHING = 4  # the install script's exit code when none of the chosen updates could be installed here
+WU_RESTART = 10  # installed, and Windows needs a restart to finish
+
+
+def wu_check(keep=False):
+    """Look for Windows updates and drivers (in the background; can take a minute or two). keep: the last install's
+    outcome stays shown."""
+    with WU["lock"]:
+        if WU["state"] in ("checking", "installing"):
+            return
+        WU.update(state="checking", **({} if keep else {"error": "", "done": ""}))
+
+    def run():
+        try:
+            r = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", WU_SCAN], capture_output=True, timeout=600,
+                               creationflags=0x08000000)
+            text = r.stdout.decode("utf-8", "replace").strip()
+            if r.returncode or not text.startswith(("[", "{")):
+                raise ValueError(T("Windows Update didn't answer. Try again in a moment"))
+            items = json.loads(text)
+            items = items if isinstance(items, list) else [items]
+            WU.update(list=[{k: u.get(k) for k in ("id", "title", "driver", "size", "recommended", "licence", "restart")} for u in items if isinstance(u, dict)],
+                      checked=int(time.time()), state="ready")
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            WU.update(state="error", error=str(e) if isinstance(e, ValueError) else T("Windows Update didn't answer. Try again in a moment"))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def wu_install(ids):
+    """Download and install the chosen updates, after Windows' administrator prompt (in the background)."""
+    known = {u["id"] for u in WU["list"] if not u.get("licence")}
+    ids = [i for i in ids if isinstance(i, str) and i in known]
+    if not ids:
+        raise ValueError(T("Choose an update first"))
+    with WU["lock"]:
+        if WU["state"] in ("checking", "installing"):
+            raise ValueError(T("Windows Update is busy. Try again in a moment"))
+        WU.update(state="installing", error="", done="", count=len(ids))
+    script = (r"""$ErrorActionPreference = 'Stop'
+trap { exit 1 }
+$ids = @(ConvertFrom-Json """ + ps_text(json.dumps(ids)) + r""")
+$s = New-Object -ComObject Microsoft.Update.Session
+$s.ClientApplicationID = 'Ultra Front End'
+$r = $s.CreateUpdateSearcher().Search('""" + WU_SEARCH + r"""')
+$c = New-Object -ComObject Microsoft.Update.UpdateColl
+foreach ($u in $r.Updates) { if ($u.EulaAccepted -and ($ids -contains [string]$u.Identity.UpdateID)) { [void]$c.Add($u) } }
+if ($c.Count -eq 0) { exit """ + str(WU_NOTHING) + r""" }
+$d = $s.CreateUpdateDownloader(); $d.Updates = $c; [void]$d.Download()
+$i = $s.CreateUpdateInstaller(); $i.Updates = $c; $res = $i.Install()
+if ($res.ResultCode -ge 4) { exit 1 }
+if ($res.RebootRequired) { exit """ + str(WU_RESTART) + r""" }
+exit 0
+""")
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+
+    def run():
+        try:
+            code = run_elevated(POWERSHELL, f"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}", wait=4 * 3600 * 1000)
+            done = {0: "installed", WU_RESTART: "restart", WU_NOTHING: "nothing"}.get(code)
+            WU.update(state="", done=done or "", error="" if done else T("Some updates didn't install. Windows Update in Settings says why"))
+        except ValueError as e:  # the prompt was cancelled
+            WU.update(state="", error=str(e))
+        wu_check(keep=True)  # so the list shows what's left
+    threading.Thread(target=run, daemon=True).start()
 
 
 def windows_open(what):
@@ -17837,6 +17921,12 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/browser":
                 open_browser()
                 return self.reply({"ok": True})
+            if path == "/api/windows/updates":  # {action: check} or {action: install, ids: [...]}: Windows updates and drivers
+                if body.get("action") == "install":
+                    wu_install(list(body.get("ids") or [])[:200])
+                else:
+                    wu_check()
+                return self.reply(windows_view())
             if path == "/api/windows/open":  # {what: update | driver | steamoverlay}: Windows Update, or the graphics driver's own app
                 windows_open(body.get("what"))
                 return self.reply({"ok": True})

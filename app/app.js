@@ -3952,9 +3952,9 @@ async function watchUpdate() {
     }
   } finally { aboutWatching = false; }
 }
-// Settings > About > Windows and drivers: what Windows reports, read only. Updates are installed by Windows or the driver's own app.
+// Settings > About > Windows and drivers: what Windows reports, and its updates and drivers, installed from here
 function openWindows() {
-  P.win = null; setView('windows');
+  P.win = null; P.winPick = null; setView('windows');
   api('/api/windows').then(r => { P.win = r; }).catch(e => { P.win = { error: e.message }; }).finally(() => { if (P.open && P.view === 'windows') renderPanel(); });
 }
 function windowsRows(w) {
@@ -3969,10 +3969,37 @@ function windowsRows(w) {
     { kind: 'head', label: T('Graphics') },
     ...(w.gpus?.length ? w.gpus.map(g => ({ kind: 'info', label: g.name, sub: [g.version && T('Driver {version}', { version: g.version }), g.date && T('from {date}', { date: day(g.date) })].filter(Boolean).join(' · ') || T('Driver details not available') }))
       : [{ kind: 'info', label: T('Graphics adapter'), sub: T('Not available') }]),
+    ...winUpdateRows(w),
+    { kind: 'head', label: T('More') },
+    { kind: 'row', ic: icon('link'), label: T('Open Windows Update'), sub: T('Windows’ own updates page, in Settings'), act: open('update', T('Opened Windows Update')) },
+    ...(w.driverApp ? [{ kind: 'row', ic: icon('link'), label: T('Open {app}', { app: w.driverApp }), sub: T('For the newest graphics drivers'), act: open('driver', T('Opened {app}', { app: w.driverApp })) }] : []),
+  ];
+}
+// Windows updates and drivers, found and installed from here (through Windows Update; installing asks Windows' permission)
+function winUpdateRows(w) {
+  const u = w.updates || {}, list = u.list || [];
+  const busy = ['checking', 'installing'].includes(u.state);
+  if (busy) setTimeout(() => { if (P.open && P.view === 'windows') api('/api/windows').then(r => { P.win = r; renderPanel(); }).catch(() => {}); }, 3000);
+  if (!P.winPick) P.winPick = new Set(list.filter(x => x.recommended && !x.licence).map(x => x.id));  // the recommended ones come ticked
+  const pick = list.filter(x => P.winPick.has(x.id) && !x.licence);
+  const done = { installed: T('Updates installed'), restart: T('Updates installed. Restart the PC to finish'), nothing: T('Those updates need Windows Update in Settings') }[u.done];
+  const status = u.state === 'checking' ? T('Looking for updates…') : u.state === 'installing' ? Tn(u.count || pick.length, 'Installing {n} update… You can carry on, it can take a while', 'Installing {n} updates… You can carry on, it can take a while')
+    : u.error || done || (u.checked ? (list.length ? Tn(list.length, '{n} update found', '{n} updates found') : T('Everything is up to date')) : T('Look for Windows updates and new drivers'));
+  const row = x => ({ kind: 'row', key: 'wu-' + x.id, ic: icon(x.driver ? 'monitor' : 'download'), label: x.title.replace(/\s*\(Version [^)]*\)/, '').replace(/\s*-\s*Current Channel \(Broad\)$/, ''),
+    sub: x.licence ? T('Install this one in Windows Update') : [x.driver ? T('Driver') : T('Windows update'), x.recommended ? '' : T('Optional')].filter(Boolean).join(' · '),
+    value: x.licence ? '' : P.winPick.has(x.id) ? '✓' : '', act: () => { if (x.licence || busy) return; P.winPick.has(x.id) ? P.winPick.delete(x.id) : P.winPick.add(x.id); tick(760, .05); renderPanel(); } });
+  const run = (action, ids) => api('/api/windows/updates', { action, ...(ids ? { ids } : {}) }).then(r => { P.win = r; P.winPick = null; renderPanel(); }).catch(e => toast(e.message, 4000));
+  return [
     { kind: 'head', label: T('Updates') },
-    { kind: 'row', ic: icon('link'), label: T('Open Windows Update'), sub: T('Opens Windows Settings'), act: open('update', T('Opened Windows Update')) },
-    ...(w.driverApp ? [{ kind: 'row', ic: icon('link'), label: T('Open {app}', { app: w.driverApp }), sub: T('The graphics driver’s own app'), act: open('driver', T('Opened {app}', { app: w.driverApp })) }] : []),
-    { kind: 'note', label: T('This page only shows what Windows reports. Updates are installed by Windows or by the graphics driver’s own app, never by Ultra Front End.') },
+    { kind: 'info', label: status, sub: u.checked && !busy ? T('Checked {time}', { time: new Date(u.checked * 1000).toLocaleTimeString(LOC('en-US'), { hour: 'numeric', minute: '2-digit' }) }) : '', ...(busy ? { bar: 'busy' } : {}) },
+    ...(pick.length && !busy ? [{ kind: 'row', key: 'wu-install', primary: true, ic: icon('download'), label: Tn(pick.length, 'Install {n} update', 'Install {n} updates'),
+      sub: T('Windows asks for permission first'), act: () => { toast(T('Answer Windows’ prompt…'), 5000); run('install', pick.map(x => x.id)); } }] : []),
+    ...(w.restart && !busy ? [{ kind: 'row', key: 'wu-restart', ic: icon('reset'), warn: P.confirm === 'wu-restart', label: T('Restart now'),
+      sub: P.confirm === 'wu-restart' ? T('Press {button} again to restart the PC', { button: btn('a') }) : T('Finishes installing updates'),
+      act: () => { if (P.confirm !== 'wu-restart') { P.confirm = 'wu-restart'; return renderPanel(); } P.confirm = null; powerAction('restart', T('Restarting in a few seconds')); } }] : []),
+    ...(busy ? [] : [{ kind: 'row', key: 'wu-check', ic: icon('search'), label: u.checked ? T('Check again') : T('Check for updates'), sub: T('Windows updates and drivers'), act: () => run('check') }]),
+    ...list.filter(x => !x.driver).map(row),
+    ...(list.some(x => x.driver) ? [{ kind: 'head', label: T('Drivers') }, ...list.filter(x => x.driver).map(row)] : []),
   ];
 }
 function updateRows(u) {
@@ -4008,8 +4035,8 @@ function devRows(u) {
       act: () => { if (P.confirm !== 'dev-leave') { P.confirm = 'dev-leave'; return renderPanel(); } P.confirm = null; devAct('leave'); } }];
   return [head,
     // (always shown, not only beside the list: it's how anyone finds out how to get them)
-    { kind: 'note', label: T('Try new versions early, for Ko-fi supporters (ko-fi.com/imsammy) and testers. Copy this PC’s code, paste it in #dev-previews on Discord, then copy back the key you get.') },
-    { kind: 'row', key: 'dev-code', ic: icon('discord'), label: T('Copy this PC’s code'), value: u.devCode, sub: T('Ready to paste in Discord'), act: () => devAct('copy') },
+    { kind: 'note', label: T('Try new versions early, for Ko-fi supporters (ko-fi.com/imsammy) and testers. Copy the /devkey command below, paste it in #dev-previews on Discord, then copy the key the bot sends back.') },
+    { kind: 'row', key: 'dev-code', ic: icon('discord'), label: T('Copy the /devkey command'), value: u.devCode, sub: T('Copies /devkey code:{code}, with this PC’s code', { code: u.devCode }), act: () => devAct('copy') },
     { kind: 'row', key: 'dev-key', ic: icon('key'), label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
     ...(u.devUntil ? [{ kind: 'row', key: 'dev-join', primary: true, label: T('Switch to dev builds'), sub: T('Downloads the newest dev build. The frontend closes and opens again on it'), act: () => devAct('join') }] : [])];
 }
@@ -4149,7 +4176,7 @@ function panelItems() {
   ];
   if (P.view === 'about') return [
     { kind: 'head', label: 'Ultra Front End' },
-    { kind: 'note', label: T('A fullscreen, controller-friendly launcher for Steam, Epic, your own game folders, emulators and ports.') },
+    { kind: 'note', label: T('A free game launcher for Windows that works like a console’s home screen. It puts your PC games, emulators and ROMs in one place, made for playing with a controller.') },
     ...updateRows(P.data?.update),
     ...(P.data ? emuUpdateRows(P.data) : []),  // the emulators it installed, beside the app's own updates
     // information only: these can't be highlighted, so A never seems to do nothing
