@@ -860,9 +860,13 @@ body.setup-mode .ptop { justify-content: center; margin-bottom: 2.4vh; }
 body.setup-mode .pbox.hero .ptitle { display: none; }  /* (Welcome and All done have their own big heading) */
 body.setup-mode .pbox.hero .prow { justify-content: center; text-align: center; }  /* their buttons sit in the middle, like the heading over them */
 body.setup-mode .pbox.hero .prow-main { flex: 0 1 auto; }
+/* Welcome's and All set's buttons: smaller, words only, so the words sit dead centre */
+body.setup-mode .pbox.hero .prow :is(.picon-slot, .pic, .picon) { display: none; }
+body.setup-mode .pbox.hero .prow { padding: 1.3vh 3vh; min-height: 0; gap: 0; }
+body.setup-mode .pbox.hero .prow .pl { font-size: 2.2vh; }
+body.setup-mode .pbox.hero .plist > .prow, body.setup-mode .pbox.hero .plist > .pgroup { width: min(100%, 32vh); }
 /* buttons no wider than they need: the steps' lists in a narrower column, Welcome's and All set's buttons narrower still */
 body.setup-mode .plist > :is(.prow, .pgroup, .pprofile) { width: min(100%, 60vh); margin-inline: auto; box-sizing: border-box; }
-body.setup-mode .pbox.hero .plist > .prow, body.setup-mode .pbox.hero .plist > .pgroup { width: min(100%, 40vh); }
 body.setup-mode .plist { padding: 3vh 4vh; margin: 0 -4vh; scrollbar-width: none;
   -webkit-mask: linear-gradient(transparent, #000 5vh, #000 calc(100% - 6vh), transparent); mask: linear-gradient(transparent, #000 5vh, #000 calc(100% - 6vh), transparent); }
 body.setup-mode .plist > * { animation: swRow .5s var(--ease) both; }  /* the rows come in one after another */
