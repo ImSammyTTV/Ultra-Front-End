@@ -1041,7 +1041,7 @@ body .tile.sel[data-float] {
 /* blue frame hugs the cover's edge (just a hairline of glass between them) */
 .frame { inset: -.55vh; border-radius: 1.35vh; }
 .tile::before { inset: -.55vh; border-radius: 1.35vh; }
-.tile .art { -webkit-box-reflect: below 1.6vh linear-gradient(transparent 71%, rgba(255, 255, 255, .42)); }
+.tile .art { -webkit-box-reflect: below .8vh linear-gradient(transparent 71%, rgba(255, 255, 255, .42)); }
 
 /* Details open without fading the whole layer: a see-through layer let the home screen show through and the glass
    panels looked washed out for a moment. The layer appears at once on solid dark, the art fades in behind it, and the
