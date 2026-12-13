@@ -180,6 +180,23 @@ class Api:
         OVL["gone"] = not show  # and the backdrop stops following the game
         overlay_slide(bool(show))
 
+    def hide_pointer(self):
+        """The page hid the mouse pointer (left still, a controller in use, the screen dimmed), but the window only redraws
+        the pointer when the mouse moves: a one-pixel nudge and back makes it go now. Only over this window, in front."""
+        import ctypes
+        import ctypes.wintypes as W
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        hwnd = server.frontend_window()
+        if not hwnd or user32.GetForegroundWindow() != hwnd:
+            return
+        pt, r = W.POINT(), W.RECT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r))
+        if r.left <= pt.x < r.right and r.top <= pt.y < r.bottom:
+            user32.SetCursorPos(pt.x + (1 if pt.x + 1 < r.right else -1), pt.y)
+            user32.SetCursorPos(pt.x, pt.y)
+
 
 OVL = {}  # the overlay window: hwnd and where it sits, for overlay_slide
 

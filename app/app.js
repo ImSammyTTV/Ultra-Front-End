@@ -6500,7 +6500,7 @@ function dimOn() {
   const drift = () => { c.style.transform = `translate(${5 + Math.random() * 82}vw, ${6 + Math.random() * 86}vh)`; };
   setTimeout(drift, 50); dimMove = setInterval(drift, 60000);
   dimVideos = [...document.querySelectorAll('video')].filter(v => !v.paused); dimVideos.forEach(v => v.pause());
-  document.body.classList.add('dim');
+  document.body.classList.add('dim'); clearTimeout(idleT); hidePointer();
 }
 function dimOff(byInput) {
   if (!dimmed) return;
@@ -6525,7 +6525,15 @@ setInterval(() => {
 addEventListener('focus', () => dimOff());  // coming back to the window
 let idleT;
 let mouseAt = null;  // a window opening under a still pointer fires one move: only real movement shows it
-addEventListener('mousemove', e => { const at = e.screenX + ',' + e.screenY, first = !mouseAt, same = at === mouseAt; mouseAt = at; if (first || same) return; pointerUsed(true); dimOff(true); document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 2500); });
+// Hiding it: the page's cursor: none only takes once the mouse moves, so the window nudges the pointer a pixel and back (moves
+// it doesn't count as use for a moment)
+let nudgedAt = -1e9;
+function hidePointer() {
+  document.body.classList.add('idle');
+  if (window.pywebview?.api?.hide_pointer) { nudgedAt = performance.now(); window.pywebview.api.hide_pointer(); }
+}
+addEventListener('pywebviewready', () => { if (document.body.classList.contains('idle')) hidePointer(); });
+addEventListener('mousemove', e => { const at = e.screenX + ',' + e.screenY, first = !mouseAt, same = at === mouseAt; mouseAt = at; if (first || same || performance.now() - nudgedAt < 400) return; pointerUsed(true); dimOff(true); document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(hidePointer, 2500); });
 // The mouse's own Back button works like B everywhere, so a mouse can leave pages that have nothing to click to close them
 addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); safely(() => inputFrom('mouse', 'back')); } });
 // Touch and mouse: one round back button over every page and menu, doing what B does on the top one. It shows once a
@@ -6533,7 +6541,7 @@ addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); saf
 const pointerUsed = on => document.body.classList.toggle('ptr', on);
 $('#backbtn').addEventListener('click', () => inputFrom('mouse', 'back'));  // exactly B: the page on top decides what that closes
 $('#launch').addEventListener('click', e => { if (S.busy && e.detail < 2) cancelLaunch(); });  // a tap hides the launch screen as B does (not the second click of the double-click that started the game)
-document.body.classList.add('idle');  // no pointer at start: it shows once the mouse moves
+hidePointer();  // no pointer at start: it shows once the mouse moves
 addEventListener('pointerdown', e => { pointerUsed(true); document.body.classList.toggle('touch', e.pointerType === 'touch'); }, { capture: true, passive: true });  // (the on-screen back button is for fingers only: a mouse has Esc and the keyboard beside it)
 // The corner with the name and the clock opens Quick Access (the controller's View or Steam button), for touch
 $('header').addEventListener('click', e => { if (e.target.closest('.user, .status')) inputFrom('mouse', e.target.closest('.user') ? 'profiles' : 'system'); });
@@ -6595,7 +6603,7 @@ function inputFrom(src, act) {
   if (last && last.src !== src && now - last.t < 220) return;
   const wasKey = lastSrc === 'key', wasKind = padKind;
   LAST_INPUT[act] = { src, t: now }; lastSrc = src;
-  if (src !== 'mouse') { pointerUsed(false); document.body.classList.add('idle'); }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
+  if (src !== 'mouse') { pointerUsed(false); if (!document.body.classList.contains('idle')) hidePointer(); }  // a controller or the keyboard: the mouse pointer goes until the mouse moves
   if (src === 'pad' || src === 'xinput') padKind = src === 'pad' ? padDrawing(padSeen) : 'xbox';  // what the hint bar and the texts call the buttons
   safely(() => input(act));
   // switched between the keyboard and a controller (or to another kind of pad): the open menu's texts name the new buttons
