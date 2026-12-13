@@ -4659,7 +4659,7 @@ function recorderRows(d, setup) {
   if (!rec.installed) return [{ kind: 'row', key: 'rec', ic: icon('album'), label: T('Video recording'),
     value: job ? (job.state === 'failed' ? T('Try again') : jobValue(job)) : setup ? '' : T('Set up'),
     sub: job?.state === 'failed' ? T('Couldn’t set it up: {error}', { error: job.error }) : job?.state === 'installing' && job.stage ? progressText(job) : job ? T('Downloading FFmpeg (about 80 MB, once)…')
-      : setup ? T('Downloads FFmpeg (about 80 MB, once)') : T('{what}. Downloads FFmpeg (about 80 MB, once)', { what }),
+      : setup ? T('Record clips of your games from the in-game menu. A one-time download of about 80 MB') : T('{what}. Downloads FFmpeg (about 80 MB, once)', { what }),
     ...jobBar({ job }), act: install }];
   const rm = P.confirm === 'rec-rm';
   return [
@@ -5417,7 +5417,7 @@ function setupItems(d, prof) {
             { kind: 'row', label: T('Choose a different folder'), sub: T('Somewhere else, like another drive'), value: T('Choose'), act: chooseRomRoot }]),
         { kind: 'row', label: T('Find installed emulators'), sub: withEmu.length ? T('Ready: {list}', { list: withEmu.map(p => `${p.name} (${p.emulator})`).join(', ') }) : T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
         { kind: 'row', label: T('+ Add a folder of PC games'), act: () => addLib('pc'), value: pc.length ? T('✓ Add another') : '',  // what's been added stays on show
-          sub: pc.length ? pc.map(l => `${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`).join('; ') : T('Optional: decompiled ports or DRM-free games') },
+          sub: pc.length ? pc.map(l => `${l.path} · ${Tn(l.count, '{n} game', '{n} games')}`).join('; ') : T('Optional: games you installed without a launcher') },
         next,
       ];
     }
