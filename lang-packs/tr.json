@@ -556,7 +556,6 @@
  "Disconnect {name}": "{name} bağlantısını kes",
  "Removes this {name} account from Ultra Front End": "Bu {name} hesabını Ultra Front End’den kaldırır",
  "Your name": "Adın",
- "Shown in the top corner": "Üst köşede gösterilir",
  "Save name": "Adı kaydet",
  "Name saved": "Ad kaydedildi",
  "Profile icon": "Profil simgesi",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Önce Ayarlar › Hesaplar’da Spotify’ı bağla",
  "Spotify can’t like this one": "Spotify bu şarkıyı beğenemiyor",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify bunu reddetti. Geliştirici uygulamaları yalnızca uygulamayı oluşturan hesapta Spotify Premium varsa çalışır.",
- "Display": "Ekran"
+ "Display": "Ekran",
+ "Shown in Quick Access": "Hızlı Erişim’de gösterilir"
 }

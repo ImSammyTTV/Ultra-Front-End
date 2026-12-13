@@ -556,7 +556,6 @@
  "Disconnect {name}": "{name} 연결 해제",
  "Removes this {name} account from Ultra Front End": "Ultra Front End에서 이 {name} 계정을 제거합니다",
  "Your name": "내 이름",
- "Shown in the top corner": "오른쪽 위 모서리에 표시됩니다",
  "Save name": "이름 저장",
  "Name saved": "이름이 저장되었습니다",
  "Profile icon": "프로필 아이콘",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "먼저 설정 › 계정에서 Spotify를 연결하세요",
  "Spotify can’t like this one": "Spotify에서 이 곡에 좋아요를 누를 수 없습니다",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify에서 거부했습니다. 개발자 앱은 앱을 만든 계정이 Spotify Premium일 때만 작동합니다.",
- "Display": "디스플레이"
+ "Display": "디스플레이",
+ "Shown in Quick Access": "퀵 액세스에 표시됩니다"
 }

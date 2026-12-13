@@ -556,7 +556,6 @@
  "Disconnect {name}": "Katkaise yhteys: {name}",
  "Removes this {name} account from Ultra Front End": "Poistaa tämän {name}-tilin Ultra Front Endistä",
  "Your name": "Nimesi",
- "Shown in the top corner": "Näytetään yläkulmassa",
  "Save name": "Tallenna nimi",
  "Name saved": "Nimi tallennettu",
  "Profile icon": "Profiilikuvake",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Yhdistä ensin Spotify kohdassa Asetukset › Tilit",
  "Spotify can’t like this one": "Spotify ei voi tykätä tästä",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify hylkäsi tämän. Kehittäjäsovellukset toimivat vain, jos sovelluksen tehneellä tilillä on Spotify Premium.",
- "Display": "Näyttö"
+ "Display": "Näyttö",
+ "Shown in Quick Access": "Näkyy Pikapaneelissa"
 }

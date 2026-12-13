@@ -556,7 +556,6 @@
  "Disconnect {name}": "Прекъсни връзката с {name}",
  "Removes this {name} account from Ultra Front End": "Премахва този акаунт в {name} от Ultra Front End",
  "Your name": "Твоето име",
- "Shown in the top corner": "Показва се в горния ъгъл",
  "Save name": "Запази името",
  "Name saved": "Името е запазено",
  "Profile icon": "Икона на профила",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Първо свържи Spotify в Настройки › Акаунти",
  "Spotify can’t like this one": "Spotify не може да хареса тази песен",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify отказа. Приложенията за разработчици работят само ако профилът, създал приложението, има Spotify Premium.",
- "Display": "Дисплей"
+ "Display": "Дисплей",
+ "Shown in Quick Access": "Показва се в Бърз достъп"
 }

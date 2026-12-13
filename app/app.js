@@ -4150,17 +4150,17 @@ function panelItems() {
   const disconnect = (name, label) => acc[name] ? [removable('drop-' + name, T('Disconnect {name}', { name: label }), T('Removes this {name} account from Ultra Front End', { name: label }), '/api/accounts/remove', { name }, T('Removed {name}', { name: label }))] : [];
   if (P.view === 'profile') return [
     { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || T('Player'))}</div><div class="pp-sub">${esc(zoneName(prof.timezone))} · ${esc(timeIn(prof.timezone))}</div></div></div>` },
-    { kind: 'input', id: 'pname', label: T('Your name'), value: prof.name || '', placeholder: T('Shown in the top corner'), max: NAME_MAX },
+    { kind: 'input', id: 'pname', label: T('Your name'), value: prof.name || '', placeholder: T('Shown in Quick Access'), max: NAME_MAX },
     { kind: 'row', label: T('Save name'), act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; toast(T('Name saved')); renderPanel(); }) },
     { kind: 'row', label: T('Profile icon'), sub: T('Pick an icon or your own picture'), value: T('Change'), act: () => setView('avatar') },
     { kind: 'row', label: T('Time zone'), sub: T('Used for the clock'), value: zoneName(prof.timezone), act: () => setView('timezone') },
     { kind: 'row', label: T('Play Stats'), sub: T('Your most played games, and your year'), act: () => { closePanel(); openHub('stats'); } },
     ...(API ? pinRows(prof) : []),
-    ...(API ? [{ kind: 'row', key: 'prof-add', ic: icon('user'), label: T('Add a profile'), sub: T('For someone else: their own accounts, favourites and play time'), act: () => { closePanel(); addProfile(); } }] : []),
+    ...(API ? [{ kind: 'row', key: 'prof-add', ic: icon('friends'), label: T('Add a profile'), sub: T('For someone else: their own accounts, favourites and play time'), act: () => { closePanel(); addProfile(); } }] : []),
     ...(API ? [{ kind: 'row', key: 'prof-remove', ic: icon('close'), label: T('Remove a profile'), sub: T('Another profile, with its emulator saves'), act: () => { closePanel(); removeProfilePick(); } }] : []),
-    { kind: 'row', key: 'prof-saves', ic: icon('info'), label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
-    { kind: 'row', key: 'prof-emu', ic: icon('info'), label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
-    { kind: 'row', key: 'prof-pcsaves', ic: icon('info'), label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
+    { kind: 'row', key: 'prof-saves', ic: icon('pad'), label: T('Game saves'), sub: T('Each profile has its own emulator saves and save states in RetroArch, Dolphin, PCSX2, mGBA, MAME, ScummVM, PPSSPP 2.0 or newer, Mednafen, ares v148 or newer and Ruffle; other emulators share one set.') },
+    { kind: 'row', key: 'prof-emu', ic: icon('controllers'), label: T('Emulator settings'), sub: T('Dolphin, PCSX2, PPSSPP and ares start each profile with a copy of the first profile’s settings and controls, which it then changes on its own.') },
+    { kind: 'row', key: 'prof-pcsaves', ic: icon('monitor'), label: T('PC game saves'), sub: T('PC games keep their saves with the store account signed in on this PC.') },
     ...(prof.saves ? [{ kind: 'row', label: T('Open this profile’s saves folder'), sub: prof.saves, act: () => api('/api/profiles/saves', {}).then(() => toast(T('Opened in File Explorer')), e => toast(e.message)) }] : []),
   ];
   if (P.view === 'avatar') return [
@@ -5338,7 +5338,7 @@ function setupItems(d, prof) {
       ];
     }
     case 'setup-profile': return [
-      { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || T('Your name'))}</div><div class="pp-sub">${T('Shown in the top corner')}</div></div></div>` },
+      { kind: 'html', html: `<div class="pprofile"><span class="avatar big">${avatarHTML(prof)}</span><div><div class="pp-name">${esc(prof.name || T('Your name'))}</div><div class="pp-sub">${T('Shown in Quick Access')}</div></div></div>` },
       { kind: 'input', id: 'pname', label: T('What should we call you?'), value: prof.name || '', placeholder: T('Your name'), max: NAME_MAX },
       { kind: 'row', label: T('Choose a profile icon'), value: T('Pick'), act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; setView('avatar'); }) },
       { ...next, act: () => saveProfile({ name: val('pname') }).then(() => { P.data.profile = PROFILE; setupGo(1); }) },
@@ -5676,7 +5676,9 @@ function panelMove(dy) {
   focusOn(clamp(P.focus + dy, 0, P.focusIdx.length - 1));
 }
 // Settings rows without an icon of their own get one from what they're about, so every row lines up with one (read from the English text, so it's the same icon in every language)
-const ROW_ICONS = [[/disturb|notification/i, 'bellOff'], [/sign in to windows/i, 'user'], [/start with windows|startup|restart|shut ?down|sleep|power/i, 'power'],
+const ROW_ICONS = [[/profile pin|ask for the pin/i, 'lock'], [/profile icon|use a picture|use my initial/i, 'image'], [/^save name$/i, 'check'], [/^play stats$/i, 'star'],
+  [/^power mode$/i, 'bolt'], [/^processor limit$/i, 'sliders'], [/^processor boost$/i, 'rocket'], [/open after sleep/i, 'sun'], [/what can wake/i, 'moon'],  // each its own picture, before the broad words below
+  [/disturb|notification/i, 'bellOff'], [/sign in to windows/i, 'user'], [/start with windows|startup|restart|shut ?down|sleep|power/i, 'power'],
   [/keep games on screen|full ?screen|borderless|window/i, 'wide'], [/xbox button|controller|button|gamepad|stick|vibrat|motion/i, 'pad'],
   [/friend/i, 'friends'], [/account|profile|name|sign in|steam id|login/i, 'user'], [/hidden|show games|uninstalled|not installed/i, 'eye'],
   [/installed|steam games|library|libraries|games found|scan/i, 'library'], [/scale|size|zoom/i, 'sliders'], [/icon|logo|art|cover|picture|wallpaper|background|screenshot/i, 'image'],
@@ -5728,6 +5730,7 @@ const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows/i, 'boot'], [/si
   [/folder of shortcuts/i, 'shortcuts'], [/^\+ add a folder$/i, 'addfolder'], [/find installed emulators/i, 'findemu'], [/^\+ add a system$|^more systems$/i, 'addsys'],
   [/^ui scale/i, 'scale'], [/accent/i, 'accent'], [/home layout/i, 'layout'], [/dim when idle/i, 'dim'], [/platform icons/i, 'tabs'], [/status icons/i, 'status'], [/store badge/i, 'badge'], [/ui sounds/i, 'sound'], [/theme music/i, 'music'],
   [/^performance overlay/i, 'perf'], [/show in games/i, 'perfmode'], [/show in ultra front end/i, 'perfhome'], [/video recording/i, 'rec'],
+  [/^power mode$/i, 'powermode'], [/^processor (limit|boost)$/i, 'proc'], [/open after sleep/i, 'boot'],
   [/^your name$/i, 'name'], [/^save name$/i, 'savename'], [/profile icon/i, 'avatar'], [/profile pin/i, 'pin'], [/use a picture/i, 'picture'], [/use my initial/i, 'initial'], [/time zone/i, 'clock'], [/^play stats$/i, 'stats'],
   [/back up pc game saves|^game saves$|^pc game saves$|emulator settings|^your data$/i, 'saves'], [/backups kept/i, 'keep'], [/find save folders|find the save folder/i, 'findsave'], [/backups folder|saves folder/i, 'savefolder'],
   [/include account sign-ins/i, 'bkacc'], [/back up settings/i, 'bkmake'], [/restore settings|undo the last restore/i, 'bkrestore'], [/controller tester/i, 'padtest'], [/reset buttons/i, 'b-reset'], [/swap select/i, 'b-swap'],
@@ -5741,7 +5744,7 @@ const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', librarie
 const PV_GAME = new Set(['qa', 'duck', 'dnd', 'perf', 'rec', 'batt', 'qaguide', 'b-qa', 'steamov', 'perfmode']);  // shown over a game
 // The scenes that show the interface itself (the home screen, Quick Access, the game page, what sits over a game). Every other
 // one is a single focused picture in front of the home screen, which sits blurred and dark behind it.
-const PV_REAL = new Set([...PV_GAME, 'home', 'perfhome', 'launch', 'detail', 'art', 'intro', 'layout', 'dim', 'boot', 'awake', 'tabs', 'status', 'clock', 'name']);
+const PV_REAL = new Set([...PV_GAME, 'home', 'perfhome', 'launch', 'detail', 'art', 'intro', 'layout', 'dim', 'boot', 'awake', 'tabs', 'status', 'clock']);
 const PV = { css: null, timer: 0, row: null };
 function rowPreview(it, ic, cat) {
   const en = it ? enOf(it.label || '') : '', k = it?.key || '';
@@ -5924,6 +5927,11 @@ async function mountPreview(st) {
     sysadd: () => F(`${dsc(ic + plus, 'big')}${nm(row.label)}`, 'col'),
     // general
     signin: () => F(`${ch(avatarHTML(), 0, 'av big')}${field(lg('windows11'), '••••••••', okr, 'narrow')}`, 'col'),
+    // the profile: its picture and name (it lives on Quick Access's bottom bar now, not in the home screen's corner)
+    name: () => F(`${ch(avatarHTML(), 0, 'av big')}${nm(PROFILE.name || T('Player'))}`, 'col'),
+    // Windows' power mode: more battery, balanced or more speed, into the PC
+    powermode: () => F(`<div class="pvx-col" style="--d:2.25s">${['leaf', 'settings', 'rocket'].map((x, i) => ch(icon(x), i, 'pick')).join('')}</div>${link()}${dsc(icon('bolt'), 'big')}`),
+    proc: () => F(`${dsc(icon('bolt'), 'big')}${link()}${dsc(`<b class="pvx-num">${esc(String(row.value ?? '').replace(/<[^>]*>/g, '').trim().slice(0, 4))}</b>`)}`),
     wake: () => F(`<div class="pvx-col" style="--d:2.25s">${['pad', 'keyboard', 'mouse'].map((x, i) => ch(icon(x), i, 'pick')).join('')}</div>${link()}${dsc(icon('moon'), 'big')}`),
     wakedev: () => F(`${ch(ic, 0, 'big pick')}${link()}${dsc(icon('power'))}`),
     devmgr: () => F(`<div class="pvx-card tree">${['monitor', 'keyboard', 'mouse', 'pad'].map((x, i) => `<div class="pvx-q fromR" style="--i:${i}">${icon(x)}<u style="width:${[46, 60, 40, 52][i]}%"></u></div>`).join('')}</div>`),

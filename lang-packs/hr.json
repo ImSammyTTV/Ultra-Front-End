@@ -556,7 +556,6 @@
  "Disconnect {name}": "Odspoji {name}",
  "Removes this {name} account from Ultra Front End": "Uklanja ovaj račun {name} iz Ultra Front Enda",
  "Your name": "Tvoje ime",
- "Shown in the top corner": "Prikazuje se u gornjem kutu",
  "Save name": "Spremi ime",
  "Name saved": "Ime je spremljeno",
  "Profile icon": "Ikona profila",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Prvo poveži Spotify u Postavke › Računi",
  "Spotify can’t like this one": "Spotify ne može označiti ovu pjesmu",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify je to odbio. Njegove aplikacije za razvojne programere rade samo ako račun koji je izradio aplikaciju ima Spotify Premium.",
- "Display": "Zaslon"
+ "Display": "Zaslon",
+ "Shown in Quick Access": "Prikazuje se u Brzom pristupu"
 }

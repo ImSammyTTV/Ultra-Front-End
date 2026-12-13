@@ -556,7 +556,6 @@
  "Disconnect {name}": "Відключити {name}",
  "Removes this {name} account from Ultra Front End": "Видаляє цей акаунт {name} з Ultra Front End",
  "Your name": "Твоє імʼя",
- "Shown in the top corner": "Показується у верхньому куті",
  "Save name": "Зберегти імʼя",
  "Name saved": "Імʼя збережено",
  "Profile icon": "Значок профілю",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Спершу підключи Spotify в Налаштування › Акаунти",
  "Spotify can’t like this one": "Spotify не може вподобати цю пісню",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify відмовив. Застосунки для розробників працюють, лише якщо обліковий запис, що створив застосунок, має Spotify Premium.",
- "Display": "Екран"
+ "Display": "Екран",
+ "Shown in Quick Access": "Показується у Швидкому доступі"
 }

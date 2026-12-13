@@ -556,7 +556,6 @@
  "Disconnect {name}": "Putuskan {name}",
  "Removes this {name} account from Ultra Front End": "Membuang akaun {name} ini daripada Ultra Front End",
  "Your name": "Nama anda",
- "Shown in the top corner": "Dipaparkan di penjuru atas",
  "Save name": "Simpan nama",
  "Name saved": "Nama disimpan",
  "Profile icon": "Ikon profil",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Sambung Spotify dalam Tetapan › Akaun dahulu",
  "Spotify can’t like this one": "Spotify tidak dapat menyukai lagu ini",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify menolaknya. Apl pembangun hanya berfungsi jika akaun yang mencipta apl itu mempunyai Spotify Premium.",
- "Display": "Paparan"
+ "Display": "Paparan",
+ "Shown in Quick Access": "Ditunjukkan dalam Akses Pantas"
 }

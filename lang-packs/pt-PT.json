@@ -556,7 +556,6 @@
  "Disconnect {name}": "Desligar {name}",
  "Removes this {name} account from Ultra Front End": "Remove esta conta {name} do Ultra Front End",
  "Your name": "O teu nome",
- "Shown in the top corner": "Mostrado no canto superior",
  "Save name": "Guardar nome",
  "Name saved": "Nome guardado",
  "Profile icon": "Ícone do perfil",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Liga primeiro o Spotify em Definições › Contas",
  "Spotify can’t like this one": "O Spotify não pode gostar desta música",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "O Spotify recusou. As apps de programador só funcionam se a conta que criou a app tiver Spotify Premium.",
- "Display": "Ecrã"
+ "Display": "Ecrã",
+ "Shown in Quick Access": "Mostrado no Acesso rápido"
 }

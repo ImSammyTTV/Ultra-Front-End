@@ -556,7 +556,6 @@
  "Disconnect {name}": "Desconnecta {name}",
  "Removes this {name} account from Ultra Front End": "Treu aquest compte de {name} d’Ultra Front End",
  "Your name": "El teu nom",
- "Shown in the top corner": "Es mostra a la cantonada superior",
  "Save name": "Desa el nom",
  "Name saved": "Nom desat",
  "Profile icon": "Icona del perfil",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Primer connecta Spotify a Configuració › Comptes",
  "Spotify can’t like this one": "Spotify no pot marcar aquesta com a m’agrada",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ho ha rebutjat. Les seves apps de desenvolupador només funcionen si el compte que ha creat l’app té Spotify Premium.",
- "Display": "Pantalla"
+ "Display": "Pantalla",
+ "Shown in Quick Access": "Es mostra a Accés ràpid"
 }

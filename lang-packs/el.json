@@ -556,7 +556,6 @@
  "Disconnect {name}": "Αποσύνδεση του {name}",
  "Removes this {name} account from Ultra Front End": "Αφαιρεί αυτόν τον λογαριασμό {name} από το Ultra Front End",
  "Your name": "Το όνομά σου",
- "Shown in the top corner": "Εμφανίζεται στην πάνω γωνία",
  "Save name": "Αποθήκευση ονόματος",
  "Name saved": "Το όνομα αποθηκεύτηκε",
  "Profile icon": "Εικονίδιο προφίλ",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Σύνδεσε πρώτα το Spotify στις Ρυθμίσεις › Λογαριασμοί",
  "Spotify can’t like this one": "Το Spotify δεν μπορεί να κάνει «μου αρέσει» σε αυτό",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Το Spotify το απέρριψε. Οι εφαρμογές προγραμματιστών λειτουργούν μόνο όταν ο λογαριασμός που δημιούργησε την εφαρμογή έχει Spotify Premium.",
- "Display": "Οθόνη"
+ "Display": "Οθόνη",
+ "Shown in Quick Access": "Εμφανίζεται στη Γρήγορη πρόσβαση"
 }

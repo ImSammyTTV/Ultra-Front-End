@@ -556,7 +556,6 @@
  "Disconnect {name}": "中斷 {name} 的連線",
  "Removes this {name} account from Ultra Front End": "從 Ultra Front End 移除此 {name} 帳號",
  "Your name": "你的名稱",
- "Shown in the top corner": "顯示在右上角",
  "Save name": "儲存名稱",
  "Name saved": "名稱已儲存",
  "Profile icon": "個人檔案圖示",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "請先在設定 › 帳號中連接 Spotify",
  "Spotify can’t like this one": "Spotify 無法為這首歌按讚",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify 拒絕了請求。只有建立該應用程式的帳戶擁有 Spotify Premium 時，開發者應用程式才能使用。",
- "Display": "顯示"
+ "Display": "顯示",
+ "Shown in Quick Access": "顯示在快速存取中"
 }

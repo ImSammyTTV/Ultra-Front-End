@@ -556,7 +556,6 @@
  "Disconnect {name}": "ยกเลิกการเชื่อมต่อ {name}",
  "Removes this {name} account from Ultra Front End": "เอาบัญชี {name} นี้ออกจาก Ultra Front End",
  "Your name": "ชื่อของคุณ",
- "Shown in the top corner": "แสดงที่มุมบน",
  "Save name": "บันทึกชื่อ",
  "Name saved": "บันทึกชื่อแล้ว",
  "Profile icon": "ไอคอนโปรไฟล์",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "เชื่อมต่อ Spotify ที่ การตั้งค่า › บัญชี ก่อน",
  "Spotify can’t like this one": "Spotify กดถูกใจเพลงนี้ไม่ได้",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify ปฏิเสธ แอปสำหรับนักพัฒนาจะใช้ได้เฉพาะเมื่อบัญชีที่สร้างแอปมี Spotify Premium",
- "Display": "จอแสดงผล"
+ "Display": "จอแสดงผล",
+ "Shown in Quick Access": "แสดงใน Quick Access"
 }

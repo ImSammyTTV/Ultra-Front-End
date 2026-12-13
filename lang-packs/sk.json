@@ -556,7 +556,6 @@
  "Disconnect {name}": "Odpojiť {name}",
  "Removes this {name} account from Ultra Front End": "Odstráni tento účet {name} z Ultra Front End",
  "Your name": "Tvoje meno",
- "Shown in the top corner": "Zobrazuje sa v hornom rohu",
  "Save name": "Uložiť meno",
  "Name saved": "Meno bolo uložené",
  "Profile icon": "Ikona profilu",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Najprv pripoj Spotify v Nastavenia › Účty",
  "Spotify can’t like this one": "Spotify túto skladbu nemôže označiť",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify to odmietol. Vývojárske aplikácie fungujú, len keď má účet, ktorý aplikáciu vytvoril, Spotify Premium.",
- "Display": "Displej"
+ "Display": "Displej",
+ "Shown in Quick Access": "Zobrazuje sa v Rýchlom prístupe"
 }

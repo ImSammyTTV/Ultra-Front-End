@@ -556,7 +556,6 @@
  "Disconnect {name}": "{name} loskoppelen",
  "Removes this {name} account from Ultra Front End": "Verwijdert dit {name}-account uit Ultra Front End",
  "Your name": "Je naam",
- "Shown in the top corner": "Getoond in de bovenhoek",
  "Save name": "Naam opslaan",
  "Name saved": "Naam opgeslagen",
  "Profile icon": "Profielpictogram",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Verbind eerst Spotify in Instellingen › Accounts",
  "Spotify can’t like this one": "Spotify kan dit nummer niet leuk vinden",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify weigerde dit. Ontwikkelaarsapps werken alleen als het account dat de app heeft gemaakt Spotify Premium heeft.",
- "Display": "Beeldscherm"
+ "Display": "Beeldscherm",
+ "Shown in Quick Access": "Getoond in Snelle toegang"
 }

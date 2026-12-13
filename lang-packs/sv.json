@@ -556,7 +556,6 @@
  "Disconnect {name}": "Koppla från {name}",
  "Removes this {name} account from Ultra Front End": "Tar bort det här {name}-kontot från Ultra Front End",
  "Your name": "Ditt namn",
- "Shown in the top corner": "Visas i övre hörnet",
  "Save name": "Spara namn",
  "Name saved": "Namnet sparades",
  "Profile icon": "Profilikon",
@@ -2341,5 +2340,6 @@
  "Connect Spotify in Settings › Accounts first": "Anslut först Spotify i Inställningar › Konton",
  "Spotify can’t like this one": "Spotify kan inte gilla den här låten",
  "Spotify turned this down. Its developer apps only work when the account that made the app has Spotify Premium.": "Spotify nekade. Utvecklarappar fungerar bara när kontot som skapade appen har Spotify Premium.",
- "Display": "Bildskärm"
+ "Display": "Bildskärm",
+ "Shown in Quick Access": "Visas i Snabbåtkomst"
 }
