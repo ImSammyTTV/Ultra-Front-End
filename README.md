@@ -109,7 +109,7 @@ with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\
 
 Free and open source (MIT), made by one developer, ImSammyTTV. No account, ads, analytics or tracking, and your library
 stays on your PC. If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
-The app stays free for everyone; Ko-fi supporters also get the Supporter role on [Discord](https://discord.gg/9aNNBU8Sbq)
+The app stays free for everyone; [Ko-fi supporters](https://ko-fi.com/imsammy/tiers) (A$5 a month) also get the Supporter role on [Discord](https://discord.gg/9aNNBU8Sbq)
 and early access to development builds in a private channel.
 
 <details>
