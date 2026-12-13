@@ -71,7 +71,7 @@ const BUTTONS = [
 
 const S = { dir: 1, tab: 0, tabName: 'All Games', zone: 0, btn: 0, sel: {}, list: [], sound: true, busy: false, pad: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fe-home') || '{}'), { tab: 0, tabName: 'All Games', zone: 0, busy: false, pad: false }); } catch {}  // (every start is on All Games)
-const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, statusIcons: S.statusIcons, gameName: S.gameName, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang, homeLayout: S.homeLayout })); } catch {} };
+const save = () => { try { localStorage.setItem('fe-home', JSON.stringify({ tabName: TABS[S.tab].name, sel: S.sel, sound: S.sound, uiVolume: S.uiVolume, uiScale: S.uiScale, accent: S.accent, dimMin: S.dimMin, optKey: S.optKey, tabIcons: S.tabIcons, storeBadge: S.storeBadge, statusIcons: S.statusIcons, gameName: S.gameName, hints: S.hints, trailerVolume: S.trailerVolume, recordingVolume: S.recordingVolume, trailerMuted: S.trailerMuted, padMap: S.padMap, lang: S.lang, homeLayout: S.homeLayout, toastAt: S.toastAt })); } catch {} };
 // Settings › General › Game name at the top: off hides the highlighted game's name and the line under it
 const applyGameName = () => document.body.classList.toggle('no-title', S.gameName === false);
 applyGameName();
@@ -1365,7 +1365,14 @@ function playOutro(done = () => {}) {
 }
 window.playOutro = playOutro;  // the tray's Exit asks for it too
 let toastT;
-function toast(msg, ms = 2200) { const t = $('#toast'); t.innerHTML = padText(esc(msg)); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+// The app's own notifications: where they show is a setting (top left unless changed); top right hides the clock meanwhile
+const TOAST_PLACES = () => [['top-left', T('Top left')], ['top-right', T('Top right')], ['bottom-left', T('Bottom left')], ['bottom-right', T('Bottom right')], ['bottom', T('Bottom middle')]];
+const toastAt = () => TOAST_PLACES().some(([v]) => v === S.toastAt) ? S.toastAt : 'top-left';
+const placeToast = () => { document.body.dataset.toast = toastAt(); };
+function toast(msg, ms = 2200) {
+  const t = $('#toast'); placeToast(); t.innerHTML = padText(esc(msg)); t.classList.add('on'); document.body.classList.add('toast-on');
+  clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('on'); document.body.classList.remove('toast-on'); }, ms);
+}
 async function activate() {
   if (S.busy) return;
   if (S.zone === 2) { S.zone = 0; return update(); }
@@ -4579,6 +4586,8 @@ function panelItems() {
     { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
+    { kind: 'row', key: 'toast-at', ic: icon('bell'), label: T('Notification position'), cur: toastAt(), sub: T('Where the app’s own messages show'),
+      choices: TOAST_PLACES().map(([value, label]) => ({ value, label })), set: v => { S.toastAt = v; save(); renderPanel(); toast(T('Notifications show here'), 2500); } },
     { kind: 'row', label: T('Status icons by the clock'), value: onOff(S.statusIcons !== false), sub: T('Small icons for downloads, Do not disturb, controllers, the network and the battery'), act: () => { S.statusIcons = S.statusIcons === false; save(); if (S.statusIcons !== false) pollStatus(); statusIcons(); renderPanel(); } },
     { kind: 'row', label: T('Game name at the top'), value: onOff(S.gameName !== false), sub: T('The highlighted game’s name over the covers, with the line under it'), act: () => { S.gameName = S.gameName === false; save(); applyGameName(); renderPanel(); } },
     { kind: 'row', label: T('Store badge on covers'), value: onOff(S.storeBadge === true), sub: T('The store’s or console’s logo in the corner of each cover'), act: () => { S.storeBadge = S.storeBadge !== true; save(); buildRow(false); refreshPages(); renderPanel(); } },

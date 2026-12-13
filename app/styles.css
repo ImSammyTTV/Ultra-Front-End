@@ -1820,6 +1820,17 @@ body.zone-2 #tabs, body.tabs-peek #tabs { pointer-events: auto; }
 #row, #row * { touch-action: none; }
 /* toasts sit low, above the platform tabs, instead of over the middle rows of Settings and the menus */
 #toast { top: auto; bottom: 10vh; }
+/* where the app's own notifications show (Settings › General › Notification position) */
+body[data-toast] #toast { text-align: left; }
+body[data-toast="bottom"] #toast { text-align: center; }
+body[data-toast^="top"] #toast { top: 3vh; bottom: auto; }
+body[data-toast="bottom-left"] #toast, body[data-toast="bottom-right"] #toast { bottom: 4.5vh; }
+body[data-toast$="-left"] #toast { left: clamp(2.4vh, 2vw, 4.8vh); right: auto; transform: translateY(-1vh); }
+body[data-toast$="-right"] #toast { left: auto; right: clamp(2.4vh, 2vw, 4.8vh); transform: translateY(-1vh); }
+body[data-toast^="bottom-"] #toast { transform: translateY(1vh); }
+body[data-toast$="-left"] #toast.on, body[data-toast$="-right"] #toast.on { transform: none; }
+body[data-toast="top-right"].toast-on header .status { opacity: 0; transition: opacity .25s; }  /* the clock steps aside while it shows */
+header .status { transition: opacity .25s; }
 
 /* Quick Access: frosted glass over whatever is behind it */
 #quick .q-inner, #quick.sys .q-inner { background: rgba(24, 25, 28, .66); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5);
