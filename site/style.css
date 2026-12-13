@@ -23,6 +23,7 @@ nav a:hover,.foot-links a:hover,footer p a:hover,.meta a:hover{color:var(--accen
 .github,.btn:not(.primary),.nav-toggle{background:#ffffff0c;border:1px solid #fff4;backdrop-filter:blur(12px)}
 .github{font-weight:610;gap:.58rem;border-radius:12px;padding:.64rem 1.07rem}
 .github svg{height:20px;width:20px}
+.actions{gap:.75rem}
 .github:hover,.btn:not(.primary):hover,.nav-toggle:hover{background:#ffffff20;border-color:#ffffff69}
 .nav-toggle{display:none}
 .hero{position:relative;display:flex;align-items:center;min-height:clamp(560px,45.2vw,705px);padding-block:clamp(45px,4.3vw,84px) clamp(82px,7.6vw,125px)}
