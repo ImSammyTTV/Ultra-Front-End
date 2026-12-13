@@ -4008,9 +4008,9 @@ function devRows(u) {
       act: () => { if (P.confirm !== 'dev-leave') { P.confirm = 'dev-leave'; return renderPanel(); } P.confirm = null; devAct('leave'); } }];
   return [head,
     // (always shown, not only beside the list: it's how anyone finds out how to get them)
-    { kind: 'note', label: T('Try new versions before everyone else. Dev builds are for Supporters on Ko-fi (ko-fi.com/imsammy) and testers: in #dev-previews on the Discord server, type /devkey with this PC’s code, then copy the key the bot gives you.') },
-    { kind: 'row', key: 'dev-code', label: T('This PC’s code: {code}', { code: u.devCode }), sub: T('Copies /devkey code:{code}, ready to paste in Discord', { code: u.devCode }), act: () => devAct('copy') },
-    { kind: 'row', key: 'dev-key', label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
+    { kind: 'note', label: T('Try new versions early, for Ko-fi supporters (ko-fi.com/imsammy) and testers. Copy this PC’s code, paste it in #dev-previews on Discord, then copy back the key you get.') },
+    { kind: 'row', key: 'dev-code', ic: icon('discord'), label: T('Copy this PC’s code'), value: u.devCode, sub: T('Ready to paste in Discord'), act: () => devAct('copy') },
+    { kind: 'row', key: 'dev-key', ic: icon('key'), label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
     ...(u.devUntil ? [{ kind: 'row', key: 'dev-join', primary: true, label: T('Switch to dev builds'), sub: T('Downloads the newest dev build. The frontend closes and opens again on it'), act: () => devAct('join') }] : [])];
 }
 async function devAct(action) {
@@ -4140,11 +4140,11 @@ function panelItems() {
     ...(API ? [{ kind: 'row', ic: icon('pad'), label: T('Controller tester'), sub: T('See every button, trigger and stick respond live: Steam Controller, Xbox, DualSense, DualShock and others'), act: openPadTester }] : []),
     { kind: 'head', label: T('Buttons') },
     { kind: 'note', narrow: true, label: T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.') },
-    ...PAD_ACTS.map(([a, label]) => ({ kind: 'row', key: `pm-${a}`, label, primary: P.mapping === a, vhtml: glyph(PM[a], 1),
+    ...PAD_ACTS.map(([a, label]) => ({ kind: 'row', key: `pm-${a}`, ic: icon(PAD_ICONS[a]), label, primary: P.mapping === a, vhtml: glyph(PM[a], 1),
       sub: P.mapping === a ? T('Press the button you want…  Esc or {button} cancels', { button: btn('b', 0, 1) }) : PAD_NOTES[a] || '', act: () => { P.mapping = a; renderPanel(); } })),
-    { kind: 'row', key: 'pm-swap', label: T('Swap Select and Back'), sub: T('The usual swap of A and B, for pads whose letters sit the other way round'), vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
+    { kind: 'row', key: 'pm-swap', ic: icon('swap'), label: T('Swap Select and Back'), sub: T('The usual swap of A and B, for pads whose letters sit the other way round'), vhtml: `${glyph(PM.ok, 1)} ${glyph(PM.back, 1)}`,
       act: () => { setPadMap({ ...PM, ok: PM.back, back: PM.ok }); toast(T('Select is on {ok} and Back on {back}', { ok: btn(PM.ok, 0, 0, 1), back: btn(PM.back, 0, 0, 1) }), 3000); renderPanel(); } },
-    { kind: 'row', key: 'pm-reset', label: T('Reset buttons'), warn: P.confirm === 'pm-reset', sub: P.confirm === 'pm-reset' ? T('Press {button} again to put every button back', { button: btn('a') }) : T('Puts every button back where it started'),
+    { kind: 'row', key: 'pm-reset', ic: icon('reset'), label: T('Reset buttons'), warn: P.confirm === 'pm-reset', sub: P.confirm === 'pm-reset' ? T('Press {button} again to put every button back', { button: btn('a') }) : T('Puts every button back where it started'),
       act: () => { if (P.confirm !== 'pm-reset') { P.confirm = 'pm-reset'; return renderPanel(); } P.confirm = null; setPadMap(null); toast(T('Controller buttons are back to how they started'), 3000); renderPanel(); } },
   ];
   if (P.view === 'about') return [
@@ -6406,6 +6406,7 @@ const PS_OF = { a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', lb: 'L1', r
 const PAD_BTNS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'start'];  // in the browser's numbering for a standard pad
 const PAD_ACTS = [['ok', T('Select'), 'a'], ['back', T('Back'), 'b'], ['options', T('Game menu'), 'y'], ['alt', T('Second action'), 'x'], ['prevTab', T('Previous tab'), 'lb'],
   ['nextTab', T('Next tab'), 'rb'], ['pageUp', T('Page up'), 'lt'], ['pageDown', T('Page down'), 'rt'], ['system', T('Quick Access'), 'view']];
+const PAD_ICONS = { ok: 'check', back: 'back', options: 'more', alt: 'backspace', prevTab: 'tabPrev', nextTab: 'tabNext', pageUp: 'pageUp', pageDown: 'pageDown', system: 'grid' };  // each its own
 const PAD_NOTES = { options: T('A game’s quick menu'), alt: T('Sorts the Library, deletes a letter on the keyboard'), system: T('Opens Quick Access'), pageUp: T('A page up a long list'), pageDown: T('A page down a long list') };
 const PAD_DEFAULT = Object.fromEntries(PAD_ACTS.map(([a, , b]) => [a, b]));
 const ACT_OF = { a: 'ok', b: 'back', x: 'alt', y: 'options', lb: 'prevTab', rb: 'nextTab', lt: 'pageUp', rt: 'pageDown', view: 'system' };  // what btn('a') and the others stand for
