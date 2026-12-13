@@ -838,6 +838,9 @@ body.setup-mode #panel::before, body.setup-mode #panel::after { content: ""; pos
 body.setup-mode #panel::before { background: rgb(var(--accent-rgb)); opacity: .32; left: -12vh; top: -18vh; animation: swDrift 22s ease-in-out infinite alternate; }
 body.setup-mode #panel::after { background: #6366f1; opacity: .22; right: -16vh; bottom: -24vh; animation: swDrift 26s ease-in-out infinite alternate-reverse; }
 @keyframes swDrift { to { transform: translate(30vh, 18vh) scale(1.2); } }
+/* the blurred home screen behind the steps floats about very slowly (translate and scale add to its own transform) */
+body.setup-mode #world, body.setup-mode main { animation: swFloatBg 48s ease-in-out infinite alternate; }
+@keyframes swFloatBg { 0% { translate: 0 0; scale: 1.06; } 33% { translate: -2.5vw 1.5vh; scale: 1.1; } 66% { translate: 2vw -2vh; scale: 1.08; } 100% { translate: -1vw 2.5vh; scale: 1.12; } }
 body.setup-mode .pbox { width: min(96vh, 90vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; padding: 9vh 0 11vh; position: relative; z-index: 1;
   background: none; box-shadow: none; backdrop-filter: none; border-radius: 0; }  /* one size for every step: nothing moves between them */
 body.setup-mode .ptitle { font-size: 5vh; font-weight: 700; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.4vh; flex: 1; letter-spacing: -.01em; animation: swRow .6s var(--ease) both; }
