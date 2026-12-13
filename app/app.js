@@ -5427,7 +5427,11 @@ function setupItems(d, prof) {
       if (!P.pick) { P.pick = new Set(); P.unpicked = new Set(); }
       // the ones chosen or with games come ticked, also when they got games after this step was first shown; unticked stays unticked
       known.forEach(p => { if ((p.chosen || p.count) && !P.unpicked.has(p.name)) P.pick.add(p.name); });
-      const mine = known.filter(p => p.count || p.emulator || p.chosen), rest = known.filter(p => !mine.includes(p));  // the ones with games or an emulator come first
+      // the ones with games or an emulator come first, then the popular ones (so a new PC has something to tick straight away); the rest wait behind More systems
+      const POPULAR = ['PS2', 'PS1', 'PSP', 'Switch', 'GameCube', 'Wii', 'N64', 'SNES', 'NES', 'GBA', 'DS', '3DS', 'Genesis', 'Dreamcast'];
+      const mine = known.filter(p => p.count || p.emulator || p.chosen);
+      const popular = known.filter(p => !mine.includes(p) && POPULAR.includes(p.name));
+      const rest = known.filter(p => !mine.includes(p) && !popular.includes(p));
       const pickRow = p => ({ kind: 'row', key: 'pick-' + p.name, ...sysLogo(p.name), label: p.name, value: P.pick.has(p.name) ? '✓' : '', ...jobBar(p),
         sub: jobText(p) || [p.emulator ? T('{name} · Ready', { name: p.emulator }) : p.recommended, p.count ? Tn(p.count, '{n} game', '{n} games') : ''].filter(Boolean).join(' · '),
         act: () => { const off = P.pick.has(p.name); off ? P.pick.delete(p.name) : P.pick.add(p.name); off ? P.unpicked.add(p.name) : P.unpicked.delete(p.name); tick(760, .05); renderPanel(); } });
@@ -5437,16 +5441,16 @@ function setupItems(d, prof) {
         sub: todo.length ? Tn(todo.length, 'Installs the emulators for {n} ticked system', 'Installs the emulators for {n} ticked systems') : P.pick.size ? Tn(P.pick.size, '{n} system ticked', '{n} systems ticked') : '',
         act: async () => { if (await save(todo.length > 0)) { if (todo.length) { toast(T('Installing… Windows may ask once for permission. You can carry on'), 5000); watchQueue(); } setupGo(1); } } };
       return [
-        { kind: 'note', label: T('Which systems do you play? Tick them with {button} and their emulators install for you.', { button: btn('a') }) },
+        { kind: 'note', label: T('Which consoles do you play? Tick them with {button} and we’ll set them up for you.', { button: btn('a') }) },
         ...queueLine(d.queue),
         ...(todo.length ? [{ kind: 'row', key: 'pick-install', primary: true, label: Tn(todo.length, 'Install emulators for {n} system', 'Install emulators for {n} systems'),
-          sub: T('One at a time, from each emulator’s own project. You can carry on while they install'),
+          sub: T('You can carry on while they install'),
           act: async () => { if (await save(true)) { toast(T('Installing… Windows may ask once for permission. You can carry on'), 5000); watchQueue(); } } }] : []),
-        go,
-        ...groupRows(mine, pickRow),
+        ...(mine.length ? [go, { kind: 'head', label: T('On this PC') }, ...mine.map(pickRow)] : []),
+        ...(popular.length ? [{ kind: 'head', label: T('Popular') }, ...popular.map(pickRow)] : []),
         // the rest of the systems wait behind one row, so a controller doesn't walk past all of them
         ...(rest.length ? [{ kind: 'row', key: 'pick-more', label: T('More systems'), value: P.moreSystems ? T('Hide') : T('{n} more', { n: rest.length }),
-          sub: P.moreSystems ? '' : T('Systems with no games or emulator here yet'), act: () => { P.moreSystems = !P.moreSystems; renderPanel(); } }] : []),
+          sub: P.moreSystems ? '' : T('Older consoles, arcade and computers'), act: () => { P.moreSystems = !P.moreSystems; renderPanel(); } }] : []),
         ...(P.moreSystems ? groupRows(rest, pickRow) : []),
         { ...go, key: 'pick-next-end' },
       ];
