@@ -1,0 +1,11 @@
+[
+ {"q": "Which game libraries work with it?", "a": "Steam, Epic Games, EA app, Ubisoft Connect, GOG, Rockstar Games, Battle.net, Amazon Games and Xbox. You can also add games from your own folders. Store games still open through their own launchers for sign-in, updates and cloud saves."},
+ {"q": "Do I need a controller?", "a": "No. A keyboard, mouse or touchscreen works too. Use the arrow keys to move, Enter to select and Esc to go back."},
+ {"q": "Are games and ROMs included?", "a": "No. Bring your own games, ROMs, BIOS files and console keys. Setup makes a folder for each system under `C:\\Ultra-Front-End\\ROMs`, and each BIOS folder has a guide to the files that system needs. Sharing or asking for ROMs and BIOS files isn't allowed here."},
+ {"q": "Which languages does it speak?", "a": "English, and 32 more to download from **Settings › General › More languages**, among them Spanish, French, German, Portuguese, Italian, Japanese, Chinese, Korean and Russian. Pick one and it downloads and switches straight away."},
+ {"q": "Can two people play on one PC?", "a": "Each person can have a profile of their own, with their own accounts, favourites and saves. **Play side by side** (experimental) runs two copies of a game, one on each half of the screen: PC games, and emulated games in RetroArch, melonDS, Dolphin, Mesen or Azahar."},
+ {"q": "Where is my library stored?", "a": "On your PC. Connecting store accounts is optional, and the [privacy notes](https://github.com/ImSammyTTV/Ultra-Front-End#privacy-and-your-pc) say which services the app contacts."},
+ {"q": "How do I update it?", "a": "It updates itself when a new version is out. You can also download the newest one with `/download`. `/version` shows what's new."},
+ {"q": "Which Windows does it need?", "a": "Windows 10 or 11."},
+ {"q": "How can I support the project?", "a": "Ultra Front End is free and open source under the MIT licence. Report bugs in #bug-reports, share ideas in #feature-requests, help translate or make add-ons, or support the developer on [Ko-fi](https://ko-fi.com/imsammy)."}
+]

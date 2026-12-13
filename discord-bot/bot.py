@@ -1,0 +1,178 @@
+"""The Ultra Front End bot for the Discord server: /download, /version, /wiki and /faq.
+
+Runs on the Pi as a user service (see README.md). The token is read from ~/.config/ufe-bot/token (or UFE_BOT_TOKEN) and
+is never in this repository. The FAQ and the list of wiki pages are read from the repository on GitHub, so changing
+discord-bot/faq.json or the wiki needs no restart (they are re-read every 30 minutes).
+"""
+import asyncio
+import json
+import os
+import re
+import time
+import urllib.request
+from pathlib import Path
+
+import discord
+from discord import app_commands
+
+REPO = "ImSammyTTV/Ultra-Front-End"
+RAW = f"https://raw.githubusercontent.com/{REPO}/main"
+SITE = "https://ultrafrontend.app"
+WIKI = f"https://github.com/{REPO}/wiki"
+SETUP = f"https://github.com/{REPO}/releases/latest/download/UltraFrontEnd-Setup.exe"
+LOGO = f"{RAW}/site/img/logo.png"
+AMBER = 0xF5A524
+GUILD = int(os.environ.get("UFE_GUILD", "1581647151035850762"))  # the Ultra Front End server: commands show at once
+HERE = Path(__file__).resolve().parent
+
+_cache = {}
+
+
+def fetch(url, ttl, parse=json.loads):
+    """GET a URL (cached for ttl seconds; on failure the last good copy is kept)."""
+    hit = _cache.get(url)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "UltraFrontEnd-bot", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            value = parse(r.read().decode("utf-8"))
+        _cache[url] = (time.time(), value)
+        return value
+    except Exception as e:
+        print(f"fetch {url}: {e}", flush=True)
+        return hit[1] if hit else None
+
+
+def faq():
+    items = fetch(f"{RAW}/discord-bot/faq.json", 1800)
+    if not items:
+        items = json.loads((HERE / "faq.json").read_text(encoding="utf-8"))
+    return items
+
+
+def wiki_pages():
+    """[(title, page)] from the wiki's sidebar, in its order."""
+    side = fetch(f"{RAW}/wiki/_Sidebar.md", 1800, parse=lambda s: s) or ""
+    pages = re.findall(r"\[([^\]]+)\]\(([^)]+)\.md\)", side)
+    return pages or [("Home", "Home"), ("Installing", "Installing"), ("Troubleshooting", "Troubleshooting")]
+
+
+def latest():
+    return fetch(f"https://api.github.com/repos/{REPO}/releases/latest", 600)
+
+
+def release_embed(rel):
+    body = (rel.get("body") or "").replace("\r\n", "\n")
+    picture = re.search(r"!\[[^\]]*\]\((https://[^)\s]+)\)", body)
+    body = re.sub(r"!\[[^\]]*\]\([^)]*\)\s*", "", body)
+    body = re.sub(r"^## What's new in [^\n]*\n+", "", body.strip())
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S).strip()
+    if len(body) > 3500:
+        body = body[:3490].rsplit("\n", 1)[0] + "\n…"
+    version = rel["tag_name"].lstrip("v")
+    e = discord.Embed(title=f"Ultra Front End {version}", url=rel["html_url"], description=body, color=AMBER)
+    if picture:
+        e.set_image(url=picture[1])
+    e.set_footer(text="The app updates itself. /download for the installer")
+    return e
+
+
+class Bot(discord.Client):
+    def __init__(self):
+        super().__init__(intents=discord.Intents.none(), activity=discord.Game("ultrafrontend.app"))
+        self.tree = app_commands.CommandTree(self)
+
+    async def setup_hook(self):
+        guild = discord.Object(id=GUILD)
+        self.tree.copy_global_to(guild=guild)
+        await self.tree.sync(guild=guild)
+
+    async def on_ready(self):
+        print(f"Signed in as {self.user} ({self.user.id})", flush=True)
+        if self.user.avatar is None:  # the logo, once
+            try:
+                data = await asyncio.to_thread(lambda: urllib.request.urlopen(LOGO, timeout=15).read())
+                await self.user.edit(avatar=data)
+            except Exception as e:
+                print(f"avatar: {e}", flush=True)
+
+
+bot = Bot()
+
+
+@bot.tree.command(description="Where to download Ultra Front End")
+async def download(inter: discord.Interaction):
+    rel = await asyncio.to_thread(latest)
+    version = f" {rel['tag_name'].lstrip('v')}" if rel else ""
+    e = discord.Embed(title=f"Download Ultra Front End{version}", url=SITE, color=AMBER,
+                      description=f"**[Download the installer]({SETUP})** for Windows 10 and 11 "
+                                  f"or see everything at **[ultrafrontend.app]({SITE})**.\n\n"
+                                  f"It's free. Once it's installed, it updates itself.")
+    e.set_thumbnail(url=LOGO)
+    await inter.response.send_message(embed=e)
+
+
+@bot.tree.command(description="The newest version and what's new in it")
+async def version(inter: discord.Interaction):
+    rel = await asyncio.to_thread(latest)
+    if not rel:
+        await inter.response.send_message(f"Couldn't reach GitHub just now. The releases are at https://github.com/{REPO}/releases", ephemeral=True)
+        return
+    await inter.response.send_message(embed=release_embed(rel))
+
+
+@bot.tree.command(description="A page of the wiki")
+@app_commands.describe(page="Which page (leave empty for the wiki's front page)")
+async def wiki(inter: discord.Interaction, page: str = ""):
+    pages = await asyncio.to_thread(wiki_pages)
+    match = next((p for p in pages if page and page.lower() in (p[0].lower(), p[1].lower())), None)
+    if not match and page:
+        match = next((p for p in pages if page.lower() in p[0].lower()), None)
+    title, slug = match or ("Wiki", "")
+    url = f"{WIKI}/{slug}" if slug and slug != "Home" else WIKI
+    e = discord.Embed(title=f"{title} · Ultra Front End wiki", url=url, color=AMBER,
+                      description="\n".join(f"[{t}]({WIKI}/{s if s != 'Home' else ''})" for t, s in pages) if not match else None)
+    await inter.response.send_message(embed=e)
+
+
+@wiki.autocomplete("page")
+async def wiki_complete(inter: discord.Interaction, current: str):
+    pages = await asyncio.to_thread(wiki_pages)
+    return [app_commands.Choice(name=t, value=s) for t, s in pages if current.lower() in t.lower()][:25]
+
+
+@bot.tree.command(name="faq", description="Answers to common questions")
+@app_commands.describe(question="Start typing to pick a question")
+async def faq_command(inter: discord.Interaction, question: str = ""):
+    items = await asyncio.to_thread(faq)
+    hit = next((i for i in items if question and question.lower() == i["q"].lower()), None)
+    if not hit and question:
+        hit = next((i for i in items if question.lower() in i["q"].lower()), None)
+    if hit:
+        e = discord.Embed(title=hit["q"], description=hit["a"], color=AMBER)
+    else:
+        e = discord.Embed(title="Common questions", color=AMBER,
+                          description="\n".join(f"• {i['q']}" for i in items) + "\n\nUse `/faq` and pick one, or ask in #help.")
+    await inter.response.send_message(embed=e)
+
+
+
+@faq_command.autocomplete("question")
+async def faq_complete(inter: discord.Interaction, current: str):
+    items = await asyncio.to_thread(faq)
+    return [app_commands.Choice(name=i["q"][:100], value=i["q"][:100]) for i in items if current.lower() in i["q"].lower()][:25]
+
+
+def token():
+    t = os.environ.get("UFE_BOT_TOKEN", "").strip()
+    path = Path.home() / ".config" / "ufe-bot" / "token"
+    if not t and path.exists():
+        t = path.read_text(encoding="utf-8").strip()
+    if not t:
+        raise SystemExit(f"No token: put the bot's token in {path}")
+    return t
+
+
+if __name__ == "__main__":
+    bot.run(token())

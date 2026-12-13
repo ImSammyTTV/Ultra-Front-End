@@ -1,0 +1,13 @@
+# systemd user service for the Ultra Front End Discord bot on the Pi: ~/.config/systemd/user/ufe-bot.service
+[Unit]
+Description=Ultra Front End Discord bot
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/ufe-bot
+ExecStart=%h/ufe-bot/.venv/bin/python bot.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
