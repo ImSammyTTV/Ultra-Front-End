@@ -71,8 +71,12 @@ def entry(aid, problems):
     for key, most in (("title", 60), ("description", 300), ("author", 60), ("version", 20)):
         if not isinstance(meta.get(key), str) or not meta[key].strip() or len(meta[key]) > most:
             return bad(f'addon.json needs "{key}" (at most {most} characters)')
+    if "supporters" in meta and not isinstance(meta["supporters"], bool):
+        return bad('"supporters" in addon.json is true or false')
     return {"id": aid, "title": meta["title"], "description": meta["description"], "author": meta["author"], "version": meta["version"],
-            "script": script, "icon": icon, "files": files}
+            "script": script, "icon": icon, "files": files,
+            # for Ko-fi supporters and testers only: installs and runs with an access key (Settings › About › Dev builds)
+            **({"supporters": True} if meta.get("supporters") is True else {})}
 
 
 def main():

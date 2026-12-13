@@ -252,6 +252,14 @@ update or taken away when it's removed, and a folder of the person's own is neve
 To update your add-on, change it, raise `version` in `addon.json`, run `python tools/addon_store.py` again and open a
 new pull request. People who have it see **Update** in the store once that is merged.
 
+### Add-ons for supporters
+
+An add-on can be kept for Ko-fi supporters and testers: put `"supporters": true` in its `addon.json` and run
+`python tools/addon_store.py`. Everyone still sees it in the store, tagged for supporters, but only a PC with an access
+key (Settings › About › Dev builds, from the Discord bot's `/devkey`) can install it. If that key runs out, the add-on
+stays installed but is turned off, and it runs again as soon as a new key is added. This is for the project's own
+add-ons; its files are still in the open in this folder like every other add-on's.
+
 ### The app's own add-ons
 
 Weather, Theme music and Bambu Lab are in the store too (`addon-store/weather`, `themes` and `bambu`), and their words are in the

@@ -6878,17 +6878,21 @@ def user_addons():
         stamp = max(os.path.getmtime(os.path.join(folder, f)) for f in os.listdir(folder))
         icon = os.path.basename(str(e.get("icon") or ""))
         q = urllib.parse.quote
+        note, locked = _addon_store_note(folder), addon_locked(folder)
         out.append({"id": str(e.get("id") or name), "title": str(e.get("title") or name), "description": str(e.get("description") or ""),
                     "author": str(e.get("author") or "You"), "version": str(e.get("version") or ""), "own": True, "dir": name,
-                    "store": _addon_store_note(folder) is not None,  # it came from the add-on store
+                    "store": note is not None,  # it came from the add-on store
+                    "supporters": bool(note and note["supporters"]), "locked": locked,  # (locked: no script to run until there's a key)
                     "translations": e["translations"] if isinstance(e.get("translations"), dict) else {},  # its title and description in other languages  # (its folder: the name can differ from its id)
-                    "script": f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
+                    "script": "" if locked else f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
                     "icon": f"/api/addons/file?dir={q(name)}&f={q(icon)}" if icon else "icon.png", "stamp": int(stamp)})
     return out
 
 
 def user_addon_file(folder, name):
     path = os.path.realpath(os.path.join(USER_ADDONS, os.path.basename(folder or ""), os.path.basename(name or "")))
+    if path.lower().endswith(".js") and addon_locked(os.path.dirname(path)):  # a locked supporters' add-on's code isn't served
+        return None
     return path if path.startswith(os.path.realpath(USER_ADDONS) + os.sep) and os.path.isfile(path) else None
 
 
@@ -6961,7 +6965,8 @@ def _addon_store_entry(e):
         return None
     text = lambda key, n: str(e.get(key) or "")[:n]
     return {"id": aid, "title": text("title", 60) or aid, "description": text("description", 300), "author": text("author", 60),
-            "version": text("version", 20), "script": script, "icon": icon, "files": out, "size": total}
+            "version": text("version", 20), "script": script, "icon": icon, "files": out, "size": total,
+            "supporters": e.get("supporters") is True}  # for Ko-fi supporters and testers: needs an access key (see addon_locked)
 
 
 def addon_store_list(fresh=False):
@@ -6988,8 +6993,15 @@ def _addon_store_note(folder):
         return None
     if not isinstance(note, dict) or note.get("id") != os.path.basename(folder) or not isinstance(note.get("files"), list):
         return None
-    return {"id": note["id"], "version": str(note.get("version") or ""),
+    return {"id": note["id"], "version": str(note.get("version") or ""), "supporters": note.get("supporters") is True,
             "files": [n for n in note["files"] if isinstance(n, str) and ADDON_STORE_FILE.fullmatch(n) and not ADDON_STORE_RESERVED.fullmatch(n)]}
+
+
+def addon_locked(folder):
+    """A supporters' add-on from the store with no good access key on this PC (it ran out, or there never was one): it
+    stays installed but doesn't run, and runs again once a new key is added in Settings › About › Dev builds."""
+    note = _addon_store_note(folder)
+    return bool(note and note["supporters"]) and not DEV_KEYS.ok()
 
 
 def addon_store_view(fresh=False):
@@ -7011,10 +7023,11 @@ def addon_store_view(fresh=False):
             else:
                 taken.add(name.lower())
     q = urllib.parse.quote
-    return {"error": error, "addons": [{
+    return {"error": error, "keyOk": DEV_KEYS.ok(), "addons": [{
         "id": a["id"], "title": a["title"], "description": a["description"], "author": a["author"], "version": a["version"], "size": a["size"],
         "icon": ADDON_STORE_BASE + f"{a['id']}/{q(a['icon'])}" if a["icon"] else "",
-        "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken} for a in entries]}
+        "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken,
+        "supporters": a["supporters"]} for a in entries]}
 
 
 # ---------- more languages ----------
@@ -7161,6 +7174,8 @@ def addon_store_install(aid):
     entry = next((a for a in addon_store_list() if a["id"] == aid), None)
     if not entry:
         raise ValueError(T("That add-on isn’t in the store"))
+    if entry["supporters"] and not DEV_KEYS.ok():
+        raise ValueError(T("{name} is for Ko-fi supporters. Add your access key in Settings › About › Dev builds first", name=entry["title"]))
     os.makedirs(USER_ADDONS, exist_ok=True)
     folder = os.path.join(USER_ADDONS, aid)
     note = _addon_store_note(folder)
@@ -7194,7 +7209,7 @@ def addon_store_install(aid):
         for name in names:
             os.replace(os.path.join(tmp, name), os.path.join(folder, name))
         with open(os.path.join(folder, ".store.json"), "w", encoding="utf-8") as f:
-            json.dump({"id": aid, "version": entry["version"], "files": names, "at": int(time.time())}, f)
+            json.dump({"id": aid, "version": entry["version"], "files": names, "at": int(time.time()), **({"supporters": True} if entry["supporters"] else {})}, f)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return {"ok": True, "id": aid, "version": entry["version"]}

@@ -134,6 +134,7 @@ function addonUnmount(id) {
 function addonRefresh(id) { if (ADDONS.loaded[id]) { addonUnmount(id); addonMount(id); } }
 function addonLoad(entry) {
   if (entry.dir) ADDONS.dirs = { ...(ADDONS.dirs || {}), [entry.id]: entry.dir };  // its folder, for ownFiles/fileUrl
+  if (entry.locked) return;  // a supporters' add-on without a good access key: off until a new key is added
   if (ADDONS.defs[entry.id]) return addonMount(entry.id);
   const s = document.createElement('script');
   s.src = entry.script;
@@ -181,12 +182,14 @@ function addonRows() {
     return [
       { kind: 'head', label: addonWord(a, 'title') },
       // installed: A opens or closes its settings (and Remove, at the end of them); not installed: A installs it
-      { kind: 'row', key: 'addon-' + a.id, ic: `<span class="paddon-t">${icon('star')}<img class="paddon" src="${esc(a.icon)}" alt=""></span>`, label: addonWord(a, 'title'), sub: `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.store ? ' · ' + T('from the add-on store') : a.own ? ' · ' + T('from your add-ons folder') : ''}`,
-        value: on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
+      { kind: 'row', key: 'addon-' + a.id, ic: `<span class="paddon-t">${icon('star')}<img class="paddon" src="${esc(a.icon)}" alt=""></span>`, label: addonWord(a, 'title'),
+        sub: a.locked ? T('Turned off: it’s for Ko-fi supporters, and this PC has no access key now. Add a new one in Settings › About › Dev builds to turn it back on')
+          : `${addonWord(a, 'description')} · ${T('by {name}', { name: a.author })}${a.supporters ? ' · ' + T('for supporters') : a.store ? ' · ' + T('from the add-on store') : a.own ? ' · ' + T('from your add-ons folder') : ''}`,
+        value: a.locked ? T('Off') : on ? (ADDONS.open === a.id ? '▴' : '▾') : T('Install'),
         act: () => { if (!on) return addonSet(a, true); ADDONS.open = ADDONS.open === a.id ? '' : a.id; renderPanel(); } },
       ...(on && ADDONS.open === a.id ? [
         // each row its own key, so the highlight stays put as they redraw (a row named like the add-on would pull it back up)
-        ...(ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
+        ...(!a.locked && ADDONS.defs[a.id]?.options ? ADDONS.defs[a.id].options(ADDONS.ctx[a.id] || UFE) : []).map((r, i) => ({ key: `addon-${a.id}-${i}`, ...r })),
         { kind: 'row', key: `addon-${a.id}-remove`, ic: icon('close'), label: T('Remove {name}', { name: addonWord(a, 'title') }), warn: true, sub: a.store ? T('Takes it off this PC; install it again from the store any time') : T('Takes it off; install it again any time'),
           act: () => {
             ADDONS.open = '';
@@ -233,11 +236,15 @@ async function addonStoreInstall(a) {
 function addonStoreRows() {
   const s = ADDONS.store, back = { kind: 'row', label: T('Back'), act: () => setView('addons') };
   if (!s) return [{ kind: 'note', label: T('Loading…') }, back];
+  // a supporters' add-on: everyone sees it, with an access key it installs (Settings › About › Dev builds says how to get one)
+  const needKey = a => a.supporters && !s.keyOk;
+  const keyNote = a => a.installed ? T('For Ko-fi supporters and testers. Add a new access key in Settings › About › Dev builds to turn it back on')
+    : T('For Ko-fi supporters and testers. Add your access key in Settings › About › Dev builds to install it');
   const rows = (s.addons || []).map(a => ({ kind: 'row', key: 'store-' + a.id, ic: `<span class="paddon-t">${icon('star')}${a.icon ? `<img class="paddon" src="${esc(a.icon)}" alt="">` : ''}</span>`, label: Tv(a.title),
-    sub: [Tv(a.description), a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name'),
-      a.installed && !a.update && T('Select to open its settings')].filter(Boolean).join(' · '),
-    value: ADDONS.busy === a.id ? T('Installing…') : a.taken ? '' : a.update ? T('Update') : a.installed ? '✓ ' + T('Installed') : T('Install'),
-    act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : a.installed && !a.update ? addonStoreShow(a) : addonStoreInstall(a) }));
+    sub: [needKey(a) ? keyNote(a) : a.supporters && T('For supporters'), Tv(a.description), a.author && T('by {name}', { name: a.author }), a.version && T('Version {version}', { version: a.version }), a.taken && T('Your add-ons folder already has one with this name'),
+      a.installed && !a.update && !needKey(a) && T('Select to open its settings')].filter(Boolean).join(' · '),
+    value: ADDONS.busy === a.id ? T('Installing…') : a.taken ? '' : needKey(a) ? (a.installed ? T('Off') : T('Supporters')) : a.update ? T('Update') : a.installed ? '✓ ' + T('Installed') : T('Install'),
+    act: () => a.taken ? toast(T('Your add-ons folder already has one with this name'), 4000) : needKey(a) ? toast(keyNote(a), 5000) : a.installed && !a.update ? addonStoreShow(a) : addonStoreInstall(a) }));
   return [
     { kind: 'note', label: T('Add-ons made by other people. Each one is read and approved before it is listed') },
     ...(s.error ? [{ kind: 'note', label: s.error }, { kind: 'row', key: 'store-again', ic: icon('reset'), label: T('Check again'), act: () => { ADDONS.store = null; renderPanel(); addonStoreLoad(true); } }] : []),
@@ -259,7 +266,9 @@ async function addonScan(first) {
   const st = addonState();
   for (const a of ADDONS.catalog) {
     const old = before.get(a.id);
+    if (a.locked) { if (ADDONS.loaded[a.id]) addonUnmount(a.id); continue; }  // its key ran out: it stops
     if (first || !old) { if (st[a.id]?.installed) addonLoad(a); }
+    else if (old.locked) { if (st[a.id]?.installed) addonLoad(a); }  // a new key: it runs again
     else if (a.stamp && old.stamp !== a.stamp) { addonReload(a); if (st[a.id]?.installed) toast(T('{name} reloaded', { name: addonWord(a, 'title') }), 1600); }
   }
   for (const [id] of before) if (!ADDONS.catalog.some(a => a.id === id)) addonUnmount(id);  // its folder was deleted
