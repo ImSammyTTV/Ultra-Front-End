@@ -8347,8 +8347,17 @@ def hud_visible():
 
 
 def perf_mode_view():
-    """The performance overlay for Quick Access: its mode."""
-    return {"mode": hud_mode()}
+    """The performance overlay for Quick Access: its mode and where on the screen it goes."""
+    return {"mode": hud_mode(), "place": hud_place()}
+
+
+def hud_place(place=None):
+    """Where the performance overlay goes (one of HUD_PLACES), set from Settings or Quick Access; "" until one is chosen:
+    the bar along the top edge, Compact and Detailed in the top right corner."""
+    if place in HUD_PLACES:
+        store("hud.json", {**load("hud.json", {}), "place": place})
+    where = load("hud.json", {}).get("place")
+    return where if where in HUD_PLACES else ""
 
 
 def drop_old_frame_tool():
@@ -17130,7 +17139,7 @@ def queue_extra(name):
 
 
 def extras_view():
-    perf = {"available": True, "rights": perf_rights(), "mode": hud_mode()}  # the performance overlay is the app's own: Off, Compact, Bar or Detailed
+    perf = {"available": True, "rights": perf_rights(), "mode": hud_mode(), "place": hud_place()}  # the performance overlay is the app's own: Off, Compact, Bar or Detailed
     rjob = next((j for j in reversed(QUEUE["jobs"]) if j.get("extra") == "recorder"), None)
     rec = {"installed": bool(own_ffmpeg()), "elsewhere": bool(not own_ffmpeg() and ffmpeg_path()), "job": job_info(rjob) if rjob else None, "available": True}
     return {"perf": perf, "recorder": rec}
@@ -17886,7 +17895,9 @@ class Handler(SimpleHTTPRequestHandler):
                     winsound.PlaySound(None, 0)
                 return self.reply({"ok": True})
             if path == "/api/hud":
-                return self.reply({"mode": hud_mode(cycle=True, mode=body.get("mode"))})
+                if "place" in body:  # Position: only the place changes
+                    return self.reply({"mode": hud_mode(), "place": hud_place(body.get("place"))})
+                return self.reply({"mode": hud_mode(cycle=True, mode=body.get("mode")), "place": hud_place()})
             if path == "/api/launchers/install":  # a missing game launcher, through the install queue
                 queue_launcher(body.get("id") or "")
                 return self.reply(settings_view())

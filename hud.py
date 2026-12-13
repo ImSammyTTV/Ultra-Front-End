@@ -747,14 +747,11 @@ def draw(mode, stats, frames, screen_h, clock="", screen_w=None, size=1.0):
 
 
 def place(mode, im, sw, sh, look):
-    """Where the panel goes: Compact in the top right corner as always; the bar along the top edge and the detailed column
-    in the top right corner (clear of the add-ons' card, top left by default), unless the HUD's place says otherwise; the
-    add-ons' card's margins, and never off the screen."""
-    if mode == "compact":
-        margin = int(2 * unit(sh, sw))
-        return sw - im.width - margin, margin
+    """Where the panel goes: the place chosen in Settings or Quick Access (Position), or by default the bar along the top
+    edge and Compact and the detailed column in the top right corner (clear of the add-ons' card, top left by default);
+    the add-ons' card's margins (Compact its own smaller one), and never off the screen."""
     where = look.get("place") or ("top" if mode == "bar" else "top-right")
-    m = int(sh * .025)
+    m = int(2 * unit(sh, sw)) if mode == "compact" else int(sh * .025)
     x = m if "left" in where else sw - im.width - m if "right" in where else (sw - im.width) // 2
     return max(0, x), max(0, sh - im.height - m * 2 if where.startswith("bottom") else m)
 

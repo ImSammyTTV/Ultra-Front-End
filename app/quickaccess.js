@@ -15,6 +15,9 @@
 //      opened()       the page's own reads as the panel opens
 const QA_HOST = {};
 // The line icons, the app's and the in-game menu's
+// where on the screen the performance overlay goes; none chosen: the bar along the top edge, the others top right
+const HUD_PLACES = () => [['top-left', T('Top left')], ['top', T('Top')], ['top-right', T('Top right')], ['bottom-left', T('Bottom left')], ['bottom', T('Bottom')], ['bottom-right', T('Bottom right')]];
+const hudPlace = pm => pm.place || (pm.mode === 'bar' ? 'top' : 'top-right');
 const ICONS = {
   play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>',
   upload: '<path d="M12 15V4"/><path d="M7 8.5l5-5 5 5"/><path d="M5 20h14"/>',
@@ -309,7 +312,13 @@ function sysRows() {
     // the FPS display over games: A steps through off, compact, bar and detailed
     ...(SP.qa?.perf ? [{ id: 'hud', ic: 'bolt', label: T('Performance overlay'), value: { off: T('Off'), compact: T('Compact'), bar: T('Bar'), detailed: T('Detailed') }[SP.qa.perf.mode] || SP.qa.perf.mode,
       sub: T('Off, Compact (FPS), Bar (one line along the edge of the screen) or Detailed (every figure). Press {button} to change', { button: btn('a') }),
-      run: () => api('/api/hud', {}).then(r => { SP.qa.perf = { mode: r.mode }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }] : []),
+      run: () => api('/api/hud', {}).then(r => { SP.qa.perf = { mode: r.mode, place: r.place }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }] : []),
+    // where it goes: A steps through the corners and edges
+    ...(SP.qa?.perf && SP.qa.perf.mode !== 'off' ? (() => {
+      const places = HUD_PLACES(), now = hudPlace(SP.qa.perf), i = places.findIndex(([v]) => v === now);
+      return [{ id: 'hud-place', ic: 'monitor', label: T('Overlay position'), value: places[i]?.[1] || '', sub: T('Press {button} to move it', { button: btn('a') }),
+        run: () => api('/api/hud', { place: places[(i + 1) % places.length][0] }).then(r => { SP.qa.perf = { ...SP.qa.perf, place: r.place }; tick(760, .05); renderSys(); }).catch(e => toast(e.message)) }];
+    })() : []),
     ]),
     // each add-on's rows fold under a row of their own, like the other categories
     ...(window.addonQaGroups?.() || []).flatMap(g => group(g.title, g.rows)),
