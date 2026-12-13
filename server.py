@@ -17054,9 +17054,9 @@ def perf_permission():
 
 
 # ---------- recording: the app's own copy of FFmpeg, fetched into data/tools ----------
-# FFmpeg's official Windows builds (BtbN/FFmpeg-Builds, linked from ffmpeg.org): the LGPL "shared" edition of the newest
+# FFmpeg's official Windows builds (FFmpeg-Builds/FFmpeg-Builds, formerly BtbN/FFmpeg-Builds; linked from ffmpeg.org): the LGPL "shared" edition of the newest
 # stable version, about 80 MB, checked against GitHub's checksum. Only ffmpeg.exe and its DLLs are kept.
-RECORDER_REPO = "BtbN/FFmpeg-Builds"
+RECORDER_REPO = "FFmpeg-Builds/FFmpeg-Builds"  # (moved from BtbN in 2026: its downloads now come from here)
 RECORDER_DIR = os.path.join(DATA, "tools", "ffmpeg")
 
 
