@@ -4005,7 +4005,8 @@ function updateRows(u) {
     || (u.latest ? T('Version {version} is available', { version: u.latest }) : u.state === 'current' ? T('This is the newest version') : T('Looks for new versions every few hours'));
   // a bar while it works: how far the download is, or a sliding one while it checks or installs
   const bar = u.error ? null : u.state === 'downloading' ? u.progress ?? 'busy' : ['checking', 'installing'].includes(u.state) ? 'busy' : null;
-  return [{ kind: 'info', label: T('Version {version}', { version: u.version }), sub: note, ...(bar != null ? { bar } : {}) },
+  // a dev build says so here, and only here (Dev build 5: its number from the Dev build workflow)
+  return [{ kind: 'info', label: T('Version {version}', { version: u.version }) + (u.dev ? ' · ' + T('Dev build {n}', { n: u.dev }) : ''), sub: note, ...(bar != null ? { bar } : {}) },
     // one press: it checks, downloads, and the frontend opens again on the new version (never over a game)
     ...(u.off ? [] : [{ kind: 'row', label: u.latest ? T('Update now to version {version}', { version: u.latest }) : T('Check for updates'),
       sub: u.latest ? T('The frontend closes and opens again on the new version') : T('If there’s a new version, it installs and the frontend opens again on it'),

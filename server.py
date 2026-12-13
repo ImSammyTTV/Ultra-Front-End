@@ -20783,7 +20783,7 @@ def update_view():
     saved = load("update.json", {})
     rel = UPDATE["latest"] or saved.get("release") or {}
     newer = wanted_release(rel)
-    return {"version": VERSION, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
+    return {"version": VERSION, "dev": DEV_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
             **({"progress": min(100, round(UPDATE["got"] * 100 / UPDATE["size"])), "got": UPDATE["got"], "size": UPDATE["size"]}
                if UPDATE["state"] == "downloading" and UPDATE["size"] else {}),
             "latest": rel.get("version") if newer else None, "notes": rel.get("notes", "") if newer else "", "updated": saved.get("updated")}
