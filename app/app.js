@@ -841,7 +841,7 @@ function update() {
 const SH = { on: false, box: null, rows: [], r: 0, tabName: '', sel: {}, off: {}, at: {}, key: '', tile: null, sec: null, play: null, size: '', pitch: 0, view: 0, colW: 0, cols: 1, shift: 0, clearKey: '' };
 const HOME_LAYOUTS = () => [['classic', T('Classic')], ['shelves', T('Shelves')]];  // (read when shown: the language can change)
 const SHELF_MAX = 12;  // covers per shelf; a store's or console's shelf ends with See all
-const homeLayout = () => S.homeLayout === 'shelves' ? 'shelves' : 'classic';
+const homeLayout = () => 'classic';  // Shelves was taken out of Settings: everyone has the one row (anyone who had Shelves gets it back too)
 const selTile = () => SH.on ? SH.tile : strip.children[idx()];
 const shKey = id => TABS[S.tab].name + '\n' + id;
 const shCount = row => row.games.length + (row.more ? 1 : 0);
@@ -4622,8 +4622,6 @@ function panelItems() {
       choices: UI_SCALES.map(v => ({ value: v, label: `${Math.round(v * 100)}%` })), cur: Math.round(uiScale() * 100) / 100, set: setUiScale },
     { kind: 'row', ic: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="var(--accent)"/></svg>`, label: T('Accent colour'), sub: T('Press left or right, or {button}, to change the colour of the highlight', { button: btn('a') }),
       wrap: true, choices: ACCENTS.map(([value, label]) => ({ value, label })), cur: accentId(), set: setAccent },
-    { kind: 'row', ic: icon('library'), label: T('Home layout'), sub: T('Classic: one large row of covers. Shelves: rows of covers for what you play, favourites, collections, stores and consoles'),
-      choices: HOME_LAYOUTS().map(([value, label]) => ({ value, label })), cur: homeLayout(), set: setHomeLayout },
     { kind: 'row', label: T('Dim when idle'), sub: T('Fades the screen to black while nothing is touched, to protect an OLED TV. Any input wakes it'),
       choices: DIM_STEPS.map(v => ({ value: v, label: v ? Tn(v, '{n} minute', '{n} minutes') : T('Off') })), cur: dimMinutes(), set: setDim },
     { kind: 'row', label: T('Platform icons'), value: onOff(S.tabIcons !== false), sub: T('Logos next to All Games, PC, PlayStation, Xbox, Switch… in the bottom bar'), act: () => { S.tabIcons = S.tabIcons === false; save(); renderTabs(); renderPanel(); } },
