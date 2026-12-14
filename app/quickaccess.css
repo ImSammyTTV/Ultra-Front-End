@@ -29,6 +29,7 @@ body.sys-open .sp-box { transform: none; }
 .sp-text > div:not(.hub-bar) { display: block; }
 .sp-vol .sp-text > div:first-child { display: flex; }
 .sp-text small { font-size: 2.2vh; }
+.sp-text small { padding: .35vh 0; margin: -.35vh 0; }  /* room for a button drawn in the line (A turns it off): it isn't cut off at the top and bottom */
 .sp-vol { min-height: 9.6vh; }
 .sp-vol .hub-bar { height: .36vh; margin-top: 1.5vh; }
 .sp-vol .hub-bar i { position: relative; }
