@@ -65,5 +65,5 @@ it off or close the app (it goes away completely when the game restarts).
 
 **Never use it with online games or games with anti-cheat.** Loading anything into a protected game can get your
 account banned. The frontend refuses it for games it recognises as protected, for Battle.net and Riot games,
-emulators, cloud games and side-by-side play, and if it can't check a game's folder, but it can't recognise every game, so
+emulators and cloud games, and if it can't check a game's folder, but it can't recognise every game, so
 only switch it on for offline single-player games.
