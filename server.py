@@ -6455,7 +6455,7 @@ def public_games():
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
-             "sbs": bool(sbs_kind(g)),  # a PC game its menu offers Play side by side for
+             "sbs": bool(DEV_BUILD and sbs_kind(g)),  # a PC game its menu offers Play side by side for (dev builds only: it still needs work)
              "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -18231,6 +18231,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/launchopts":  # {id, field, value/path}: one change to a game's launch options
                 return self.reply(launch_opts_save(body))
+            if path.startswith("/api/sidebyside") and not DEV_BUILD:
+                raise ValueError(T("Play side by side is only in dev builds for now"))
             if path == "/api/sidebyside":  # {id, field, value/path}: one change to a game's side by side settings
                 return self.reply(sbs_save(body))
             if path == "/api/sidebyside/start":  # {id}: its two copies, started in the background (GET /api/sidebyside says how it went)
