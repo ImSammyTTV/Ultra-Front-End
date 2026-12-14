@@ -194,9 +194,16 @@ function pfClose() { PF.open = false; document.body.classList.remove('pfs-open')
 function pfRender() {
   const card = $('#pfs .pfs-card'); if (!card) return;
   const face = p => `<span class="avatar">${avatarHTML(p || {})}</span>`;
-  if (PF.mode === 'pick') {
-    card.innerHTML = `<div class="pfs-title">${esc(LOCK.on ? T('Locked with a PIN') : T('Profiles'))}</div><div class="pfs-faces">${PF.list.map((p, j) =>
-      `<div class="pfs-face${j === PF.i ? ' on' : ''}${p.active ? ' me' : ''}" data-pf="face:${j}">${face(p)}<span class="pfs-name">${esc(p.name || T('Player'))}</span>${p.pin ? `<span class="pfs-lock">${icon('lock')}</span>` : ''}</div>`).join('')}</div>`;
+  $('#pfs').classList.toggle('pick', PF.mode === 'pick');
+  if (PF.mode === 'pick') {  // full screen: who's playing, the profiles big in a row, Add a profile at the end, and what the buttons do
+    PF.add = !LOCK.on;
+    const plus = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+    card.innerHTML = `<div class="pfs-title">${esc(LOCK.on ? T('Locked with a PIN') : T('Who’s playing?'))}</div>`
+      + `<div class="pfs-sub">${esc(LOCK.on ? T('Choose your profile and enter its PIN') : T('Choose a profile'))}</div><div class="pfs-faces">${PF.list.map((p, j) =>
+      `<div class="pfs-face${j === PF.i ? ' on' : ''}${p.active ? ' me' : ''}" data-pf="face:${j}">${face(p)}<span class="pfs-name">${esc(p.name || T('Player'))}</span>`
+      + `${p.active && !LOCK.on ? `<span class="pfs-tag">${T('Playing now')}</span>` : ''}${p.pin ? `<span class="pfs-lock">${icon('lock')}</span>` : ''}</div>`).join('')}`
+      + (PF.add ? `<div class="pfs-face pfs-add${PF.i === PF.list.length ? ' on' : ''}" data-pf="face:${PF.list.length}"><span class="pfs-plus">${plus}</span><span class="pfs-name">${T('Add a profile')}</span></div>` : '')
+      + `</div><div class="pfs-hints"><span>${glyph('a')}${T('Choose')}</span>${PF.locked ? '' : `<span>${glyph('b')}${T('Back')}</span>`}</div>`;
   } else {
     const dots = Array.from({ length: Math.max(4, PF.pin.length) }, (_, j) => `<i class="${j < PF.pin.length ? 'on' : ''}"></i>`).join('');
     card.innerHTML = `<div class="pfs-who">${face(PF.who)}<div class="pfs-label">${esc(PF.label)}</div></div><div class="pfs-dots">${dots}</div>
@@ -205,6 +212,7 @@ function pfRender() {
 }
 function pfShake() { const c = $('#pfs .pfs-card'); c?.classList.remove('shake'); void c?.offsetWidth; c?.classList.add('shake'); }
 function pfChoose() {
+  if (PF.add && PF.i === PF.list.length) { pfClose(); return addProfile(); }
   const p = PF.list[PF.i]; if (!p) return;
   if (LOCK.on && p.active) return pfOpen({ ...PF, mode: 'pin', who: p, label: T('PIN for {name}', { name: p.name || T('Player') }), check: pin => api('/api/profiles/unlock', { pin }).then(() => location.reload()) });
   if (p.active) return pfClose();
@@ -233,7 +241,7 @@ function pfBack() {
 function pfInput(action) {
   if (PF.mode === 'pick') {
     const step = { left: -1, right: 1 }[action];
-    if (step) { const i = clamp(PF.i + step, 0, PF.list.length - 1); if (i !== PF.i) { PF.i = i; tick(640, .04); pfRender(); } return; }
+    if (step) { const i = clamp(PF.i + step, 0, PF.list.length - (PF.add ? 0 : 1)); if (i !== PF.i) { PF.i = i; tick(640, .04); pfRender(); } return; }
     if (action === 'ok') return pfChoose();
   } else {
     const d = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[action];

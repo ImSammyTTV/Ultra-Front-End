@@ -2341,6 +2341,27 @@ body.pfs-open .pfs-card { transform: none; }
 .pfs-lock { position: absolute; top: 1.2vh; right: 1.2vh; width: 3.8vh; height: 3.8vh; border-radius: 50%; display: grid; place-items: center;
   background: rgba(20, 22, 30, .9); border: 1px solid rgba(255, 255, 255, .18); }
 .pfs-lock svg { width: 2.1vh; height: 2.1vh; }
+/* choosing a profile: full screen, no card */
+#pfs.pick { background: rgba(4, 8, 20, .66); backdrop-filter: blur(4.4vh) saturate(1.2); }
+#pfs.pick .pfs-card { background: none; border: 0; box-shadow: none; padding: 0; gap: 0; min-width: 0; }
+#pfs.pick .pfs-title { font-size: 6vh; letter-spacing: -.03em; line-height: 1.1; }
+.pfs-sub { margin-top: 1.4vh; font-size: 2.2vh; color: rgba(238, 244, 255, .6); }
+#pfs.pick .pfs-faces { margin-top: 7vh; gap: 5.4vh; max-width: 90vw; }
+#pfs.pick .pfs-face { padding: 0; gap: 2.2vh; opacity: .55; color: #fff; transition: transform .28s cubic-bezier(.2, .8, .3, 1), opacity .25s; }
+#pfs.pick .pfs-face.on { opacity: 1; transform: scale(1.1); }
+#pfs.pick .pfs-face .avatar { width: 19vh; height: 19vh; font-size: 7.6vh; box-shadow: 0 1.8vh 4.4vh rgba(0, 0, 0, .45); }
+#pfs.pick .pfs-face.on .avatar { box-shadow: 0 0 0 .5vh #fff, 0 0 4.4vh var(--accent-glow), 0 1.8vh 4.4vh rgba(0, 0, 0, .45); }
+#pfs.pick .pfs-name { font-size: 2.7vh; max-width: 22vh; }
+.pfs-tag { margin-top: -1.2vh; font-size: 1.45vh; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+#pfs.pick .pfs-lock { top: .6vh; right: .6vh; width: 4.6vh; height: 4.6vh; }
+#pfs.pick .pfs-lock svg { width: 2.4vh; height: 2.4vh; }
+.pfs-plus { width: 19vh; height: 19vh; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: .3vh dashed rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .04);
+  transition: border-color .2s, box-shadow .25s, background .2s; }
+.pfs-plus svg { width: 6vh; height: 6vh; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.pfs-add.on .pfs-plus { border-style: solid; border-color: #fff; background: rgba(255, 255, 255, .08); box-shadow: 0 0 4.4vh var(--accent-glow); }
+.pfs-hints { position: fixed; left: 0; right: 0; bottom: 4.6vh; display: flex; justify-content: center; gap: 3.4vh; font-size: 2vh; color: rgba(255, 255, 255, .72); }
+.pfs-hints span { display: flex; align-items: center; gap: .9vh; }
+body.ptr .pfs-hints { display: none; }
 .pfs-who { display: grid; justify-items: center; gap: 1.6vh; }
 .pfs-who .avatar { width: 11vh; height: 11vh; font-size: 4.6vh; }
 .pfs-label { font-size: 2.6vh; font-weight: 600; text-align: center; max-width: 52vh; }
