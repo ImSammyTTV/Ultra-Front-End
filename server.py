@@ -17,6 +17,7 @@ import collections
 import contextlib
 import json
 import math
+import socket
 import os
 import re
 import calendar
@@ -13230,10 +13231,36 @@ def qa_view():
     view["lowBattery"] = low_battery_limit() if view["power"] else None  # (Power › Low battery notice: only with a battery)
     return view
 
+NET_CHECK = {"at": 0.0, "ok": True, "busy": False}
+
+
+def net_offline():
+    """Whether the PC is really offline: a site failing (NET_DOWN) is only a hint, since one slow or blocked site isn't the
+    internet. Then two well-known addresses are tried, in the background and at most every 30 seconds; until a check says
+    otherwise, it counts as online."""
+    if time.time() - NET_DOWN[0] >= 120:
+        return False
+    if time.time() - NET_CHECK["at"] > 30 and not NET_CHECK["busy"]:
+        NET_CHECK["busy"] = True
+
+        def check():
+            ok = False
+            for host in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+                try:
+                    socket.create_connection(host, timeout=3).close()
+                    ok = True
+                    break
+                except OSError:
+                    pass
+            NET_CHECK.update(at=time.time(), ok=ok, busy=False)
+        threading.Thread(target=check, daemon=True).start()
+    return not NET_CHECK["ok"]
+
+
 def status_view():
     """What the icons by the clock show, from the same reads as Quick Access (the controllers' and the other devices' batteries are
     the last ones it read; nothing here starts a slow read). Wired connections can't be told apart, so only the Wi-Fi and a recent failure to reach a site are given."""
-    view = {"power": None, "pads": 0, "padLow": False, "wifi": None, "down": time.time() - NET_DOWN[0] < 120, "dnd": False, "handheld": ""}
+    view = {"power": None, "pads": 0, "padLow": False, "wifi": None, "down": net_offline(), "dnd": False, "handheld": ""}
     try:
         view["power"] = system_battery()
         pads = xinput_pads()
