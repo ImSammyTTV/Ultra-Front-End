@@ -1834,7 +1834,7 @@ function closeDetails() { if (D.open) window.addonEmit?.('game:details:close', {
 function renderDetails() {
   const g = D.game, d = D.data, root = $('#details');
   const logo = root.querySelector('.d-logo');
-  const wantLogo = d?.logo && !g.renamed ? d.logo : '';  // the game's logo in place of its name (a name of your own stays as text)
+  const wantLogo = d?.logo && (!g.renamed || d.logoPicked) ? d.logo : '';  // the game's logo in place of its name (a name of your own stays as text, unless you picked a logo)
   if (logo.dataset.for !== g.id + '|' + wantLogo) {  // only redrawn when it changes, so it doesn't blink
     logo.dataset.for = g.id + '|' + wantLogo;
     const im = wantLogo ? new Image() : null;
@@ -5992,7 +5992,7 @@ async function mountPreview(st) {
     // (what the app already knows of the game: its art, logo, description, figures, pictures and news. Asked for when it isn't, and drawn when it arrives)
     const D2 = $('#details').cloneNode(true), q = c => D2.querySelector(c), kept = !P.setup && g ? detailsFor(g) : null;
     const fill = (d, news) => {
-      const hero = d?.hero || g?.cover || '', logo = d?.logo && !g?.renamed ? d.logo : '';
+      const hero = d?.hero || g?.cover || '', logo = d?.logo && (!g?.renamed || d.logoPicked) ? d.logo : '';
       q('.d-hero').innerHTML = hero ? `<div class="xf" style="position:absolute;inset:0;background:url(&quot;${esc(hero)}&quot;) center 30%/cover no-repeat"></div>` : '';
       q('.d-logo').innerHTML = logo ? `<img src="${esc(logo)}" alt="${esc(g?.title || '')}">` : `<h1>${esc(g?.title || '')}</h1>`;
       const mc = S.score !== false && d?.metacritic;

@@ -5804,6 +5804,7 @@ def game_details(g):
     custom_logo = load("overrides.json", {}).get(g["id"], {}).get("logo")
     if custom_logo and os.path.isfile(os.path.join(ART_DIR, custom_logo)):
         d["logo"] = detail_art(f"{safe_name(g['id'])}-customlogo", os.path.join(ART_DIR, custom_logo))
+        d["logoPicked"] = True  # chosen by hand: shown even when the game has a name of your own
     try:  # don't hold the screen up for Steam's achievements service; the UI asks again if it isn't ready
         d["achievements"], d["achPending"] = ach_f.result(timeout=0.25), False
     except Exception:
