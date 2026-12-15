@@ -13704,7 +13704,9 @@ def steam_friends():
     q = urllib.parse.urlencode({**auth, "steamid": acc["steamid"], "relationship": "friend"})
     try:
         ids = [f["steamid"] for f in http_json(base + "ISteamUser/GetFriendList/v1/?" + q).get("friendslist", {}).get("friends", [])]
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as e:
+        if e.code not in (401, 403):
+            raise  # Steam's own servers having a moment (500, 503...): a connection problem, not a private list
         raise ValueError(T("Steam won't share your friends list. Set it to Public in your Steam privacy settings.")) from None
     people = []
     for i in range(0, len(ids), 100):
@@ -18038,12 +18040,20 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(windows_view())
         if path == "/api/friends":  # Steam friends, then Epic friends (each platform's own list; one failing doesn't hide the other)
             items, error = [], ""
-            try:
-                items = [{**f, "platform": "Steam"} for f in steam_friends()]
-            except ValueError as e:
-                error = str(e)
-            except OSError:
-                error = T("Couldn't reach Steam. Check your connection.")
+            for attempt in (1, 2):  # Steam not answering once (a slow moment, the PC just woke): try again before saying so
+                try:
+                    items = [{**f, "platform": "Steam"} for f in steam_friends()]
+                    break
+                except ValueError as e:
+                    error = str(e)
+                    break
+                except OSError:
+                    if attempt == 1:
+                        time.sleep(2)
+                    elif FRIENDS[1] and time.time() - FRIENDS[0] < 1800:
+                        items = [{**f, "platform": "Steam"} for f in FRIENDS[1]]  # the list from a few minutes ago, rather than an error
+                    else:
+                        error = T("Couldn't reach Steam. Check your connection.")
             try:
                 items += epic_friends()
             except (OSError, ValueError, KeyError):
