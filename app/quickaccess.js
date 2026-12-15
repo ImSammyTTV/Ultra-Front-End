@@ -299,20 +299,20 @@ function sysRows() {
     ...(SP.qa?.btOff ? [{ ic: 'bluetooth', id: 'fold-bt', label: T('Bluetooth audio'), value: T('Off'), sub: T('{button} turns it on', { button: btn('a') }), run: () => btRadio(true) }] : []),
     ...(SP.qa?.bt ? [{ ic: 'bluetooth', label: T('Bluetooth audio'), sub: devName(SP.qa.bt.find(d => d.connected)?.name) || (SP.qa.bt.length ? T('{n} paired', { n: SP.qa.bt.length }) : T('Nothing paired yet')), id: 'fold-bt', value: chev('bt'), run: () => sysView('bt') }, ...fold('bt')] : []),
     ]),
-    ...group(N('Batteries'), [
+    ...group(N('Batteries'), [  // (its icon: the computer's own battery, when it has one)
     // each controller's battery; a wireless Xbox-style one can be turned off from here
     ...(SP.qa?.pads || []).map((p, n) => ({ ic: 'pad', label: SP.qa.handheld ? (SP.qa.detach ? T('{device} controllers', { device: SP.qa.handheld }) : T('{device} controls', { device: SP.qa.handheld })) : (SP.qa.pads.length > 1 ? T('Controller {n}', { n: n + 1 }) : T('Controller')), value: p.battery ? { empty: T('Empty'), low: T('Low'), medium: T('Medium'), full: T('Full'), wired: T('Wired') }[p.battery] || p.battery[0].toUpperCase() + p.battery.slice(1) : '',
       sub: p.wireless ? (SP.confirm === 'pad' + p.slot ? T('Press {button} again to turn it off', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') })) : p.battery === 'wired' ? T('Plugged in') : '',
       run: p.wireless ? () => SP.confirm === 'pad' + p.slot ? qaDo({ action: 'padoff', slot: p.slot }).then(() => toast(T('Controller turned off'))) : (SP.confirm = 'pad' + p.slot, renderSys()) : null })),
     // the handheld's (or laptop's) own battery
-    ...(SP.qa?.power ? [{ ic: 'bolt', label: SP.qa.handheld || T('This PC'), value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? T('Charging') : T('Battery') }] : []),
+    ...(SP.qa?.power ? [{ ic: 'bolt', ich: battIcon(SP.qa.power), label: SP.qa.handheld || T('This PC'), value: `${SP.qa.power.level}%`, sub: SP.qa.power.charging ? T('Charging') : T('Battery') }] : []),
     ...(SP.qa?.steamBattery != null ? [{ ic: 'pad', label: 'Steam Controller', value: `${SP.qa.steamBattery}%`, sub: T('Battery') }] : []),
     // AirPods: from what they broadcast nearby (while the case is open or they're in use)
     ...(SP.qa?.pods ? [{ ic: 'headset', label: SP.qa.pods.model, value: [SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null).length ? `${Math.min(...[SP.qa.pods.left, SP.qa.pods.right].filter(v => v != null))}%` : '',
       sub: [[T('L'), 'left'], [T('R'), 'right'], [T('Case'), 'case']].filter(([, k]) => SP.qa.pods[k] != null).map(([n, k]) => `${n} ${SP.qa.pods[k]}%${SP.qa.pods.charging[k] ? ' ⚡' : ''}`).join(' · ') }] : []),
     // Bluetooth headphones and controllers that report their battery to Windows (AirPods don't)
     ...(SP.qa?.batteries || []).map(b => ({ ic: /controller|gamepad|pad/i.test(b.name) ? 'pad' : 'headset', label: devName(b.name), value: `${b.level}%`, sub: T('Battery') })),
-    ]),
+    ], SP.qa?.power && { ich: battIcon(SP.qa.power) }),
     // the controller's own things, folded under one row like the other categories
     ...group(N('Controller'), [
       // Bluetooth controllers: A opens the paired ones and the search for new ones; with Windows' Bluetooth off, A turns it on
@@ -401,7 +401,7 @@ function renderSys() {
         const words = warn ? T('Press {button} again', { button: btn('a') }) : SP.i === i && p ? p.label : me?.name || '';
         return `<div class="sp-row sp-power sp-bar${warn ? ' asking' : ''}" data-i="${i}"><div class="sp-me${off && SP.p === 0 ? ' on' : ''}" data-j="0">${me ? `<span class="sp-av">${me.html}</span>` : ''}<span class="sp-me-name">${esc(words)}</span></div>`
           + `<div class="sp-pws">${pc.map((x, j) => `<div class="sp-pw${j + off === SP.p ? ' on' : ''}${SP.confirm === x.id ? ' warn' : ''}" data-j="${j + off}" title="${esc(x.label)}">${icon(x.ic)}</div>`).join('')}</div></div>`; })()
-    : `<div class="sp-row${r.warn ? ' warn' : ''}${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : icon(r.ic)}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
+    : `<div class="sp-row${r.warn ? ' warn' : ''}${r.fold ? ' sp-fold' + (SP.foldFresh ? ' fresh' : '') : ''}${r.run ? '' : ' info'}${r.cover ? ' sp-game' : ''}${r.face ? ' sp-friend' : ''}${r.dim ? ' off' : ''}" data-i="${i}">${r.cover || r.face ? `<img class="sp-art" src="${esc(r.cover || r.face)}" alt="">` : (r.ich || icon(r.ic))}<div class="sp-text">${r.over ? `<small>${esc(r.over)}</small>` : ''}<div>${esc(r.label)}</div>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${r.value ? `<b class="sp-value">${esc(r.value)}</b>` : ''}</div>`);
   // the power choices and the song stay put at the bottom; the rest scrolls above them
   $('#syspanel .sp-list').innerHTML = (typeof padText === 'function' ? padText : x => x)(html.filter((h, i) => !SP.rows[i].foot).join(''));
   $('#syspanel .sp-foot').innerHTML = html.filter((h, i) => SP.rows[i].foot).join('');
@@ -416,13 +416,17 @@ function renderSys() {
 }
 function sysDnd() { const on = !SP.qa?.dnd; if (SP.qa) SP.qa.dnd = on; tick(700, .04); renderSys(); toast(on ? T('Do not disturb is on') : T('Do not disturb is off'), 2000); qaDo({ action: 'dnd', on }); }
 // This PC's own battery by the time (a handheld's or a laptop's): its level, a bolt while charging, and after it the time Windows estimates is left
+// The battery icon filled to the computer's own level, with a bolt while it charges
+function battIcon(b) {
+  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"${b.charging ? ' opacity=".3"' : ''}/>${b.charging ? '<path d="M11.7 8.2l-3.6 4.4h2.9l-1 3.2 3.7-4.5h-3z" fill="currentColor" stroke="none"/>' : ''}`;
+  return icon('battery').replace('</svg>', bar + '</svg>');
+}
 function qaBattery() {
   const b = SP.qa?.power;
   if (!b) return '';  // (a desktop has none)
-  const bar = `<rect x="4.5" y="9.5" width="${(12 * clamp(b.level, 0, 100) / 100).toFixed(1)}" height="5" rx=".8" fill="currentColor" stroke="none"${b.charging ? ' opacity=".3"' : ''}/>${b.charging ? '<path d="M11.7 8.2l-3.6 4.4h2.9l-1 3.2 3.7-4.5h-3z" fill="currentColor" stroke="none"/>' : ''}`;
   const span = m => m >= 60 ? T('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : T('{n} min', { n: m });
   const left = b.minutes ? span(b.minutes) : b.toFull ? T('{time} to full', { time: span(b.toFull) }) : '';  // on battery: time left; charging: time until full
-  return `<span class="sp-batt">${icon('battery').replace('</svg>', bar + '</svg>')}<small>${b.level}%</small>${left ? `<small class="sp-left">· ${esc(left)}</small>` : ''}</span>`;
+  return `<span class="sp-batt">${battIcon(b)}<small>${b.level}%</small>${left ? `<small class="sp-left">· ${esc(left)}</small>` : ''}</span>`;
 }
 function sysFocus() { $('#syspanel .sp-dnd')?.classList.toggle('sel', !!SP.bell); document.querySelectorAll('#syspanel .sp-row').forEach(e => e.classList.toggle('sel', !SP.bell && +e.dataset.i === SP.i)); $('#syspanel .sp-row.sel')?.scrollIntoView({ block: 'nearest' }); sysFade(); }
 // More rows above or below what fits: that edge of the list fades out, so a row is never cut off sharply
