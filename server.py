@@ -202,6 +202,8 @@ def Tv(text, **values):
         text = "[" + "".join(p if i % 2 else p.translate(_PSEUDO) for i, p in enumerate(re.split(r"(\{\w+\}|<[^>]*>)", text))) + "]"
     elif lang != "en":
         text = lang_dict(lang).get(text, text)
+    elif MAC:  # the English text says Mac where it says PC (PC Engine and PC-FX are consoles)
+        text = re.sub(r"\bPC games?\b", lambda m: "Mac" + m[0][2:], re.sub(r"\b(this|the|your|a|another) PC\b(?![- ]?(Engine|FX))", r"\1 Mac", text))
     return re.sub(r"\{(\w+)\}", lambda m: str(values[m[1]]) if m[1] in values else m[0], text) if values else text
 
 

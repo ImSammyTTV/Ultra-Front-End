@@ -17,11 +17,13 @@ const SRC = new Map();
 // Tv() translates any text, one the helper sent included; T() is the same, for a literal (tools/lang_check.py reads those)
 function Tv(en, v) {
   if (typeof en !== 'string' || !en) return en;
-  const tr = LANG === 'xx' ? pseudo(en) : DICT[en] || en, out = fill(tr, v);
+  const tr = LANG === 'xx' ? pseudo(en) : DICT[en] || en, out = IS_MAC && tr === en ? macWords(fill(tr, v)) : fill(tr, v);
   if (tr !== en) { if (SRC.size > 4000) SRC.clear(); SRC.set(out, fill(en, v)); }
   return out;
 }
 const T = Tv;
+// On a Mac the English text says Mac where it says PC (not PC Engine or PC-FX: those are consoles)
+const macWords = s => s.replace(/\b(this|the|your|a|another) PC\b(?![- ]?(Engine|FX))/g, '$1 Mac').replace(/\bPC games\b/g, 'Mac games').replace(/\bPC game\b/g, 'Mac game');
 const enOf = s => SRC.get(s) ?? s;
 // One and many: Tn(n, '{n} game', '{n} games'). The language's own rule picks (French counts 0 as one)
 const PLURAL = (() => { try { return new Intl.PluralRules(LANG === 'xx' ? 'en' : LANG); } catch { return new Intl.PluralRules('en'); } })();
@@ -50,7 +52,7 @@ const raf2 = f => requestAnimationFrame(() => requestAnimationFrame(f));
 // Games come from the local helper (server.py). Opened as a plain file, the placeholder library.js is used instead.
 const API = location.protocol.startsWith('http');
 // A Mac: the helper says so in /api/ping ("os"); until it answers, what the page itself reports. Windows-only rows aren't shown there.
-let IS_MAC = /^mac/i.test(navigator.platform || '');
+var IS_MAC = /^mac/i.test(navigator.platform || '');  // (var: read by Tv above before this line has run)
 function setOs(os) {
   if (os !== 'mac' && os !== 'windows' || (os === 'mac') === IS_MAC) return;
   IS_MAC = os === 'mac';
@@ -5562,7 +5564,7 @@ function setupItems(d, prof) {
       return [
         { kind: 'note', label: T('Pick a ROMs folder. A folder for each console goes inside it.') },
         ...(d.romRoot ? [{ kind: 'row', label: T('ROMs folder'), sub: d.romRoot, value: T('✓ Change'), act: chooseRomRoot }]
-          : [{ kind: 'row', label: T('Use C:\\Ultra-Front-End\\ROMs (recommended)'),
+          : [{ kind: 'row', label: IS_MAC ? T('Use {folder} (recommended)', { folder: '~/Ultra-Front-End/ROMs' }) : T('Use C:\\Ultra-Front-End\\ROMs (recommended)'),
             sub: T('A folder for each system you play goes inside'), value: T('Use'), act: () => chooseRomRoot(true) },
             { kind: 'row', label: T('Choose a different folder'), sub: T('Somewhere else, like another drive'), value: T('Choose'), act: chooseRomRoot }]),
         { kind: 'row', ic: icon('search'), label: T('Find installed emulators'), sub: withEmu.length ? T('Ready: {list}', { list: withEmu.slice(0, 4).map(p => p.name).join(', ') + (withEmu.length > 4 ? ' ' + T('and {n} more', { n: withEmu.length - 4 }) : '') }) : T('Looks for emulators already on this PC'), act: () => work(api('/api/emulators/find', {})).then(r => r && toast(r.found ? Tn(r.found, 'Found {n} emulator', 'Found {n} emulators') : T('No new emulators found'), 3000)) },
