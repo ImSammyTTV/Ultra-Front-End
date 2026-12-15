@@ -2465,8 +2465,10 @@ def port_release_ok(repo, release):
 def github_api(url):
     """GitHub's API, with its hourly limit for computers that aren't signed in (60 requests) said in words, not as
     "HTTP Error 403"."""
+    # (only the test builds on GitHub's own machines have a token: they share one address, and its limit, with everyone)
+    token = os.environ.get("UFE_GITHUB_TOKEN", "") if url.startswith("https://api.github.com/") else ""
     try:
-        return http_json(url, timeout=30)
+        return http_json(url, headers={"Authorization": f"Bearer {token}"} if token else None, timeout=30)
     except urllib.error.HTTPError as e:
         if e.code in (403, 429):
             raise ValueError(T("GitHub is limiting how often this PC can ask for downloads. Try again in an hour")) from e

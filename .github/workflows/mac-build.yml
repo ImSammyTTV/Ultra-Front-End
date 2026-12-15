@@ -80,6 +80,8 @@ jobs:
 
       - name: Emulator installs (a .zip, a .dmg, a .tar and a RetroArch core)
         timeout-minutes: 15
+        env:
+          UFE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           python - <<'EOF'
           import os, sys
