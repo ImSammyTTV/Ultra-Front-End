@@ -2400,7 +2400,8 @@ function renderDiscover() {
 function drawSpot() {
   const n = NP.items[NP.i], tiles = $('#newspage .spot-tiles');
   if (!n || !tiles) return;
-  $('#newspage .spot-back').innerHTML = `<div style="background-image:${spotArt(n)}"></div>`;
+  const back = $('#newspage .spot-back'), art = spotArt(n);
+  if (back.dataset.art !== art) { back.dataset.art = art; back.innerHTML = `<div style="background-image:${art}"></div>`; }  // the same game again (onto its buttons, a scroll past the top): no fade, no blink
   const have = ownedGame(n);
   $('#newspage .spot-info').innerHTML = `<div class="spot-why">${esc(have ? ownedNote(have) : n.until ? T('{row} · until {date}', { row: rowName(n.row), date: new Date(n.until + 'T12:00:00').toLocaleDateString(LOC(undefined), { day: 'numeric', month: 'long' }) }) : rowName(n.row))}</div><h2>${esc(n.name)}</h2>
     <div class="pr-price">${n.off ? `<span class="pr-cut">-${n.off}%</span>` : ''}<span class="pr-now">${esc(Tv(n.price) || (n.soon ? T('Coming soon') : ''))}</span>${n.off && n.was ? `<s>${esc(n.was)}</s>` : ''}</div>
