@@ -4235,11 +4235,11 @@ function choiceMenu(it) {
 // their key or their words, then any heading left with nothing under it. Paste there is ⌘V.
 const MAC_HIDE_SERVICES = ['ea', 'ubisoft', 'rockstar', 'amazon', 'xbox'];
 const macService = s => !IS_MAC || !MAC_HIDE_SERVICES.includes(s.id);
-const MAC_HIDE_KEYS = new Set(['autologon', 'autologon-off', 'homeapp', 'rec', 'replay', 'rec-rm', 'pm', 'pm-mode', 'pm-place', 'pm-app', 'pm-allow', 'lo-buttons', 'lo-hdr', 'lo-fps', 'lo-ingame']);
+const MAC_HIDE_KEYS = new Set(['autologon', 'autologon-off', 'homeapp', 'rec', 'replay', 'rec-rm', 'pm', 'pm-mode', 'pm-place', 'pm-app', 'pm-allow', 'lo-buttons', 'lo-hdr', 'lo-fps', 'lo-ingame', 'sv-on', 'sv-keep', 'sv-find', 'sv-open']);  // (save backups: not on a Mac yet)
 let MAC_HIDE_LABELS = null;
 function macRows(items) {
   if (!IS_MAC) return items;
-  MAC_HIDE_LABELS ||= new Set([T('Start with Windows'), T('Power mode'), T('Processor limit'), T('Processor boost'), T('Reset to Windows defaults'), T('Stay awake while downloading'),
+  MAC_HIDE_LABELS ||= new Set([T('Save backups'), T('Start with Windows'), T('Power mode'), T('Processor limit'), T('Processor boost'), T('Reset to Windows defaults'), T('Stay awake while downloading'),
     T('Open after sleep'), T('What can wake this PC'), T('Game sound in Quick Access'), T('Do not disturb while playing'), T('Keep games on screen'), T('Open with the Xbox button'),
     T('Steam’s own overlay'), T('Windows and drivers'), T('Windows full-screen mode home app')]);
   const paste = s => typeof s === 'string' ? s.replace(/Ctrl\+V/g, '⌘V') : s;

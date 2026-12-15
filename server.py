@@ -482,6 +482,18 @@ def offline(e):
 NET_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
 
 
+def job_error(e):
+    """A failed install's reason in plain words: the app's own messages as they are, a download that couldn't connect as
+    one sentence (never Python's own text, like "<urlopen error ...>")."""
+    if isinstance(e, ValueError) and str(e):
+        return str(e)[:200]
+    if isinstance(e, urllib.error.HTTPError):
+        return T("The download site turned the request down. Try again later.")
+    if isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)) or "CERTIFICATE_VERIFY_FAILED" in str(e):
+        return T("Couldn't download it. Check your internet connection, then try again.")
+    return T("Something went wrong. Try again.")
+
+
 def fail_text(name, e):
     """(kind, one plain sentence) for a request to `name` that failed, never the exception's own text: that can carry a
     URL with a key in it. kind: "expired" (the sign-in isn't accepted any more), "offline" or "error". Epic and GOG
@@ -17300,7 +17312,7 @@ def install_job(job):
             update_emulator(job["update"])
             job.update(state="ready", error="", version=(load("emu-versions.json", {}).get(job["update"]) or {}).get("tag") or to)
         except Exception as e:
-            job.update(state="failed", error=(str(e) or type(e).__name__)[:200])
+            job.update(state="failed", error=job_error(e))
             if not isinstance(e, ValueError):
                 log_error()
         return
@@ -17310,7 +17322,7 @@ def install_job(job):
             job.update(state="ready" if launcher_installed(job["launcher"]) else "failed",
                        error="" if launcher_installed(job["launcher"]) else "Installed, but it wasn’t found where expected. Restart the frontend.")
         except Exception as e:
-            job.update(state="failed", error=(str(e) or type(e).__name__)[:200])
+            job.update(state="failed", error=job_error(e))
             if not isinstance(e, ValueError):
                 log_error()
         try:
@@ -17323,7 +17335,7 @@ def install_job(job):
             EXTRAS[job["extra"]][1]()
             job.update(state="ready", error="")
         except Exception as e:
-            job.update(state="failed", error=(str(e) or type(e).__name__)[:200])
+            job.update(state="failed", error=job_error(e))
             if not isinstance(e, ValueError):
                 log_error()
         return
@@ -17335,7 +17347,7 @@ def install_job(job):
         missing = [s for s in job["systems"] if not os.path.exists(emus.get(s, {}).get("path", ""))]
         job.update(state="failed" if missing else "ready", error="Installed, but its program wasn’t found. Use Choose program." if missing else "")
     except Exception as e:
-        job.update(state="failed", error=(str(e) or type(e).__name__)[:200])
+        job.update(state="failed", error=job_error(e))
         if not isinstance(e, ValueError):
             log_error()
     try:
