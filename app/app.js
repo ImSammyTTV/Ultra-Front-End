@@ -2230,6 +2230,14 @@ function readerZoom(by = 0) {
   R.zoomRaf = requestAnimationFrame(step);
   $('#reader .r-zoom').lastChild.textContent = R.zoom === 1 ? ' ' + T('Zoom') : ` ${Math.round(R.zoom * 100)}%`;
 }
+// A post's pictures show once fully loaded (Steam's big ones arrive blurry first, and a slow or cut-off download left them
+// that way); one that fails is tried once more
+$('#reader').addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.classList.add('ok'); }, true);
+$('#reader').addEventListener('error', e => {
+  const im = e.target; if (im.tagName !== 'IMG') return;
+  if (im.dataset.retry) return void (im.style.display = 'none');  // still failing: no empty space left in the post
+  im.dataset.retry = 1; setTimeout(() => { im.src = im.src + (im.src.includes('?') ? '&' : '?') + 'r=1'; }, 1500);
+}, true);
 $('#reader').addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); readerZoom(e.deltaY < 0 ? .1 : -.1); } }, { passive: false });
 $('#reader .r-zoom').addEventListener('click', () => readerZoom(0));
 function readerUpdate() { closeReader(); updateNow('install'); }
