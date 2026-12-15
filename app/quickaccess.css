@@ -60,6 +60,7 @@ body.sys-open .sp-box { transform: none; }
 .sp-dnd svg { width: 2.6vh; height: 2.6vh; }
 .sp-dnd.on { opacity: 1; color: var(--text); }
 .sp-dnd small { font-size: 1.6vh; }
+.sp-dnd[hidden] { display: none; }  /* (not on a Mac) */
 .sp-list .sp-row { min-height: 6.6vh; }
 .sp-list .sp-vol { min-height: 8.4vh; }
 .sp-power { justify-content: space-between; gap: 1vh; padding: .6vh 1.2vh; margin-top: 1.4vh; }

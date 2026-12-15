@@ -6,10 +6,13 @@ Xbox-style pads are read through XInput, a Steam Controller through its own repo
 import ctypes
 import ctypes.wintypes as W
 import os
+import sys
 import threading
 import time
 
 import server
+
+MAC = sys.platform == "darwin"  # macOS test build: none of this there (no XInput, no Windows input or registry)
 
 UP, DOWN, LEFT, RIGHT, START, VIEW, LB, RB, A, B, X, Y = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x100, 0x200, 0x1000, 0x2000, 0x4000, 0x8000
 
@@ -244,6 +247,8 @@ BROWSER_KEYS = {B: [ALT, 0x25], X: [CTRL, 0x4C], Y: [WIN_KEY, CTRL, 0x4F], LB: [
 
 def default_browser():
     """The program Windows opens web links with, e.g. "chrome.exe", or ""."""
+    if MAC:
+        return ""
     import winreg
     chosen, prog = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https", ""
     for key_path in (chosen + r"\UserChoiceLatest\ProgId", chosen + r"\UserChoice"):  # newer Windows keeps the first
@@ -275,6 +280,8 @@ def browser_press(button):
 
 def launcher_mouse():
     """Runs in the helper for as long as it does; reads nothing while the setting is off and no browser was opened."""
+    if MAC:
+        return
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
     seen = {"at": 0.0, "on": False, "web": False}

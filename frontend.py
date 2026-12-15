@@ -13,7 +13,12 @@ import urllib.request
 
 import webview  # noqa: E402
 
-if __name__ == "__main__":  # Setup and Uninstall (Windows): their own window, before the helper is imported (it sets up a data folder)
+# macOS (a test build, Ultra Front End-mac.spec): the helper and one fullscreen window, nothing else. Every Windows-only step
+# below (Setup, the tray, the in-game menu, single-copy and focus tricks, starting the helper as a program of its own) is
+# skipped there; macOS itself keeps an app to one copy.
+MAC = sys.platform == "darwin"
+
+if __name__ == "__main__" and not MAC:  # Setup and Uninstall (Windows): their own window, before the helper is imported (it sets up a data folder)
     import setup_ui
     if setup_ui.is_setup() or "--uninstall" in sys.argv or setup_ui.first_start_of_download():
         setup_ui.main("uninstall" if "--uninstall" in sys.argv else "install")
@@ -64,7 +69,7 @@ def replace_old_helper():
     launch code. A helper from another build (or one too old to say) is stopped so this one can take over: True once it's
     gone. Not while it has a game going (its playtime and in-game menu would go with it), and one run from source
     (pythonw server.py) is left alone."""
-    if not getattr(sys, "frozen", False):
+    if MAC or not getattr(sys, "frozen", False):
         return False
     ping = helper_get("/api/ping")
     if not ping or ping.get("build") in (server.BUILD, "source"):
@@ -123,6 +128,8 @@ def replace_old_helper():
 def start_helper():
     """The helper runs as its own program in the background, like the one started at sign-in, never inside the window: Steam
     counts the window it launched as running for as long as that process lives, and then won't open the frontend again."""
+    if MAC:  # (on macOS the helper runs inside the window's program)
+        return False
     if not server.start_alone(["--background"] + (["--port", str(server.PORT)] if "--port" in sys.argv else [])):
         return False
     deadline = time.time() + 60  # a first start after an update can be slow; taking the helper in here would bring Steam's problem back
@@ -183,6 +190,8 @@ class Api:
     def hide_pointer(self):
         """The page hid the mouse pointer (left still, a controller in use, the screen dimmed), but the window only redraws
         the pointer when the mouse moves: a one-pixel nudge and back makes it go now. Only over this window, in front."""
+        if MAC:
+            return
         import ctypes
         import ctypes.wintypes as W
         user32 = ctypes.windll.user32
@@ -380,6 +389,8 @@ TRAY = {"icon": None, "quit": threading.Event()}
 
 
 def tray_icon():
+    if MAC:  # no tray on macOS: closing the window quits
+        return None
     try:
         import pystray
         from PIL import Image
@@ -487,6 +498,8 @@ def spawn_games():
 
 def already_open():
     """One frontend window at a time: a second start brings the first to the front and leaves. The mutex lasts as long as this process."""
+    if MAC:  # macOS does this itself for an app
+        return False
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateMutexW.restype = ctypes.c_void_p
@@ -1013,7 +1026,8 @@ def main():
         while not helper_up() and time.time() < deadline:
             time.sleep(0.1)
         tray_icon()
-    threading.Thread(target=spawn_games, daemon=True).start()
+    if not MAC:  # (on macOS the helper is in this program and starts games itself)
+        threading.Thread(target=spawn_games, daemon=True).start()
     if took_over:
         threading.Thread(target=bring_forward, daemon=True).start()
     undo_args = webview_args()
@@ -1027,7 +1041,7 @@ def main():
         ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(TRAY["mutex"]))
     if own and TRAY["icon"] and not TRAY["quit"].is_set():  # window closed: stay in the tray until Exit there
         TRAY["quit"].wait()
-    elif own and server.config().get("guideOpens"):  # keep listening for the Xbox button after the window closes
+    elif own and not MAC and server.config().get("guideOpens"):  # keep listening for the Xbox button after the window closes
         threading.Event().wait()
     os._exit(0)  # window closed: stop the helper threads too
 

@@ -49,6 +49,14 @@ const raf2 = f => requestAnimationFrame(() => requestAnimationFrame(f));
 
 // Games come from the local helper (server.py). Opened as a plain file, the placeholder library.js is used instead.
 const API = location.protocol.startsWith('http');
+// A Mac: the helper says so in /api/ping ("os"); until it answers, what the page itself reports. Windows-only rows aren't shown there.
+let IS_MAC = /^mac/i.test(navigator.platform || '');
+function setOs(os) {
+  if (os !== 'mac' && os !== 'windows' || (os === 'mac') === IS_MAC) return;
+  IS_MAC = os === 'mac';
+  if (P.open) renderPanel();
+  if (SP.open) renderSys();
+}
 let LIB = [];
 let TABS = [{ name: 'All Games', label: T('All Games'), has: () => true }];
 let STORE_DOT = 0;  // how many wishlist games have a new or bigger discount: a count on the Store button's corner
@@ -1544,6 +1552,7 @@ function scanHide() {
 async function watchLibrary() {
   let r;
   try { r = await api(document.visibilityState === 'visible' ? '/api/ping?notice=1' : '/api/ping'); } catch { return; }  // (a low battery toast waits while the page is out of view)
+  setOs(r.os);
   if (r.notice) toast(r.notice.sub ? `${r.notice.text} · ${r.notice.sub}` : r.notice.text, 8000);  // also over the lock screen: it says nothing about anyone
   if (r.restart) askRestart();  // Windows updates installed from Settings, in the background: Windows wants a restart
   if (r.locked) return lockScreen();
@@ -3692,10 +3701,10 @@ function gameItems(g, page) {
     { label: T('Rename'), ic: svg('keyboard'), run: () => renameGame(g) },
     ...(g.renamed ? [{ label: T('Restore original name'), ic: svg('reset'), run: () => setGameName(g, '') }] : []),
     ...(g.source !== 'Emulators' || g.appPath ? [{ label: T('App location'), ic: svg('folder'), run: () => openLocationMenu(g) }] : []),
-    ...(API ? [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
-      { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) },
+    ...(API ? [...(IS_MAC ? [] : [{ label: g.display ? T('Display mode: {w} × {h}, {hz} Hz', { w: g.display.w, h: g.display.h, hz: g.display.hz }) : T('Display mode: desktop'), ic: svg('sliders'), run: () => gameDisplay(g) },
+      { label: QUICK.has(g.id) ? T('Quick Resume: On') : T('Quick Resume: Off'), ic: svg('bolt'), run: () => setQuick(g, !QUICK.has(g.id)) }]),
       { label: g.launchSet ? T('Launch options: {n} set', { n: g.launchSet }) : T('Launch options'), ic: svg('sliders'), run: () => openLaunchOpts(g) }] : []),
-    ...(API && g.sbs ? [{ label: T('Play side by side'), sub: T('Experimental'), ic: svg('wide'), run: () => openSbs(g) }] : []),  // PC games, and emulated games RetroArch plays (the helper says which)
+    ...(API && g.sbs && !IS_MAC ? [{ label: T('Play side by side'), sub: T('Experimental'), ic: svg('wide'), run: () => openSbs(g) }] : []),  // PC games, and emulated games RetroArch plays (the helper says which)
     ...(API && savesCovered(g) ? [{ label: saveLabel(g), ic: svg('folder'), run: () => openSaves(g) }] : []),  // a PC game's save folder and backups
     ...addonGameItems(g).map(it => ({ ic: svg('more'), ...it })),  // add-ons' own items (Theme music: Choose theme song)
     { label: g.hidden ? T('Unhide game') : T('Hide game'), ic: svg(g.hidden ? 'eye' : 'eyeoff'), run: () => setHidden(g, !g.hidden) },
@@ -4219,6 +4228,23 @@ function choiceMenu(it) {
   sysMenu(it.label, it.choices.map(c => ({ label: c.label, ic: c.value === it.cur ? icon('check') : '<svg viewBox="0 0 24 24"></svg>', run: () => it.set(c.value) })));
   Q.i = Math.max(0, it.choices.findIndex(c => c.value === it.cur)); quickFocus();
 }
+// ---------- on a Mac ----------
+// What only Windows has (its own settings, the in-game overlay, launchers with no Mac version) isn't shown on a Mac: rows go by
+// their key or their words, then any heading left with nothing under it. Paste there is ⌘V.
+const MAC_HIDE_SERVICES = ['ea', 'ubisoft', 'rockstar', 'amazon', 'xbox'];
+const macService = s => !IS_MAC || !MAC_HIDE_SERVICES.includes(s.id);
+const MAC_HIDE_KEYS = new Set(['autologon', 'autologon-off', 'homeapp', 'rec', 'replay', 'rec-rm', 'pm', 'pm-mode', 'pm-place', 'pm-app', 'pm-allow', 'lo-buttons', 'lo-hdr', 'lo-fps', 'lo-ingame']);
+let MAC_HIDE_LABELS = null;
+function macRows(items) {
+  if (!IS_MAC) return items;
+  MAC_HIDE_LABELS ||= new Set([T('Start with Windows'), T('Power mode'), T('Processor limit'), T('Processor boost'), T('Reset to Windows defaults'), T('Stay awake while downloading'),
+    T('Open after sleep'), T('What can wake this PC'), T('Game sound in Quick Access'), T('Do not disturb while playing'), T('Keep games on screen'), T('Open with the Xbox button'),
+    T('Steam’s own overlay'), T('Windows and drivers'), T('Windows full-screen mode home app')]);
+  const paste = s => typeof s === 'string' ? s.replace(/Ctrl\+V/g, '⌘V') : s;
+  const kept = items.filter(it => !(it.key && MAC_HIDE_KEYS.has(it.key)) && !(it.kind === 'row' && MAC_HIDE_LABELS.has(it.label)))
+    .map(it => it.kind !== 'note' ? it : { ...it, label: Array.isArray(it.label) ? it.label.map(paste) : paste(it.label) });
+  return kept.filter((it, i) => it.kind !== 'head' || kept[i + 1] && kept[i + 1].kind !== 'head');
+}
 function panelItems() {
   if (P.br) return brItems();
   const d = P.data;
@@ -4507,7 +4533,7 @@ function panelItems() {
       : { kind: 'row', label: T('Connect RetroAchievements'), sub: T('Achievements for your ROMs and emulated games'), act: () => setView('ra') }) },
     { ic: icon('music'), ...(acc.spotify ? accountRow(acc.spotify, 'acc-spotify', 'Spotify', 'spotify', T('Connected · the + by the song that’s playing likes it in Spotify'), { name: 'spotify' })
       : { kind: 'row', label: T('Connect Spotify'), sub: T('Like the song that’s playing with the + in Quick Access'), act: () => d.spotifyApp ? spotifyConnect('') : setView('spotify') }) },
-    ...GAME_SERVICES.map(service => {
+    ...GAME_SERVICES.filter(macService).map(service => {
       const libraries = d.libraries.filter(l => l.provider === service.id);
       const found = d.options[service.id + 'Local'] && d.services?.[service.id]?.count;
       const notInst = d.options[service.id + 'Local'] && d.services?.[service.id]?.notInstalled;  // (Amazon Games only: games owned but not installed)
@@ -4730,7 +4756,7 @@ const PM_RIGHTS = { ready: T('Ready'), signout: T('Sign out and back in to finis
 // as the emulators when they're missing, from the setup guide's Accounts step and Settings › Accounts.
 const LAUNCHER_LOGO = { steam: 'steam', epic: 'epicgames', ea: 'ea', ubisoft: 'ubisoft', gog: 'gogdotcom', battlenet: 'battledotnet', rockstar: 'rockstargames' };
 function launcherRows(d, setup) {
-  const list = d.launchers || [];
+  const list = (d.launchers || []).filter(macService);
   if (!list.length) return [];
   const missing = list.filter(l => !l.installed);
   const install = l => l.job && ['waiting', 'installing'].includes(l.job.state) ? toast(T('It’s on its way'), 2500)
@@ -5360,8 +5386,9 @@ function sbsRows() {
 
 // ---------- first-time setup guide ----------
 // Runs inside the panel as a centred card: welcome, profile, time zone, accounts, games, done.
-const SETUP_STEPS = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
+const SETUP_ALL = ['setup-welcome', 'setup-privacy', 'setup-profile', 'setup-time', 'setup-accounts', 'setup-games', 'setup-systems',
   'setup-extras', 'setup-startup', 'setup-done'];
+const setupSteps = () => IS_MAC ? SETUP_ALL.filter(s => s !== 'setup-startup' && s !== 'setup-extras') : SETUP_ALL;  // (starting with Windows, video recording and the overlay are Windows' own)
 const SETUP_TITLES = { 'setup-welcome': T('Ultra Front End'), 'setup-privacy': T('Privacy & your PC'), 'setup-profile': T('Your profile'), 'setup-time': T('Time zone'), 'setup-accounts': T('Accounts'),
   'setup-games': T('Emulators & games'), 'setup-systems': T('Your systems'), 'setup-extras': T('Extras'), 'setup-startup': T('Starting up'), 'setup-done': T('All done') };
 // Start with Windows: the choices, in Settings and in the setup guide
@@ -5433,19 +5460,19 @@ async function setLowBattery(level) {
 }
 async function openSetup() {
   if (P.open) P.lastFocus = { ...P.lastFocus, [P.view]: P.focus };  // run from About: B on Welcome lands on this row again
-  P.open = true; P.setup = true; P.game = null; P.view = SETUP_STEPS[0]; P.focus = 0; P.confirm = null; P.returnTo = null; P.pick = null; P.moreSystems = false;
+  P.open = true; P.setup = true; P.game = null; P.view = setupSteps()[0]; P.focus = 0; P.confirm = null; P.returnTo = null; P.pick = null; P.moreSystems = false;
   document.body.classList.add('panel-open', 'setup-mode');
   try { P.data = await api('/api/settings'); } catch (e) { toast(e.message); }
   renderPanel();
 }
 function setupGo(dir) {
-  const i = SETUP_STEPS.indexOf(P.view);
+  const i = setupSteps().indexOf(P.view);
   if (i + dir < 0) return;
-  if (i + dir >= SETUP_STEPS.length) return finishSetup();
-  P.returnTo = null; tick(dir > 0 ? 760 : 520, .06); setView(SETUP_STEPS[i + dir]);
+  if (i + dir >= setupSteps().length) return finishSetup();
+  P.returnTo = null; tick(dir > 0 ? 760 : 520, .06); setView(setupSteps()[i + dir]);
 }
 const setupBack = () => setupGo(-1);
-const setupNavOn = () => P.open && P.setup && P.view?.startsWith('setup-') && SETUP_STEPS.indexOf(P.view) > 0;
+const setupNavOn = () => P.open && P.setup && P.view?.startsWith('setup-') && setupSteps().indexOf(P.view) > 0;
 function setupNext() {
   const n = P.setupNext;
   if (!n || (P.working && Date.now() - P.workingAt < 30000)) return;
@@ -5476,7 +5503,7 @@ async function finishSetup(skipped) {
   document.body.classList.remove('setup-mode');
   closePanel();
   // skipped, the start-up step wasn't seen: say what was chosen for it, and where it changes
-  if (skipped === true && API && mode !== 'off')
+  if (skipped === true && API && mode !== 'off' && !IS_MAC)
     toast(mode === 'open' ? T('Ultra Front End will open when you sign in to Windows. Change it in Settings › General.') : T('Ultra Front End will start in the background when you sign in to Windows. Change it in Settings › General.'), 6000);
 }
 // The setup guide's welcome: the stores and launchers, each ticked once it's connected or installed on this PC
@@ -5484,7 +5511,7 @@ function storeStrip(d) {
   const acc = d.accounts || {}, on = id => (d.launchers || []).some(l => l.id === id && l.installed);
   const list = [['steam', 'Steam', acc.steam || on('steam')], ['epicgames', 'Epic Games', acc.epic || on('epic')], ['gogdotcom', 'GOG', acc.gog || on('gog')],
     ['xbox', 'Xbox', on('xbox')], ['ea', 'EA app', on('ea')], ['ubisoft', 'Ubisoft Connect', on('ubisoft')], ['battledotnet', 'Battle.net', on('battlenet')], ['rockstargames', 'Rockstar', on('rockstar')]];
-  return `<div class="sw-stores">${list.map(([logo, name, done], i) => `<div class="sw-store${done ? ' done' : ''}" style="--i:${i}"><span class="ticon plogo" style="--logo:url(assets/platforms/${logo}.svg)"></span>${done ? '<b class="sw-tick">✓</b>' : ''}<small>${esc(name)}</small></div>`).join('')}</div>`;
+  return `<div class="sw-stores">${list.filter(([logo]) => !IS_MAC || !['xbox', 'ea', 'ubisoft', 'rockstargames'].includes(logo)).map(([logo, name, done], i) => `<div class="sw-store${done ? ' done' : ''}" style="--i:${i}"><span class="ticon plogo" style="--logo:url(assets/platforms/${logo}.svg)"></span>${done ? '<b class="sw-tick">✓</b>' : ''}<small>${esc(name)}</small></div>`).join('')}</div>`;
 }
 function setupItems(d, prof) {
   const acc = d.accounts, next = { kind: 'row', nav: 'next', ic: icon('next'), label: T('Next'), primary: true, act: () => setupGo(1) };
@@ -5747,7 +5774,7 @@ function renderPanel() {
   const rowKey = it => it && (it.key || it.id || (it.kind === 'thumb' && it.thumb) || it.label);
   const was = P.focusKey || (P.drawn === P.view ? rowKey(P.items?.[P.focusIdx?.[P.focus]]) : null);
   P.focusKey = null;
-  P.items = panelItems().map(withChoices);
+  P.items = macRows(panelItems()).map(withChoices);
   const focusable = P.items.map((it, i) => ['row', 'input', 'thumb'].includes(it.kind) ? i : -1).filter(i => i >= 0);
   const same = was ? focusable.findIndex(i => rowKey(P.items[i]) === was) : -1;  // the highlight stays on its row when rows come or go
   P.focus = clamp(same >= 0 ? same : P.focus, 0, focusable.length - 1);
@@ -5765,13 +5792,13 @@ function renderPanel() {
     downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
-  $('#panel .ptitle').innerHTML = P.setup && SETUP_STEPS.includes(P.view) && !P.br
-    ? `<span class="psteps"><span>${SETUP_STEPS.map((s, i) => `<i class="${s === P.view ? 'on' : SETUP_STEPS.indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span><em>${T('{done} of {total}', { done: SETUP_STEPS.indexOf(P.view) + 1, total: SETUP_STEPS.length })}</em></span>${esc(SETUP_TITLES[P.view])}`
+  $('#panel .ptitle').innerHTML = P.setup && setupSteps().includes(P.view) && !P.br
+    ? `<span class="psteps"><span>${setupSteps().map((s, i) => `<i class="${s === P.view ? 'on' : setupSteps().indexOf(P.view) > i ? 'done' : ''}"></i>`).join('')}</span><em>${T('{done} of {total}', { done: setupSteps().indexOf(P.view) + 1, total: setupSteps().length })}</em></span>${esc(SETUP_TITLES[P.view])}`
     : esc(title);
   $('#panel .pbox').classList.toggle('wide', P.view === 'art');
   $('#panel .pbox').classList.toggle('sub', !!(page && (SUB_VIEW[P.view] || P.br)));  // a page under a category has its own title
   $('#panel .pbox').classList.toggle('hero', !!P.setup && (P.view === 'setup-welcome' || P.view === 'setup-done'));
-  if (P.setup && SETUP_STEPS.includes(P.view)) $('#panel').dataset.step = P.view; else delete $('#panel').dataset.step;  // each step of the guide has its own colour  // (the card keeps its size; these two sit in the middle of it)
+  if (P.setup && setupSteps().includes(P.view)) $('#panel').dataset.step = P.view; else delete $('#panel').dataset.step;  // each step of the guide has its own colour  // (the card keeps its size; these two sit in the middle of it)
   // Moving the highlight only moves the highlight: rewriting the list restarted every animated preview and redrew every
   // picture, which flickered. The list is written again only when what it shows has changed.
   const selI = inSide ? -1 : focusable[P.focus], list = $('#panel .plist');
@@ -6290,13 +6317,14 @@ function ptName(draw, k) {
 }
 // The drawing for a pad, from the browser's id ('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')
 function padDrawing(id) {
-  const m = id.match(/vendor:?\s*([0-9a-f]{4}).*?product:?\s*([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{4})-([0-9a-f]{4})-/i);
-  const vp = m ? `${m[1]}:${m[2]}`.toLowerCase() : '';
+  const m = id.match(/vendor:?\s*([0-9a-f]{4}).*?product:?\s*([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i);
+  const vp = m ? `${m[1].padStart(4, '0')}:${m[2].padStart(4, '0')}`.toLowerCase() : '';
+  if (!vp && IS_MAC) return /dualsense/i.test(id) ? 'ps5' : /dualshock|^wireless controller$/i.test(id) ? 'ps4' : /pro controller|joy-?con/i.test(id) ? 'sw2' : 'xbox';  // (a Mac may give the name alone)
   if (/^057e:/.test(vp)) return vp === '057e:2009' ? 'sw1' : 'sw2';  // Nintendo: the first Pro Controller, else the newer one
   return /^054c:(0ce6|0df2)$/.test(vp) ? 'ps5' : /^054c:(05c4|09cc)$/.test(vp) ? 'ps4' : vp === '054c:0268' ? 'ps3' : 'xbox';
 }
 const padKnown = id => /xinput|xbox|045e/i.test(id) || padDrawing(id) !== 'xbox';
-const padName = id => id.replace(/\s*\([^()]*(STANDARD GAMEPAD|Vendor:|XInput)[^()]*\)\s*$/i, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').trim() || T('Controller');
+const padName = id => id.replace(/\s*\([^()]*(STANDARD GAMEPAD|Vendor:|XInput)[^()]*\)\s*$/i, '').replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '').trim() || T('Controller');
 function ptBuild(box, draw) {
   const [file, name] = PT_ART[draw];
   PT.drawn = draw;
@@ -6590,7 +6618,7 @@ addEventListener('keydown', e => {
     if (k !== 'escape' && !KEYS[k]) { S.optKey = k; save(); toast(T('Quick menu set to that button ({key})', { key: e.key === ' ' ? T('Space') : e.key })); }
     return renderPanel();
   }
-  if (e.ctrlKey && ['+', '-', '=', '0'].includes(e.key)) return e.preventDefault();  // no page zoom: Settings › General › UI scale does that
+  if ((e.ctrlKey || IS_MAC && e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) return e.preventDefault();  // no page zoom: Settings › General › UI scale does that
   if (S.busy) {  // the launch screen: only B (Esc, Backspace) does anything
     const a = KEYS[k] || LETTER_KEYS[k];
     if (a) { e.preventDefault(); if (!e.repeat) inputFrom('key', a); }
@@ -6604,7 +6632,8 @@ addEventListener('keydown', e => {
     if (SR.entry && e.key.length === 1 && k !== S.optKey) { e.preventDefault(); return entryKey(e.key); }
     if (e.key.length === 1 && /[a-z0-9 ]/i.test(e.key) && k !== S.optKey) { e.preventDefault(); return searchKey(e.key); }
   }
-  if (SR.entry && e.ctrlKey && k === 'v') { e.preventDefault(); kbToDone(); searchFocus(); return searchType('Paste'); }
+  if (SR.entry && (e.ctrlKey || IS_MAC && e.metaKey) && k === 'v') { e.preventDefault(); kbToDone(); searchFocus(); return searchType('Paste'); }
+  if (IS_MAC && e.metaKey) return;  // the Mac's own ⌘ shortcuts (⌘Q, ⌘H…) stay the Mac's
   if (!typing && S.optKey && k === S.optKey && (!P.open || SR.entry)) { e.preventDefault(); if (!e.repeat) input('options'); return; }
   // While typing in a field, only up/down/Enter/Esc belong to the panel; everything else types.
   let act = KEYS[k] || (!typing && (P.open ? (k === ' ' ? 'ok' : null) : LETTER_KEYS[k]));
@@ -6827,9 +6856,9 @@ function padResetHold() {
 function poll() {
   requestAnimationFrame(poll);
   const t = performance.now();
-  // XInput pads already come through the helper; the browser handles the rest (DualSense, Switch Pro)
+  // XInput pads already come through the helper; the browser handles the rest (DualSense, Switch Pro). On a Mac the browser reads them all
   // Only while this window has the focus: a browser reads the pad even behind a game, so B there opened the Exit menu here
-  const gp = !document.hasFocus() ? null : [...(navigator.getGamepads?.() || [])].find(p => p && !(HP.live && HP.pads && /xinput|xbox/i.test(p.id)));
+  const gp = !document.hasFocus() ? null : [...(navigator.getGamepads?.() || [])].find(p => p && !(!IS_MAC && HP.live && HP.pads && /xinput|xbox/i.test(p.id)));
   if (gp) {
     const b = n => !!gp.buttons[n]?.pressed, ax = n => gp.axes[n] || 0;
     padSeen = gp.id;
@@ -6842,6 +6871,7 @@ function poll() {
     PAD_BTNS.forEach((p, i) => edge('p-' + p, b(i), () => padPress('pad', p)));  // the buttons: what each one does is PM's say (padPress)
     padChord(b(8) && b(9), t);
     edge('L3R3', b(10) && b(11), () => inputFrom('pad', 'zoomReset'));
+    if (IS_MAC) edge('p-guide', b(16), () => inputFrom('pad', 'system'));  // the guide button (on Windows the helper hears it)
     if (Math.abs(ax(3)) > .35 && t - (poll.zoomT || 0) > 50) { poll.zoomT = t; inputFrom('pad', ax(3) < 0 ? 'zoomIn' : 'zoomOut'); }
   }
   if (P.open && P.view === 'pad') padLive();
@@ -6928,6 +6958,7 @@ W.raf = requestAnimationFrame(drawWorld);
 requestAnimationFrame(poll);
 // The helper quits a while after the UI is closed (when started by Start Frontend.bat); the ping also picks up new games.
 if (API) setInterval(watchLibrary, 5000);
+if (API) api('/api/ping').then(r => setOs(r.os)).catch(() => {});  // Windows or a Mac, before the first full ping
 
 if (API) setInterval(watchRunning, 3000);
 // A quiet warning when the controller runs low, once per charge

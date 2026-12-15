@@ -33,6 +33,8 @@ import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+MAC = sys.platform == "darwin"  # the Mac test version: Windows-only parts answer empty or "off" there
+
 # Run as Game Frontend.exe, data/ sits beside the exe; app/ and metadata/ beside it win over the exe's own copies (so edits show without a rebuild)
 ROOT = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 BUNDLE = getattr(sys, "_MEIPASS", ROOT)
@@ -48,7 +50,7 @@ def shipped(name):
 # yourself stays.
 os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 # Everything in one place on Windows: C:\Ultra-Front-End\App (Setup), \ROMs (a new ROMs folder) and \Emulators (installs)
-UFE_HOME = os.path.join((os.environ.get("SystemDrive") or "C:") + os.sep, "Ultra-Front-End")
+UFE_HOME = os.path.join(os.path.expanduser("~"), "Ultra-Front-End") if MAC else os.path.join((os.environ.get("SystemDrive") or "C:") + os.sep, "Ultra-Front-End")
 EMU_HOME = os.path.join(UFE_HOME, "Emulators")
 OLD_EMU_HOME = os.path.join(os.path.expanduser("~"), "Emulators")  # where installs went before 1.2.5
 if not getattr(subprocess.Popen.__init__, "no_window", False):
@@ -58,7 +60,10 @@ if not getattr(subprocess.Popen.__init__, "no_window", False):
     _popen_init = subprocess.Popen.__init__
 
     def _popen_no_window(self, *args, **kwargs):
-        if len(args) < 14 and not kwargs.get("creationflags"):  # (args[13] is creationflags given by position: left alone)
+        if MAC:  # Windows-only start flags are dropped on a Mac, so the same calls work there
+            kwargs.pop("creationflags", None)
+            kwargs.pop("startupinfo", None)
+        elif len(args) < 14 and not kwargs.get("creationflags"):  # (args[13] is creationflags given by position: left alone)
             kwargs["creationflags"] = 0x08000000
         _popen_init(self, *args, **kwargs)
 
@@ -219,7 +224,9 @@ class NoEmulator(ValueError):
 
 # Where the settings in use live, noted in the user's app data, so a new copy of the exe saved somewhere else (a fresh
 # download in Downloads) finds them instead of starting over
-DATA_NOTE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Ultra Front End", "settings-folder.txt")
+USER_APP_DIR = (os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Ultra Front End") if MAC
+                else os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Ultra Front End"))
+DATA_NOTE = os.path.join(USER_APP_DIR, "settings-folder.txt")
 
 
 def set_up_in(folder):
@@ -268,6 +275,8 @@ def data_folder():
     then the user's own app data. A copy with no finished setup beside it uses the settings the last copy used, when they
     still exist (the same person with a new download)."""
     here = os.path.join(ROOT, "data")
+    if MAC and getattr(sys, "frozen", False):  # a Mac app keeps nothing inside its own bundle
+        return os.path.join(USER_APP_DIR, "data")
     if getattr(sys, "frozen", False) and "--port" not in sys.argv and not set_up_in(here):
         try:
             with open(DATA_NOTE, encoding="utf-8") as f:
@@ -286,7 +295,7 @@ def data_folder():
         tempfile.TemporaryFile(dir=here).close()
         return here
     except OSError:
-        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Ultra Front End", "data")
+        return os.path.join(USER_APP_DIR, "data")
 
 
 DATA = data_folder()
@@ -569,6 +578,9 @@ def norm(s):
 
 def open_target(target):
     """Open a link, folder or file with the system (steam:// links start games)."""
+    if MAC:
+        subprocess.Popen(["open", target])
+        return
     os.startfile(target)
 
 
@@ -718,6 +730,9 @@ def make_light_anim(src, out):
 
 # ---------------------------------------------------------------- Steam
 def steam_path():
+    if MAC:
+        p = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Steam")
+        return p if os.path.isdir(p) else None
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
@@ -1157,6 +1172,10 @@ WISHLIST = {"at": 0.0, "who": "", "view": None}
 
 def store_country():
     """Windows' two-letter country, so prices are in the local money; US if it can't be asked."""
+    if MAC:
+        import locale
+        m = re.search(r"_([A-Z]{2})\b", (locale.getlocale()[0] or "") + " " + os.environ.get("LANG", ""))
+        return m.group(1) if m else "US"
     import ctypes
     name = ctypes.create_unicode_buffer(8)
     if ctypes.windll.kernel32.GetUserDefaultGeoName(name, 8) and re.fullmatch(r"[A-Z]{2}", name.value):
@@ -1934,7 +1953,8 @@ def epic_qr_poll():
     return {"done": True}
 
 
-EPIC_DIR = r"C:\ProgramData\Epic\EpicGamesLauncher"
+EPIC_DIR = (os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Epic", "EpicGamesLauncher") if MAC
+            else r"C:\ProgramData\Epic\EpicGamesLauncher")
 
 
 def epic_installed():
@@ -1945,6 +1965,23 @@ def epic_installed():
         except ValueError:
             pass
     return apps
+
+
+def scan_epic_local():
+    """Mac: the installed Epic games from the launcher's manifests, without an Epic account. Each starts through the launcher."""
+    games = []
+    for item in glob.glob(os.path.join(EPIC_DIR, "Data", "Manifests", "*.item")):
+        try:
+            m = json.loads(read(item))
+        except (OSError, ValueError):
+            continue
+        ns, cid, app = m.get("CatalogNamespace"), m.get("CatalogItemId"), m.get("AppName")
+        if not (ns and cid and app and m.get("DisplayName")) or m.get("bIsIncompleteInstall") or (m.get("MainGameAppName") or app) != app:
+            continue  # (half installed, or an add-on of another game)
+        uri = f"com.epicgames.launcher://apps/{ns}%3A{cid}%3A{app}?action=launch&silent=true"
+        games.append({"id": f"epic-{app}", "title": clean_title(m["DisplayName"]), "group": "Epic", "source": "Epic", "installed": True,
+                      "minutes": 0, "lastPlayed": 0, "cover": "", "launch": {"type": "uri", "uri": uri}, "folder": m.get("InstallLocation") or ""})
+    return games
 
 
 def scan_epic(accounts):
@@ -2105,7 +2142,7 @@ EMU_ARGS = [
     (r"amiberry", ["-o", "rom_path={bios}", "-s", "gfx_fullscreen_amiga=true", "-G", "{auto}", "{rom}"]),
     (r"zesarux", ["--fullscreen", "--nowelcomemessage", "--quickexit", "{rom}"]),
     (r"hatari", ["--fullscreen", "--confirm-quit", "false", "{auto}", "{rom}"]),
-    (r"^dosbox\.exe$", ["--working-dir", "{gamedir}", "--fullscreen", "{auto}", "{rom}"]),
+    (r"^dosbox(\.exe)?$", ["--working-dir", "{gamedir}", "--fullscreen", "{auto}", "{rom}"]),
     (r"scummvm", ["-f", "--extrapath={bios}", "-p", "{gamedir}", "{gameid}"]),
     (r"applewin", ["-f", "-no-printscreen-dlg", "-d1", "{rom}"]),
     (r"supermodel", ["-fullscreen", "{rom}"]),
@@ -2122,7 +2159,7 @@ CONSOLE_ARGS = {
     "Game Gear": (r"^ares", ["--system", "Game Gear", *ARES, "{auto}", "{rom}"]),
     "64DD": (r"^ares", ["--system", "Nintendo 64DD", *ARES, "{auto}", "{rom}"]),
     "Atari Lynx": (r"mednafen", ["-video.fs", "1", "-filesys.path_firmware", "{bios}", "{rom}"]),
-    "PC-FX": (r"mednafen", ["-video.fs", "1", "-force_module", "pcfx", "-pcfx.bios", "{bios}\\pcfx.rom", "{rom}"]),
+    "PC-FX": (r"mednafen", ["-video.fs", "1", "-force_module", "pcfx", "-pcfx.bios", "{bios}" + os.sep + "pcfx.rom", "{rom}"]),
     # MAME: the machine, then the game; -rompath is where it finds the system's own ROMs (it starts in its own folder)
     "Atari 7800": (r"^mame", ["{auto}", "-cart", "{rom}", "-rompath", "{bios}", "-skip_gameinfo"]),  # {auto}: a7800, or a7800p for PAL
     "Arcade": (r"^mame", ["{basename}", "-rompath", "{romfolder};{romdir};{bios}", "-skip_gameinfo"]),
@@ -2985,6 +3022,12 @@ def system_info(name):
 
 def find_emulators(keep_retroarch=False):
     """Look in the usual install places for known emulators. Returns {platform: exe path} (and RetroArch as "_retroarch")."""
+    if MAC:
+        try:
+            import mac_emulators
+        except ImportError:
+            return {}
+        return mac_emulators.find_emulators(keep_retroarch)
     import fnmatch
     home = os.path.expanduser("~")
     roots = [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"), os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""),
@@ -3057,7 +3100,10 @@ def emulator_args(emu, cores, system=None):
     if "retroarch" in name:
         for core in cores:
             dll = os.path.join(os.path.dirname(emu), "cores", f"{core}_libretro.dll")
-            if os.path.isfile(dll):
+            if MAC:  # a Mac's cores are .dylib files, in RetroArch's own folder or inside the app
+                import mac_emulators
+                dll = mac_emulators.core_path(emu, [core]) or ""
+            if dll and os.path.isfile(dll):
                 return ["-f", "-L", dll, *(["--appendconfig", "{bioscfg}"] if system in RA_BIOS else []), "{rom}"]
         return ["-f", "{rom}"]
     pat, args = CONSOLE_ARGS.get(system, (None, None))
@@ -5382,7 +5428,8 @@ def steam_ach_items(appid, auth, player):
 # only the rows of that one game are read, and the whole read has a time limit. Nothing is copied out of it except the
 # result kept in memory like Steam's (ACH). GOG doesn't publish its layout, so the tables' own column names are matched
 # each time; a layout that isn't recognised, or rows from more than one GOG account, show no achievements at all.
-GALAXY_DB = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "GOG.com", "Galaxy", "storage", "galaxy-2.0.db")
+GALAXY_DB = ("/Users/Shared/GOG.com/Galaxy/Storage/galaxy-2.0.db" if MAC
+             else os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "GOG.com", "Galaxy", "storage", "galaxy-2.0.db"))
 GALAXY_ROOT = os.path.dirname(os.path.dirname(GALAXY_DB))  # ...\GOG.com\Galaxy: the only folder a local icon may come from
 GOG_FAILED = object()  # the database is there but couldn't be read just now (GALAXY writing to it): asked again in a minute
 GOG_ACH_MAX = 2000     # rows read for one game, at most
@@ -6252,6 +6299,8 @@ def scan_all():
                 add(f"{LOCAL_PROVIDERS[prov]} (installed)", lambda fn=fn: fn(programs, cfg))
     if "epic" in accounts:
         add(N("Epic account"), lambda: scan_epic(accounts))
+    elif MAC:  # no Epic account linked: the Mac's installed Epic games
+        add(N("Epic (installed)"), scan_epic_local)
     for lib in cfg["libraries"]:
         add(lib["name"], lambda lib=lib: scan_library(lib, cfg), "lib:" + lib["id"])
     root = cfg.get("romRoot")
@@ -6400,6 +6449,8 @@ def folder_snapshot():
 def in_use(path):
     """True while another program has the file open, e.g. it's still being copied in. Windows doesn't always show a
     copied file's size growing in the folder listing, so the listing alone can't tell when a copy is done."""
+    if MAC:
+        return False
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateFileW.restype = ctypes.c_void_p
@@ -6502,6 +6553,12 @@ def dnd_for_game(playing):
 
 def booted_at():
     """When Windows last started (a game can't have run across a restart)."""
+    if MAC:
+        try:
+            out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5).stdout
+            return float(re.search(r"sec = (\d+)", out).group(1))
+        except (OSError, subprocess.SubprocessError, AttributeError):
+            return 0.0
     import ctypes
     ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
     return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000
@@ -6529,10 +6586,11 @@ def session_seen(game_id):
 
 
 def session_start(game_id):
-    dnd_for_game(True)
-    game_display_start(game_id)
-    game_hdr_start(game_id)  # (after the display mode; put back before it)
-    game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
+    if not MAC:  # (Windows only)
+        dnd_for_game(True)
+        game_display_start(game_id)
+        game_hdr_start(game_id)  # (after the display mode; put back before it)
+        game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -6543,6 +6601,8 @@ def session_start(game_id):
         store("sessions.json", sessions[-3000:])
     for s in ended:  # a game still open from before (started through a link): its time counts too
         record_play(s["game"], s["end"] - s["start"])
+    if MAC:
+        return
     threading.Timer(0.3, warm_overlay).start()  # the in-game menu, ready before the game's window is up
     threading.Timer(8, hud_start).start()  # an add-on's card, once the game is up
     threading.Timer(6, replay_start, [game_id]).start()  # instant replay, when it's on
@@ -6560,7 +6620,11 @@ def session_end(game_id=None, min_age=0):
             store("sessions.json", sessions)
     for s in ended:  # play time comes from sessions: they end however the game ends, even after the helper restarted
         record_play(s["game"], s["end"] - s["start"])
-        ingame_release(s["game"])  # its in-game helper, if one was in it, puts everything back
+        if not MAC:
+            ingame_release(s["game"])  # its in-game helper, if one was in it, puts everything back
+    if MAC:
+        run_after([s["game"] for s in ended] + ([game_id] if game_id else []))
+        return
     if ended and not open_session():
         replay_stop()
         dnd_for_game(False)
@@ -6902,6 +6966,8 @@ def replay_length():
 
 
 def replay_encoder():
+    if MAC:  # no instant replay on a Mac
+        return ffmpeg_path(), None
     ffmpeg = ffmpeg_path()
     enc = video_encoder(ffmpeg) if ffmpeg else None
     return (ffmpeg, enc) if enc and enc[0] in ("h264_nvenc", "h264_amf", "h264_qsv") else (ffmpeg, None)
@@ -7868,7 +7934,7 @@ def startup_command(mode):
 def autostart_copy():
     """Only the copy that's really used writes the sign-in entry: not a source run, a build in the project folder or a
     test copy on another port, which would take the entry from it."""
-    return getattr(sys, "frozen", False) and not os.path.isdir(os.path.join(ROOT, ".git")) and PORT == 8137
+    return not MAC and getattr(sys, "frozen", False) and not os.path.isdir(os.path.join(ROOT, ".git")) and PORT == 8137
 
 
 SETUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UltraFrontEnd"  # Settings > Apps entry (setup_ui.py)
@@ -8000,6 +8066,8 @@ def windows_build():
 
 def developer_mode():
     """Windows' Developer Mode switch (Settings › System › For developers), read only."""
+    if MAC:
+        return False
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock", 0,
@@ -8099,6 +8167,9 @@ def home_app_forget():
 
 def home_app_view():
     """The page's checklist, read from Windows without changing anything."""
+    if MAC:
+        return {"build": 0, "buildOk": False, "devMode": False, "settingSeen": False, "chosen": False, "registered": False, "leftovers": False,
+                "inside": False, "elsewhere": False, "ready": False, "blockers": [T("This is for Windows only")], "error": ""}
     build, dev, files = windows_build(), developer_mode(), all(os.path.isfile(os.path.join(HOME_APP_SOURCE, f)) for f in HOME_APP_FILES)
     setting = gaming_home_setting()
     error, pkg = "", None
@@ -8230,8 +8301,37 @@ RUNNING = {}  # game id -> the process its launch started (a launcher may hand o
 SEEN_PIDS = {}  # that process' pid -> {every descendant seen: when it started}, since a launcher that exits cuts the game off from it (game_tree)
 
 
+MAC_PS = {"at": 0.0, "procs": {}, "lock": threading.Lock()}
+
+
+def mac_processes():
+    """Mac: {pid: (parent pid, when it started, program path)} for every process, from ps (read again at most twice a second)."""
+    with MAC_PS["lock"]:
+        if time.time() - MAC_PS["at"] < 0.5:
+            return MAC_PS["procs"]
+        procs = {}
+        try:
+            out = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,comm="], capture_output=True, text=True, timeout=10,
+                                 env={**os.environ, "LC_ALL": "C"}).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        for line in out.splitlines():
+            parts = line.split(None, 7)
+            if len(parts) < 7 or not parts[0].isdigit() or not parts[1].isdigit():
+                continue
+            try:
+                born = int(time.mktime(time.strptime(" ".join(parts[2:7]), "%a %b %d %H:%M:%S %Y")))
+            except ValueError:
+                born = 1
+            procs[int(parts[0])] = (int(parts[1]), born, parts[7] if len(parts) > 7 else "")
+        MAC_PS["at"], MAC_PS["procs"] = time.time(), procs
+        return procs
+
+
 def process_birth(pid):
     """When this process started, or 0 if it has gone. Windows reuses pids, so a pid alone doesn't say it is still the same program."""
+    if MAC:
+        return (mac_processes().get(pid) or (0, 0, ""))[1]
     import ctypes
     k32 = ctypes.WinDLL("kernel32")
     k32.OpenProcess.restype = ctypes.c_void_p
@@ -8251,6 +8351,14 @@ def process_birth(pid):
 
 def process_tree(pid):
     """The launched process and its descendants that are still running (launchers hand over to the game itself)."""
+    if MAC:
+        parents = {p: v[0] for p, v in mac_processes().items()}
+        tree = {pid}
+        while True:
+            more = {p for p, pp in parents.items() if pp in tree and p not in tree}
+            if not more:
+                return tree & set(parents)
+            tree |= more
     import ctypes
     import ctypes.wintypes as W
 
@@ -8343,6 +8451,7 @@ def spawn_done(job, pid, error=""):
 
 def spawn(cmd, cwd, window=True, console=False):
     window = window and not re.search(r"azahar", os.path.basename(cmd[0]), re.I)  # it freezes at start under Steam's overlay
+    cmd = mac_app_cmd(cmd)
     proc = spawn_via_window(cmd, cwd, console) if window else None
     return proc or local_spawn(cmd, cwd, console)
 
@@ -8366,7 +8475,7 @@ def local_spawn(cmd, cwd, console=False, elevate=True, extra_env=None):
     load our vcruntime140.dll instead of the system's (RPCS3 refuses to run on it): clear that for the moment of starting.
     extra_env: variables added for this program only (side by side's SDL hint)."""
     bundle = getattr(sys, "_MEIPASS", None)
-    if not bundle:
+    if not bundle or MAC:
         return start_program(cmd, cwd, {**os.environ, **extra_env} if extra_env else None, console=console, elevate=elevate)
     import ctypes
     # nor where it was unpacked: Steam started from here would hand that on to the frontend it launches, which would then run
@@ -8384,9 +8493,17 @@ def local_spawn(cmd, cwd, console=False, elevate=True, extra_env=None):
             set_dir(bundle)
 
 
+def mac_app_cmd(cmd):
+    """Mac: an app bundle (.app) is started by the system with `open`, which stays while the app is open (-W) so it can be followed."""
+    if MAC and cmd and cmd[0].rstrip("/").endswith(".app"):
+        return ["open", "-W", *(["-n", "-a", cmd[0], "--args", *cmd[1:]] if len(cmd) > 1 else ["-a", cmd[0]])]
+    return cmd
+
+
 def start_program(cmd, cwd, env=None, console=False, elevate=True):
     """Popen, or for a program that insists on running as administrator (Windows refuses it with error 740), Windows'
     "Run as administrator", which asks first (not with elevate=False: the error is raised). Either way the game is followed while it runs."""
+    cmd = mac_app_cmd(cmd)
     try:
         return subprocess.Popen(cmd, cwd=cwd, env=env, **({"creationflags": 0x10} if console else {}))  # CREATE_NEW_CONSOLE
     except OSError as e:
@@ -8427,6 +8544,9 @@ def exe_processes(path):
 
 def folder_processes(folder):
     """Running programs whose exe lives in this folder or below it."""
+    if MAC:
+        root = folder.rstrip("/") + "/"
+        return {p for p, v in mac_processes().items() if v[2].startswith(root)}
     import ctypes
     import ctypes.wintypes as W
     k32 = ctypes.windll.kernel32
@@ -8491,6 +8611,15 @@ EXITED_EARLY, LAUNCH_CANCEL = set(), set()
 
 def hold_until_fullscreen(game_id, pid, timeout=25):
     """Keep the frontend's launch screen on top, hiding emulator and launcher windows, until the game fills the screen."""
+    if MAC:  # no window handling on a Mac: the launch screen goes after a moment
+        def done():
+            time.sleep(5)
+            if not game_tree(pid):
+                EXITED_EARLY.add(game_id)
+            LAUNCHING.discard(game_id)
+            LAUNCH_CANCEL.discard(game_id)
+        threading.Thread(target=done, daemon=True).start()
+        return
     import ctypes
     import ctypes.wintypes as W
     user32 = ctypes.windll.user32
@@ -8658,6 +8787,40 @@ def watch_running():
             pass
 
 
+def watch_running_mac():
+    """Mac: which games are running (no window list there): by install folder from ps, plus anything this helper started. A
+    game started through a link ends its session once it has been seen and is gone for 10 seconds."""
+    seen_at, seen, gone = 0.0, set(), {}
+    while True:
+        time.sleep(3)
+        folders, now = game_folders(), {}
+        for pid, (_, _, path) in mac_processes().items():
+            hit = max((d for d in folders if path.startswith(d)), key=len, default=None)
+            if hit and pid != os.getpid():
+                now.setdefault(folders[hit], (None, pid))
+        for game, proc in list(RUNNING.items()):
+            if game not in now and game_tree(proc.pid):
+                now[game] = (None, proc.pid)
+        RUN_NOW.clear()
+        RUN_NOW.update(now)
+        session = open_session()
+        if not session:
+            seen.clear()
+            continue
+        g = session["game"]
+        if g in now:
+            seen.add(g)
+            gone.pop(g, None)
+            if time.time() - seen_at > 60:
+                seen_at = time.time()
+                session_seen(g)
+        elif g in seen and g not in RUNNING:
+            if time.time() - gone.setdefault(g, time.time()) > 10:
+                seen.discard(g)
+                gone.pop(g, None)
+                session_end(g)
+
+
 def hud_visible():
     """Over a game, and over the frontend itself when that is switched on (Settings › General); never behind the in-game menu."""
     if overlay_open():
@@ -8704,6 +8867,8 @@ def drop_old_frame_tool():
 
 
 def hud_mode(cycle=False, mode=None):
+    if MAC:  # no performance overlay on a Mac
+        return "off"
     import hud
     if isinstance(mode, str) and (mode in hud.MODES or mode in hud.ALIASES):  # one chosen from the list in Settings ("full" is the detailed panel's old name)
         hud.MODE[0] = hud.mode_of(mode)
@@ -8859,6 +9024,8 @@ def running_resume(game_id):
         session_start(game_id)
     if game_id in SBS:  # side by side: the first copy in front, with no key pressed
         return sbs_resume(game_id)
+    if MAC:
+        return False
     import ctypes
     hwnd = (RUN_NOW.get(game_id) or (None, 0))[0]
     if hwnd:
@@ -8873,6 +9040,12 @@ def running_close(game_id):
     entry = RUN_NOW.pop(game_id, None)
     if game_id in SBS:  # side by side: both copies this app started, and nothing else
         sbs_close(game_id)
+    elif entry and MAC:
+        for pid in process_tree(entry[1]):
+            try:
+                os.kill(pid, 15)  # SIGTERM: asked to quit
+            except OSError:
+                pass
     elif entry:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(entry[1])], capture_output=True)
     session_end(game_id)
@@ -8940,6 +9113,8 @@ def hold_steam_launch(game_id, timeout=30):
 
 def take_foreground(hwnd):
     """Windows refuses the foreground to a background program, unless it shares input with the window that has it."""
+    if MAC:
+        return
     import ctypes
     user32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
     user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -8972,6 +9147,8 @@ def focus_process(pid, timeout=120):
     """Bring the launched game's window to the front once it exists. The helper runs in the background (the tray), and
     Windows won't let a background process' children take the foreground by themselves, so a game would open behind the
     fullscreen frontend. Keeps watching a few seconds after the first window for launchers that hand over to the game."""
+    if MAC:
+        return
     import ctypes
     import ctypes.wintypes as W
     user32 = ctypes.windll.user32
@@ -9345,6 +9522,8 @@ NP_ART = {"key": "", "data": b"", "type": ""}  # the latest album art, served at
 
 def now_playing():
     """The song Windows' media controls show (Spotify, a browser, ...), for the overlay."""
+    if MAC:
+        return {}
     import base64
     code = base64.b64encode(NOW_PLAYING.encode("utf-16-le")).decode()
     try:
@@ -9726,6 +9905,8 @@ def black_cover(timeout=12):
 
 def process_image(pid):
     """The exe a process runs, or "" if it can't be read."""
+    if MAC:
+        return (mac_processes().get(pid) or (0, 0, ""))[2]
     import ctypes
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p
@@ -9756,6 +9937,8 @@ BROWSER_HOME = "https://www.google.com"
 def open_browser(url=BROWSER_HOME):
     """The PC's own default web browser (at url), with the controller as its mouse (browser.launcher_mouse)."""
     BROWSE.update(on=True, at=time.time())
+    if MAC:
+        return open_target(url)
     os.startfile(url)
     import browser  # (here: it imports this module)
     bring_forward(browser.default_browser())  # Windows opens it behind the fullscreen frontend
@@ -9803,6 +9986,8 @@ def own_window(hwnd):
 
 def frontend_window(title="Ultra Front End"):
     """The frontend's own top-level window with this exact title, or 0."""
+    if MAC:
+        return 0
     import ctypes
     user32 = ctypes.windll.user32
     user32.FindWindowExW.restype = ctypes.c_void_p
@@ -9907,6 +10092,8 @@ def open_in_steam(target, title="Steam", timeout=8):
     """Open a steam:// page and bring its window in front of the frontend. The helper isn't the program in front, so Windows
     opens Steam's window behind the fullscreen frontend, and pressing A seemed to do nothing. title: the window wanted (a
     friend's name for a chat; Steam's main window is called Steam). A window that wasn't there before wins: Steam made it for this."""
+    if MAC:
+        return open_target(target)
     import ctypes
     user32 = ctypes.WinDLL("user32")  # its own copy: these argtypes stay here
     user32.IsIconic.argtypes = [ctypes.c_void_p]
@@ -10162,6 +10349,8 @@ def playing():
 
 def audio_volume(level=None, delta=None, mute=None):
     """The default speakers through Windows' Core Audio. Returns {"volume": 0-100, "muted": bool}. level, delta and mute change it first."""
+    if MAC:
+        return mac_volume(level, delta, mute)
     import ctypes
     from ctypes import wintypes as W
 
@@ -10220,6 +10409,31 @@ def _com():
     ctypes.windll.ole32.CoInitialize(None)
     ctypes.windll.ole32.CoCreateInstance.argtypes = [ctypes.c_void_p, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p]
     return ctypes, W, guid, call
+
+
+def mac_volume(level=None, delta=None, mute=None):
+    """Mac: the output volume through osascript, the same answer as audio_volume."""
+    def osa(script):
+        return subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=5).stdout.strip()
+    try:
+        now = osa("get volume settings")  # output volume:50, input volume:75, alert volume:100, output muted:false
+        m = re.search(r"output volume:(\d+)", now)
+        if not m:
+            raise OSError(T("No sound device"))
+        vol, muted = int(m.group(1)), "output muted:true" in now
+        if delta is not None:
+            level = vol + delta
+            if delta > 0 and mute is None:
+                mute = False
+        if level is not None:
+            vol = int(max(0, min(100, round(float(level)))))
+            osa(f"set volume output volume {vol}")
+        if mute is not None:
+            muted = bool(mute)
+            osa("set volume output muted " + ("true" if muted else "false"))
+    except subprocess.SubprocessError:
+        raise OSError(T("No sound device"))
+    return {"volume": vol, "muted": muted}
 
 
 def sound_outputs():
@@ -10889,6 +11103,8 @@ HANDHELDS = [(r"legion\s*go", "Legion Go", True), (r"rog\s*xbox\s*ally|rc73", "R
 
 def handheld_info():
     """(name, controllers come off it) when this PC is a gaming handheld, else ("", False): from its firmware."""
+    if MAC:
+        return ("", False)
     if HANDHELD[0] is None:
         HANDHELD[0] = ("", False)
         import winreg
@@ -10911,6 +11127,8 @@ def handheld_name():
 def system_battery(to_full=True):
     """This PC's own battery (a handheld's or a laptop's): {"level", "charging", "minutes" left as Windows estimates it, or
     None while charging or not yet known}, or None without one. to_full=False: GetSystemPowerStatus alone (no time to full)."""
+    if MAC:
+        return mac_battery()
     import ctypes
 
     class SPS(ctypes.Structure):
@@ -10921,6 +11139,21 @@ def system_battery(to_full=True):
     charging = bool(st.flag & 8) or st.ac == 1
     return {"level": st.pct, "charging": charging, "minutes": None if charging or st.life in (0, 0xFFFFFFFF) else st.life // 60,
             "toFull": battery_to_full() if to_full and charging and st.pct < 100 else None}
+
+
+def mac_battery():
+    """Mac: the battery from pmset (same shape as system_battery), or None without one."""
+    try:
+        out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"InternalBattery[^\n]*?(\d+)%;\s*([^;]+);\s*(\d+):(\d+) remaining", out) or re.search(r"InternalBattery[^\n]*?(\d+)%;\s*([^;\n]+)", out)
+    if not m:
+        return None
+    level, state = min(100, int(m.group(1))), m.group(2).strip().lower()
+    charging = state in ("charging", "charged", "finishing charge") or "AC Power" in out.split("\n")[0]
+    left = int(m.group(3)) * 60 + int(m.group(4)) if m.lastindex and m.lastindex >= 4 and not charging else None
+    return {"level": level, "charging": charging, "minutes": left or None, "toFull": None}
 
 
 # Settings › General › Low battery notice: told once when the battery runs down to the chosen level on battery, and once
@@ -11245,6 +11478,8 @@ def devmode():
 
 
 def display_current():
+    if MAC:
+        return None
     import ctypes
     dm = devmode()
     if not ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(dm)):  # -1: the mode in use
@@ -11474,6 +11709,8 @@ def hdr_state(where=None):
     """HDR on a screen: {"supported", "on", "api" (2 the newer pair, 1 the older), "adapter", "id"}, or None where it can't be
     read. `where` ({"adapter", "id"}) picks a screen (a game's, to put back); else the one the app is on. A screen saved before
     a restart has a new adapter id, so the same target id on another adapter counts too."""
+    if MAC:
+        return None
     try:
         import ctypes
         t = hdr_types()
@@ -13216,6 +13453,9 @@ def proc_reset():
 def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
+    if MAC:  # only the battery on a Mac: the rest are Windows' own
+        return {**view, "padmouse": bool(config().get("padMouse")), "perf": perf_mode_view(), "steamBattery": None,
+                "lowBattery": low_battery_limit() if view["power"] else None}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
                   ("bt", bt_audio_devices), ("batteries", bt_batteries), ("pods", pods_battery), ("mixer", mixer_view), ("display", display_view), ("hdr", hdr_view), ("powermode", power_mode), ("proc", proc_view), ("padmouse", lambda: bool(config().get("padMouse"))), ("perf", perf_mode_view)):
         try:
@@ -13261,6 +13501,9 @@ def status_view():
     """What the icons by the clock show, from the same reads as Quick Access (the controllers' and the other devices' batteries are
     the last ones it read; nothing here starts a slow read). Wired connections can't be told apart, so only the Wi-Fi and a recent failure to reach a site are given."""
     view = {"power": None, "pads": 0, "padLow": False, "wifi": None, "down": net_offline(), "dnd": False, "handheld": ""}
+    if MAC:
+        view["power"] = system_battery()
+        return view
     try:
         view["power"] = system_battery()
         pads = xinput_pads()
@@ -13550,6 +13793,10 @@ def driver_app(gpus=None):
 
 
 def windows_view():
+    if MAC:
+        import platform
+        return {"windows": {"name": "macOS", "version": platform.mac_ver()[0], "build": ""}, "gpus": [], "restart": False, "driverApp": "",
+                "updates": {k: v for k, v in WU.items() if k not in ("lock", "ask")}}
     app = driver_app()
     return {"windows": windows_version(), "gpus": gpu_list(), "restart": reboot_pending(), "driverApp": app["name"] if app else "",
             "updates": {k: v for k, v in WU.items() if k not in ("lock", "ask")}}
@@ -14434,9 +14681,15 @@ def browse_start():
     """The first list: each drive, then the person's own folders."""
     home = os.path.expanduser("~")
     places = [(name, os.path.join(home, n)) for n, name in (("Desktop", T("Desktop")), ("Documents", T("Documents")), ("Downloads", T("Downloads")), ("Pictures", T("Pictures")))]
-    import ctypes
-    bits = ctypes.windll.kernel32.GetLogicalDrives()
-    roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
+    if MAC:  # each disk and card in /Volumes
+        try:
+            roots = [(n, os.path.join("/Volumes", n)) for n in sorted(os.listdir("/Volumes")) if not n.startswith(".")]
+        except OSError:
+            roots = []
+    else:
+        import ctypes
+        bits = ctypes.windll.kernel32.GetLogicalDrives()
+        roots = [(chr(65 + i) + ":", chr(65 + i) + ":\\") for i in range(26) if bits >> i & 1]  # (not asked what's in them: an empty card reader would stall)
     return [{"name": n, "path": p} for n, p in [(T("Home"), home), *places] if os.path.isdir(p)] + [{"name": n, "path": p} for n, p in roots]
 
 
@@ -14457,7 +14710,7 @@ def browse(path, exts=None):
         with os.scandir(path) as it:
             for e in it:
                 try:
-                    if e.name.startswith(".") or e.stat().st_file_attributes & 0x6:  # hidden or system
+                    if e.name.startswith(".") or getattr(e.stat(), "st_file_attributes", 0) & 0x6:  # hidden or system
                         continue
                     if e.is_dir():
                         out["dirs"].append({"name": e.name, "path": e.path})
@@ -14547,6 +14800,8 @@ def service_app(provider):
 
 def installed_programs():
     """Windows' installed-programs list (what Settings > Apps shows): key name, title, folder and uninstall command."""
+    if MAC:
+        return []
     import winreg
     out = []
     for hive, path in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -14582,6 +14837,8 @@ def service_game(provider, key, title, folder, launch, cfg):
 
 
 def scan_ea(programs, cfg):
+    if MAC:  # no Mac games from these stores
+        return []
     games = []
     for p in programs:
         folder = p["location"]
@@ -14601,6 +14858,8 @@ def scan_ea(programs, cfg):
 
 
 def scan_ubisoft(programs, cfg):
+    if MAC:
+        return []
     import winreg
     names = {p["key"][len("Uplay Install "):]: p["name"] for p in programs if p["key"].startswith("Uplay Install ")}
     games = []
@@ -14624,6 +14883,8 @@ def scan_ubisoft(programs, cfg):
 
 
 def scan_battlenet(programs, cfg):
+    if MAC:
+        return []
     app, games = service_app("battlenet"), []
     for p in programs:
         u = p["uninstall"]
@@ -14703,6 +14964,8 @@ def scan_amazon(programs, cfg):
     """Amazon Games keeps its games in small databases of its own, read here without changing them. Installed games start
     through its amazon-games:// link; the ones owned but not installed open the Amazon Games app to install. Anything
     that can't be read means no extra games, never a failed scan."""
+    if MAC:
+        return []
     folder = os.path.dirname(AMAZON_DB)
     files = [AMAZON_DB] if os.path.isfile(AMAZON_DB) else []
     try:
@@ -14742,6 +15005,8 @@ def scan_amazon(programs, cfg):
 
 def xbox_folders():
     """Each drive's XboxGames folder, where the Xbox app installs PC and Game Pass games."""
+    if MAC:
+        return []
     import ctypes
     drives = ctypes.windll.kernel32.GetLogicalDrives()
     found = (chr(65 + i) + ":\\XboxGames" for i in range(2, 26) if drives >> i & 1)
@@ -14793,6 +15058,8 @@ def scan_xbox(programs, cfg):
 def scan_gog(programs, cfg):
     """GOG games: GOG Galaxy and GOG's own offline installers both list each installed game under GOG.com\\Games in the
     registry. With Galaxy installed a game starts through it (cloud saves, achievements); otherwise its own program starts."""
+    if MAC:
+        return scan_gog_mac(cfg)
     import winreg
     app, games = service_app("gog"), []
     for path in (r"SOFTWARE\WOW6432Node\GOG.com\Games", r"SOFTWARE\GOG.com\Games"):
@@ -14833,10 +15100,42 @@ def scan_gog(programs, cfg):
     return games
 
 
+def scan_gog_mac(cfg):
+    """Mac: the games GOG GALAXY has installed, from its database (read only). Each one is an app, started by itself."""
+    import sqlite3
+    if not os.path.isfile(GALAXY_DB):
+        return []
+    rows = []
+    for query in ("SELECT i.productId, i.installationPath, d.title FROM InstalledBaseProducts i LEFT JOIN LimitedDetails d ON d.productId = i.productId",
+                  "SELECT productId, installationPath, '' FROM InstalledBaseProducts"):
+        try:
+            con = sqlite3.connect("file:" + urllib.request.pathname2url(GALAXY_DB) + "?mode=ro&immutable=1", uri=True, timeout=2)
+            try:
+                rows = con.execute(query).fetchall()
+            finally:
+                con.close()
+            break
+        except sqlite3.Error:
+            continue
+    games = []
+    for product, folder, title in rows:
+        product, folder = str(product or ""), str(folder or "")
+        if not re.fullmatch(r"\d+", product) or not os.path.isdir(folder) or any(g["gogId"] == product for g in games):
+            continue
+        apps = [folder] if folder.rstrip("/").endswith(".app") else sorted(glob.glob(os.path.join(glob.escape(folder), "*.app")))
+        if not apps:
+            continue
+        name = str(title or "") or os.path.splitext(os.path.basename(apps[0].rstrip("/")))[0]
+        games.append({**service_game("gog", product, clean_title(name), folder, {"type": "exe", "exe": apps[0], "args": []}, cfg), "gogId": product})
+    return games
+
+
 def scan_rockstar(programs, cfg):
     """Rockstar Games Launcher games: each installed one is listed under Rockstar Games in the registry with its folder. A
     game starts from its own program, which goes through the launcher (sign-in, updates) and hands over to the game, so
     it's followed by its folder like Battle.net's."""
+    if MAC:
+        return []
     import winreg
     games = []
     for path in (r"SOFTWARE\WOW6432Node\Rockstar Games", r"SOFTWARE\Rockstar Games"):
@@ -14879,7 +15178,13 @@ LAUNCHER_FILES = {
 }
 
 
+MAC_LAUNCHER_APPS = {"steam": "Steam.app", "epic": "Epic Games Launcher.app", "gog": "GOG Galaxy.app"}  # the launchers listed on a Mac
+
+
 def launcher_installed(lid):
+    if MAC:
+        homes = ("/Applications", os.path.join(os.path.expanduser("~"), "Applications"))
+        return (lid == "steam" and bool(steam_path())) or any(os.path.isdir(os.path.join(h, MAC_LAUNCHER_APPS.get(lid, "?"))) for h in homes)
     if lid == "steam":
         return bool(steam_path())
     if lid in SERVICE_APPS:
@@ -14891,6 +15196,8 @@ def queue_launcher(lid):
     entry = next((l for l in LAUNCHERS if l[0] == lid), None)
     if not entry:
         raise ValueError(T("No such launcher"))
+    if MAC:
+        raise ValueError(T("On a Mac, install it from its maker's website"))
     with QUEUE_COND:
         if not any(j.get("launcher") == lid and j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
             new_batch()
@@ -14903,6 +15210,8 @@ def queue_launcher(lid):
 def launchers_view():
     out = []
     for lid, name, _ in LAUNCHERS:
+        if MAC and lid not in MAC_LAUNCHER_APPS:
+            continue
         job = next((j for j in reversed(QUEUE["jobs"]) if j.get("launcher") == lid), None)
         out.append({"id": lid, "name": name, "installed": launcher_installed(lid), "job": job_info(job) if job else None})
     return out
@@ -17095,6 +17404,15 @@ EMU_VERSIONS = {}  # (program, modified) -> what to show
 
 def exe_version(path):
     """The version written in a Windows program (its version resource), or ""."""
+    if MAC:  # a Mac app's own Info.plist
+        import plistlib
+        app = path[:path.find(".app/") + 4] if ".app/" in path else path
+        try:
+            with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+                info = plistlib.load(f)
+            return str(info.get("CFBundleShortVersionString") or info.get("CFBundleVersion") or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
     import ctypes
     import ctypes.wintypes as W
     ver = ctypes.windll.version
@@ -17273,6 +17591,8 @@ def account_in_group(group):
 def perf_rights():
     """The performance overlay reads frame times from Windows' graphics events, which takes an administrator or a member of
     Performance Log Users: 'ready', 'signout' (added, but this sign-in doesn't have it yet) or 'needed'."""
+    if MAC:
+        return "needed"
     groups = token_groups()
     if PERF_LOG_USERS in groups or "S-1-16-12288" in groups or "S-1-16-16384" in groups:  # in the group, or running elevated (high or system level)
         return "ready"
@@ -17349,6 +17669,8 @@ def my_sign_in_names():
 
 def autologon_view():
     """Read only: whether Windows signs this account in by itself, or another one."""
+    if MAC:
+        return {"available": False}
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, WINLOGON) as k:
@@ -17594,6 +17916,8 @@ def set_autologon(on, password=""):
 def bring_forward(exe, title="", timeout=10):
     """Bring a program's window in front of the fullscreen frontend once it shows (Windows opens it behind). By its .exe,
     or by its title when the program runs as another account (an administrator who approved the prompt) and can't be read."""
+    if MAC:
+        return
     import ctypes
     user32 = ctypes.WinDLL("user32")
     user32.FindWindowW.restype = ctypes.c_void_p
@@ -17732,6 +18056,11 @@ def page_version():
 
 def read_clipboard():
     """The clipboard's text, or "" when it holds none."""
+    if MAC:
+        try:
+            return subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
     import ctypes
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     user32.GetClipboardData.restype = kernel32.GlobalLock.restype = ctypes.c_void_p
@@ -17932,7 +18261,7 @@ class Handler(SimpleHTTPRequestHandler):
             r = pad_wait(after, bool(q.get("overlay")))
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
-            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "pid": os.getpid(), "root": ROOT,
+            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "os": "mac" if MAC else "windows", "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
                                "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None,
                                "restart": not cross and not profile_locked() and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") and wu_restart_take()})  # updates installed: ask to restart  # a low battery, from the page in view
@@ -18261,8 +18590,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/padmap":  # the page's button assignments, for the in-game menu
                 pad_map_set(body.get("map"))
                 page_look_set(body.get("scale"), body.get("sound"))  # (and its UI scale and sounds, for the in-game menu's look)
-                import hud
-                hud.accent_set(body.get("accent"))  # (the page's accent colour, for the on-screen display)
+                if not MAC:
+                    import hud
+                    hud.accent_set(body.get("accent"))  # (the page's accent colour, for the on-screen display)
                 return self.reply({"ok": True})
             if path == "/api/gamedisplay":
                 game_display_save(str(body.get("id") or ""), int(body.get("w") or 0), int(body.get("h") or 0), int(body.get("hz") or 0))
@@ -18463,6 +18793,18 @@ class Handler(SimpleHTTPRequestHandler):
                 open_in_steam("steam://friends/message/" + sid, str(body.get("name") or "")[:100] or "Steam")
                 return self.reply({"ok": True})
             if path == "/api/introsound":  # played here because a page can't start sound by itself
+                if MAC:  # afplay, the Mac's own player
+                    old = INTRO_PLAYER.pop() if INTRO_PLAYER else None
+                    if old and old.poll() is None:
+                        old.terminate()
+                    if body.get("play"):
+                        name = "outro.wav" if body.get("outro") else "intro.wav"
+                        own = os.path.join(DATA, name)
+                        try:
+                            INTRO_PLAYER.append(subprocess.Popen(["afplay", own if os.path.isfile(own) else os.path.join(APP, "assets", name)]))
+                        except OSError:
+                            pass
+                    return self.reply({"ok": True})
                 import winsound
                 if body.get("play"):
                     name = "outro.wav" if body.get("outro") else "intro.wav"  # the closing sound, or the opening one
@@ -18513,7 +18855,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/addons/open":  # the folder, to drop an add-on into
                 os.makedirs(USER_ADDONS, exist_ok=True)
-                subprocess.Popen(["explorer.exe", USER_ADDONS])
+                subprocess.Popen(["open" if MAC else "explorer.exe", USER_ADDONS])
                 return self.reply({"ok": True})
             if path == "/api/bambu":  # {ip?, serial?, code?}: the printer the Bambu Lab add-on shows
                 return self.reply(bambu_setup(body))
@@ -18527,7 +18869,7 @@ class Handler(SimpleHTTPRequestHandler):
                 target = os.path.realpath(str(body.get("path") or ""))
                 if not any(target.startswith(os.path.realpath(export_dir(v)) + os.sep) for v in (False, True)) or not os.path.isfile(target):
                     raise ValueError(T("Not an export"))
-                subprocess.Popen(["explorer.exe", "/select,", target])
+                subprocess.Popen(["open", "-R", target] if MAC else ["explorer.exe", "/select,", target])
                 return self.reply({"ok": True})
             if path in ("/api/running/pause", "/api/running/quick"):
                 if body.get("id") not in STATE["byId"]:
@@ -19081,6 +19423,7 @@ class Handler(SimpleHTTPRequestHandler):
 # the newest release's exe is downloaded beside this one and checked against GitHub's SHA-256, then swapped in once nothing is
 # open or running. The new copy takes over from this one (frontend.py replace_old_helper); if it never starts, the old exe goes
 # back and that version waits a day.
+INTRO_PLAYER = []  # Mac: the afplay playing the opening or closing sound
 UPDATE = {"state": "", "latest": None, "dev": None, "error": "", "checked": 0.0, "retry": 0.0, "done": None, "quick": 0.0,
           "got": 0, "size": 0}  # (got / size: how far the download is, for Settings › About's bar)
 QUICK_EVERY = 60  # how often github.com is asked which release is the latest: a tiny request, not the API (no hourly limit)
@@ -19139,6 +19482,8 @@ def file_sha256(path):
 
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
+    if MAC:
+        return T("The Mac test version doesn't update itself")
     if not getattr(sys, "frozen", False):
         return T("Only the downloaded exe updates itself")
     if os.path.isdir(os.path.join(ROOT, ".git")):
@@ -19443,6 +19788,8 @@ def watch_keep_awake(every=3):
 def wake_devices():
     """GET /api/wake: the devices Windows lets wake this PC (powercfg /devicequery wake_armed, which needs no administrator).
     Changing them does, so the page only lists them."""
+    if MAC:
+        return {"devices": [], "error": ""}
     try:
         r = subprocess.run([os.path.join(SYSTEM32, "powercfg.exe"), "/devicequery", "wake_armed"], capture_output=True, timeout=20,
                            creationflags=0x08000000)
@@ -20660,6 +21007,8 @@ def save_choose(game_id, path=None, reset=False):
 
 def save_after_session(game_ids):
     """session_end: each PC game that just closed gets a backup, a little later, in the background."""
+    if MAC:
+        return
     for game_id in dict.fromkeys(game_ids):
         if isinstance(game_id, str) and save_settings()["on"] and save_game(game_id):
             threading.Thread(target=save_backup_later, args=(game_id,), daemon=True).start()
@@ -21546,7 +21895,10 @@ def keep_running(fn):
 def main():
     def start():
         # the controller first: the Xbox button works while the first scan (with its slow online lookups) runs
-        if PORT == 8137:  # only the real helper (a test copy would fire every shortcut twice)
+        if PORT == 8137 and MAC:
+            threading.Thread(target=warm_discover, daemon=True).start()
+            keep_running(watch_running_mac)
+        if PORT == 8137 and not MAC:  # only the real helper (a test copy would fire every shortcut twice); none of these on a Mac
             keep_running(watch_controller)
             keep_running(watch_steam_button)
             keep_running(watch_running)
@@ -21560,9 +21912,10 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
-        threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
-        threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash
-        keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
+        if not MAC:
+            threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
+            threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash
+            keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)
             os.remove(os.path.join(DATA, "egg.json"))
@@ -21580,7 +21933,7 @@ def main():
                     log_error()
                 time.sleep(86400)
         threading.Thread(target=tidy_art, daemon=True).start()
-        if PORT == 8137:
+        if PORT == 8137 and not MAC:
             keep_running(watch_low_battery)  # Settings › General › Low battery notice (stops at once without a battery)
             keep_running(watch_emulator_updates)  # the app's own emulators, kept up to date
             threading.Thread(target=sync_keep_on_screen, daemon=True).start()  # Settings › General › Keep games on screen

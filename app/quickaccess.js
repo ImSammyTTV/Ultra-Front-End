@@ -167,8 +167,13 @@ function countryGlobe(code, again) {
 // Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
 // (Made when first asked for: this file loads before the page's T() is there.)
 let POWER = null;
+// On a Mac (the app's IS_MAC; the in-game menu is Windows only) the helper can't change Windows' own settings: Wi-Fi, Bluetooth, the sound
+// output and mixer, the screen, Do not disturb, the overlay and the batteries Windows reads aren't shown, nor Sleep, Restart and Shut down
+const qaMac = () => typeof IS_MAC !== 'undefined' && !!IS_MAC;
+const QA_WIN_ONLY = ['outputs', 'bt', 'btOff', 'btPads', 'wifi', 'hdr', 'perf', 'display', 'brightness', 'mixer', 'batteries', 'pods', 'pads', 'padmouse', 'steamBattery', 'dnd', 'powermode', 'proc'];
+function qaMacOnly() { if (qaMac() && SP.qa && QA_WIN_ONLY.some(k => k in SP.qa)) { SP.qa = { ...SP.qa }; QA_WIN_ONLY.forEach(k => delete SP.qa[k]); } }
 const powerChoices = () => (POWER ||= [{ id: 'sleep', ic: 'moon', label: T('Sleep'), done: T('Going to sleep') }, { id: 'restart', ic: 'reset', label: T('Restart'), confirm: true },
-  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }]).filter(p => p.id === 'exit' ? QA_HOST.quit : QA_HOST.helper);
+  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }]).filter(p => p.id === 'exit' ? QA_HOST.quit : QA_HOST.helper && !qaMac());
 function powerPick(p) {
   if (p.id === 'exit') return QA_HOST.quit();
   if (p.confirm && SP.confirm !== p.id) {
@@ -231,6 +236,7 @@ async function sysMedia() {
   sysMedia.t = setTimeout(() => api('/api/nowplaying').then(s => { if (SP.open) { SP.song = s?.title ? s : null; renderSys(); } }).catch(() => {}), 900);
 }
 function sysRows() {
+  qaMacOnly();
   // Friends opens inside Quick Access, like a console's friends list: A messages one, B goes back
   const back = { ic: 'back', label: T('Back'), run: () => sysView('') };
   if (SP.view === 'output') return [{ head: T('Sound output') }, ...(SP.qa?.outputs || []).map(o => ({ ic: /head|ear|airpod|buds|bose|qc/i.test(o.name) ? 'headset' : 'speaker',
@@ -370,7 +376,7 @@ function gameRows() {
 // The time line: Do not disturb is the bell up by the time; Y (or a click) turns it on and off
 function sysClock() {
   const z = PROFILE.timezone;
-  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}" title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z, !!SP.qa?.power))}</span>${qaBattery()}`;  // (a shorter date beside a battery)
+  $('#syspanel .sp-time').innerHTML = `<span class="sp-dnd${SP.qa?.dnd ? ' on' : ''}"${qaMac() ? ' hidden' : ''} title="${esc(T('Do not disturb ({button})', { button: btn('y') }))}">${icon(SP.qa?.dnd ? 'bellOff' : 'bell')}<small>${SP.qa?.dnd ? T('Do not disturb') : ''}</small></span><b>${esc(timeIn(z))}</b><span>${esc(dateIn(z, !!SP.qa?.power))}</span>${qaBattery()}`;  // (a shorter date beside a battery)
   $('#syspanel .sp-dnd').onclick = sysDnd;
   $('#syspanel .sp-dnd').classList.toggle('sel', !!SP.bell);
 }
@@ -438,7 +444,7 @@ async function openSys() {
   }).catch(() => { SP.friendItems ||= []; if (SP.open) renderSys(); });
   const [vol, song] = await Promise.all([api('/api/volume').catch(() => null), api('/api/nowplaying').catch(() => null)]);
   if (!SP.open) return;
-  if (vol) { SP.volume = vol.volume; SP.muted = vol.muted; }
+  if (vol && !qaMac()) { SP.volume = vol.volume; SP.muted = vol.muted; }
   SP.song = song?.title ? song : null;
   renderSys();
 }
@@ -450,12 +456,12 @@ function closeSys() {
 // A press, from the page's own controller and keyboard handling
 function sysAct(action) {
   return ({ up: () => sysMove(-1), down: () => sysMove(1), left: () => sysSide(-1), right: () => sysSide(1), ok: sysOk, back: () => SP.view || SP.fold ? sysView('') : closeSys(), system: closeSys,
-    options: () => SP.rows[SP.i]?.opt ? SP.rows[SP.i].opt() : sysDnd() })[action]?.();
+    options: () => SP.rows[SP.i]?.opt ? SP.rows[SP.i].opt() : !qaMac() && sysDnd() })[action]?.();
 }
 function sysMove(dir) {
   // up from the first row reaches the Do not disturb bell by the time; down comes back
   if (SP.bell) { if (dir > 0) { SP.bell = false; tick(700, .03); sysFocus(); } return; }
-  if (dir < 0 && SP.i === 0) { SP.bell = true; tick(700, .03); sysFocus(); return; }
+  if (dir < 0 && SP.i === 0 && !qaMac()) { SP.bell = true; tick(700, .03); sysFocus(); return; }
   let n = clamp(SP.i + dir, 0, SP.rows.length - 1);
   while (SP.rows[n]?.head && n > 0 && n < SP.rows.length - 1) n += dir;  // headings aren't stops
   if (SP.rows[n]?.head) n = SP.i;

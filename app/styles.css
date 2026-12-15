@@ -29,7 +29,7 @@
 :root[data-accent="graphite"] { --accent-rgb: 148 160 178; --accent-soft: #d5dbe6; --bd-a: 124 134 152; --bd-b: 38 44 56; --bd-c: 82 92 110; --bd-1: #040507; --bd-2: #080a0e; --bd-3: #0f1218; --bd-4: #171b23; --bd-5: #080a0e; }  /* the dark one: grey highlights on a near-black backdrop */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow: hidden; background: #070c1a; color: var(--text); font-family: var(--ui); user-select: none; }
+html, body { height: 100%; overflow: hidden; background: #070c1a; color: var(--text); font-family: var(--ui); -webkit-user-select: none; user-select: none; }
 body.idle, body.idle * { cursor: none !important; }
 /* Settings › General › Dim when idle: left alone long enough, the screen fades to black and only the clock stays, drifting to a new
    spot every minute, so a still picture never burns into an OLED. It comes back at once. */
@@ -124,7 +124,7 @@ body.zone-0 .tile.sel::after { opacity: 1; }
 #buttons { --bu: min(1vh, .68vw / var(--scale, 1)); position: absolute; top: 65.5vh; left: 50%; transform: translateX(-50%); display: flex; gap: calc(7.3 * var(--bu)); }
 .btn { width: calc(10.4 * var(--bu)); display: flex; flex-direction: column; align-items: center; gap: calc(1.6 * var(--bu)); font-size: calc(2.05 * var(--bu)); color: rgba(238, 244, 255, .92); cursor: pointer; }
 .btn .ring { width: calc(10.4 * var(--bu)); height: calc(10.4 * var(--bu)); border-radius: 50%; display: grid; place-items: center; border: .18vh solid rgba(230, 240, 255, .55);
-  background: rgba(10, 18, 36, .35); backdrop-filter: blur(6px); transition: transform .35s var(--ease), border-color .3s, background .3s, box-shadow .3s; }
+  background: rgba(10, 18, 36, .35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform .35s var(--ease), border-color .3s, background .3s, box-shadow .3s; }
 .btn svg { width: calc(4.4 * var(--bu)); height: calc(4.4 * var(--bu)); }
 .btn.sel .ring { transform: scale(1.1); border-color: var(--accent); background: rgb(var(--accent-rgb) / .14); box-shadow: 0 0 2.4vh var(--accent-glow); }
 .btn.sel { color: #fff; }
@@ -171,12 +171,12 @@ body.details-open .d-left, body.details-open .d-right { transform: none; opacity
 .d-desc { font-size: 2vh; line-height: 1.5; opacity: .82; max-width: calc(var(--dcol) * 32 / 34); min-height: 0; }
 .d-src { display: block; margin-top: .8vh; font-size: 1.3vh; letter-spacing: .14em; text-transform: uppercase; opacity: .5; }
 .d-stats { display: flex; gap: 1.2vh; }
-.d-stat { padding: 1.4vh 1.8vh; border-radius: 1.2vh; background: rgba(10, 18, 36, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); backdrop-filter: blur(8px); min-width: clamp(13vh, 9vw, 21.5vh); }
+.d-stat { padding: 1.4vh 1.8vh; border-radius: 1.2vh; background: rgba(10, 18, 36, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); min-width: clamp(13vh, 9vw, 21.5vh); }
 .d-stat b { display: block; font-size: 2.6vh; font-weight: 600; }
 .d-stat span { font-size: 1.4vh; letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
 .d-actions { display: flex; gap: 1.2vh; margin-top: .6vh; }
 .d-btn { font-size: 2.1vh; padding: 1.6vh 2.6vh; border-radius: 1.4vh; background: rgba(10, 18, 36, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
-  display: flex; align-items: center; gap: 1vh; cursor: pointer; transition: transform .3s var(--ease), box-shadow .3s, background .3s; backdrop-filter: blur(8px); }
+  display: flex; align-items: center; gap: 1vh; cursor: pointer; transition: transform .3s var(--ease), box-shadow .3s, background .3s; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .d-btn svg { width: 2.4vh; height: 2.4vh; }
 .d-btn.primary { font-size: 2.5vh; font-weight: 600; padding: 1.8vh 4.4vh; background: #eef6ff; color: #06101f; }
 .d-btn.sel { transform: scale(1.06); box-shadow: 0 0 0 .3vh var(--accent), 0 0 3vh var(--accent-glow); }
@@ -203,7 +203,7 @@ body.details-open .d-left, body.details-open .d-right { transform: none; opacity
 
 /* ---------- quick menu (Y): blurred overlay, cover + big options ---------- */
 #quick { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(4, 8, 20, .42);
-  backdrop-filter: blur(28px) saturate(1.35); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+  -webkit-backdrop-filter: blur(28px) saturate(1.35); backdrop-filter: blur(28px) saturate(1.35); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
 body.quick-open #quick { opacity: 1; pointer-events: auto; }
 .q-inner { display: flex; align-items: center; gap: 6vh; }
 .q-cover { width: 34vh; aspect-ratio: 3 / 4; border-radius: 1.6vh; background: center / cover no-repeat; position: relative;
@@ -226,13 +226,13 @@ body.quick-open .q-cover { transform: none; opacity: 1; }
 .q-item.sel { background: rgb(var(--accent-rgb) / .2); box-shadow: inset 0 0 0 .25vh var(--accent), 0 0 3vh rgb(var(--accent-rgb) / .25); transform: translateX(1vh); }
 
 /* ---------- trailer & screenshot viewer ---------- */
-#viewer { position: fixed; inset: 0; z-index: 8; background: rgba(2, 4, 10, .94); backdrop-filter: blur(20px); opacity: 0; pointer-events: none; transition: opacity .35s ease;
+#viewer { position: fixed; inset: 0; z-index: 8; background: rgba(2, 4, 10, .94); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); opacity: 0; pointer-events: none; transition: opacity .35s ease;
   /* arrow size, and the stage's side margin: clear of the arrows on narrow screens, and the 21:9 width on 32:9 */
   --va: min(7vh, 9vw); --vside: max(7vw, 2vw + var(--va) + 1vh, 50vw - 106.7vh); }
 body.viewer-open #viewer { opacity: 1; pointer-events: auto; }
 /* the level shown while up and down change a video's volume, and the skip while left and right seek */
 .v-chip { position: absolute; top: 2.4vh; right: 3vh; z-index: 2; display: flex; align-items: center; gap: 1.2vh; padding: 1vh 2vh; border-radius: 99px; font-size: 1.9vh;
-  background: rgba(10, 20, 40, .8); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  background: rgba(10, 20, 40, .8); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; pointer-events: none; }
 .v-chip.on { opacity: 1; }
 .v-chip svg { width: 2.6vh; height: 2.6vh; }
 .v-chip .hub-bar { width: 14vh; margin: 0; }
@@ -264,7 +264,7 @@ body.viewer-open #viewer { opacity: 1; pointer-events: auto; }
 /* News cards keep their size when selected (a scaled card got clipped by the list); the outline sits inside the card. */
 .d-news { overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1.6vh; padding: 1.4vh; margin: -1.4vh; }
 .d-item { position: relative; flex: none; display: flex; flex-direction: column; border-radius: 1.4vh; overflow: hidden; background: rgba(10, 18, 36, .66);
-  box-shadow: 0 1vh 3vh rgba(0, 0, 0, .35); backdrop-filter: blur(10px);
+  box-shadow: 0 1vh 3vh rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   cursor: pointer; transition: box-shadow .25s, background .25s; animation: newsIn .6s var(--ease) backwards; }
 /* the selection ring is a layer above the image, so the zoomed image can't cover it */
 .d-item::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
@@ -280,7 +280,7 @@ body.viewer-open #viewer { opacity: 1; pointer-events: auto; }
 .d-item.sel .ni { transform: scale(1.04); }
 
 /* ---------- news reader ---------- */
-#reader { position: fixed; inset: 0; z-index: 8; background: rgba(3, 6, 14, .82); backdrop-filter: blur(22px); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+#reader { position: fixed; inset: 0; z-index: 8; background: rgba(3, 6, 14, .82); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
 body.reader-open #reader { opacity: 1; pointer-events: auto; }
 .r-scroll { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
 .r-article { zoom: var(--rz, 1); width: calc(min(140vh * var(--rz, 1), 94vw / var(--scale, 1)) / var(--rz, 1));  /* zooming in widens it first, up to the screen */ margin: 0 auto; padding: 7vh 0 14vh; transform: translateY(3vh); transition: transform .6s var(--ease); }
@@ -303,18 +303,18 @@ body.reader-open .r-article { transform: none; }
 .padlive b { font-weight: 600; }
 
 /* ---------- libraries & accounts panel ---------- */
-#panel { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(3, 6, 16, .55); backdrop-filter: blur(14px);
+#panel { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(3, 6, 16, .55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   opacity: 0; pointer-events: none; transition: opacity .3s ease; }
 body.panel-open #panel { opacity: 1; pointer-events: auto; }
 .pbox { width: min(110vh, 92vw / var(--scale, 1)); max-height: calc(84vh / var(--scale, 1)); display: flex; border-radius: 2.2vh; padding: 3.4vh 3.6vh 2.4vh;
-  background: var(--glass-strong), rgba(12, 22, 44, .62); box-shadow: var(--glass-edge), 0 4vh 10vh rgba(0, 0, 0, .5); backdrop-filter: var(--glass-blur);
+  background: var(--glass-strong), rgba(12, 22, 44, .62); box-shadow: var(--glass-edge), 0 4vh 10vh rgba(0, 0, 0, .5); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   transform: translateY(2vh) scale(.98); transition: transform .45s var(--ease); }
 body.panel-open .pbox { transform: none; }
 .pmain { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .pside { display: none; }
 /* full-page Settings */
-body.settings-page #panel { background: rgba(4, 9, 22, .5); backdrop-filter: blur(34px) saturate(1.45); }
-body.settings-page .pbox { width: calc(100vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; border-radius: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
+body.settings-page #panel { background: rgba(4, 9, 22, .5); -webkit-backdrop-filter: blur(34px) saturate(1.45); backdrop-filter: blur(34px) saturate(1.45); }
+body.settings-page .pbox { width: calc(100vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; border-radius: 0; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Settings: the word, then the categories in a row in the middle (it scrolls when they don't all fit, keeping the current
    one in view), the current one's rows in big text with no boxes, and one explanation at a time under them */
 body.settings-page .pbox { flex-direction: column; }
@@ -347,7 +347,7 @@ body.settings-page .phelp .ph-x { display: none; }
   body.settings-page .phelp { grid-column: 2; grid-row: 2; align-self: start; container-type: inline-size; width: auto; min-height: 0; max-height: calc(100% - 7.6vh); margin: 1vh 2vh 6.6vh 2vh; padding: 3.2vh 3.2vh 3.6vh; border-radius: 3.6vh; text-align: left; overflow: hidden;
     display: flex; flex-direction: column; align-items: flex-start; position: relative; z-index: 0; }
   /* its glass has no outline: it thins out to nothing towards every edge, so the corners melt into the page */
-  body.settings-page .phelp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)), rgba(6, 14, 32, .08); backdrop-filter: blur(1.4vh) saturate(1.2);
+  body.settings-page .phelp::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)), rgba(6, 14, 32, .08); -webkit-backdrop-filter: blur(1.4vh) saturate(1.2); backdrop-filter: blur(1.4vh) saturate(1.2);
     -webkit-mask-image: linear-gradient(to right, transparent, #000 5vh, #000 calc(100% - 5vh), transparent), linear-gradient(to bottom, transparent, #000 5vh, #000 calc(100% - 5vh), transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   body.settings-page .phelp:empty { visibility: hidden; }
   body.settings-page .plist .pn-narrow { display: none; }  /* said in the box beside the list instead */
@@ -751,7 +751,7 @@ body.setup-mode .sqr-code { width: 15vh; height: 15vh; }
 /* the setup guide's Back and Next, bottom right: what to press, and clickable */
 #setupnav { position: fixed; right: 2.6vh; bottom: 2.4vh; z-index: 12; display: flex; align-items: center; gap: 1vh; padding: .7vh .8vh .7vh 1.6vh; border-radius: 99px;
   background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)), rgba(6, 12, 26, .55); box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3);
-  backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; font-size: 1.9vh; color: #fff; }
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; font-size: 1.9vh; color: #fff; }
 #setupnav.on { opacity: 1; visibility: visible; }
 #setupnav .sn-dev svg { display: block; width: 2.6vh; height: 2.6vh; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .6; margin-right: .4vh; }
 #setupnav span { display: flex; align-items: center; gap: .8vh; padding: .8vh 1.6vh .8vh 1vh; border-radius: 99px; cursor: pointer; transition: background .15s; }
@@ -788,7 +788,7 @@ body.setup-mode .sqr-say b { font-size: 2.1vh; }
 
 /* ---------- toast + launch ---------- */
 #toast { position: fixed; left: 50%; top: 56vh; transform: translate(-50%, 1vh); padding: 1.2vh clamp(4.7vh, 2vw, 4.8vh); border-radius: 99px; font-size: 1.9vh; z-index: 11; max-width: calc(80vw / var(--scale, 1)); text-align: center;
-  background: rgba(10, 20, 40, .8); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); backdrop-filter: blur(10px); opacity: 0; transition: opacity .3s, transform .3s var(--ease); pointer-events: none; }
+  background: rgba(10, 20, 40, .8); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .3s, transform .3s var(--ease); pointer-events: none; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #launch { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; pointer-events: none; opacity: 0; transition: opacity .5s ease; }
 #launch.on { opacity: 1; }
@@ -806,7 +806,7 @@ body.setup-mode .sqr-say b { font-size: 2.1vh; }
    bright art too; gone while a mouse or finger is in use (the round back button is theirs), and over a playing video. */
 #hintbar { position: fixed; right: 2.4vh; bottom: 1.1vh; z-index: 10; display: flex; align-items: center; gap: 2.2vh; padding: .8vh 2vh; border-radius: 99px; font-size: 1.8vh; line-height: 1;
   color: rgba(255, 255, 255, .86); text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)), rgba(6, 12, 26, .5);
-  box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
+  box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
 body.ready #hintbar.on { opacity: 1; visibility: visible; }
 body.ready.ptr #hintbar.on, body.ready.video-playing #hintbar.on { opacity: 0; visibility: hidden; }
 #hintbar span { display: flex; align-items: center; gap: .5vh; white-space: nowrap; }
@@ -815,7 +815,7 @@ body.ready.ptr #hintbar.on, body.ready.video-playing #hintbar.on { opacity: 0; v
    them (--hintw is their width, kept by statusDraw) or the platform tabs in the middle, and only shows over Home and the Library. */
 #status { position: fixed; left: 2.4vh; bottom: 1.1vh; z-index: 10; display: flex; align-items: center; gap: 1.2vh; box-sizing: border-box; min-height: 4.2vh; max-width: min(34vw / var(--scale, 1), calc(100vw / var(--scale, 1) - var(--hintw, 0px) - 7.2vh)); padding: .8vh 2vh; border-radius: 99px; font-size: 1.8vh; line-height: 1;
   color: rgba(255, 255, 255, .78); text-shadow: 0 .2vh .8vh rgba(0, 0, 0, .7); background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)), rgba(6, 12, 26, .5);
-  box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
+  box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; pointer-events: none; }
 body.ready #status.on { opacity: 1; visibility: visible; }
 #status i { flex: none; width: .9vh; height: .9vh; border-radius: 50%; background: var(--accent); box-shadow: 0 0 1vh var(--accent-glow); animation: blink 1.8s ease-in-out infinite; }
 #status span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .3vh 0; margin: -.3vh 0; }  /* (room for the descenders the clipping would cut) */
@@ -827,12 +827,12 @@ body.ready #status.on { opacity: 1; visibility: visible; }
 .hg.p-a { color: #7da8ff; } .hg.p-b { color: #ff7b72; } .hg.p-x { color: #f28ccf; } .hg.p-y { color: #62e0a6; }  /* PlayStation's: cross, circle, square, triangle */
 
 /* ---------- glass pass: frosted, translucent surfaces with a light edge ---------- */
-.btn .ring { border: 0; background: var(--glass), rgba(10, 20, 40, .25); box-shadow: var(--glass-edge), 0 1.2vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur); }
+.btn .ring { border: 0; background: var(--glass), rgba(10, 20, 40, .25); box-shadow: var(--glass-edge), 0 1.2vh 3vh rgba(0, 0, 0, .3); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .btn.sel .ring { background: var(--glass-strong), rgb(var(--accent-rgb) / .18); box-shadow: inset 0 0 0 .22vh var(--accent), 0 0 3vh var(--accent-glow); }
-footer { border-top: 0; background: var(--glass), rgba(6, 12, 26, .3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); backdrop-filter: var(--glass-blur); }
-#toast { background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge), 0 1.4vh 4vh rgba(0, 0, 0, .35); backdrop-filter: var(--glass-blur); }
-.d-stat, .d-btn, .d-item, .d-menu, .q-item, .v-arrow, .padlive { background: var(--glass), rgba(10, 20, 40, .3); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
-.d-btn.primary { background: linear-gradient(160deg, #ffffff, #dcecff); box-shadow: inset 0 1px 0 #fff, 0 1vh 3vh rgba(0, 0, 0, .3); backdrop-filter: none; }
+footer { border-top: 0; background: var(--glass), rgba(6, 12, 26, .3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+#toast { background: var(--glass-strong), rgba(12, 24, 48, .55); box-shadow: var(--glass-edge), 0 1.4vh 4vh rgba(0, 0, 0, .35); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.d-stat, .d-btn, .d-item, .d-menu, .q-item, .v-arrow, .padlive { background: var(--glass), rgba(10, 20, 40, .3); box-shadow: var(--glass-edge); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.d-btn.primary { background: linear-gradient(160deg, #ffffff, #dcecff); box-shadow: inset 0 1px 0 #fff, 0 1vh 3vh rgba(0, 0, 0, .3); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .d-item { box-shadow: var(--glass-edge), 0 1vh 3vh rgba(0, 0, 0, .3); }
 .d-item.sel { background: var(--glass-strong), rgb(var(--accent-rgb) / .12); }
 .d-btn.sel { box-shadow: inset 0 0 0 .25vh var(--accent), 0 0 3vh var(--accent-glow); }
@@ -861,7 +861,7 @@ footer { border-top: 0; background: var(--glass), rgba(6, 12, 26, .3); box-shado
 /* ---------- first-time setup guide ---------- */
 /* Full screen and centred, no card: the steps sit over the blurred home screen, two soft lights drift behind them, and the
    list fades out at its top and bottom instead of having an edge. */
-body.setup-mode #panel { background: radial-gradient(ellipse 70% 60% at 50% 42%, rgba(12, 28, 64, .35), rgba(2, 5, 14, .82)); backdrop-filter: blur(34px) saturate(1.4); overflow: hidden; }
+body.setup-mode #panel { background: radial-gradient(ellipse 70% 60% at 50% 42%, rgba(12, 28, 64, .35), rgba(2, 5, 14, .82)); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); overflow: hidden; }
 body.setup-mode #panel::before, body.setup-mode #panel::after { content: ""; position: absolute; width: 70vh; height: 70vh; border-radius: 50%; filter: blur(14vh); pointer-events: none; }
 body.setup-mode #panel::before { background: rgb(var(--accent-rgb)); opacity: .32; left: -12vh; top: -18vh; animation: swDrift 22s ease-in-out infinite alternate; }
 body.setup-mode #panel::after { background: #6366f1; opacity: .22; right: -16vh; bottom: -24vh; animation: swDrift 26s ease-in-out infinite alternate-reverse; }
@@ -871,7 +871,7 @@ body.setup-mode #panel::after { background: #6366f1; opacity: .22; right: -16vh;
 body.setup-mode #world, body.setup-mode main { animation: swFloatBg 48s ease-in-out infinite alternate; }
 @keyframes swFloatBg { 0% { translate: 0 0; scale: 1.06; } 33% { translate: -2.5vw 1.5vh; scale: 1.1; } 66% { translate: 2vw -2vh; scale: 1.08; } 100% { translate: -1vw 2.5vh; scale: 1.12; } }
 body.setup-mode .pbox { width: min(96vh, 90vw / var(--scale, 1)); height: calc(100vh / var(--scale, 1)); max-height: none; padding: 9vh 0 11vh; position: relative; z-index: 1;
-  background: none; box-shadow: none; backdrop-filter: none; border-radius: 0; }  /* one size for every step: nothing moves between them */
+  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; }  /* one size for every step: nothing moves between them */
 body.setup-mode .ptitle { font-size: 5vh; font-weight: 700; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.4vh; flex: 1; letter-spacing: -.01em; animation: swRow .6s var(--ease) both; }
 body.setup-mode .ptop { justify-content: center; margin-bottom: 2.4vh; }
 body.setup-mode .pbox.hero .ptitle { display: none; }  /* (Welcome and All done have their own big heading) */
@@ -1002,14 +1002,14 @@ body.art-bg #sky, body.art-bg #water, body.art-bg .layer, body.art-bg #tint { op
 
 /* ---------- news page ---------- */
 #newspage { position: fixed; inset: 0; z-index: 7; padding: 7vh 4vw 6vh; display: flex; flex-direction: column; gap: 3vh;
-  background: rgba(4, 9, 22, .55); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+  background: rgba(4, 9, 22, .55); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
 body.news-open #newspage { opacity: 1; pointer-events: auto; }
 .np-head h1 { font-size: 4.6vh; font-weight: 700; }
 .np-sub { font-size: 1.8vh; opacity: .65; margin-top: .6vh; }
 .np-grid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(44vh, 1fr));
   gap: 2.2vh; padding: 1.2vh; margin: -1.2vh; align-content: start; }
 .np-card { position: relative; border-radius: 1.6vh; overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
-  background: var(--glass), rgba(10, 20, 40, .35); box-shadow: var(--glass-edge), 0 1.2vh 3vh rgba(0, 0, 0, .3); backdrop-filter: var(--glass-blur);
+  background: var(--glass), rgba(10, 20, 40, .35); box-shadow: var(--glass-edge), 0 1.2vh 3vh rgba(0, 0, 0, .3); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   transition: transform .3s var(--ease), box-shadow .3s; animation: newsIn .5s var(--ease) backwards; }
 .np-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 .25vh transparent; transition: box-shadow .25s; }
 .np-card .ni { aspect-ratio: 2.2 / 1; background: #0b1426 center / cover no-repeat; }
@@ -1046,7 +1046,7 @@ body.news-open #newspage { opacity: 1; pointer-events: auto; }
 .np-card { min-height: max-content; }
 /* no blur of their own: the page already blurs what's behind it, and a blur inside a blur let the home screen's sharp
    edges (a cover tile) show through the cards as a faint box */
-.np-card { backdrop-filter: none; background: var(--glass), rgba(12, 22, 44, .62); }
+.np-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass), rgba(12, 22, 44, .62); }
 .np-card .ni { aspect-ratio: auto; height: 21vh; flex: none; }
 
 /* leading logo / icon on Settings rows */
@@ -1207,7 +1207,7 @@ body.details-open .d-left, body.details-open .d-right { transform: none; }
 
 /* ---------- album (Still captures from your games) ---------- */
 #albumpage { position: fixed; inset: 0; z-index: 7; padding: 7vh 4vw 6vh; display: flex; flex-direction: column; gap: 2.6vh;
-  background: rgba(4, 9, 22, .55); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+  background: rgba(4, 9, 22, .55); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
 body.album-open #albumpage { opacity: 1; pointer-events: auto; }
 .al-tabs { display: flex; gap: 1.2vh; }
 .al-tab { display: flex; align-items: center; gap: 1vh; padding: 1vh 2.2vh; border-radius: 99px; font-size: 1.9vh; cursor: pointer; opacity: .7;
@@ -1233,7 +1233,7 @@ body.album-open #albumpage { opacity: 1; pointer-events: auto; }
 .al-card.sel::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 .25vh var(--accent); pointer-events: none; }
 /* ⋯ on a card: open or delete it. On the selected card or under the mouse; always on a touch screen */
 .al-more, .v-more { display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; color: #fff;
-  background: rgba(5, 10, 22, .62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); backdrop-filter: blur(8px); transition: opacity .2s, background .2s; }
+  background: rgba(5, 10, 22, .62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity .2s, background .2s; }
 .al-more { position: absolute; top: 1vh; right: 1vh; z-index: 2; width: 4.4vh; height: 4.4vh; opacity: 0; }
 .al-more svg, .v-more svg { width: 60%; height: 60%; }
 .al-card.sel .al-more, .al-card:hover .al-more { opacity: 1; }
@@ -1257,7 +1257,7 @@ body.panel-open.quick-open #quick { z-index: 10; }  /* a Settings row's list of 
 
 /* ---------- search ---------- */
 #search { position: fixed; inset: 0; z-index: 7; padding: 7vh 4vw 5vh; display: flex; flex-direction: column; gap: 3vh;
-  background: rgba(4, 9, 22, .6); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+  background: rgba(4, 9, 22, .6); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
 body.search-open #search { opacity: 1; pointer-events: auto; }
 .sr-field { display: flex; align-items: center; gap: 1.6vh; padding: 1.6vh 2.4vh; border-radius: 99px; max-width: 110vh; width: 100%; align-self: center;
   background: var(--glass), rgba(10, 20, 40, .4); box-shadow: var(--glass-edge), inset 0 0 0 .2vh var(--accent), 0 0 3vh var(--accent-glow); }
@@ -1336,7 +1336,7 @@ body.panel-open.search-open #search.asks, body.news-open.search-open #search { z
 .d-stat.ach { cursor: pointer; transition: transform .25s var(--ease), box-shadow .25s; }
 .d-stat.ach.sel { transform: translateY(-.4vh); box-shadow: var(--glass-edge), inset 0 0 0 .22vh var(--accent), 0 0 2.6vh var(--accent-glow); }
 #achpage { position: fixed; inset: 0; z-index: 9; padding: 7vh 5vw 0; display: flex; flex-direction: column; gap: 2.6vh;
-  background: rgba(4, 9, 22, .62); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+  background: rgba(4, 9, 22, .62); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
 body.ach-open #achpage { opacity: 1; pointer-events: auto; }
 .ap-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 4vh; }
 .ap-title h1 { font-size: 4.2vh; font-weight: 700; line-height: 1.1; }
@@ -1366,7 +1366,7 @@ body.ach-open #achpage { opacity: 1; pointer-events: auto; }
 
 /* ---------- library / emulators pages ---------- */
 #libpage { position: fixed; inset: 0; z-index: 7; padding: 7vh 5vw 0; display: flex; flex-direction: column; gap: 2.6vh;
-  background: rgba(4, 9, 22, .6); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+  background: rgba(4, 9, 22, .6); -webkit-backdrop-filter: blur(34px) saturate(1.4); backdrop-filter: blur(34px) saturate(1.4); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
 body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 .lp-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 2vh 4vh; }
 .lp-head h1 { font-size: 4.6vh; font-weight: 700; }
@@ -1460,7 +1460,7 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 #quick.sys .q-list { min-width: 52vh; }
 
 /* ---------- library update progress (a big batch of ROMs being read) ---------- */
-#scanbox { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(4, 8, 18, .62); backdrop-filter: blur(6px); color: #eaf2ff; }
+#scanbox { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(4, 8, 18, .62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #eaf2ff; }
 #scanbox .sc-card { width: min(64vh, 86vw); box-sizing: border-box; padding: 4vh 4.4vh; border-radius: 3vh; text-align: center;
   background: rgba(10, 20, 40, .88); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .35), 0 2vh 6vh rgba(0, 0, 0, .45); }
 #scanbox h2 { margin: 0 0 1.6vh; font-size: 3vh; font-weight: 600; }
@@ -1472,10 +1472,10 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 .sc-foot { font-size: 1.6vh; opacity: .55; }
 .sc-pill { display: none; }
 /* tucked away: a small pill in the corner, and the screen under it usable again */
-#scanbox.mini { inset: auto 3vh 3vh auto; display: block; background: none; backdrop-filter: none; cursor: pointer; }
+#scanbox.mini { inset: auto 3vh 3vh auto; display: block; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; cursor: pointer; }
 #scanbox.mini .sc-card { display: none; }
 #scanbox.mini .sc-pill { display: block; width: 30vh; padding: 1.3vh 2.2vh 1.5vh; border-radius: 2vh; font-size: 1.7vh; font-variant-numeric: tabular-nums;
-  background: rgba(10, 20, 40, .85); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .35); backdrop-filter: blur(10px); }
+  background: rgba(10, 20, 40, .85); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 #scanbox.mini .sc-bar { height: .5vh; margin: 1vh 0 0; }
 
 /* ---------- Controller tester ---------- */
@@ -1516,7 +1516,7 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 :root { --menu-ink: #0e1014; --quiet: rgba(255, 255, 255, .62); }
 
 
-#quick.sys { background: none; backdrop-filter: none; display: block; }
+#quick.sys { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; display: block; }
 #quick.sys .q-inner { position: absolute; top: 0; right: 0; bottom: 0; width: 56vh; box-sizing: border-box; padding: 6.4vh 3.2vh 4vh; display: block; background: var(--menu-bg); }
 #quick.sys .q-cover { display: none; }
 /* the game's line under its title, as Quick Access has the time under its own */
@@ -1525,7 +1525,7 @@ body.lib-open #libpage { opacity: 1; pointer-events: auto; }
 #quick.sys .q-side { width: auto; height: 100%; display: flex; flex-direction: column; }
 #quick.sys .q-title { text-align: left; font-size: 3.6vh; font-weight: 600; margin: 0 2.4vh 3.2vh; text-shadow: none; }
 #quick.sys .q-list { min-width: 0; gap: .8vh; }
-#quick.sys .q-item { min-height: 7.2vh; box-sizing: border-box; gap: 2.4vh; padding: .8vh 2.4vh; border-radius: 3.6vh; font-size: 2.6vh; background: none; box-shadow: none; backdrop-filter: none; animation: none; color: #fff; }
+#quick.sys .q-item { min-height: 7.2vh; box-sizing: border-box; gap: 2.4vh; padding: .8vh 2.4vh; border-radius: 3.6vh; font-size: 2.6vh; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; color: #fff; }
 #quick.sys .q-item svg { width: 3.2vh; height: 3.2vh; }
 #quick.sys .q-item.warn { color: #fff; }
 #quick.sys .q-item.sel { background: #fff; color: var(--menu-ink); box-shadow: none; transform: none; }
@@ -1591,7 +1591,7 @@ body.hub-open #hubpage { opacity: 1; pointer-events: auto; }
 .yr-game .hub-sub { margin-top: .2vh; font-size: 2vh; }
 /* The hub pages (Play Stats, Friends, Downloads) in the Settings look: the blurred home behind, the page's name as a spaced
    word at the top, its summary as the headline, and rows whose highlight is glass with the accent ring */
-#hubpage { padding: 4vh max(4vw, 5vh) 3vh; gap: 2vh; background: rgba(4, 9, 22, .5); backdrop-filter: blur(34px) saturate(1.45); }
+#hubpage { padding: 4vh max(4vw, 5vh) 3vh; gap: 2vh; background: rgba(4, 9, 22, .5); -webkit-backdrop-filter: blur(34px) saturate(1.45); backdrop-filter: blur(34px) saturate(1.45); }
 #hubpage .np-head { text-align: center; }
 #hubpage h1 { font-size: 1.7vh; font-weight: 400; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; opacity: .5; }
 #hubpage .np-sub { margin-top: 3vh; font-size: 3.2vh; font-weight: 600; color: var(--text); }
@@ -1665,13 +1665,13 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 .fav svg { width: 2vh; height: 2vh; }
 /* A game that isn't installed: a small download badge in the bottom corner of its cover (a dark glass pill, readable over bright or dark art) */
 .dl-badge { position: absolute; right: 1vh; bottom: 1vh; z-index: 3; width: 3.2vh; height: 3.2vh; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 12, 22, .78); color: #fff;
-  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); backdrop-filter: blur(6px); }
+  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .dl-badge svg { width: 1.9vh; height: 1.9vh; stroke-width: 2; }
 .sr-hit .sr-cover { position: relative; }
 /* The store (or console) logo in a cover's bottom-left corner, the same dark glass as the download badge in the other corner;
    a wordmark is cut to a width that leaves the download badge room on the narrowest tile */
 .st-badge { position: absolute; left: 1vh; bottom: 1vh; z-index: 3; display: grid; place-items: center; box-sizing: border-box; height: 3.2vh; min-width: 3.2vh; padding: 0 .7vh; border-radius: 1.6vh; background: rgba(8, 12, 22, .78);
-  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); backdrop-filter: blur(6px); pointer-events: none; }
+  box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
 .st-badge b { display: block; height: 1.8vh; width: min(7vh, calc(1.8vh * var(--r))); background: #fff; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
 .sr-hit .st-badge { left: .8vh; bottom: .8vh; height: 2.8vh; min-width: 2.8vh; padding: 0 .6vh; }
 .sr-hit .st-badge b { height: 1.5vh; width: min(6vh, calc(1.5vh * var(--r))); }
@@ -1825,7 +1825,7 @@ body.quick-open :is(#row, #title), body.sys-open :is(#row, #title) {
 /* One back button for every page and menu (app.js pointerUsed): a round arrow in the top-left corner, shown only while a
    mouse or a finger is in use and a page that B would close is open. Above them all, in their left padding. */
 #backbtn { position: fixed; left: 1.2vh; top: 1.2vh; z-index: 30; width: 6vh; height: 6vh; border-radius: 50%; display: none; place-items: center; cursor: pointer;
-  color: #fff; background: var(--glass), rgba(10, 20, 40, .45); box-shadow: var(--glass-edge); backdrop-filter: var(--glass-blur); }
+  color: #fff; background: var(--glass), rgba(10, 20, 40, .45); box-shadow: var(--glass-edge); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 #backbtn svg { width: 3vh; height: 3vh; margin-left: -.2vh; }
 @media (hover: hover) { #backbtn:hover { background: #fff; color: var(--menu-ink); } }
 body.ptr.touch:is(.details-open, .reader-open, .news-open, .gp-open, .lib-open, .search-open, .album-open, .panel-open, .hub-open, .ach-open, .viewer-open, .trim-open):not(.quick-open, .sys-open, .setup-mode) #backbtn { display: grid; }  /* (Quick Access and the side menu close with a tap beside them) */
@@ -1871,7 +1871,7 @@ header .status { transition: opacity .25s; }
 .np-rel.own .ni { aspect-ratio: 3.2 / 1; height: auto; background-size: 100% 100%, cover; background-color: #0a0b0f; }
 /* the post's zoom: Y, or this chip */
 .r-zoom { position: absolute; right: 3vh; bottom: 3vh; display: inline-flex; align-items: center; gap: 1vh; padding: 1vh 1.8vh; border: 0; border-radius: 99px;
-  cursor: pointer; font: inherit; font-size: 1.7vh; color: #fff; background: rgba(24, 25, 28, .66); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--glass-edge); }
+  cursor: pointer; font: inherit; font-size: 1.7vh; color: #fff; background: rgba(24, 25, 28, .66); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--glass-edge); }
 .r-zoom span { display: inline-grid; place-items: center; min-width: 2.4vh; height: 2.4vh; padding: 0 .6vh; border-radius: 99px; font-size: 1.3vh; font-weight: 700; background: #fff; color: #16171a; }
 /* Settings: each section's rows in one box, with thin lines between them */
 .pgroup { background: var(--glass), rgba(255, 255, 255, .025); box-shadow: var(--glass-edge); border-radius: 1.6vh; padding: .3vh; margin-bottom: 1.2vh; }
@@ -1904,7 +1904,7 @@ header .status { transition: opacity .25s; }
 body:is(.sys-open, .panel-open, .details-open, .hub-open, .lib-open, .news-open, .reader-open, .search-open, .album-open, .viewer-open, .ach-open) .addon-home, body:is(.sys-open, .panel-open, .details-open, .hub-open, .lib-open, .news-open, .reader-open, .search-open, .album-open, .viewer-open, .ach-open) .addon-home > * { opacity: 0; pointer-events: none; }  /* only on the home screen */
 /* trimming a video */
 #trimmer { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh; padding: 5vh 8vw;
-  background: rgba(2, 4, 10, .96); backdrop-filter: blur(20px); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+  background: rgba(2, 4, 10, .96); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
 body.trim-open #trimmer { opacity: 1; pointer-events: auto; }
 body.trim-open.quick-open #quick { z-index: 10; }
 .tr-head { align-self: stretch; display: flex; align-items: baseline; gap: 2vh; }
@@ -2325,7 +2325,7 @@ body.shelves #shelves { display: block; position: absolute; left: 0; right: 0; t
 .sh-all span { max-width: 100%; font-size: 1.4vh; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The profile picker and the PIN pad: a card in the middle, the dashboard blurred behind it */
 #pfs { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; opacity: 0; visibility: hidden; pointer-events: none;
-  background: rgba(4, 8, 20, .38); backdrop-filter: blur(3.2vh) saturate(1.15); transition: opacity .28s ease, visibility 0s .28s; }
+  background: rgba(4, 8, 20, .38); -webkit-backdrop-filter: blur(3.2vh) saturate(1.15); backdrop-filter: blur(3.2vh) saturate(1.15); transition: opacity .28s ease, visibility 0s .28s; }
 body.pfs-open #pfs { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .28s ease; }
 .pfs-card { min-width: 46vh; padding: 4.4vh 5vh 4.8vh; border-radius: 3.2vh; box-sizing: border-box; display: grid; justify-items: center; gap: 3vh;
   background: rgba(20, 22, 30, .62); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 3vh 9vh rgba(0, 0, 0, .45);
@@ -2345,7 +2345,7 @@ body.pfs-open .pfs-card { transform: none; }
   background: rgba(20, 22, 30, .9); border: 1px solid rgba(255, 255, 255, .18); }
 .pfs-lock svg { width: 2.1vh; height: 2.1vh; }
 /* choosing a profile: full screen, no card */
-#pfs.pick { background: rgba(4, 8, 20, .66); backdrop-filter: blur(4.4vh) saturate(1.2); }
+#pfs.pick { background: rgba(4, 8, 20, .66); -webkit-backdrop-filter: blur(4.4vh) saturate(1.2); backdrop-filter: blur(4.4vh) saturate(1.2); }
 #pfs.pick .pfs-card { background: none; border: 0; box-shadow: none; padding: 0; gap: 0; min-width: 0; }
 #pfs.pick .pfs-title { font-size: 6vh; letter-spacing: -.03em; line-height: 1.1; }
 .pfs-sub { margin-top: 1.4vh; font-size: 2.2vh; color: rgba(238, 244, 255, .6); }
