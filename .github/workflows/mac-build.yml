@@ -30,7 +30,7 @@ jobs:
           # the same versions as the Windows build, minus the Windows-only packages (pystray's tray, windows-capture, winrt)
           grep -E '^(pywebview|pillow|pyinstaller|tzdata)==' tools/build-requirements.txt > mac-requirements.txt
           cat mac-requirements.txt
-          python -m pip install --disable-pip-version-check -r mac-requirements.txt
+          python -m pip install --disable-pip-version-check -r mac-requirements.txt certifi  # certifi: the app's list of trusted certificates
           python -c "import webview, PIL, PyInstaller; print('pywebview', webview.__version__ if hasattr(webview, '__version__') else '?')"
 
       - name: Smoke test (the helper starts and answers)
@@ -102,6 +102,12 @@ jobs:
               bad += 1
               print("::error::RetroArch or its core failed:", e)
           print({k: v for k, v in server.find_emulators().items() if k in ("DS", "GBA", "Flash", "Virtual Boy")})
+          for lid in ("steam", "epic"):
+              try:
+                  print("OK launcher", lid, server.mac_install_launcher(lid), server.launcher_installed(lid))
+              except Exception as e:
+                  bad += 1
+                  print("::error::Installing the", lid, "launcher failed:", e)
           sys.exit(1 if bad else 0)
           EOF
 

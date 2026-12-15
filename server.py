@@ -33,7 +33,13 @@ import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-MAC = sys.platform == "darwin"  # the Mac test version: Windows-only parts answer empty or "off" there
+MAC = sys.platform == "darwin"
+if MAC and not os.environ.get("SSL_CERT_FILE"):  # the packaged Mac app has no list of trusted certificates of its own: the bundled one
+    try:
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except ImportError:
+        pass  # the Mac test version: Windows-only parts answer empty or "off" there
 
 # Run as Game Frontend.exe, data/ sits beside the exe; app/ and metadata/ beside it win over the exe's own copies (so edits show without a rebuild)
 ROOT = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
@@ -15322,6 +15328,48 @@ LAUNCHER_FILES = {
 
 
 MAC_LAUNCHER_APPS = {"steam": "Steam.app", "epic": "Epic Games Launcher.app", "gog": "GOG Galaxy.app"}  # the launchers listed on a Mac
+# Their makers' own Mac downloads (a disk image with the app in it), and the host each must end up on
+MAC_LAUNCHER_DMG = {"steam": ("https://cdn.cloudflare.steamstatic.com/client/installer/steam.dmg", ".steamstatic.com"),
+                    "epic": ("https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher.dmg",
+                             "epicgames-download1.akamaized.net")}
+MAC_LAUNCHER_PAGES = {"gog": "https://www.gog.com/galaxy"}
+
+
+def mac_install_launcher(lid):
+    """Steam or the Epic Games Launcher from its maker's own Mac download, into Applications (or the user's own
+    Applications folder when that one can't be written to)."""
+    import tempfile
+    import mac_emulators
+    url, host = MAC_LAUNCHER_DMG[lid]
+    with tempfile.TemporaryDirectory(prefix="frontend-launcher-") as staging:
+        archive = os.path.join(staging, "installer.dmg")
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response:
+            final = urllib.parse.urlparse(response.geturl())
+            if final.scheme != "https" or not (final.hostname or "").endswith(host):
+                raise ValueError(T("The download went somewhere other than its maker's own site"))
+            with open(archive, "wb") as output:
+                copy_progress(response, output)
+        job_progress(N("Unpacking"))
+        unpacked = os.path.join(staging, "unpacked")
+        try:
+            mac_unpack(archive, unpacked)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise ValueError(T("The download couldn't be unpacked. Try again.")) from None
+        app = mac_emulators.find_app(unpacked)
+        if not app:
+            raise ValueError(T("The download has no app in it"))
+        job_progress(N("Setting up"))
+        for home in ("/Applications", os.path.join(os.path.expanduser("~"), "Applications")):
+            dest = os.path.join(home, os.path.basename(app))
+            if os.path.exists(dest):
+                return dest
+            try:
+                os.makedirs(home, exist_ok=True)
+                subprocess.run(["ditto", app, dest], capture_output=True, timeout=600, check=True)
+                return dest
+            except (OSError, subprocess.CalledProcessError):
+                continue
+    raise ValueError(T("Couldn't put it in Applications"))
 
 
 def launcher_installed(lid):
@@ -15339,8 +15387,9 @@ def queue_launcher(lid):
     entry = next((l for l in LAUNCHERS if l[0] == lid), None)
     if not entry:
         raise ValueError(T("No such launcher"))
-    if MAC:
-        raise ValueError(T("On a Mac, install it from its maker's website"))
+    if MAC and lid not in MAC_LAUNCHER_DMG:  # GOG Galaxy's Mac installer asks for the Mac's password: its own page, in the browser
+        subprocess.Popen(["open", MAC_LAUNCHER_PAGES.get(lid, "https://www.gog.com/galaxy")])
+        return
     with QUEUE_COND:
         if not any(j.get("launcher") == lid and j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]):
             new_batch()
@@ -17257,7 +17306,7 @@ def install_job(job):
         return
     if job.get("launcher"):  # a game launcher (Steam, GOG Galaxy...): winget, then its games are looked for
         try:
-            winget_install(job["package"][0], job["emulator"])
+            mac_install_launcher(job["launcher"]) if MAC else winget_install(job["package"][0], job["emulator"])
             job.update(state="ready" if launcher_installed(job["launcher"]) else "failed",
                        error="" if launcher_installed(job["launcher"]) else "Installed, but it wasn’t found where expected. Restart the frontend.")
         except Exception as e:
