@@ -2282,7 +2282,7 @@ GITHUB_EMUS = {
     "Eglantine": ("Eglantine-Community/Eglantine", r"^eglantine-windows-x86_64\.zip$", "eglantine.exe"),  # (moved from Djihads80/Eglantine, 2026-11)
     "Mesen": ("nesdev-org/MesenCE", r"^Mesen_[0-9.]+_Windows\.zip$", "Mesen.exe"),  # MesenCE: Mesen2 is archived
     "Xenia Canary": ("xenia-canary/xenia-canary", r"^xenia_canary_windows\.7z$", "xenia_canary.exe"),
-    "Ymir": ("StrikerX3/Ymir", r"^ymir-windows-x86_64-(AVX2|SSE2)-v[0-9.]+\.zip$", "ymir-sdl3.exe"),  # AVX2 build when the CPU has it
+    "Ymir": ("ymir-emu/Ymir", r"^ymir-windows-x86_64-(AVX2|SSE2)-v[0-9.]+\.zip$", "ymir-sdl3.exe"),  # AVX2 build when the CPU has it
     "Flycast": ("flyinghead/flycast", r"^flycast-win64-[0-9.]+\.zip$", "flycast.exe"),
     "Stella": ("stella-emu/stella", r"^Stella-[0-9.]+[a-z]?-windows\.zip$", "Stella.exe"),
     "openMSX": ("openMSX/openMSX", r"^openmsx-[0-9.]+-windows-vc-x64-bin\.zip$", "openmsx.exe"),
@@ -2301,13 +2301,13 @@ EMU_SITES = {
     "Cemu": "https://cemu.info/", "Dolphin": "https://dolphin-emu.org/", "Project64": "https://www.pj64-emu.com/",
     "Mesen": "https://github.com/nesdev-org/MesenCE", "Azahar": "https://azahar-emu.org/", "melonDS": "https://melonds.kuribo64.net/",
     "mGBA": "https://mgba.io/", "Xenia Canary": "https://xenia.jp/", "xemu": "https://xemu.app/",
-    "Mednafen": "https://mednafen.github.io/", "ares": "https://ares-emu.net/", "Ymir": "https://github.com/StrikerX3/Ymir",
+    "Mednafen": "https://mednafen.github.io/", "ares": "https://ares-emu.net/", "Ymir": "https://github.com/ymir-emu/Ymir",
     "Flycast": "https://github.com/flyinghead/flycast", "Stella": "https://stella-emu.github.io/", "MAME": "https://www.mamedev.org/",
     "BigPEmu": "https://www.richwhitehouse.com/jaguar/", "openMSX": "https://openmsx.org/", "Atari800": "https://atari800.github.io/",
     "EKA2L1": "https://eka2l1.github.io", "VICE": "https://vice-emu.sourceforge.io/", "Amiberry": "https://amiberry.com/",
     "ZEsarUX": "https://github.com/chernandezba/zesarux", "Hatari": "https://www.hatari-emu.org/", "DOSBox Staging": "https://www.dosbox-staging.org/",
     "ScummVM": "https://www.scummvm.org/", "AppleWin": "https://github.com/AppleWin/AppleWin", "Supermodel": "https://supermodel3.com/",
-    "Ruffle": "https://ruffle.rs/",
+    "Ruffle": "https://ruffle.rs/", "RetroArch": "https://www.retroarch.com/",
 }
 SYSTEM_SITES = {"3DO": "https://github.com/libretro/opera-libretro", "Pokemon Mini": "https://docs.libretro.com/library/pokemini/",
                 "Amstrad CPC": "https://github.com/libretro/libretro-cap32"}  # RetroArch systems: their core's page
@@ -2515,6 +2515,140 @@ def install_from_github(name, target=None):
     EMU_VERSIONS.clear()
     store("emu-versions.json", versions)
     return exe
+
+
+# ---------- installing emulators on a Mac: the emulator's own Mac download, its app copied into the Emulators folder ----------
+DOLPHIN_RELEASE = "2609a"  # the same Dolphin release the Windows install uses
+
+
+def mac_download(name):
+    """(url, file name, sha256 digest or "", size) of an emulator's newest Mac download, from its own project only."""
+    import mac_emulators
+    if name in mac_emulators.MAC_GITHUB:
+        repo, pattern = mac_emulators.MAC_GITHUB[name]
+        releases = github_api(f"https://api.github.com/repos/{repo}/releases?per_page=30")
+        line = mac_emulators.MAC_TAGS.get(name)
+        releases = [r for r in releases if not r.get("draft") and (not line or re.search(line, r.get("tag_name") or ""))
+                    and not PORT_BAD.search(" ".join([r.get("name") or "", r.get("tag_name") or ""]))]
+        found = sorted(((not r.get("prerelease"), r.get("published_at") or "", a) for r in releases for a in r.get("assets", [])
+                        if re.search(pattern, a["name"])), key=lambda x: x[:2], reverse=True)  # a full release before a test build
+        if not found:
+            raise ValueError(T("{name} has no Mac download right now. Its project page may have one.", name=name))
+        asset = found[0][2]
+        url = asset["browser_download_url"]
+        if not on_project(url, repo):
+            raise ValueError(T("{name}'s download isn't on its own project", name=name))
+        return url, asset["name"], asset.get("digest") or "", asset.get("size") or 0
+    if name == "Dolphin":
+        url = f"https://dl.dolphin-emu.org/releases/{DOLPHIN_RELEASE}/dolphin-{DOLPHIN_RELEASE}-universal.dmg"
+    elif name in ("RetroArch", "ScummVM"):  # their newest version number from their GitHub, the file from their own server
+        tag = github_api(f"https://api.github.com/repos/{'libretro/RetroArch' if name == 'RetroArch' else 'scummvm/scummvm'}/releases/latest")["tag_name"]
+        ver = tag.lstrip("v")
+        if not re.fullmatch(r"[0-9.]+", ver):
+            raise ValueError(T("{name} has no Mac download right now. Its project page may have one.", name=name))
+        url = (f"https://buildbot.libretro.com/stable/{ver}/apple/osx/universal/RetroArch_Metal.dmg" if name == "RetroArch"
+               else f"https://downloads.scummvm.org/frs/scummvm/{ver}/scummvm-{ver}-macosx.dmg")
+    elif name == "Hatari":
+        url = next((link.get("url") or "" for r in http_json("https://framagit.org/api/v4/projects/hatari%2Fhatari/releases", timeout=30)
+                    for link in (r.get("assets") or {}).get("links", [])
+                    if re.fullmatch(r"https://framagit\.org/hatari/[^?#]*/hatari-[0-9.]+_macos\.zip", link.get("url") or "")), "")
+        if not url:
+            raise ValueError(T("{name} has no Mac download right now. Its project page may have one.", name=name))
+    else:
+        raise ValueError(T("Installation is not available for this console yet"))
+    return url, url.rsplit("/", 1)[1], "", 0
+
+
+def mac_unpack(archive, folder):
+    """A Mac download's contents into folder: a .zip or .tar keeps the app's links and permissions; a .dmg is opened,
+    copied from and closed again."""
+    os.makedirs(folder, exist_ok=True)
+    low = archive.lower()
+    if low.endswith(".dmg"):
+        mount = folder + "-disk"
+        os.makedirs(mount, exist_ok=True)
+        # (some disk images show a licence first: "Y" agrees to it, as opening one by hand would ask)
+        subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount, archive],
+                       input=b"Y\n", capture_output=True, timeout=300, check=True)
+        try:
+            app = next((os.path.join(mount, n) for n in sorted(os.listdir(mount)) if n.lower().endswith(".app")), None)
+            if app:
+                subprocess.run(["ditto", app, os.path.join(folder, os.path.basename(app))], capture_output=True, timeout=600, check=True)
+        finally:
+            subprocess.run(["hdiutil", "detach", mount, "-force"], capture_output=True, timeout=120)
+    elif low.endswith(".zip"):
+        subprocess.run(["ditto", "-x", "-k", archive, folder], capture_output=True, timeout=600, check=True)
+    elif re.search(r"\.tar(\.(gz|xz|bz2))?$", low):
+        subprocess.run(["tar", "-xf", archive, "-C", folder], capture_output=True, timeout=600, check=True)
+    else:
+        raise ValueError(T("That download isn't a kind this app can unpack"))
+
+
+def install_mac_app(name):
+    """Download an emulator's Mac version and keep its app as ~/Ultra-Front-End/Emulators/<name>/<app>; returns its program.
+    A copy already there is replaced (the app holds no saves: emulators keep those in the user's own Library)."""
+    import tempfile
+    import mac_emulators
+    url, filename, digest, size = mac_download(name)
+    with tempfile.TemporaryDirectory(prefix="frontend-emu-") as staging:
+        archive = os.path.join(staging, filename)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response, open(archive, "wb") as output:
+            copy_progress(response, output, size)
+        if digest.startswith("sha256:") and file_sha256(archive) != digest[7:].lower():
+            raise ValueError(T("The {name} download was damaged. Try again.", name=name))
+        job_progress(N("Unpacking"))
+        unpacked = os.path.join(staging, "unpacked")
+        try:
+            mac_unpack(archive, unpacked)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise ValueError(T("The {name} download couldn't be unpacked. Try again.", name=name)) from None
+        app = mac_emulators.find_app(unpacked)
+        if not app:
+            raise ValueError(T("The {name} download has no app in it", name=name))
+        job_progress(N("Setting up"))
+        target = os.path.join(EMU_HOME, name)
+        os.makedirs(target, exist_ok=True)
+        dest = os.path.join(target, os.path.basename(app))
+        if os.path.exists(dest):
+            shutil.rmtree(dest)
+        subprocess.run(["ditto", app, dest], capture_output=True, timeout=600, check=True)
+    subprocess.run(["xattr", "-dr", "com.apple.quarantine", dest], capture_output=True, timeout=60)  # (opens without the "downloaded" warning)
+    program = mac_emulators.bundle_program(dest, None)
+    if not program:
+        raise ValueError(T("The {name} download has no app in it", name=name))
+    return program
+
+
+def install_core_mac(retroarch, core):
+    """One RetroArch core for a Mac, from libretro's own build server, into RetroArch's cores folder (never replacing one)."""
+    import io
+    import platform
+    import zipfile
+    import mac_emulators
+    have = mac_emulators.core_path(retroarch, [core])
+    if have:
+        return have
+    arch = "arm64" if platform.machine() == "arm64" else "x86_64"
+    url = f"https://buildbot.libretro.com/nightly/apple/osx/{arch}/latest/{core}_libretro.dylib.zip"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as response:
+        if not response.geturl().startswith("https://buildbot.libretro.com/"):
+            raise ValueError(T("The core download went somewhere other than libretro's build server"))
+        buffer = io.BytesIO()
+        copy_progress(response, buffer, limit=200 << 20)
+    try:
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as z:
+            body = z.read(f"{core}_libretro.dylib")
+    except (zipfile.BadZipFile, KeyError):
+        raise ValueError(T("The {core} core download was damaged. Try again.", core=core))
+    if body[:4] not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):  # a Mac program (64-bit, or for both chips)
+        raise ValueError(T("The {core} core download isn't a program for this computer", core=core))
+    job_progress(N("Setting up"))
+    dylib = os.path.join(mac_emulators.CORE_DIRS[0], f"{core}_libretro.dylib")
+    os.makedirs(os.path.dirname(dylib), exist_ok=True)
+    with open(dylib + ".part", "wb") as f:
+        f.write(body)
+    os.replace(dylib + ".part", dylib)
+    return dylib
 
 
 def install_hatari():
@@ -2989,14 +3123,16 @@ def install_emulator(system):
         raise ValueError(T("An emulator installation is already running"))
     try:
         source = package[1]
-        if source.startswith("retroarch:"):  # RetroArch once, then this console's core into its cores folder
+        if source == "mac":
+            cfg = connect_emulator(package, install_mac_app(package[0]))
+        elif source.startswith("retroarch:"):  # RetroArch once, then this console's core into its cores folder
             ra = find_emulators(keep_retroarch=True).get("_retroarch")
             if not ra:
-                winget_install("Libretro.RetroArch", "RetroArch")
+                install_mac_app("RetroArch") if MAC else winget_install("Libretro.RetroArch", "RetroArch")
                 ra = find_emulators(keep_retroarch=True).get("_retroarch")
             if not ra:
                 raise ValueError(T("RetroArch installed, but its program wasn't found. Choose it with Choose program."))
-            install_core(ra, source.split(":", 1)[1])
+            (install_core_mac if MAC else install_core)(ra, source.split(":", 1)[1])
             cfg = connect_emulator(package, ra)
         elif source in ("dolphin", "github", "hatari"):
             cfg = connect_emulator(package, install_dolphin() if source == "dolphin" else install_hatari() if source == "hatari" else install_from_github(package[0]))
@@ -3097,6 +3233,9 @@ RA_BIOS = {"3DO", "Pokemon Mini"}  # RetroArch systems whose core reads its BIOS
 
 def emulator_args(emu, cores, system=None):
     name = os.path.basename(emu).lower()
+    if MAC:  # a Mac plays some consoles through a RetroArch core where Windows has its own emulator
+        import mac_emulators
+        cores = mac_emulators.cores_for(system, cores)
     if "retroarch" in name:
         for core in cores:
             dll = os.path.join(os.path.dirname(emu), "cores", f"{core}_libretro.dll")
@@ -21875,6 +22014,9 @@ def update_paths():
 
 
 def emu_table():
+    if MAC:  # the Mac downloads where there are some, else a RetroArch core, else the project page
+        import mac_emulators
+        return mac_emulators.install_table(EMU_INSTALL, lambda console: (system_info(console) or {"cores": []})["cores"])
     return EMU_INSTALL
 
 

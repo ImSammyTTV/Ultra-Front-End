@@ -19,6 +19,7 @@ SEARCH_ROOTS = [
     "/Applications",
     os.path.join(HOME, "Applications"),
     os.path.join(HOME, "Emulators"),
+    os.path.join(HOME, "Ultra-Front-End", "Emulators"),  # where the app installs them
     os.path.join(HOME, "Desktop"),
     os.path.join(HOME, "Downloads"),
     "/opt/homebrew/Caskroom",
@@ -212,7 +213,7 @@ def system_cores():
     for mod in (sys.modules.get("server"), sys.modules.get("__main__")):
         if mod is not None and hasattr(mod, "SYSTEMS") and hasattr(mod, "ROM_FOLDERS"):
             cores = {s[1]: s[4] for s in mod.SYSTEMS}
-            return [(name, cores.get(name) or []) for name in mod.ROM_FOLDERS]
+            return [(name, cores_for(name, cores.get(name))) for name in mod.ROM_FOLDERS]
     return list(RA_CORES.items())
 
 
@@ -232,3 +233,79 @@ def find_emulators(keep_retroarch=False):
     if ra and keep_retroarch:
         found["_retroarch"] = ra
     return found
+
+
+# ---------- installing on a Mac ----------
+# Each emulator's own Mac download on its GitHub releases: (project, file name). Apple-chip or universal builds first.
+MAC_GITHUB = {
+    "DuckStation": ("stenzek/duckstation", r"^duckstation-mac-release\.zip$"),
+    "PCSX2": ("PCSX2/pcsx2", r"^pcsx2-v[0-9.]+-macos-Qt\.tar\.xz$"),
+    "shadPS4": ("shadps4-emu/shadPS4", r"^shadps4-macos-sdl-[0-9.]+\.zip$"),
+    "PPSSPP": ("hrydgard/ppsspp", r"^PPSSPPSDL-macOS-v[0-9.]+\.zip$"),
+    "Vita3K": ("Vita3K/Vita3K", r"^macos-arm64-latest\.dmg$"),
+    "Cemu": ("cemu-project/Cemu", r"^cemu-[0-9.]+-macos-12-x64\.dmg$"),  # (an Intel build: Rosetta runs it)
+    "Azahar": ("azahar-emu/azahar", r"^azahar-macos-universal-[0-9.]+\.zip$"),
+    "melonDS": ("melonDS-emu/melonDS", r"macOS-universal\.zip$"),
+    "mGBA": ("mgba-emu/mgba", r"^mGBA-[0-9.]+-macos\.dmg$"),
+    "xemu": ("xemu-project/xemu", r"^xemu-[0-9.]+-macos-universal\.zip$"),
+    "Mesen": ("nesdev-org/MesenCE", r"^Mesen_[0-9.]+_macOS_ARM64_AppleSilicon\.zip$"),
+    "Flycast": ("flyinghead/flycast", r"^flycast-macOS-[0-9.]+\.zip$"),
+    "ares": ("ares-emulator/ares", r"^ares-macos-universal\.zip$"),
+    "Ymir": ("ymir-emu/Ymir", r"^ymir-macos-arm64-v[0-9.]+\.zip$"),
+    "Stella": ("stella-emu/stella", r"^Stella-[0-9.]+[a-z]?-macos\.dmg$"),
+    "openMSX": ("openMSX/openMSX", r"^openmsx-[0-9.]+-mac-aarch64-bin\.dmg$"),
+    "DOSBox Staging": ("dosbox-staging/dosbox-staging", r"^dosbox-staging-macOS-v[0-9.]+\.dmg$"),
+    "Ruffle": ("ruffle-rs/ruffle", r"-macos-universal\.tar\.gz$"),
+    "EKA2L1": ("EKA2L1/EKA2L1", r"^EKA2L1-MacOS-arm64\.dmg$"),
+    "Amiberry": ("BlitterStudio/amiberry", r"^Amiberry-[0-9.]+-macOS-universal\.dmg$"),
+    "ZEsarUX": ("chernandezba/zesarux", r"^ZEsarUX_macos-silicon-[0-9.]+\.dmg$"),
+    "Atari800": ("atari800/atari800", r"^Atari800-[0-9.]+-macos-universal\.dmg$"),
+}
+# Ones published on their own sites (the server works out each download): Dolphin, RetroArch, ScummVM, Hatari
+MAC_OWN_SITE = {"Dolphin", "RetroArch", "ScummVM", "Hatari"}
+# Releases of these projects are held to one line of tags (ares also makes nightly builds)
+MAC_TAGS = {"ares": r"^v\d+$"}
+
+
+# RetroArch cores for the consoles whose Windows emulator has no Mac version (all on libretro's Mac build server)
+MAC_CORES = {
+    "Virtual Boy": ["mednafen_vb"], "Neo Geo Pocket": ["mednafen_ngp"], "Atari Lynx": ["handy"], "PC-FX": ["mednafen_pcfx"],
+    "Arcade": ["fbneo", "mame2003_plus"], "Neo Geo": ["fbneo"], "Neo Geo CD": ["neocd"], "Atari 7800": ["prosystem"],
+    "C64": ["vice_x64sc"], "VIC-20": ["vice_xvic"], "Vectrex": ["vecx"], "Intellivision": ["freeintv"], "Odyssey 2": ["o2em"],
+    "Game & Watch": ["gw"], "N64": ["mupen64plus_next"],
+}
+
+
+def cores_for(console, cores):
+    """A console's RetroArch cores: its own list, else the Mac's stand-in above."""
+    return list(cores or []) or MAC_CORES.get(console, [])
+
+
+def can_install(name):
+    return name in MAC_GITHUB or name in MAC_OWN_SITE
+
+
+def install_table(emu_install, cores_of):
+    """{console: (emulator, source)} for a Mac: "mac" when its emulator has a Mac download, else a RetroArch core for
+    that console when there is one, else "manual" (its project page). cores_of(console) gives the console's cores."""
+    table = {}
+    for console, (name, source) in emu_install.items():
+        if source.startswith("retroarch:") or can_install(name):
+            table[console] = (name, source if source.startswith("retroarch:") else "mac")
+            continue
+        cores = cores_for(console, cores_of(console))
+        table[console] = ("RetroArch", "retroarch:" + cores[0]) if cores else (name, "manual")
+    return table
+
+
+def find_app(folder):
+    """The top .app in an unpacked download (the shortest path; never one inside another)."""
+    apps = []
+    for dirpath, dirs, _ in os.walk(folder):
+        for d in list(dirs):
+            if d.lower().endswith(".app"):
+                apps.append(os.path.join(dirpath, d))
+                dirs.remove(d)  # (not inside it)
+    apps = [a for a in apps if not SKIP.search(os.path.basename(a))] or apps
+    return min(apps, key=lambda a: (a.count(os.sep), len(a))) if apps else None
+

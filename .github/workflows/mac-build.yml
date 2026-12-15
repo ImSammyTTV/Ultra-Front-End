@@ -78,6 +78,31 @@ jobs:
           kill "$pid" 2>/dev/null || true
           exit ${fail:-0}
 
+      - name: Emulator installs (a .zip, a .dmg, a .tar and a RetroArch core)
+        timeout-minutes: 15
+        run: |
+          python - <<'EOF'
+          import os, sys
+          sys.path.insert(0, ".")
+          import server, mac_emulators
+          bad = 0
+          for name in ("melonDS", "mGBA", "Ruffle"):
+              try:
+                  program = server.install_mac_app(name)
+                  print("OK", name, program, os.access(program, os.X_OK))
+              except Exception as e:
+                  bad += 1
+                  print("::error::Installing", name, "failed:", e)
+          try:
+              ra = server.install_mac_app("RetroArch")
+              print("OK RetroArch", ra, server.install_core_mac(ra, "mednafen_vb"))
+          except Exception as e:
+              bad += 1
+              print("::error::RetroArch or its core failed:", e)
+          print({k: v for k, v in server.find_emulators().items() if k in ("DS", "GBA", "Flash", "Virtual Boy")})
+          sys.exit(1 if bad else 0)
+          EOF
+
       - name: App icon
         continue-on-error: true  # without it the build uses app/icon.png as it is
         run: |
