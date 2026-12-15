@@ -10798,6 +10798,30 @@ def wlan_native(scan=False):
         api.WlanCloseHandle(handle, None)
 
 
+def mac_wifi_port():
+    """The Mac's Wi-Fi device (en0 on most), or None when it has no Wi-Fi."""
+    out = subprocess.run(["networksetup", "-listallhardwareports"], capture_output=True, text=True, timeout=5).stdout
+    m = re.search(r"Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (\S+)", out)
+    return m and m.group(1)
+
+
+def mac_wifi(on=None):
+    """Mac: Wi-Fi on or off (on= switches it first) and whether it's connected. The network's name only when macOS tells
+    it: newer versions keep it from apps without Location access. None on a Mac without Wi-Fi."""
+    port = mac_wifi_port()
+    if not port:
+        return None
+    if on is not None:
+        subprocess.run(["networksetup", "-setairportpower", port, "on" if on else "off"], capture_output=True, timeout=10)
+    power = subprocess.run(["networksetup", "-getairportpower", port], capture_output=True, text=True, timeout=5).stdout
+    if power.strip().endswith("Off"):
+        return {"off": True, "connected": False, "name": "", "signal": None}
+    ip = subprocess.run(["ipconfig", "getifaddr", port], capture_output=True, text=True, timeout=5).stdout.strip()
+    m = re.search(r"Current Wi-Fi Network: (.+)", subprocess.run(["networksetup", "-getairportnetwork", port], capture_output=True, text=True, timeout=5).stdout)
+    name = m.group(1).strip() if m else ""
+    return {"off": False, "connected": bool(ip), "name": "" if "redacted" in name.lower() else name, "signal": None}
+
+
 def wifi_status():
     """The Wi-Fi network this PC is on and its signal (0-100), or None on a PC without Wi-Fi."""
     try:
@@ -13614,7 +13638,11 @@ def proc_reset():
 def qa_view():
     """Everything Quick Access shows beyond volume and music, read fresh each time it opens."""
     view = {"outputs": [], "pads": [], "wifi": None, "dnd": False, "brightness": None, "bt": None, "handheld": handheld_name(), "detach": handheld_info()[1], "power": system_battery()}
-    if MAC:  # only the battery on a Mac: the rest are Windows' own
+    if MAC:  # the battery and Wi-Fi on a Mac: the rest are Windows' own
+        try:
+            view["wifi"] = mac_wifi()
+        except Exception:
+            log_error()
         return {**view, "padmouse": bool(config().get("padMouse")), "perf": perf_mode_view(), "steamBattery": None,
                 "lowBattery": low_battery_limit() if view["power"] else None}
     for k, fn in (("outputs", sound_outputs), ("pads", xinput_pads), ("wifi", wifi_status), ("dnd", do_not_disturb), ("brightness", screen_brightness),
@@ -13683,6 +13711,13 @@ def status_view():
 
 def system_power(action):
     """The power menu. Restart and shut down wait a few seconds, so the frontend can say what's happening."""
+    if MAC:  # macOS asks once whether the app may restart or shut down the Mac (System Events)
+        script = {"sleep": None, "restart": 'tell application "System Events" to restart', "shutdown": 'tell application "System Events" to shut down'}
+        if action not in script:
+            raise ValueError(T("No such power action"))
+        cmd = ["pmset", "sleepnow"] if action == "sleep" else ["osascript", "-e", script[action]]
+        threading.Timer(1.0 if action == "sleep" else 3.0, lambda: subprocess.Popen(cmd)).start()
+        return
     if action == "sleep":
         import ctypes
         # SetSuspendState(hibernate=False). Through rundll32 its arguments are garbage, so a PC with hibernation on hibernates.
@@ -19125,7 +19160,10 @@ class Handler(SimpleHTTPRequestHandler):
                 elif act == "wifijoin":
                     return self.reply({**qa_view(), "joined": wifi_connect(str(body.get("ssid") or ""))})
                 elif act == "wifiscan":
-                    return self.reply({**qa_view(), "networks": wifi_networks()})
+                    return self.reply({**qa_view(), "networks": [] if MAC else wifi_networks()})
+                elif act == "wifiradio" and MAC:
+                    mac_wifi(on=bool(body.get("on")))
+                    return self.reply({**qa_view(), "networks": []})
                 elif act == "wifiradio":
                     radios("WiFi", bool(body.get("on")))
                     time.sleep(3)  # it takes a moment to find networks after switching on

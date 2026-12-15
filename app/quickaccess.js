@@ -167,13 +167,13 @@ function countryGlobe(code, again) {
 // Quick Access's last row: left and right pick one, A does it. Restart and Shut down ask for a second A.
 // (Made when first asked for: this file loads before the page's T() is there.)
 let POWER = null;
-// On a Mac (the app's IS_MAC; the in-game menu is Windows only) the helper can't change Windows' own settings: Wi-Fi, Bluetooth, the sound
-// output and mixer, the screen, Do not disturb, the overlay and the batteries Windows reads aren't shown, nor Sleep, Restart and Shut down
+// On a Mac (the app's IS_MAC; the in-game menu is Windows only) Bluetooth, the sound output and mixer, the screen,
+// Do not disturb, the overlay and the batteries Windows reads aren't shown. Wi-Fi there is only on/off: macOS keeps the network list to itself
 const qaMac = () => typeof IS_MAC !== 'undefined' && !!IS_MAC;
-const QA_WIN_ONLY = ['outputs', 'bt', 'btOff', 'btPads', 'wifi', 'hdr', 'perf', 'display', 'brightness', 'mixer', 'batteries', 'pods', 'pads', 'padmouse', 'steamBattery', 'dnd', 'powermode', 'proc'];
+const QA_WIN_ONLY = ['outputs', 'bt', 'btOff', 'btPads', 'hdr', 'perf', 'display', 'brightness', 'mixer', 'batteries', 'pods', 'pads', 'padmouse', 'steamBattery', 'dnd', 'powermode', 'proc'];
 function qaMacOnly() { if (qaMac() && SP.qa && QA_WIN_ONLY.some(k => k in SP.qa)) { SP.qa = { ...SP.qa }; QA_WIN_ONLY.forEach(k => delete SP.qa[k]); } }
 const powerChoices = () => (POWER ||= [{ id: 'sleep', ic: 'moon', label: T('Sleep'), done: T('Going to sleep') }, { id: 'restart', ic: 'reset', label: T('Restart'), confirm: true },
-  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }]).filter(p => p.id === 'exit' ? QA_HOST.quit : QA_HOST.helper && !qaMac());
+  { id: 'shutdown', ic: 'power', label: T('Shut down'), confirm: true }, { id: 'exit', ic: 'exit', label: T('Exit') }]).filter(p => p.id === 'exit' ? QA_HOST.quit : QA_HOST.helper);
 function powerPick(p) {
   if (p.id === 'exit') return QA_HOST.quit();
   if (p.confirm && SP.confirm !== p.id) {
@@ -261,7 +261,7 @@ function sysRows() {
   if (SP.view === 'wifi') return [{ head: 'Wi-Fi' },
     { ic: 'wifi', label: SP.qa?.wifi?.off ? T('Wi-Fi is off') : T('Wi-Fi is on'), value: SP.qa?.wifi?.off ? T('Off') : T('On'), sub: SP.qa?.wifi?.off ? T('{button} turns it on', { button: btn('a') }) : T('{button} turns it off', { button: btn('a') }),
       run: () => { SP.networks = SP.qa?.wifi?.off ? null : []; renderSys(); qaDo({ action: 'wifiradio', on: !!SP.qa?.wifi?.off }); } },
-    ...(SP.qa?.wifi?.off ? [] : SP.networks == null ? [{ ic: 'wifi', label: T('Looking for networks…') }]
+    ...(SP.qa?.wifi?.off || qaMac() ? [] : SP.networks == null ? [{ ic: 'wifi', label: T('Looking for networks…') }]
       : SP.networks.length ? SP.networks.map(n => ({ ic: 'wifi', label: n.ssid, value: n.on ? '✓' : `${n.signal}%`,
           sub: n.on ? T('Connected') : n.saved ? T('Saved · A joins') : n.secure ? (QA_HOST.ask ? T('A joins: you type its password') : T('Open Ultra Front End to type its password')) : T('Open network · A joins'), run: () => n.on ? sysView('') : wifiJoin(n) }))
         .concat([{ ic: 'reset', label: T('Look again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }])
@@ -327,7 +327,7 @@ function sysRows() {
     ...group(N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
       sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
-      run: () => { sysView('wifi'); if (SP.fold === 'wifi') qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
+      run: () => { sysView('wifi'); if (SP.fold === 'wifi' && (SP.qa.wifi.off || !qaMac())) qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ]),
     // the screen: brightness, its mode, HDR and the performance overlay
     ...group(N('Display'), [
@@ -444,7 +444,7 @@ async function openSys() {
   }).catch(() => { SP.friendItems ||= []; if (SP.open) renderSys(); });
   const [vol, song] = await Promise.all([api('/api/volume').catch(() => null), api('/api/nowplaying').catch(() => null)]);
   if (!SP.open) return;
-  if (vol && !qaMac()) { SP.volume = vol.volume; SP.muted = vol.muted; }
+  if (vol) { SP.volume = vol.volume; SP.muted = vol.muted; }
   SP.song = song?.title ? song : null;
   renderSys();
 }
