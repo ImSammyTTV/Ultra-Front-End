@@ -9121,6 +9121,8 @@ def watch_running_mac():
                 seen.discard(g)
                 gone.pop(g, None)
                 session_end(g)
+                if not RUNNING:  # (a game started through a link, a store's app: the app back in front too)
+                    mac_front()
 
 
 def hud_visible():
