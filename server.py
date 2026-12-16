@@ -611,7 +611,7 @@ def open_target(target):
             return
         if failed:
             if re.match(r"steam:", target, re.I) and not mac_rosetta():
-                raise ValueError(T("Steam needs Apple's Rosetta to run on this Mac. Open Steam from Applications once and choose Install when your Mac asks"))
+                raise ValueError(T("Steam can't open on this Mac yet: Valve still makes its Mac installer for Intel Macs"))
             raise ValueError(T("Your Mac couldn't open it"))
         return
     os.startfile(target)
