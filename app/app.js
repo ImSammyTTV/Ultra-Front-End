@@ -4021,7 +4021,11 @@ async function qrStep(view, action) {
   try { r = await api(c.api, { action }); } catch (e) { if (P.qr?.[view]) { P.qr[view].error = e.message; renderPanel(); } setTimeout(() => qrStep(view, 'start'), 8000); return; }
   const q = P.qr?.[view];
   if (!q || P.view !== view) return;
-  if (r.done) { P.qr[view] = null; return work(Promise.resolve(null), T(c.ok), subReturn()); }
+  if (r.done) {  // (a store whose app wasn't on this computer: it's being installed too, so its games can download)
+    P.qr[view] = null;
+    if (r.launcher) watchQueue();
+    return work(Promise.resolve(null), r.launcher ? `${T(c.ok)}. ${T('Installing {name} too, so your games can download.', { name: r.launcher })}` : T(c.ok), subReturn());
+  }
   Object.assign(q, { error: '', scanned: !!r.scanned }, r.svg ? { svg: r.svg, code: r.code || '' } : {});
   renderPanel();
   setTimeout(() => qrStep(view, 'poll'), 5000);

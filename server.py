@@ -1122,6 +1122,19 @@ def steam_qr_start():
     return {"svg": qr_svg(r["challenge_url"])}
 
 
+def launcher_too(lid):
+    """Just signed in to a store whose app isn't on this computer: it's installed too (its games download through it).
+    The store's name when it was queued, else ""."""
+    try:
+        if launcher_installed(lid):
+            return ""
+        queue_launcher(lid)
+        return "" if MAC and lid not in MAC_LAUNCHER_DMG else next(l[1] for l in LAUNCHERS if l[0] == lid)
+    except Exception:
+        log_error()
+        return ""
+
+
 def steam_qr_poll():
     """Whether the code was approved yet: {waiting, svg (when Steam changed it)}, or {done} once Steam is connected."""
     if not STEAM_QR:
@@ -1147,7 +1160,7 @@ def steam_qr_poll():
     accounts["steam"] = acc
     store("accounts.json", accounts)
     scan()
-    return {"done": True}
+    return {"done": True, "launcher": launcher_too("steam")}
 
 
 def steam_access(acc):
@@ -1970,7 +1983,7 @@ def epic_qr_poll():
     accounts["epic"] = {"refresh_token": tok["refresh_token"], "account_id": tok.get("account_id"), "name": tok.get("displayName")}
     store("accounts.json", accounts)
     scan()
-    return {"done": True}
+    return {"done": True, "launcher": launcher_too("epic")}
 
 
 EPIC_DIR = (os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Epic", "EpicGamesLauncher") if MAC
