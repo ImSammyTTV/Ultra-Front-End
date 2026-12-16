@@ -522,6 +522,37 @@ def launch_entry(info):
 
 
 # ---------------------------------------------------------------- one game's download
+def friend_states(acc, ids, wait=6.0):
+    """Whether each friend is online and what they're playing: {steamid: {state, appid, game}}. Asked of Steam's connection
+    server (signed in briefly, without going online: no status is set, so the account doesn't show as online)."""
+    cm = CM()
+    try:
+        cm.logon(acc.get("name") or "", acc["token"], acc["steamid"])
+        cm.send(815, pb([(1, 1 | 2 | 16 | 256), *[(2, ("f64", int(i))) for i in ids]]))  # status, name, presence, game
+        out, end, want = {}, time.time() + wait, set(map(str, ids))
+        cm.ws.s.settimeout(1.5)
+        while time.time() < end and not want <= set(out):
+            try:
+                data = cm.ws.recv()
+            except (socket.timeout, TimeoutError):
+                if out:
+                    break
+                continue
+            for emsg, _, body in cm.messages(data):
+                if emsg != 766:  # (ClientPersonaState)
+                    continue
+                for fb in pb_read(body).get(2, []):
+                    f = pb_read(fb)
+                    sid = str(one(f, 1, 0))
+                    if sid in want:
+                        prev = out.get(sid, {})
+                        out[sid] = {"state": one(f, 2, prev.get("state", 0)), "appid": one(f, 3, prev.get("appid", 0)),
+                                    "game": (one(f, 55, b"") or b"").decode("utf-8", "replace") or prev.get("game", "")}
+        return out
+    finally:
+        cm.close()
+
+
 def library(steam_root):
     os.makedirs(os.path.join(steam_root, "steamapps", "common"), exist_ok=True)
     return os.path.join(steam_root, "steamapps")

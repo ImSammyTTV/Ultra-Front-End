@@ -14298,6 +14298,25 @@ def steam_friends():
     return out
 
 
+STEAM_APP_NAMES = {}  # appid -> name, for what a friend is playing (asked of Steam's store once per run)
+
+
+def steam_app_name(appid):
+    appid = int(appid or 0)
+    if not appid:
+        return ""
+    g = STATE["byId"].get(f"steam-{appid}")
+    if g:
+        return g["title"]
+    if appid not in STEAM_APP_NAMES:
+        try:
+            d = http_json(f"https://store.steampowered.com/api/appdetails?appids={appid}&filters=basic", timeout=6)
+            STEAM_APP_NAMES[appid] = str(((d.get(str(appid)) or {}).get("data") or {}).get("name") or "")
+        except Exception:
+            return ""
+    return STEAM_APP_NAMES[appid]
+
+
 def steam_friends_signed_in(acc):
     """Steam friends for an account signed in by QR code: the list from Steam's friends service, names and pictures from
     its profile details (online and playing shown when Steam includes them)."""
@@ -14306,6 +14325,12 @@ def steam_friends_signed_in(acc):
     ids = [f["ulfriendid"] for f in ((fl.get("response") or {}).get("friendslist") or {}).get("friends", [])
            if f.get("efriendrelationship") == 3 and re.fullmatch(r"7656\d{13}", str(f.get("ulfriendid") or ""))]
     states = {1: T("Online"), 2: T("Busy"), 3: T("Away"), 4: T("Snooze"), 5: T("Looking to trade"), 6: T("Looking to play")}
+    try:  # online and playing: from Steam's connection server (its web services leave them out)
+        import steam_download
+        here = steam_download.friend_states(acc, ids) if ids else {}
+    except Exception:
+        log_error()
+        here = {}
     out = []
     for i in range(0, len(ids), 100):
         q = urllib.parse.urlencode({"access_token": tok, **{f"steamids[{n}]": x for n, x in enumerate(ids[i:i + 100])}})
@@ -14315,7 +14340,9 @@ def steam_friends_signed_in(acc):
                 pic = base64.b64decode(pub.get("sha_digest_avatar") or "").hex()
             except ValueError:
                 pic = ""
-            state, game = int(priv.get("persona_state") or 0), str(priv.get("game_extra_info") or "")
+            live = here.get(str(pub.get("steamid") or ""), {})
+            state = int(live.get("state") or priv.get("persona_state") or 0)
+            game = live.get("game") or steam_app_name(live.get("appid")) or str(priv.get("game_extra_info") or "")
             out.append({"id": str(pub.get("steamid") or ""), "name": pub.get("persona_name") or T("Friend"),
                         "avatar": f"https://avatars.steamstatic.com/{pic}_medium.jpg" if len(pic) == 40 and pic != "0" * 40 else "",
                         "game": game, "status": game or states.get(state, T("Offline")), "online": bool(state)})
