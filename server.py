@@ -1200,8 +1200,9 @@ def steam_client_web_token(acc):
         j = {}
     if not j.get("transfer_info"):
         raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts"))
+    found = {}
     for t in j["transfer_info"]:
-        if not re.fullmatch(r"https://[a-z.]*(steampowered|steamcommunity)\.com/[\w/]*", str(t.get("url") or "")):
+        if not re.fullmatch(r"https://(store\.steampowered|steamcommunity)\.com/[\w/]*", str(t.get("url") or "")):
             continue
         body = urllib.parse.urlencode({**{k: str(v) for k, v in (t.get("params") or {}).items()}, "steamID": str(j.get("steamID") or acc["steamid"])}).encode()
         try:
@@ -1210,10 +1211,13 @@ def steam_client_web_token(acc):
                     m = re.match(r"steamLoginSecure=([^;]+)", c)
                     tok = m and urllib.parse.unquote(m.group(1)).split("||")[-1]
                     if tok and jwt_claims(tok).get("exp"):
-                        return tok
+                        found["community" if "steamcommunity" in t["url"] else "store"] = tok
         except (urllib.error.URLError, OSError):
             continue
-    raise ValueError(T("Steam didn't answer. Try again in a minute"))
+    if not found.get("store"):
+        raise ValueError(T("Steam didn't answer. Try again in a minute"))
+    STEAM_ACCESS["community"] = found.get("community", "")  # (the profile's own pages: a private profile's achievements)
+    return found["store"]
 
 
 def steam_access(acc):
@@ -5605,6 +5609,14 @@ def achievements(g):
     hit = ACH.get(g["id"])
     if hit and time.time() - hit[0] < 600:
         return hit[1]
+    if not acc.get("key"):  # signed in by QR code: Steam's newer requests (the old ones want a key)
+        try:
+            result = steam_ach_signed_in(g["appid"], acc)
+        except Exception:
+            ACH[g["id"]] = (time.time(), None)
+            raise
+        ACH[g["id"]] = (time.time(), result)
+        return result
     auth = steam_web_auth(acc)
     q = urllib.parse.urlencode({"appid": g["appid"], **auth, "steamid": acc["steamid"]})
     try:
@@ -5616,6 +5628,43 @@ def achievements(g):
               "items": steam_ach_items(g["appid"], auth, ach)} if ach else None
     ACH[g["id"]] = (time.time(), result)
     return result
+
+
+def steam_ach_signed_in(appid, acc):
+    """A Steam game's achievements for an account signed in by QR code: the game's list (names, icons, how many players
+    have each) from Steam's achievements service, which ones are unlocked from the profile's own stats page."""
+    tok = steam_access(acc)
+    q = urllib.parse.urlencode({"appid": appid, "language": "english", "access_token": tok})
+    rows = (http_json("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?" + q, timeout=8).get("response") or {}).get("achievements") or []
+    if not rows:
+        return None
+    page = f"https://steamcommunity.com/profiles/{acc['steamid']}/stats/{int(appid)}/achievements/?xml=1"
+    head = {"User-Agent": UA}
+    if STEAM_ACCESS.get("community"):
+        head["Cookie"] = "steamLoginSecure=" + urllib.parse.quote(acc["steamid"] + "||" + STEAM_ACCESS["community"])
+    with urllib.request.urlopen(urllib.request.Request(page, headers=head), timeout=8) as r:
+        xml = r.read(4_000_000).decode("utf-8", "replace")
+    got = {}
+    for block in re.findall(r'<achievement closed="1">(.*?)</achievement>', xml, re.S):
+        name = re.search(r"<apiname>\s*(?:<!\[CDATA\[)?([^<\]]+)", block)
+        when = re.search(r"<unlockTimestamp>(\d+)</unlockTimestamp>", block)
+        if name:
+            got[name.group(1).strip().lower()] = int(when.group(1)) if when else 0
+    icon = f"https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{int(appid)}/"
+    items = []
+    for a in rows:
+        key = str(a.get("internal_name") or "")
+        on, when = key.lower() in got, got.get(key.lower())
+        try:
+            pct = float(a.get("player_percent_unlocked"))
+        except (TypeError, ValueError):
+            pct = None
+        pic = a.get("icon") if on else a.get("icon_gray") or a.get("icon")
+        items.append({"title": a.get("localized_name") or key, "points": 0, "hardcore": False, "rarity": pct,
+                      "desc": a.get("localized_desc") or ("Hidden achievement" if a.get("hidden") and not on else ""),
+                      "earned": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(when)) if on and when else ("unlocked" if on else ""),
+                      "badge": icon + pic if pic and re.fullmatch(r"[\w.-]+", pic) else ""})
+    return {"done": sum(1 for i in items if i["earned"]), "total": len(items), "source": "Steam", "items": items}
 
 
 def steam_icon(url):
@@ -14225,6 +14274,10 @@ def steam_friends():
     if time.time() - FRIENDS[0] < 60:
         return FRIENDS[1]
     base = "https://api.steampowered.com/"
+    if not acc.get("key"):  # signed in by QR code: Steam's newer requests (the old ones want a key)
+        out = steam_friends_signed_in(acc)
+        FRIENDS[0], FRIENDS[1] = time.time(), out
+        return out
     auth = steam_web_auth(acc)
     q = urllib.parse.urlencode({**auth, "steamid": acc["steamid"], "relationship": "friend"})
     try:
@@ -14242,6 +14295,31 @@ def steam_friends():
             "status": p.get("gameextrainfo") or states.get(p.get("personastate", 0), T("Offline")), "online": bool(p.get("personastate"))} for p in people]
     out.sort(key=lambda f: (not f["game"], not f["online"], f["name"].lower()))
     FRIENDS[0], FRIENDS[1] = time.time(), out
+    return out
+
+
+def steam_friends_signed_in(acc):
+    """Steam friends for an account signed in by QR code: the list from Steam's friends service, names and pictures from
+    its profile details (online and playing shown when Steam includes them)."""
+    base, tok = "https://api.steampowered.com/", steam_access(acc)
+    fl = http_json(base + "IFriendsListService/GetFriendsList/v1/?" + urllib.parse.urlencode({"access_token": tok}))
+    ids = [f["ulfriendid"] for f in ((fl.get("response") or {}).get("friendslist") or {}).get("friends", [])
+           if f.get("efriendrelationship") == 3 and re.fullmatch(r"7656\d{13}", str(f.get("ulfriendid") or ""))]
+    states = {1: T("Online"), 2: T("Busy"), 3: T("Away"), 4: T("Snooze"), 5: T("Looking to trade"), 6: T("Looking to play")}
+    out = []
+    for i in range(0, len(ids), 100):
+        q = urllib.parse.urlencode({"access_token": tok, **{f"steamids[{n}]": x for n, x in enumerate(ids[i:i + 100])}})
+        for a in (http_json(base + "IPlayerService/GetPlayerLinkDetails/v1/?" + q).get("response") or {}).get("accounts") or []:
+            pub, priv = a.get("public_data") or {}, a.get("private_data") or {}
+            try:
+                pic = base64.b64decode(pub.get("sha_digest_avatar") or "").hex()
+            except ValueError:
+                pic = ""
+            state, game = int(priv.get("persona_state") or 0), str(priv.get("game_extra_info") or "")
+            out.append({"id": str(pub.get("steamid") or ""), "name": pub.get("persona_name") or T("Friend"),
+                        "avatar": f"https://avatars.steamstatic.com/{pic}_medium.jpg" if len(pic) == 40 and pic != "0" * 40 else "",
+                        "game": game, "status": game or states.get(state, T("Offline")), "online": bool(state)})
+    out.sort(key=lambda f: (not f["game"], not f["online"], f["name"].lower()))
     return out
 
 
