@@ -3398,6 +3398,9 @@ function coverFailed(im) {
 }
 // A cover that didn't load (the helper busy or restarting) tries again twice before its tile shows the name card
 function coverRetry(im) {
+  // hidden until a retry loads (Mac's web view draws a "?" box for a picture that didn't load; Windows draws nothing)
+  im.style.visibility = 'hidden';
+  im.onload = () => { im.style.visibility = ''; };
   const n = +(im.dataset.retry || 0);
   if (n >= 2) return im.remove();
   im.dataset.retry = n + 1;
