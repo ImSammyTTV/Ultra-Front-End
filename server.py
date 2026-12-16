@@ -8889,11 +8889,19 @@ def wait_game(game, proc, start):
 def mac_front():
     """Mac: the app back in front once the game it started has ended (macOS would bring forward whatever was before)."""
     app = re.match(r"(.*?\.app)/Contents/", sys.executable)
-    if app:
-        try:
-            subprocess.Popen(["open", app.group(1)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            pass
+    if not app:
+        return
+
+    def bring():  # again after a moment: leaving a full-screen game, macOS brings forward the app used before it, later
+        for gap in (0, 1.5, 1.5, 2):  # (at 0, 1.5, 3 and 5 seconds)
+            time.sleep(gap)
+            if RUNNING:
+                return
+            try:
+                subprocess.run(["open", app.group(1)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                return
+    threading.Thread(target=bring, daemon=True).start()
 
 
 FOCUS = [0]
