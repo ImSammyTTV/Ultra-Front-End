@@ -1187,10 +1187,43 @@ def steam_qr_poll():
     return {"done": True, "launcher": "" if MAC else launcher_too("steam")}  # (a Mac downloads Steam games itself: no Steam app)
 
 
+def steam_client_web_token(acc):
+    """A web access token for a Steam client sign-in, the way the Steam app gets one for its web pages: the sign-in
+    is finished on Steam's sign-in site, which sets the account's web cookie (the token is in it). Never through
+    GenerateAccessTokenForApp: Steam cancels a Steam client sign-in that is used there."""
+    data = urllib.parse.urlencode({"nonce": acc["token"], "sessionid": os.urandom(12).hex(), "redir": "https://steamcommunity.com/login/home/?goto="}).encode()
+    head = {"User-Agent": UA, "Origin": "https://steamcommunity.com", "Referer": "https://steamcommunity.com/"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://login.steampowered.com/jwt/finalizelogin", data=data, headers=head), timeout=15) as r:
+            j = json.loads(r.read() or b"{}")
+    except ValueError:
+        j = {}
+    if not j.get("transfer_info"):
+        raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts"))
+    for t in j["transfer_info"]:
+        if not re.fullmatch(r"https://[a-z.]*(steampowered|steamcommunity)\.com/[\w/]*", str(t.get("url") or "")):
+            continue
+        body = urllib.parse.urlencode({**{k: str(v) for k, v in (t.get("params") or {}).items()}, "steamID": str(j.get("steamID") or acc["steamid"])}).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(t["url"], data=body, headers=head), timeout=15) as r:
+                for c in r.headers.get_all("Set-Cookie") or []:
+                    m = re.match(r"steamLoginSecure=([^;]+)", c)
+                    tok = m and urllib.parse.unquote(m.group(1)).split("||")[-1]
+                    if tok and jwt_claims(tok).get("exp"):
+                        return tok
+        except (urllib.error.URLError, OSError):
+            continue
+    raise ValueError(T("Steam didn't answer. Try again in a minute"))
+
+
 def steam_access(acc):
     """A short-lived access token for the account signed in by QR code, made from its sign-in token (kept a while)."""
     if STEAM_ACCESS.get("sid") == acc["steamid"] and STEAM_ACCESS.get("exp", 0) - 300 > time.time():
         return STEAM_ACCESS["token"]
+    if "client" in (jwt_claims(acc["token"]).get("aud") or []):
+        tok = steam_client_web_token(acc)
+        STEAM_ACCESS.update(sid=acc["steamid"], token=tok, exp=jwt_claims(tok).get("exp", 0))
+        return tok
     try:
         r = steam_auth_call("GenerateAccessTokenForApp", {"refresh_token": acc["token"], "steamid": acc["steamid"]})
     except ValueError:
@@ -14898,7 +14931,7 @@ def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
     if MAC and uri.startswith("steam://install/"):
         return steam_get(game["appid"])
-    if MAC and uri.startswith("steam://rungameid/") and not launcher_installed("steam") and steam_direct(game["appid"]):
+    if MAC and uri.startswith("steam://rungameid/") and steam_direct(game["appid"]):  # (downloaded here: opened itself, not through the Steam app)
         return
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
