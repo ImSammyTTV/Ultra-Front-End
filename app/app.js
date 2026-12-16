@@ -5869,9 +5869,13 @@ function renderPanel() {
     const tickd = logo && /✓/.test(it.value || '');  // connected or installed: a tick on its logo too (the setup guide shows it)
     return `<div class="prow${on}${tickd ? ' tickd' : ''}${it.kind === 'info' ? ' info' : ''}${it.primary ? ' primary' : ''}${it.warn ? ' warn' : ''}${it.lite ? ' lite' : ''}" data-i="${i}">${it.bar === 'busy' ? '<div class="pbar busy" style="overflow:hidden"><i style="width:30%"></i></div>' : it.bar != null ? `<div class="pbar"><i style="width:${it.bar}%"></i></div>` : ''}<div class="prow-main">${lead ? `<span class="picon-slot">${lead}</span>` : ''}<div><div class="pl">${esc(it.label)}</div>${it.sub ? `<div class="ps">${esc(it.sub)}</div>` : ''}</div></div>${it.vhtml ? `<div class="pv">${it.vhtml}</div>` : it.value ? `<div class="pv">${esc(it.value)}</div>` : ''}</div>`;
   };
-  const plain = padText(draw(-1));
-  if (plain === P.listPlain && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
-  else { list.innerHTML = padText(draw(selI)); P.listPlain = plain; }
+  const plain = padText(draw(-1)), rows = P.items.map((it, i) => padText(drawItem(it, i, -1))), had = P.listPlain && list.children.length ? P.listRows || [] : [];
+  // An install counting up changes a row's words and its bar twice a second: those change in place. Writing the list again
+  // each time started every row and its highlight afresh, which flickered.
+  const inPlace = had.length > 0 && had.length === rows.length && rows.every((r, i) => r === had[i] || (inBox(P.items[i]) && syncRow(list.querySelector(`[data-i="${i}"]`), r)));
+  if ((plain === P.listPlain || inPlace) && list.children.length) list.querySelectorAll('[data-i]').forEach(e => e.classList.toggle('sel', +e.dataset.i === selI));
+  else list.innerHTML = padText(draw(selI));
+  P.listPlain = plain; P.listRows = rows;
   $('#panel .pbusy').classList.toggle('on', P.working);
   // Settings shows one explanation at a time, under the list: the highlighted row's, or the category's while choosing one
   // (a box beside the list on a wide screen, with the row's name, icon and value; a line under it on a narrow one)
@@ -5884,7 +5888,13 @@ function renderPanel() {
       (P.view === 'pad' && !P.br ? (/^pm-/.test(helpOf.key || '') ? `<span class="ph-x">${esc(T('Choose what each button does in Ultra Front End’s own screens. A button that already does something swaps places with it. This never changes the buttons in a game. Keyboard keys stay as they are, and holding View and Start for 3 seconds on Home puts everything back.'))}</span>` : `<span class="ph-x padlive">${T('Checking…')}</span>`) : '') +
       (helpOf.more ? `<span class="ph-x">${esc(helpOf.more)}</span>` : '') +
       (helpNow ? `<span class="ph-v"><i>${T('Now')}</i><b>${helpNow}</b></span>` : ''));
-  if (P.helpHTML !== helpHTML || (helpHTML && !help.firstChild)) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; mountPreview(help.querySelector('.ph-stage')); }
+  // (a row with a bar is counting up: its words change under the picture, and the picture stays as it is instead of starting again)
+  const helpAt = helpOf?.bar != null && !inSide ? P.view + '|' + rowKey(helpOf) : '', helpStage = help.querySelector(':scope > .ph-stage');
+  if (helpAt && helpAt === P.helpAt && P.helpHTML !== helpHTML && helpStage) {
+    const t = document.createElement('template'); t.innerHTML = helpHTML; t.content.querySelector('.ph-stage')?.remove();
+    [...help.childNodes].forEach(n => n !== helpStage && n.remove()); help.append(t.content); P.helpHTML = helpHTML;
+  } else if (P.helpHTML !== helpHTML || (helpHTML && !help.firstChild)) { help.innerHTML = helpHTML; P.helpHTML = helpHTML; mountPreview(help.querySelector('.ph-stage')); }
+  P.helpAt = helpAt;
   help.classList.toggle('warn', !!(page && !inSide && helpOf?.warn));
   // on the page's own clock (startTime 0), so the bar slides on smoothly when the rows are drawn again
   document.querySelectorAll('#panel .pbar.busy i').forEach(i => { if (!i.getAnimations().length) i.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(334%)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' }).startTime = 0; });  // (once per bar: a bar kept between draws keeps its own)
@@ -5900,6 +5910,18 @@ function renderPanel() {
   const input = cur?.querySelector('input');
   if (input && !SR.open) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }  // typing goes on the end
   else document.activeElement?.blur?.();  // under the on-screen keyboard, real keys type there
+}
+// The same row with other words or another length of bar: those are changed on the row that is there. False when more
+// than that differs (its name, its icon, a bar or a value that came or went), and the list is written again.
+function syncRow(el, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const n = t.content.firstElementChild, part = (e, s) => e.querySelector(s);
+  if (!el || !n || [...el.classList].filter(c => c !== 'sel').join(' ') !== n.className.trim()) return false;
+  if (['.picon-slot', '.pl'].some(s => part(el, s)?.innerHTML !== part(n, s)?.innerHTML)) return false;
+  if (['.pbar', '.ps', '.pv'].some(s => !part(el, s) !== !part(n, s)) || part(el, '.pbar')?.className !== part(n, '.pbar')?.className) return false;
+  ['.ps', '.pv'].forEach(s => { const a = part(el, s), b = part(n, s); if (a && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; });
+  const a = part(el, '.pbar:not(.busy) i'), b = part(n, '.pbar:not(.busy) i'); if (a && b) a.style.width = b.style.width;
+  return true;
 }
 function enterContent() {
   if (!P.focusIdx?.length) return;
