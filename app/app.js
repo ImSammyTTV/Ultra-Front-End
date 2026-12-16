@@ -5523,6 +5523,24 @@ async function finishSetup(skipped) {
   if (skipped === true && API && mode !== 'off' && !IS_MAC)
     toast(mode === 'open' ? T('Ultra Front End will open when you sign in to Windows. Change it in Settings › General.') : T('Ultra Front End will start in the background when you sign in to Windows. Change it in Settings › General.'), 6000);
 }
+// A Mac: Wi-Fi network names in Quick Access need Location access (macOS only shows them to apps with it). Asked here
+// once, by macOS's own window; refused before, the row opens Location in System Settings. Ticked once it's allowed.
+function setupWifiNames() {
+  if (P.wifiLoc === undefined) { P.wifiLoc = null; api('/api/qa').then(r => { P.wifiLoc = r.wifi?.location || 'none'; renderPanel(); }, () => {}); }
+  if (P.wifiLoc === 'none') return null;  // (a Mac without Wi-Fi)
+  const ask = async () => {
+    if (P.wifiLoc === 'ok') return;
+    await api('/api/qa', { action: 'wifilocation' }).catch(() => {});
+    for (let i = 0; i < 20 && P.view === 'setup-privacy'; i++) {  // (until it's answered: a minute at most)
+      await new Promise(r => setTimeout(r, 3000));
+      const r = await api('/api/qa').catch(() => null);
+      if (r?.wifi?.location && r.wifi.location !== P.wifiLoc) { P.wifiLoc = r.wifi.location; renderPanel(); }
+      if (P.wifiLoc === 'ok') return;
+    }
+  };
+  return { kind: 'row', label: T('Show Wi-Fi network names'), value: P.wifiLoc === 'ok' ? '✓' : '', act: ask,
+    sub: P.wifiLoc === 'ok' ? T('Quick Access lists Wi-Fi networks') : P.wifiLoc === 'denied' ? T('Quick Access lists Wi-Fi networks. Opens Location in System Settings to allow it') : T('Quick Access lists Wi-Fi networks. Your Mac asks to allow Location') };
+}
 // The setup guide's welcome: the stores and launchers, each ticked once it's connected or installed on this PC
 function storeStrip(d) {
   const acc = d.accounts || {}, on = id => (d.launchers || []).some(l => l.id === id && l.installed);
@@ -5546,6 +5564,7 @@ function setupItems(d, prof) {
           sub: T('Covers and descriptions from Steam, libretro, Wikipedia and Wikidata') },
         { kind: 'row', label: T('Keep games on screen'), value: d.options.keepOnScreen !== false ? '✓' : '', act: () => setOpt('keepOnScreen'),
           sub: T('Stops games vanishing behind the in-game menu. Changes one Windows setting') },
+        ...(IS_MAC ? [setupWifiNames()].filter(Boolean) : []),
         // everything else that reaches the internet, one press away rather than a wall of text
         { kind: 'row', key: 'priv-more', ic: icon('globe'), label: T('What else uses the internet'), value: P.privMore ? '▴' : '▾', act: () => { P.privMore = !P.privMore; renderPanel(); } },
         ...(P.privMore ? [{ kind: 'note', label: T('Also: the Store’s lists come from Steam (using tags from games you’ve played) and Epic’s free games, plus IsThereAnyDeal prices and your GOG wishlist if you’ve connected them. Game pages can use Metacritic for scores, the PlayStation Store for screenshots and YouTube for trailers, News shows Steam posts, and shop logos in Prices come from Google’s icon service.') },
