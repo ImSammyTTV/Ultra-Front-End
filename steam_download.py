@@ -23,6 +23,7 @@ import re
 import shutil
 import socket
 import ssl
+import stat
 import struct
 import threading
 import time
@@ -648,6 +649,22 @@ def launch_info(appid, acc, system=None):
         cm.close()
 
 
+def on_disk(root, files):
+    """How much of these files is in the game's folder already, in bytes: what each takes up on the disk (a file that
+    is still being filled has its full length from the start, and takes up only what has been written)."""
+    have = 0
+    for f in files:
+        if f["flags"] & FLAG_DIR or f.get("link"):
+            continue
+        try:
+            st = os.lstat(os.path.join(root, *f["name"].split("/")))
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            have += min(f["size"], st.st_blocks * 512 if hasattr(st, "st_blocks") else st.st_size)
+    return have
+
+
 def prepare(appid, acc, steam_root, system=None):
     """Signs in and reads what to download (quick, a few seconds): everything that can be refused is refused here.
     system: "windows" on a Mac, for the game's Windows version."""
@@ -685,8 +702,11 @@ def prepare(appid, acc, steam_root, system=None):
     apps = library(steam_root)
     size = sum(f["size"] for f in files.values() if not f["flags"] & FLAG_DIR)
     free = shutil.disk_usage(apps).free
-    if size > free:
-        raise Refused(T("Not enough space: the game needs {need} GB, there's {free} GB free", need=round(size / 1e9, 1), free=round(free / 1e9, 1)))
+    # a download carrying on after the app was closed: what is already in the game's folder doesn't need room again
+    # (half of a 90 GB game was there, 56 GB was free, and the rest was refused for want of 90)
+    need = size - on_disk(os.path.join(apps, "common", installdir), files.values())
+    if need > free:
+        raise Refused(T("Not enough space: the game needs {need} GB, there's {free} GB free", need=round(need / 1e9, 1), free=round(free / 1e9, 1)))
     branch = ((info.get("depots") or {}).get("branches") or {}).get("public") or {}
     return {"appid": appid, "name": str(common.get("name") or appid), "installdir": installdir, "apps": apps, "servers": servers,
             "files": [files[k] for k in sorted(files)], "depots": depots, "buildid": str(branch.get("buildid") or "0"),
