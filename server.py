@@ -610,8 +610,6 @@ def open_target(target):
         except subprocess.TimeoutExpired:
             return
         if failed:
-            if re.match(r"steam:", target, re.I) and not mac_rosetta():
-                raise ValueError(T("Steam can't open on this Mac yet: Valve still makes its Mac installer for Intel Macs"))
             raise ValueError(T("Your Mac couldn't open it"))
         return
     os.startfile(target)
@@ -14809,6 +14807,12 @@ def launch(game):
 
 
 def start_game(game, L):
+    if MAC and L["type"] == "uri" and str(L.get("uri") or "").startswith("steam://") and not launcher_installed("steam"):
+        if L["uri"] not in STEAM_AFTER:  # Steam is set up first (built for Apple Silicon), then it gets the game
+            STEAM_AFTER.append(L["uri"])
+        queue_launcher("steam")
+        LAUNCH_NOTES.setdefault(game["id"], []).append(T("Getting Steam first. The game starts downloading as soon as it's ready."))
+        return "started"
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
         if L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
@@ -15421,11 +15425,124 @@ MAC_LAUNCHER_DMG = {"steam": ("https://cdn.cloudflare.steamstatic.com/client/ins
 MAC_LAUNCHER_PAGES = {"gog": "https://www.gog.com/galaxy"}
 
 
+MAC_STEAM_CDN = "https://steamcdn-a.akamaihd.net/client/"
+VALVE_TEAM = "MXGJJ98X76"  # the Apple developer team Valve signs Steam with
+STEAM_AFTER = []  # steam:// links waiting for Steam to be installed (Install pressed before Steam could run)
+
+
+def mac_steam_app():
+    """Steam.app in Applications (or the user's own Applications folder), or None."""
+    for home in ("/Applications", os.path.join(os.path.expanduser("~"), "Applications")):
+        app = os.path.join(home, "Steam.app")
+        if os.path.isdir(app):
+            return app
+    return None
+
+
+def mac_app_runs(app):
+    """Whether this Mac can run the app: it's built for Apple Silicon (or Intel with Rosetta there)."""
+    import platform
+    import plistlib
+    try:
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            exe = os.path.join(app, "Contents", "MacOS", plistlib.load(f).get("CFBundleExecutable") or "")
+        archs = subprocess.run(["lipo", "-archs", exe], capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return True  # (unknown: left to macOS)
+    return platform.machine() != "arm64" or "arm64" in archs or mac_rosetta()
+
+
+def mac_install_steam():
+    """Steam built for Apple Silicon, straight from Valve: the website's installer is still made for Intel Macs only, so
+    this takes the Steam app from Valve's own beta channel (the one with the Apple Silicon build), checks its size and
+    SHA-256 against Valve's list, and that Valve signed it, then keeps Steam on that channel so it stays an Apple Silicon app."""
+    import hashlib
+    import tempfile
+    import zipfile
+    req = lambda path: urllib.request.Request(MAC_STEAM_CDN + path, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req("steam_client_publicbeta_osx"), timeout=30) as r:
+        listing = vdf(r.read(1 << 20).decode("utf-8", "replace"))
+
+    def find(d):  # the "appdmg_osx" entry, wherever it sits in the list
+        for k, v in d.items() if isinstance(d, dict) else ():
+            if isinstance(v, dict):
+                if str(k).lower() == "appdmg_osx":
+                    return v
+                hit = find(v)
+                if hit:
+                    return hit
+    entry = find(listing) or {}
+    name, size, sha = str(entry.get("file") or ""), str(entry.get("size") or ""), str(entry.get("sha2") or "").lower()
+    if not (re.fullmatch(r"appdmg_osx\.zip\.[0-9a-f]{40}", name) and size.isdigit() and int(size) > 1 << 20 and re.fullmatch(r"[0-9a-f]{64}", sha)):
+        raise ValueError(T("Valve's download list didn't have Steam in it. Try again later."))
+    with tempfile.TemporaryDirectory(prefix="frontend-steam-") as staging:
+        archive = os.path.join(staging, "steam.zip")
+        with urllib.request.urlopen(req(name), timeout=120) as response, open(archive, "wb") as output:
+            copy_progress(response, output)
+        digest = hashlib.sha256()
+        with open(archive, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if os.path.getsize(archive) != int(size) or digest.hexdigest() != sha:
+            raise ValueError(T("The download didn't match what Valve lists. Try again."))
+        job_progress(N("Unpacking"))
+        with zipfile.ZipFile(archive) as z:
+            if "SteamMacBootstrapper.tar.gz" not in z.namelist():
+                raise ValueError(T("The download has no app in it"))
+            z.extract("SteamMacBootstrapper.tar.gz", staging)
+        tarball = os.path.join(staging, "SteamMacBootstrapper.tar.gz")
+        members = subprocess.run(["tar", "-tzf", tarball], capture_output=True, text=True, timeout=120).stdout.split("\n")
+        if any(m and (m.startswith("/") or ".." in m.split("/") or not m.startswith("Steam.app")) for m in members):
+            raise ValueError(T("The download has something unexpected in it"))
+        subprocess.run(["tar", "-xzf", tarball, "-C", staging], capture_output=True, timeout=300, check=True)
+        app = os.path.join(staging, "Steam.app")
+        signed = subprocess.run(["codesign", "-dv", app], capture_output=True, text=True, timeout=60).stderr
+        if (not os.path.isdir(app) or f"TeamIdentifier={VALVE_TEAM}" not in signed
+                or subprocess.run(["codesign", "--verify", "--deep", "--strict", app], capture_output=True, timeout=300).returncode):
+            raise ValueError(T("The download isn't signed by Valve, so it wasn't installed"))
+        if not mac_app_runs(app):
+            raise ValueError(T("Valve's Steam doesn't run on this Mac yet"))
+        job_progress(N("Setting up"))
+        beta = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Steam", "package", "beta")
+        try:  # Steam's own setting for its beta channel: the Apple Silicon build is there (a channel already chosen is kept)
+            os.makedirs(os.path.dirname(beta), exist_ok=True)
+            if not (os.path.isfile(beta) and read(beta).strip()):
+                with open(beta, "w", encoding="utf-8") as f:
+                    f.write("publicbeta\n")
+        except OSError:
+            pass
+        if subprocess.run(["pgrep", "-x", "steam_osx"], capture_output=True).returncode == 0:
+            raise ValueError(T("Close Steam, then try again"))
+        old = mac_steam_app()
+        for home in ([os.path.dirname(old)] if old else []) + ["/Applications", os.path.join(os.path.expanduser("~"), "Applications")]:
+            dest = os.path.join(home, "Steam.app")
+            try:
+                os.makedirs(home, exist_ok=True)
+                if os.path.isdir(dest):  # the Intel-only one: moved aside (and deleted with the rest) once the new one is in
+                    os.rename(dest, os.path.join(staging, "old-Steam.app"))
+                subprocess.run(["ditto", app, dest], capture_output=True, timeout=600, check=True)
+                return dest
+            except (OSError, subprocess.CalledProcessError):
+                if not os.path.isdir(dest) and os.path.isdir(os.path.join(staging, "old-Steam.app")):
+                    os.rename(os.path.join(staging, "old-Steam.app"), dest)
+                continue
+    raise ValueError(T("Couldn't put it in Applications"))
+
+
 def mac_install_launcher(lid):
     """Steam or the Epic Games Launcher from its maker's own Mac download, into Applications (or the user's own
     Applications folder when that one can't be written to)."""
     import tempfile
     import mac_emulators
+    if lid == "steam":
+        dest = mac_install_steam()
+        for uri in STEAM_AFTER[:]:  # the games whose Install was pressed while Steam couldn't run: handed to it now
+            STEAM_AFTER.remove(uri)
+            try:
+                open_target(uri)
+            except Exception:
+                log_error()
+        return dest
     url, host = MAC_LAUNCHER_DMG[lid]
     with tempfile.TemporaryDirectory(prefix="frontend-launcher-") as staging:
         archive = os.path.join(staging, "installer.dmg")
@@ -15461,7 +15578,10 @@ def mac_install_launcher(lid):
 def launcher_installed(lid):
     if MAC:
         homes = ("/Applications", os.path.join(os.path.expanduser("~"), "Applications"))
-        return (lid == "steam" and bool(steam_path())) or any(os.path.isdir(os.path.join(h, MAC_LAUNCHER_APPS.get(lid, "?"))) for h in homes)
+        if lid == "steam":  # (one this Mac can run: the old Intel-only Steam needs replacing)
+            app = mac_steam_app()
+            return bool(app and mac_app_runs(app))
+        return any(os.path.isdir(os.path.join(h, MAC_LAUNCHER_APPS.get(lid, "?"))) for h in homes)
     if lid == "steam":
         return bool(steam_path())
     if lid in SERVICE_APPS:
