@@ -467,7 +467,10 @@ class CM:
     def depot_key(self, depot, appid):
         _, b = self.call(EM_DEPOT_KEY, pb([(1, depot), (2, appid)]))
         r = pb_read(b)
-        return one(r, 3) if one(r, 1, 2) == 1 else None
+        code = one(r, 1, 2)
+        if code not in (1, 15):  # (15: the account's licence doesn't include this part)
+            raise ConnectionError(T("Steam's download servers didn't answer. Try again in a minute"))
+        return one(r, 3) if code == 1 else None
 
     def manifest_code(self, appid, depot, gid):
         h, b = self.call(EM_SERVICE_CALL, pb([(1, appid), (2, depot), (3, gid), (4, "public")]), "ContentServerDirectory.GetManifestRequestCode#1")
@@ -495,7 +498,8 @@ def os_depots(info, lang="english"):
             continue
         mac = mac or OS in oslist
         out.append({"depot": int(did), "gid": int(gid), "dlc": str(d.get("dlcappid") or "")})
-    if not out or not (mac or OS in str(common.get("oslist") or "")):
+    systems = str(common.get("oslist") or "")  # (an old game that names no system at all is a Windows one)
+    if not out or not (mac or OS in systems or (OS == "windows" and not systems)):
         raise Refused(T("This game has no Mac version on Steam") if MAC else T("This game has no Windows version on Steam"))
     return out
 
@@ -550,6 +554,9 @@ def launch_entry(info):
         oslist = str((o.get("config") or {}).get("oslist") or "") if isinstance(o.get("config"), dict) else ""
         if oslist and OS not in oslist:
             continue
+        beta = str((o.get("config") or {}).get("betakey") or "") if isinstance(o.get("config"), dict) else ""
+        if beta and "public" not in beta.replace(",", " ").split():
+            continue  # (an option of a test version, not of the game as released)
         if o.get("type") not in (None, "", "default", "none"):
             continue
         try:
@@ -636,11 +643,11 @@ def prepare(appid, acc, steam_root):
         for d in os_depots(info):
             key = cm.depot_key(d["depot"], appid)
             if not key:
-                if d["dlc"]:
-                    continue  # (an add-on not owned)
-                raise Refused(T("Your Steam account doesn't own this game"))
+                continue  # (an add-on not owned, or a part the account's licence leaves out, as Steam's own app does)
             d["key"], d["code"] = key, cm.manifest_code(appid, d["depot"], d["gid"])
             depots.append(d)
+        if not any(not d["dlc"] for d in depots):
+            raise Refused(T("Your Steam account doesn't own this game"))
     finally:
         cm.close()
     servers = cdn_servers()
