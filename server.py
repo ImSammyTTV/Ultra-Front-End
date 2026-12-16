@@ -502,6 +502,8 @@ def fail_text(name, e):
     """(kind, one plain sentence) for a request to `name` that failed, never the exception's own text: that can carry a
     URL with a key in it. kind: "expired" (the sign-in isn't accepted any more), "offline" or "error". Epic and GOG
     answer 400 when a saved sign-in has run out, so for them that means expired too."""
+    if isinstance(e, SignedOut):
+        return "expired", str(e)
     code = e.code if isinstance(e, urllib.error.HTTPError) else 0
     if code in (401, 403) or (code == 400 and name in ("Epic", "GOG")):
         return "expired", T("Sign-in expired. Reconnect it in Settings \u203a Accounts.")
@@ -907,6 +909,10 @@ def resolve_steam_id(text, key):
     return r["steamid"]
 
 
+class SignedOut(ValueError):
+    """A store ended the app's saved sign-in: the account has to be connected again."""
+
+
 class StaleScan(Exception):
     """A scan that couldn't ask its service but still has the last good answer: carries those games and why it failed."""
     def __init__(self, games, cause):
@@ -1175,7 +1181,7 @@ def steam_access(acc):
         r = steam_auth_call("GenerateAccessTokenForApp", {"refresh_token": acc["token"], "steamid": acc["steamid"]})
     except ValueError:
         log_error()  # (Steam's result number, for errors.log)
-        raise ValueError(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
+        raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
     STEAM_ACCESS.update(sid=acc["steamid"], token=r["access_token"], exp=jwt_claims(r["access_token"]).get("exp", 0))
     return STEAM_ACCESS["token"]
 
@@ -1188,8 +1194,8 @@ def steam_web_auth(acc):
 def scan_steam_account(acc):
     """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
     no internet doesn't drop the owned-but-not-installed games from the library."""
-    q = urllib.parse.urlencode({**steam_web_auth(acc), "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
-    try:
+    try:  # (signed out: the kept list too, with the reason)
+        q = urllib.parse.urlencode({**steam_web_auth(acc), "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
         games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
     except (urllib.error.URLError, ValueError, KeyError) as e:
         kept = load("steam-owned-cache.json", {})
