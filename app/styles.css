@@ -1687,6 +1687,12 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 .dl-badge u { position: absolute; left: 0; bottom: 0; height: .35vh; background: var(--accent); box-shadow: 0 0 .8vh var(--accent-glow); transition: width .6s linear; }
 .d-dlnote { margin-top: .8vh; font-size: 1.8vh; color: var(--accent-soft); opacity: .95; max-width: var(--dcol); }
 .d-dlnote:empty { display: none; }
+.d-dlnote span { display: block; }
+.d-dlbar { display: block; position: relative; overflow: hidden; margin-top: 1vh; width: min(100%, 52vh); height: .6vh; border-radius: .3vh; background: rgba(255, 255, 255, .16); }
+.d-dlbar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .6s ease; }
+.d-dlbar.paused i { opacity: .45; }
+.d-dlbar.busy i { position: absolute; width: 30%; animation: dlbusy 1.4s ease-in-out infinite; }
+@keyframes dlbusy { from { left: -30%; } to { left: 100%; } }
 /* ---------- startup intro: a glowing blue wave (app.js introWave), then a fade to the home screen ---------- */
 #intro { position: fixed; inset: 0; z-index: 60; background: #000; transition: opacity .6s ease-out; }
 #intro.out { opacity: 0; pointer-events: none; }

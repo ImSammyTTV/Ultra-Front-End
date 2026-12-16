@@ -757,7 +757,9 @@ function paintInstalls() {  // the badges and the game page follow the figures w
 }
 function renderInstallNote() {  // "Downloading in Steam · 45% · 12.3 GB of 27 GB" under the game page's buttons
   const el = $('#details .d-dlnote'), g = D.open && D.game, i = g && g.installed === false && INST[g.id];
-  el.textContent = i ? instText(i, g) : '';
+  // with a bar under it: how far it has got, or a moving one while the store gives no figure (and none while paused or queued)
+  const p = i && ['downloading', 'staging', 'paused'].includes(i.state) ? i.pct : null, wait = i && p == null && i.state !== 'queued';
+  el.innerHTML = i ? `<span>${esc(instText(i, g))}</span>${p != null ? `<b class="d-dlbar${i.state === 'paused' ? ' paused' : ''}"><i style="width:${p}%"></i></b>` : wait ? '<b class="d-dlbar busy"><i></i></b>' : ''}` : '';
 }
 // The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
 // and in Search. Settings › General › Store badge on covers switches it off. A game from a store with no logo gets none.
