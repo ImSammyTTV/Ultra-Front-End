@@ -1174,7 +1174,8 @@ def steam_access(acc):
     try:
         r = steam_auth_call("GenerateAccessTokenForApp", {"refresh_token": acc["token"], "steamid": acc["steamid"]})
     except ValueError:
-        raise ValueError(T("Steam signed this PC out. Connect Steam again in Settings \u203a Accounts")) from None
+        log_error()  # (Steam's result number, for errors.log)
+        raise ValueError(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
     STEAM_ACCESS.update(sid=acc["steamid"], token=r["access_token"], exp=jwt_claims(r["access_token"]).get("exp", 0))
     return STEAM_ACCESS["token"]
 

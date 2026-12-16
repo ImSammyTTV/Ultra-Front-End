@@ -267,7 +267,9 @@ function sysRows() {
         .concat([{ ic: 'reset', label: T('Look again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }])
       : [{ ic: 'wifi', label: T('No networks in range'), sub: T('A looks again'), run: () => { SP.networks = null; renderSys(); qaDo({ action: 'wifiscan' }); } }]), back];
   if (SP.view === 'friends') return [{ head: T('Friends · {n} online', { n: (SP.friendItems || []).filter(f => f.online).length }) },
-    ...(SP.friendItems == null ? [{ ic: 'friends', label: T('Loading friends…') }] : !SP.friendItems.length ? [{ ic: 'friends', label: SP.friendsError || T('No friends to show yet'), sub: T('Connect Steam or Epic in Settings › Accounts') }]
+    ...(SP.friendItems == null ? [{ ic: 'friends', label: T('Loading friends…') }] : !SP.friendItems.length ? [SP.friendsError && /\. /.test(SP.friendsError)  // ("Steam signed you out. Sign in again in …": the first sentence, then the rest under it)
+      ? { ic: 'friends', label: SP.friendsError.split('. ')[0], sub: SP.friendsError.split('. ').slice(1).join('. ') }
+      : { ic: 'friends', label: SP.friendsError || T('No friends to show yet'), sub: T('Connect Steam or Epic in Settings › Accounts') }]
       : SP.friendItems.map(f => ({ face: f.avatar, ic: 'user', label: f.name, sub: f.status, dim: !f.online, run: () => QA_HOST.message(f) }))),
     { ic: 'back', label: T('Back'), run: () => sysView('') }];
   const fold = v => { if (SP.fold !== v) return []; SP.view = v; const r = sysRows(); SP.view = ''; return r.slice(1, -1).map(x => ({ ...x, fold: true })); };
@@ -326,7 +328,7 @@ function sysRows() {
     ]),
     ...group(N('Network'), [
     ...(SP.qa?.wifi ? [{ ic: 'wifi', id: 'fold-wifi', label: 'Wi-Fi', value: SP.qa.wifi.off ? T('Off') : chev('wifi'),
-      sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : T('Not connected · {button} shows networks', { button: btn('a') }),
+      sub: SP.qa.wifi.off ? T('{button} turns it on', { button: btn('a') }) : SP.qa.wifi.connected ? `${SP.qa.wifi.name || T('Connected')}${SP.qa.wifi.signal != null ? ' · ' + T('{n}% signal', { n: SP.qa.wifi.signal }) : ''}` : (qaMac() ? T('Not connected') : T('Not connected · {button} shows networks', { button: btn('a') })),
       run: () => { sysView('wifi'); if (SP.fold === 'wifi' && (SP.qa.wifi.off || !qaMac())) qaDo(SP.qa.wifi.off ? { action: 'wifiradio', on: true } : { action: 'wifiscan' }); } }, ...fold('wifi')] : []),
     ]),
     // the screen: brightness, its mode, HDR and the performance overlay
