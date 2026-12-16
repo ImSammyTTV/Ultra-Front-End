@@ -22403,7 +22403,9 @@ def main():
         threading.Thread(target=watchdog, daemon=True).start()
     try:
         class Server(ThreadingHTTPServer):
-            allow_reuse_address = False  # on Windows that lets a second helper bind the same port beside the first
+            # on Windows reuse lets a second helper bind the same port beside the first; a Mac needs it to start again straight
+            # after quitting (the port is held for a minute after the last copy closed, and the window stayed blank)
+            allow_reuse_address = MAC
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
         print(f"Port {PORT} is busy; the frontend helper is probably already running.")
