@@ -7,7 +7,8 @@ against the file list's checksum before it is written, and every path is kept in
 Steam's own library folder with an app manifest like the Steam app's, so its progress shows like any Steam download and
 the Steam app, if it's ever installed, finds the game already there.
 
-Mac only: the pieces are decrypted with the Mac's own CommonCrypto (no extra package for that)."""
+Mac and Windows: the pieces are decrypted with the system's own AES (CommonCrypto on a Mac, CNG on Windows), no extra
+package for that."""
 
 import base64
 import ctypes
@@ -27,9 +28,12 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import sys
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
+MAC = sys.platform == "darwin"
+OS = "macos" if MAC else "windows"
 T = lambda s, **k: s.format(**k)  # (server.py puts its translator here)
 UA = "Valve/Steam HTTP Client 1.0"
 PROTO = 0x80000000
@@ -162,6 +166,8 @@ _CC = []
 
 
 def aes(key, data, iv=None, ecb=False, pad=True):
+    if not MAC:
+        return aes_win(key, data, iv, ecb, pad)
     if not _CC:
         lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
         lib.CCCrypt.restype = ctypes.c_int32
@@ -173,6 +179,35 @@ def aes(key, data, iv=None, ecb=False, pad=True):
     if _CC[0].CCCrypt(1, 0, (2 if ecb else 0) | (1 if pad else 0), key, len(key), iv, data, len(data), out, len(out), ctypes.byref(moved)):
         raise ValueError("decrypt")
     return out.raw[:moved.value]
+
+
+_CNG = {}
+
+
+def aes_win(key, data, iv, ecb, pad):
+    """Windows' own AES (bcrypt.dll, CNG): an algorithm handle per mode, made once; a key per call."""
+    from ctypes import wintypes
+    bc = ctypes.WinDLL("bcrypt")
+    mode = "ChainingModeECB" if ecb else "ChainingModeCBC"
+    if mode not in _CNG:
+        h = ctypes.c_void_p()
+        if bc.BCryptOpenAlgorithmProvider(ctypes.byref(h), ctypes.c_wchar_p("AES"), None, 0):
+            raise ValueError("decrypt")
+        m = ctypes.create_unicode_buffer(mode)
+        if bc.BCryptSetProperty(h, ctypes.c_wchar_p("ChainingMode"), m, ctypes.sizeof(m), 0):
+            raise ValueError("decrypt")
+        _CNG[mode] = h
+    k = ctypes.c_void_p()
+    if bc.BCryptGenerateSymmetricKey(_CNG[mode], ctypes.byref(k), None, 0, ctypes.c_char_p(key), len(key), 0):
+        raise ValueError("decrypt")
+    try:
+        ivb = ctypes.create_string_buffer(iv, 16) if iv else None
+        out, n = ctypes.create_string_buffer(len(data) + 16), wintypes.ULONG(0)
+        if bc.BCryptDecrypt(k, ctypes.c_char_p(data), len(data), None, ivb, 16 if ivb else 0, out, len(out), ctypes.byref(n), 1 if pad else 0):
+            raise ValueError("decrypt")
+        return out.raw[:n.value]
+    finally:
+        bc.BCryptDestroyKey(k)
 
 
 def depot_decrypt(key, data):
@@ -442,15 +477,15 @@ class CM:
 
 
 # ---------------------------------------------------------------- the game's parts and file lists
-def mac_depots(info, lang="english"):
-    """The parts a Mac install needs (its own and the ones for every system), with their current versions."""
+def os_depots(info, lang="english"):
+    """The parts an install on this system needs (its own and the ones for every system), with their current versions."""
     common, out, mac = info.get("common") or {}, [], False
     for did, d in (info.get("depots") or {}).items():
         if not did.isdigit() or not isinstance(d, dict):
             continue
         cfg = d.get("config") if isinstance(d.get("config"), dict) else {}
         oslist = [o.strip() for o in str(cfg.get("oslist") or "").split(",") if o.strip()]
-        if (oslist and "macos" not in oslist) or str(cfg.get("language") or "") not in ("", lang) or cfg.get("lowviolence") == "1":
+        if (oslist and OS not in oslist) or str(cfg.get("language") or "") not in ("", lang) or cfg.get("lowviolence") == "1":
             continue
         if cfg.get("osarch") == "32" or d.get("depotfromapp") or d.get("sharedinstall"):
             continue
@@ -458,10 +493,10 @@ def mac_depots(info, lang="english"):
         gid = m.get("gid") if isinstance(m, dict) else m
         if not isinstance(gid, str) or not gid.isdigit():
             continue
-        mac = mac or "macos" in oslist
+        mac = mac or OS in oslist
         out.append({"depot": int(did), "gid": int(gid), "dlc": str(d.get("dlcappid") or "")})
-    if not out or not (mac or "macos" in str(common.get("oslist") or "")):
-        raise Refused(T("This game has no Mac version on Steam"))
+    if not out or not (mac or OS in str(common.get("oslist") or "")):
+        raise Refused(T("This game has no Mac version on Steam") if MAC else T("This game has no Windows version on Steam"))
     return out
 
 
@@ -505,17 +540,21 @@ def parse_manifest(raw, key):
 
 
 def launch_entry(info):
-    """The game's own program for a Mac, from its launch options: {exe, args} (exe relative to the game's folder), or None."""
-    for _, o in sorted(((info.get("config") or {}).get("launch") or {}).items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99):
+    """The game's own program for this system, from its launch options: {exe, args, cwd} (relative to the game's folder),
+    or None. On Windows a 64-bit one first."""
+    opts = sorted(((info.get("config") or {}).get("launch") or {}).items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99)
+    arch = lambda o: str((o[1].get("config") or {}).get("osarch") or "") if isinstance(o[1], dict) and isinstance(o[1].get("config"), dict) else ""
+    for _, o in sorted(opts, key=lambda kv: arch(kv) == "32"):
         if not isinstance(o, dict) or not o.get("executable"):
             continue
         oslist = str((o.get("config") or {}).get("oslist") or "") if isinstance(o.get("config"), dict) else ""
-        if oslist and "macos" not in oslist:
+        if oslist and OS not in oslist:
             continue
         if o.get("type") not in (None, "", "default", "none"):
             continue
         try:
-            return {"exe": safe_rel(o["executable"]), "args": str(o.get("arguments") or "")}
+            wd = str(o.get("workingdir") or "")
+            return {"exe": safe_rel(o["executable"]), "args": str(o.get("arguments") or ""), "cwd": safe_rel(wd) if wd.strip("./\\") else ""}
         except ValueError:
             continue
     return None
@@ -594,7 +633,7 @@ def prepare(appid, acc, steam_root):
         common, config = info.get("common") or {}, info.get("config") or {}
         installdir = safe_rel(str(config.get("installdir") or common.get("name") or appid)).split("/")[0]
         depots = []
-        for d in mac_depots(info):
+        for d in os_depots(info):
             key = cm.depot_key(d["depot"], appid)
             if not key:
                 if d["dlc"]:
@@ -653,7 +692,7 @@ def run(plan, on_done=None):
     prog = {"state": "downloading", "done": 0, "total": 0, "text": ""}
     with LOCK:
         DOWNLOADS[appid] = prog
-    lock, errors, fds = threading.Lock(), [], {}
+    lock, errors, fds, path_of = threading.Lock(), [], {}, {}
     try:
         os.makedirs(root, exist_ok=True)
         todo, links = [], []
@@ -686,7 +725,12 @@ def run(plan, on_done=None):
                         time.sleep(min(attempt, 4))
                 else:
                     raise err
-                os.pwrite(fd, data, c["offset"])
+                if hasattr(os, "pwrite"):
+                    os.pwrite(fd, data, c["offset"])
+                else:  # (Windows: no pwrite, and the file's position is shared by the threads)
+                    with open(path_of[fd], "r+b") as fh:
+                        fh.seek(c["offset"])
+                        fh.write(data)
                 with lock:
                     prog["done"] += len(data)
                     if time.time() - last[0] > 2:
@@ -714,7 +758,8 @@ def run(plan, on_done=None):
                     raise ValueError("a path outside the game's folder")
                 if os.path.islink(path):
                     os.remove(path)
-                fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o644)
+                fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o644)
+                path_of[fd] = path
                 os.ftruncate(fd, f["size"])
                 if not f["chunks"]:
                     os.close(fd)
@@ -738,10 +783,11 @@ def run(plan, on_done=None):
         for f, path in todo:
             if f["flags"] & FLAG_EXEC:
                 os.chmod(path, 0o755)
-        make_runnable(root)
+        if MAC:
+            make_runnable(root)
         with open(os.path.join(root, "steam_appid.txt"), "w") as f:  # read by the game's Steam part from the folder it starts in:
             f.write(f"{appid}\n")  # the game runs itself instead of asking the Steam app to start it
-        for f, path in links:  # links inside the game's folder only (a Mac app's frameworks use them)
+        for f, path in links if MAC else []:  # links inside the game's folder only (a Mac app's frameworks use them)
             target = f["link"]
             if os.path.isabs(target) or os.path.normpath(os.path.join(os.path.dirname(f["name"]), target)).startswith(".."):
                 continue

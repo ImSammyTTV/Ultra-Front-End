@@ -858,11 +858,12 @@ def steam_suggested_id():
 def scan_steam_local():
     sp = steam_path()
     STEAM_PENDING.clear()
-    if not sp:
+    own = [] if MAC or not os.path.isdir(os.path.join(own_steam_library(), "steamapps")) else [own_steam_library()]
+    if not sp and not own:
         return []
-    libs = [sp]
+    libs = ([sp] if sp else []) + own
     try:
-        for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"))), "libraryfolders") or {}).values():
+        for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"))), "libraryfolders") or {}).values() if sp else []:
             if isinstance(v, dict) and v.get("path"):
                 libs.append(v["path"])
     except OSError:
@@ -873,7 +874,7 @@ def scan_steam_local():
     # (The first profile linked to this PC's Steam with no key counts its user's alone, too.)
     linked = load("accounts.json", {}).get("steam") or {}
     mine = (PROFILE["id"] or (linked and not linked.get("key"))) and str(int(linked.get("steamid") or 0) - 76561197960265728)
-    for cfg in glob.glob(os.path.join(sp, "userdata", "*", "config", "localconfig.vdf")):
+    for cfg in glob.glob(os.path.join(sp, "userdata", "*", "config", "localconfig.vdf")) if sp else []:
         if mine and os.path.basename(os.path.dirname(os.path.dirname(cfg))) != mine:
             continue
         apps = ci(vdf(read(cfg, STEAM_FILE_LIMIT)), "UserLocalConfigStore", "Software", "Valve", "Steam", "apps") or {}
@@ -1184,7 +1185,7 @@ def steam_qr_poll():
     accounts["steam"] = acc
     store("accounts.json", accounts)
     scan()
-    return {"done": True, "launcher": "" if MAC else launcher_too("steam")}  # (a Mac downloads Steam games itself: no Steam app)
+    return {"done": True, "launcher": ""}  # (Steam games download here: no Steam app needed)
 
 
 def steam_client_web_token(acc):
@@ -13903,9 +13904,11 @@ def big(v):
 
 
 def steam_libraries():
-    """Every Steam library folder on this PC (its own, then the ones added in libraryfolders.vdf)."""
+    """Every Steam library folder on this PC (its own, then the ones added in libraryfolders.vdf, then the app's own)."""
     sp = steam_path()
     libs = [sp] if sp else []
+    if not MAC and os.path.isdir(os.path.join(own_steam_library(), "steamapps")):
+        libs.append(own_steam_library())
     if sp:
         try:
             for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"), STEAM_FILE_LIMIT)), "libraryfolders") or {}).values():
@@ -14956,11 +14959,27 @@ def launch(game):
         raise
 
 
-# ---------------------------------------------------------------- Steam games downloaded here (Mac): steam_download.py
+# ---------------------------------------------------------------- Steam games downloaded here: steam_download.py
 # Install on a Steam game downloads it with the app's own Steam sign-in, no Steam app. It goes into Steam's library folder
-# with an app manifest like Steam's, so the progress shows (INSTALLS) and the next scan lists it as installed.
+# with an app manifest like Steam's, so the progress shows (INSTALLS) and the next scan lists it as installed. A Windows
+# PC without Steam (or with a Steam folder this account can't write to) gets a Steam library folder of its own.
+def own_steam_library():
+    return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Ultra Front End", "Steam")
+
+
 def steam_home():
-    return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Steam")
+    if MAC:
+        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Steam")
+    sp = steam_path()
+    try:  # (os.access doesn't read Windows' permissions: a real try)
+        probe = os.path.join(sp or "", "steamapps", f".ufe-{os.getpid()}")
+        if sp:
+            open(probe, "w").close()
+            os.remove(probe)
+            return sp
+    except OSError:
+        pass
+    return own_steam_library()
 
 
 def steam_get(appid):
@@ -15003,7 +15022,8 @@ def steam_get(appid):
 
 def resume_steam_downloads():
     """Downloads stopped by quitting the app carry on when it starts again."""
-    for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")):
+    for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")) + (
+            [] if MAC else glob.glob(os.path.join(own_steam_library(), "steamapps", "appmanifest_*.acf"))):
         try:
             st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
             if ci(st, "UltraFrontEnd") == "1" and ci(st, "StateFlags") != "4" and whole(ci(st, "appid")):
@@ -15016,11 +15036,24 @@ def resume_steam_downloads():
 
 
 def steam_direct(appid):
-    """A game downloaded here, started without the Steam app: True once its program was opened, else False."""
+    """A game downloaded here, started without the Steam app. A Mac: True once its program was opened. Windows: its
+    program as an exe launch (started and followed like a PC game). False/None when it wasn't downloaded here."""
     rec = load("steam-direct.json", {}).get(str(appid))
     if not isinstance(rec, dict) or not rec.get("exe") or not rec.get("dir"):
         return False
     exe = os.path.join(rec["dir"], *str(rec["exe"]).split("/"))
+    if not MAC:
+        cwd = os.path.join(rec["dir"], *str(rec.get("cwd") or "").split("/")) if rec.get("cwd") else os.path.dirname(exe)
+        if not os.path.isfile(exe) or not os.path.realpath(exe).startswith(os.path.realpath(rec["dir"]) + os.sep):
+            return None
+        for d in dict.fromkeys([rec["dir"], cwd]):  # (the game's Steam part looks where it starts: it runs itself, no Steam app)
+            try:
+                if os.path.isdir(d) and not os.path.exists(os.path.join(d, "steam_appid.txt")):
+                    with open(os.path.join(d, "steam_appid.txt"), "w") as f:
+                        f.write(f"{int(appid)}\n")
+            except (OSError, ValueError):
+                pass
+        return {"type": "exe", "exe": exe, "args": str(rec.get("args") or "").split(), "cwd": cwd}
     args = str(rec.get("args") or "").split()
     app = re.match(r"(.*?\.app)(?:/|$)", exe)
     if app and os.path.isdir(app.group(1)):  # its program, not the app through "open": it starts in the game's folder (below)
@@ -15046,10 +15079,13 @@ def steam_direct(appid):
 
 def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
-    if MAC and uri.startswith("steam://install/"):
+    if uri.startswith("steam://install/"):
         return steam_get(game["appid"])
-    if MAC and uri.startswith("steam://rungameid/") and steam_direct(game["appid"]):  # (downloaded here: opened itself, not through the Steam app)
+    direct = uri.startswith("steam://rungameid/") and steam_direct(game["appid"])  # (downloaded here: opened itself, not through the Steam app)
+    if direct is True:
         return
+    if direct:
+        L = direct
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
         if L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
@@ -22736,7 +22772,7 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
-        if MAC and PORT == 8137:
+        if PORT == 8137:
             threading.Thread(target=resume_steam_downloads, daemon=True).start()
         if not MAC:
             threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
