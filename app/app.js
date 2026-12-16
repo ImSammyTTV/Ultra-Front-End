@@ -1589,7 +1589,7 @@ function setWork(w) {
   const dl = Object.values(INST).find(i => i.state === 'downloading') || Object.values(INST).find(i => i.state === 'staging');  // (a game being installed from a store)
   ACT.work = w ? { ...w, dl } : null;
   for (const k of ['install', 'art', 'saveList', 'dl']) ACT.seen[k] = ACT.work?.[k] ? (ACT.seen[k] || 0) + 1 : 0;
-  if (JSON.stringify(INST) !== was) paintInstalls();
+  if (JSON.stringify(INST) !== was) { paintInstalls(); if (P.open && P.view === 'downloads') renderPanel(); }
   statusIcons();
 }
 const statusLine = (what, done, total, pct) => total ? T('{what} {done} / {total}', { what, done, total }) : pct != null ? T('{what} {pct}%', { what, pct }) : T('{what}…', { what });
@@ -5674,8 +5674,10 @@ function emuUpdateRows(d) {
 // launchers, ports): downloading now, waiting in order, done this session, failed. A download can be cancelled but not
 // paused: the helper's downloads don't resume (no partial files are kept), so a stopped one would start again from nothing.
 const DL_KIND = { update: T('Update'), extra: T('Optional tool'), launcher: T('Game launcher'), emulator: T('Emulator') };
+// The games their stores are installing now (INST, from the ping), with their entries in the library
+const gameDownloads = () => Object.entries(INST).map(([id, i]) => ({ g: LIB.find(x => x.id === id), i })).filter(x => x.g && needsInstall(x.g));
 function downloadsRow(d) {
-  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length, failed = downloadsFailed(jobs).length;
+  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length + gameDownloads().length, failed = downloadsFailed(jobs).length;
   return { kind: 'row', key: 'sys-downloads', ic: icon('download'), label: T('Downloads'), value: active + failed ? String(active + failed) : '',
     sub: [active && Tn(active, '{n} downloading or waiting', '{n} downloading or waiting'), failed && Tn(failed, '{n} failed', '{n} failed')].filter(Boolean).join(' · ') || T('What is installing or updating, and what went wrong'),
     act: () => setView('downloads') };
@@ -5698,9 +5700,13 @@ function downloadRows(d) {
   const sure = j => P.confirm === 'dl-' + j.id, again = T('Press {button} again to cancel it. What was downloaded is deleted', { button: btn('a', 1) });
   const row = (j, sub, value) => ({ kind: j.cancellable ? 'row' : 'info', key: 'dl-' + j.id, ic: icon('download'), label: j.emulator, warn: sure(j), value,
     sub: sure(j) ? again : sub, hint: T('Cancel'), act: () => cancel(j) });
-  const none = !running.length && !waiting.length && !done.length && !failed.length && !ups.length;
+  const games = gameDownloads(), none = !running.length && !waiting.length && !done.length && !failed.length && !ups.length;
   return [
-    { kind: 'note', label: none ? T('Nothing is downloading, waiting or failed right now.') : T('A download can be cancelled but not paused: one that is stopped starts again from the beginning.') },
+    { kind: 'note', label: none && !games.length ? T('Nothing is downloading, waiting or failed right now.') : none ? T('Games download in their own store: Steam and the others. How far they have got shows here.')
+      : T('A download can be cancelled but not paused: one that is stopped starts again from the beginning.') },
+    // games handed to their store by Install (or that Steam started by itself): Steam's own figures, the others only that they're installing
+    ...(games.length ? [{ kind: 'head', label: T('Games') }, ...games.map(({ g, i }) => ({ kind: 'row', key: 'dlg-' + g.id, ic: icon('pad'), label: g.title,
+      value: i.pct != null ? `${i.pct}%` : '', sub: instText(i, g), bar: i.pct ?? 'busy', hint: T('Open'), act: () => { closePanel(); openDetails(g); } }))] : []),
     ...(ups.length ? [{ kind: 'head', label: T('Updates available') }, { kind: 'row', key: 'dl-update-all', ic: icon('download'), label: T('Update all'), value: String(ups.length), hint: T('Update'),
       sub: ups.map(u => u.name).join(', '), act: () => api('/api/emulators/update', {}).then(r => { P.data = r; renderPanel(); watchQueue(); toast(T('Updating your emulators…'), 3000); }, e => toast(e.message)) }] : []),
     ...(running.length ? [{ kind: 'head', label: T('Downloading now') }, ...running.map(j => ({ ...row(j, [DL_KIND[j.kind], j.cancelling ? T('Stopping…') : j.stage ? progressText(j) : T('Starting…'),
