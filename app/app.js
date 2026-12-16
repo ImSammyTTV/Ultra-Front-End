@@ -757,10 +757,14 @@ function paintInstalls() {  // the badges and the game page follow the figures w
   });
   renderInstallNote();
 }
+// Install says Installing while the game is on its way (and Install again once a download stopped)
+const installLabel = g => INST[g.id] && INST[g.id].state !== 'error' ? T('Installing') : T('Install');
 function renderInstallNote() {  // "Downloading in Steam · 45% · 12.3 GB of 27 GB" under the game page's buttons
   const el = $('#details .d-dlnote'), g = D.open && D.game, i = g && g.installed === false && INST[g.id];
   // with a bar under it: how far it has got, or a moving one while the store gives no figure (and none while paused or queued)
   const p = i && ['downloading', 'staging', 'paused'].includes(i.state) ? i.pct : null, wait = i && p == null && !['queued', 'error'].includes(i.state);
+  const btn = g && g.installed === false && !RUN.has(g.id) && $('#details .d-btn.primary span');
+  if (btn && btn.textContent !== installLabel(g)) btn.textContent = installLabel(g);
   el.innerHTML = i ? `<span>${esc(instText(i, g))}</span>${p != null ? `<b class="d-dlbar${i.state === 'paused' ? ' paused' : ''}"><i style="width:${p}%"></i></b>` : wait ? '<b class="d-dlbar busy"><i></i></b>' : ''}` : '';
 }
 // The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
@@ -1644,7 +1648,7 @@ const ICON_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5"
 function detailActions() {
   const g = D.game;
   return [
-    { label: RUN.has(g.id) ? T('Resume') : g.installed === false ? T('Install') : T('Play'), html: ICON_PLAY, primary: true, run: () => launchGame(g) },
+    { label: RUN.has(g.id) ? T('Resume') : g.installed === false ? installLabel(g) : T('Play'), html: ICON_PLAY, primary: true, run: () => launchGame(g) },
     ...(canPause(g) ? [{ label: T('Pause'), html: icon('bolt'), run: () => pauseGame(g) }] : []),
     ...(RUN.has(g.id) ? [{ label: T('Close game'), html: icon('close'), run: () => askClose(g) }] : []),
     ...(D.data?.trailers?.length ? [{ label: T('Watch trailer'), html: ICON_FILM, run: () => openViewer(0) }] : []),
