@@ -14993,7 +14993,8 @@ def steam_get(appid):
             return "started"
     acc = load("accounts.json", {}).get("steam") or {}
     if not acc.get("token"):
-        raise ValueError(T("Sign in to Steam in Settings \u203a Accounts first"))
+        raise ValueError(T("Sign in to Steam with the QR code in Settings \u203a Accounts, so games can download") if acc.get("key")
+                         else T("Sign in to Steam in Settings \u203a Accounts first"))
     if "client" not in (jwt_claims(acc["token"]).get("aud") or []):  # (a sign-in from before downloads: it can only read)
         raise SignedOut(T("Sign in to Steam again in Settings \u203a Accounts, so games can download"))
     try:
@@ -15079,7 +15080,9 @@ def steam_direct(appid):
 
 def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
-    if uri.startswith("steam://install/"):
+    acc = load("accounts.json", {}).get("steam") or {} if uri.startswith("steam://install/") else {}
+    # downloaded here with a QR sign-in; on Windows without one (a key can't download), Steam's own app as before
+    if uri.startswith("steam://install/") and (MAC or "client" in (jwt_claims(acc.get("token") or "").get("aud") or []) or not launcher_installed("steam")):
         return steam_get(game["appid"])
     direct = uri.startswith("steam://rungameid/") and steam_direct(game["appid"])  # (downloaded here: opened itself, not through the Steam app)
     if direct is True:
