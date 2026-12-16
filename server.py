@@ -604,10 +604,25 @@ def norm(s):
 
 def open_target(target):
     """Open a link, folder or file with the system (steam:// links start games)."""
-    if MAC:
-        subprocess.Popen(["open", target])
+    if MAC:  # (macOS says at once when it can't: said, rather than the page waiting on something that never opens)
+        try:
+            failed = subprocess.run(["open", target], capture_output=True, timeout=30).returncode
+        except subprocess.TimeoutExpired:
+            return
+        if failed:
+            if re.match(r"steam:", target, re.I) and not mac_rosetta():
+                raise ValueError(T("Steam needs Apple's Rosetta to run on this Mac. Open Steam from Applications once and choose Install when your Mac asks"))
+            raise ValueError(T("Your Mac couldn't open it"))
         return
     os.startfile(target)
+
+
+def mac_rosetta():
+    """Whether this Mac can run apps made for Intel Macs (Steam is one): Rosetta installed, or an Intel Mac."""
+    try:
+        return subprocess.run(["arch", "-x86_64", "/usr/bin/true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return True
 
 
 def open_link(target):
