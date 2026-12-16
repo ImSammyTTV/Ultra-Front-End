@@ -527,6 +527,26 @@ def library(steam_root):
     return os.path.join(steam_root, "steamapps")
 
 
+MACHO = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce", b"#!")
+
+
+def make_runnable(root):
+    """Programs can run: a Mac game's file list doesn't always mark them, so any Mac program (or script) in the game's
+    folder is marked runnable, like the Steam app does."""
+    for d, _, names in os.walk(root):
+        for n in names:
+            p = os.path.join(d, n)
+            try:
+                if os.path.islink(p) or os.stat(p).st_mode & 0o100:
+                    continue
+                with open(p, "rb") as f:
+                    head = f.read(4)
+                if head in MACHO or head[:2] == b"#!" or os.path.basename(d) == "MacOS":
+                    os.chmod(p, os.stat(p).st_mode | 0o755)
+            except OSError:
+                continue
+
+
 def write_acf(apps, appid, st):
     path = os.path.join(apps, f"appmanifest_{appid}.acf")
     with open(path + ".part", "w", encoding="utf-8") as f:
@@ -687,6 +707,7 @@ def run(plan, on_done=None):
         for f, path in todo:
             if f["flags"] & FLAG_EXEC:
                 os.chmod(path, 0o755)
+        make_runnable(root)
         for f, path in links:  # links inside the game's folder only (a Mac app's frameworks use them)
             target = f["link"]
             if os.path.isabs(target) or os.path.normpath(os.path.join(os.path.dirname(f["name"]), target)).startswith(".."):
