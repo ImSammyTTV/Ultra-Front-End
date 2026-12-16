@@ -215,17 +215,20 @@ def stop_steam():
 
 
 def game_ended(appid):
-    """Steam the app started is closed a while after the last Windows game ended, unless another has started since."""
+    """A Windows game ended. Steam for Windows stays open while the app is: starting it again takes minutes."""
     PLAYING.discard(int(appid))
-    IDLE[0] += 1
-    mine = IDLE[0]
 
-    def later():
-        time.sleep(STEAM_IDLE)
-        with LOCK:
-            if mine == IDLE[0] and not PLAYING and STARTED[0]:
-                stop_steam()
-    threading.Thread(target=later, daemon=True).start()
+
+def warm():
+    """Starts Steam for Windows in the background when there are Windows games here, so Play doesn't wait for it
+    (it takes minutes to start and sign in). Quiet: a start that fails is tried again by Play."""
+    def go():
+        try:
+            if glob.glob(os.path.join(steam_root(), "steamapps", "appmanifest_*.acf")):
+                ensure_steam()
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
 
 
 def start(appid, rec, extra=()):

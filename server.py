@@ -23036,6 +23036,8 @@ def main():
         keep_running(watch_folders)
         if PORT == 8137:
             threading.Thread(target=resume_steam_downloads, daemon=True).start()
+            if win_layer_here():  # (a Mac with Windows games: their Steam starts now, so Play doesn't wait minutes for it)
+                win_layer_here().warm()
         if not MAC:
             threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
             threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash
