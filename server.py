@@ -14918,12 +14918,24 @@ def steam_direct(appid):
     exe = os.path.join(rec["dir"], *str(rec["exe"]).split("/"))
     args = str(rec.get("args") or "").split()
     app = re.match(r"(.*?\.app)(?:/|$)", exe)
-    if app and os.path.isdir(app.group(1)):
-        subprocess.Popen(["open", app.group(1), *(["--args", *args] if args else [])])
-    elif os.path.isfile(exe):
-        subprocess.Popen([exe, *args], cwd=os.path.dirname(exe))
-    else:
+    if app and os.path.isdir(app.group(1)):  # its program, not the app through "open": it starts in the game's folder (below)
+        import plistlib
+        try:
+            with open(os.path.join(app.group(1), "Contents", "Info.plist"), "rb") as f:
+                name = str(plistlib.load(f).get("CFBundleExecutable") or "")
+        except (OSError, ValueError):
+            name = ""
+        exe = os.path.join(app.group(1), "Contents", "MacOS", name or os.path.basename(app.group(1))[:-4])
+    if not os.path.isfile(exe):
         return False
+    try:  # (a game downloaded before this was kept: the file that lets it start without the Steam app)
+        if not os.path.exists(os.path.join(rec["dir"], "steam_appid.txt")):
+            with open(os.path.join(rec["dir"], "steam_appid.txt"), "w") as f:
+                f.write(f"{int(appid)}\n")
+    except (OSError, ValueError):
+        pass
+    # started in the game's folder, where its Steam part finds steam_appid.txt: it runs itself rather than asking the Steam app
+    subprocess.Popen([exe, *args], cwd=rec["dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
 
 

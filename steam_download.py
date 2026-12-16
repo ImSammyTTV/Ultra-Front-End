@@ -708,6 +708,8 @@ def run(plan, on_done=None):
             if f["flags"] & FLAG_EXEC:
                 os.chmod(path, 0o755)
         make_runnable(root)
+        with open(os.path.join(root, "steam_appid.txt"), "w") as f:  # read by the game's Steam part from the folder it starts in:
+            f.write(f"{appid}\n")  # the game runs itself instead of asking the Steam app to start it
         for f, path in links:  # links inside the game's folder only (a Mac app's frameworks use them)
             target = f["link"]
             if os.path.isabs(target) or os.path.normpath(os.path.join(os.path.dirname(f["name"]), target)).startswith(".."):
