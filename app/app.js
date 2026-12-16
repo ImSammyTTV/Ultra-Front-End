@@ -1610,7 +1610,7 @@ function statusText() {
     const i = w.install;
     return statusLine(i.update ? T('Updating {name}', { name: i.name }) : T('Installing {name}', { name: i.name }), 0, 0, i.progress != null ? Math.floor(i.progress) : null);
   }
-  if (w?.dl && seen('dl')) return w.dl.state === 'staging' ? statusLine(T('Installing {name}', { name: w.dl.title }), 0, 0, w.dl.pct) : statusLine(T('Downloading {name}', { name: w.dl.title }), 0, 0, w.dl.pct);
+  // (a game downloading from a store isn't said here: its cover counts up, and the download mark sits at the top right)
   if (w?.art && seen('art')) return statusLine(T('Getting artwork'), w.art.done, w.art.total);
   if (w?.saveList && seen('saveList')) return T('Downloading the list of save locations…');
   return '';
