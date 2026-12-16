@@ -57,6 +57,10 @@ class Refused(ValueError):
     pass
 
 
+class NoVersion(Refused):  # (the game isn't made for the system asked for)
+    pass
+
+
 # ---------------------------------------------------------------- protobuf, just what these messages need
 def varint(n):
     n &= (1 << 64) - 1
@@ -480,9 +484,10 @@ class CM:
 
 
 # ---------------------------------------------------------------- the game's parts and file lists
-def os_depots(info, lang="english"):
-    """The parts an install on this system needs (its own and the ones for every system), with their current versions."""
-    common, out, mac = info.get("common") or {}, [], False
+def os_depots(info, lang="english", system=None):
+    """The parts an install on this system needs (its own and the ones for every system), with their current versions.
+    system: "windows" on a Mac, for a game played through its Windows version."""
+    common, out, mac, OS = info.get("common") or {}, [], False, system or globals()["OS"]
     for did, d in (info.get("depots") or {}).items():
         if not did.isdigit() or not isinstance(d, dict):
             continue
@@ -500,7 +505,7 @@ def os_depots(info, lang="english"):
         out.append({"depot": int(did), "gid": int(gid), "dlc": str(d.get("dlcappid") or "")})
     systems = str(common.get("oslist") or "")  # (an old game that names no system at all is a Windows one)
     if not out or not (mac or OS in systems or (OS == "windows" and not systems)):
-        raise Refused(T("This game has no Mac version on Steam") if MAC else T("This game has no Windows version on Steam"))
+        raise NoVersion(T("This game has no Mac version on Steam") if OS == "macos" else T("This game has no Windows version on Steam"))
     return out
 
 
@@ -543,9 +548,10 @@ def parse_manifest(raw, key):
     return files
 
 
-def launch_entry(info):
+def launch_entry(info, system=None):
     """The game's own program for this system, from its launch options: {exe, args, cwd} (relative to the game's folder),
     or None. On Windows a 64-bit one first."""
+    OS = system or globals()["OS"]
     opts = sorted(((info.get("config") or {}).get("launch") or {}).items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99)
     arch = lambda o: str((o[1].get("config") or {}).get("osarch") or "") if isinstance(o[1], dict) and isinstance(o[1].get("config"), dict) else ""
     for _, o in sorted(opts, key=lambda kv: arch(kv) == "32"):
@@ -631,8 +637,20 @@ def write_acf(apps, appid, st):
     os.replace(path + ".part", path)
 
 
-def prepare(appid, acc, steam_root):
-    """Signs in and reads what to download (quick, a few seconds): everything that can be refused is refused here."""
+def launch_info(appid, acc, system=None):
+    """How a game starts on a system, asked of Steam: {exe, args, cwd} or None (for a game that is here but wasn't
+    downloaded by the app)."""
+    cm = CM()
+    try:
+        cm.logon(acc.get("name") or "", acc["token"], acc["steamid"])
+        return launch_entry(cm.app_info(appid), system)
+    finally:
+        cm.close()
+
+
+def prepare(appid, acc, steam_root, system=None):
+    """Signs in and reads what to download (quick, a few seconds): everything that can be refused is refused here.
+    system: "windows" on a Mac, for the game's Windows version."""
     cm = CM()
     try:
         cm.logon(acc.get("name") or "", acc["token"], acc["steamid"]) if acc else cm.logon()
@@ -640,7 +658,7 @@ def prepare(appid, acc, steam_root):
         common, config = info.get("common") or {}, info.get("config") or {}
         installdir = safe_rel(str(config.get("installdir") or common.get("name") or appid)).split("/")[0]
         depots = []
-        for d in os_depots(info):
+        for d in os_depots(info, system=system):
             key = cm.depot_key(d["depot"], appid)
             if not key:
                 continue  # (an add-on not owned, or a part the account's licence leaves out, as Steam's own app does)
@@ -672,7 +690,7 @@ def prepare(appid, acc, steam_root):
     branch = ((info.get("depots") or {}).get("branches") or {}).get("public") or {}
     return {"appid": appid, "name": str(common.get("name") or appid), "installdir": installdir, "apps": apps, "servers": servers,
             "files": [files[k] for k in sorted(files)], "depots": depots, "buildid": str(branch.get("buildid") or "0"),
-            "size": size, "launch": launch_entry(info), "owner": str(acc.get("steamid") or "0") if acc else "0"}
+            "size": size, "launch": launch_entry(info, system), "owner": str(acc.get("steamid") or "0") if acc else "0"}
 
 
 def file_done(path, f):

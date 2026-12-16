@@ -20,7 +20,7 @@ a = Analysis(
     ["frontend.py"],
     datas=DATAS,
     # mac_emulators: the emulator list for macOS, imported by server.py on a Mac only
-    hiddenimports=["tzdata", "certifi", "mac_build", "server", "devkey", "mac_emulators", "steam_download", "zstandard", "PIL.ImageFilter", "PIL.ImageChops", "PIL.Image", "PIL.ImageDraw",
+    hiddenimports=["tzdata", "certifi", "mac_build", "server", "devkey", "mac_emulators", "steam_download", "win_layer", "zstandard", "PIL.ImageFilter", "PIL.ImageChops", "PIL.Image", "PIL.ImageDraw",
                    "PIL.ImageFont", "PIL.ImageGrab", "PIL.ImageStat"],
     # Optional imports the app never uses (as in the Windows build), and the Windows-only modules: on a Mac they would
     # only add dead weight or fail to load.

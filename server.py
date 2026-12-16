@@ -859,6 +859,9 @@ def scan_steam_local():
     sp = steam_path()
     STEAM_PENDING.clear()
     own = [] if MAC or not os.path.isdir(os.path.join(own_steam_library(), "steamapps")) else [own_steam_library()]
+    wl = win_layer_here()  # a Mac that can run Windows games: Steam for Windows' library there, after the Mac one (a game in both is the Mac one)
+    if wl and os.path.isdir(os.path.join(wl.steam_root(), "steamapps")):
+        own = [wl.steam_root()]
     if not sp and not own:
         return []
     libs = ([sp] if sp else []) + own
@@ -14045,6 +14048,9 @@ def steam_libraries():
     libs = [sp] if sp else []
     if not MAC and os.path.isdir(os.path.join(own_steam_library(), "steamapps")):
         libs.append(own_steam_library())
+    wl = win_layer_here()
+    if wl and os.path.isdir(os.path.join(wl.steam_root(), "steamapps")):
+        libs.append(wl.steam_root())
     if sp:
         try:
             for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"), STEAM_FILE_LIMIT)), "libraryfolders") or {}).values():
@@ -15119,8 +15125,9 @@ def steam_home():
 
 
 def steam_get(appid):
-    """Starts downloading a Steam game (Mac). What can be refused (signed out, not owned, no Mac version, no space) is
-    refused here, before anything is written."""
+    """Starts downloading a Steam game. What can be refused (signed out, not owned, no version for this system, no space)
+    is refused here, before anything is written. A Mac that can run Windows games (win_layer.py) downloads the Windows
+    version of a game that has no Mac one, into Steam for Windows' library there."""
     import steam_download
     steam_download.T = T
     appid = int(appid)
@@ -15133,8 +15140,15 @@ def steam_get(appid):
                          else T("Sign in to Steam in Settings \u203a Accounts first"))
     if "client" not in (jwt_claims(acc["token"]).get("aud") or []):  # (a sign-in from before downloads: it can only read)
         raise SignedOut(T("Sign in to Steam again in Settings \u203a Accounts, so games can download"))
+    windows = False
     try:
-        plan = steam_download.prepare(appid, acc, steam_home())
+        try:
+            plan = steam_download.prepare(appid, acc, steam_home())
+        except steam_download.NoVersion:  # no Mac version: its Windows one, on a Mac that can run those (else refused as before)
+            wl = win_layer_here()
+            if not wl:
+                raise
+            plan, windows = steam_download.prepare(appid, acc, wl.steam_root(), "windows"), True
     except steam_download.SignedOut:
         raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
     except (OSError, TimeoutError) as e:
@@ -15145,7 +15159,7 @@ def steam_get(appid):
         raise ValueError(T("Steam sent something unexpected. Try again in a minute")) from None
     if plan["launch"]:
         kept = load("steam-direct.json", {})
-        kept[str(appid)] = {"dir": os.path.join(plan["apps"], "common", plan["installdir"]), **plan["launch"]}
+        kept[str(appid)] = {"dir": os.path.join(plan["apps"], "common", plan["installdir"]), **plan["launch"], **({"windows": True} if windows else {})}
         store("steam-direct.json", kept)
 
     def run():
@@ -15159,8 +15173,9 @@ def steam_get(appid):
 
 def resume_steam_downloads():
     """Downloads stopped by quitting the app carry on when it starts again."""
-    for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")) + (
-            [] if MAC else glob.glob(os.path.join(own_steam_library(), "steamapps", "appmanifest_*.acf"))):
+    wl = win_layer_here()
+    for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")) + glob.glob(os.path.join(
+            wl.steam_root() if wl else own_steam_library() if not MAC else os.devnull, "steamapps", "appmanifest_*.acf")):
         try:
             st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
             if ci(st, "UltraFrontEnd") == "1" and ci(st, "StateFlags") != "4" and whole(ci(st, "appid")):
@@ -15172,12 +15187,96 @@ def resume_steam_downloads():
             log_error()
 
 
+# ---------------------------------------------------------------- Windows games on a Mac: win_layer.py
+LAUNCH_STEPS, LAUNCH_FAILED = {}, {}  # game id -> what its launch is doing now / why it didn't start (the page asks /api/launching)
+
+
+def win_layer_here():
+    """A Mac with the layer for Windows games in place: its module, else None."""
+    if not MAC:
+        return None
+    import win_layer
+    win_layer.T = T
+    return win_layer if win_layer.here() else None
+
+
+def win_steam_game(appid):
+    """A Mac: a Steam game that is here as its Windows version only -> how it starts {dir, exe, args, cwd}; None for
+    any other game. One Steam for Windows put there itself has its program asked of Steam once, and kept."""
+    wl = win_layer_here()
+    if not wl or not whole(appid):
+        return None
+    acf = os.path.join(wl.steam_root(), "steamapps", f"appmanifest_{int(appid)}.acf")
+    if not os.path.isfile(acf) or os.path.isfile(os.path.join(steam_home(), "steamapps", f"appmanifest_{int(appid)}.acf")):
+        return None  # (not there, or its Mac version is here too: that one is played)
+    kept = load("steam-direct.json", {})
+    rec = kept.get(str(appid))
+    if isinstance(rec, dict) and rec.get("windows") and rec.get("exe") and os.path.isdir(str(rec.get("dir") or "")):
+        return rec
+    acc = load("accounts.json", {}).get("steam") or {}
+    if not acc.get("token"):
+        raise ValueError(T("Sign in to Steam in Settings \u203a Accounts first"))
+    import steam_download
+    steam_download.T = T
+    try:
+        entry = steam_download.launch_info(int(appid), acc, "windows")
+    except steam_download.SignedOut:
+        raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
+    except (OSError, TimeoutError):
+        log_error()
+        raise ValueError(T("Couldn't reach Steam. Check the internet connection")) from None
+    folder = str(ci(ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}, "installdir") or "")
+    if not entry or not folder or os.path.basename(folder) != folder:
+        raise ValueError(T("Steam doesn't say how this game starts"))
+    rec = {"dir": os.path.join(wl.steam_root(), "steamapps", "common", folder), **entry, "windows": True}
+    kept[str(appid)] = rec
+    store("steam-direct.json", kept)
+    return rec
+
+
+def win_start(game, rec):
+    """Starts a Windows game on a Mac. Steam for Windows is started first when it isn't running, which takes a couple of
+    minutes: the launch screen stays up and says so, and the game follows by itself."""
+    import win_layer
+    gid, appid = game["id"], int(game["appid"])
+    win_layer.program(rec)  # (a missing or 32-bit program is refused now, with its reason)
+    LAUNCHING.add(gid)
+    LAUNCH_FAILED.pop(gid, None)
+
+    def played(proc, start):
+        try:
+            wait_game(game, proc, start)
+        finally:
+            win_layer.game_ended(appid)
+
+    def run():
+        try:
+            win_layer.ensure_steam(lambda text: LAUNCH_STEPS.__setitem__(gid, text))
+            LAUNCH_STEPS[gid] = T("Starting the game.")
+            proc = win_layer.start(appid, rec, launch_extra(game, [rec["exe"]]))
+            RUNNING[gid] = proc
+            threading.Thread(target=played, args=[proc, time.time()], daemon=True).start()
+            time.sleep(8)  # (its window is up by about now: the launch screen goes)
+            if proc.poll() is not None and not game_tree(proc.pid):
+                EXITED_EARLY.add(gid)
+        except Exception as e:
+            if not isinstance(e, ValueError):
+                log_error()
+            LAUNCH_FAILED[gid] = str(e) if isinstance(e, ValueError) and str(e) else T("The game couldn't start")
+            session_end(gid)
+        finally:
+            LAUNCH_STEPS.pop(gid, None)
+            LAUNCHING.discard(gid)
+            LAUNCH_CANCEL.discard(gid)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def steam_direct(appid):
     """A game downloaded here, started without the Steam app. A Mac: True once its program was opened. Windows: its
     program as an exe launch (started and followed like a PC game). False/None when it wasn't downloaded here."""
     rec = load("steam-direct.json", {}).get(str(appid))
-    if not isinstance(rec, dict) or not rec.get("exe") or not rec.get("dir"):
-        return False
+    if not isinstance(rec, dict) or not rec.get("exe") or not rec.get("dir") or (MAC and rec.get("windows")):
+        return False  # (a Windows game on a Mac is started by win_start)
     exe = os.path.join(rec["dir"], *str(rec["exe"]).split("/"))
     if not MAC:
         cwd = os.path.join(rec["dir"], *str(rec.get("cwd") or "").split("/")) if rec.get("cwd") else os.path.dirname(exe)
@@ -15226,6 +15325,9 @@ def start_game(game, L):
     # downloaded here with a QR sign-in; on Windows without one (a key can't download), Steam's own app as before
     if uri.startswith("steam://install/") and (MAC or "client" in (jwt_claims(acc.get("token") or "").get("aud") or []) or not launcher_installed("steam")):
         return steam_get(game["appid"])
+    win = MAC and uri.startswith("steam://rungameid/") and win_steam_game(game["appid"])
+    if win:  # (a Mac: the game's Windows version, through the layer for Windows games)
+        return win_start(game, win)
     direct = uri.startswith("steam://rungameid/") and steam_direct(game["appid"])  # (downloaded here: opened itself, not through the Steam app)
     if isinstance(direct, subprocess.Popen):  # (a Mac: followed while it runs, the app back in front when it ends)
         RUNNING[game["id"]] = direct
@@ -19156,7 +19258,8 @@ class Handler(SimpleHTTPRequestHandler):
             gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
             exited = gid_ in EXITED_EARLY and gid_ not in LAUNCHING
             EXITED_EARLY.discard(gid_) if exited else None
-            return self.reply({"waiting": gid_ in LAUNCHING, "exited": exited})
+            return self.reply({"waiting": gid_ in LAUNCHING, "exited": exited, "step": LAUNCH_STEPS.get(gid_, ""),
+                               "failed": "" if gid_ in LAUNCHING else LAUNCH_FAILED.pop(gid_, "")})
         if path == "/api/volume":
             try:
                 return self.reply(audio_volume())
