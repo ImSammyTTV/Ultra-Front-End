@@ -8872,7 +8872,7 @@ def wait_game(game, proc, start):
     """Runs until the game has really ended: a launcher exiting isn't the game exiting."""
     last = time.time()
     while True:  # often at first: a launcher can be gone in moments, and its children are only found from a pid seen in time
-        if game_tree(proc.pid) or proc.poll() is None:
+        if proc.poll() is None or game_tree(proc.pid):  # (poll first: it collects an ended game, which ps would still list)
             last = time.time()
         elif time.time() - last > 3:
             break
