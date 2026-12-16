@@ -61,6 +61,9 @@ app = BUNDLE(
         "NSHighResolutionCapable": True,
         "LSApplicationCategoryType": "public.app-category.games",
         "NSHumanReadableCopyright": "Copyright (c) 2026 ImSammyTTV. MIT License.",
+        # macOS shows Wi-Fi network names only to apps with Location access (Quick Access › Wi-Fi lists them)
+        "NSLocationUsageDescription": "Ultra Front End uses this to show the names of Wi-Fi networks near you.",
+        "NSLocationWhenInUseUsageDescription": "Ultra Front End uses this to show the names of Wi-Fi networks near you.",
         # the window shows the helper's page at http://127.0.0.1, and pictures from the web inside it
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSAllowsArbitraryLoadsInWebContent": True},
     },

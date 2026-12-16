@@ -10974,6 +10974,88 @@ def mac_wifi_port():
     return m and m.group(1)
 
 
+MAC_LOCATION = {"mgr": None}
+
+
+MAC_OBJC = {}
+
+
+def mac_objc_class(framework, name):
+    if name not in MAC_OBJC:
+        import objc
+        objc.loadBundle(framework, {}, bundle_path=f"/System/Library/Frameworks/{framework}.framework")
+        MAC_OBJC[name] = objc.lookUpClass(name)
+    return MAC_OBJC[name]
+
+
+def mac_location(ask=False):
+    """Mac: whether the app may see Wi-Fi network names (macOS ties them to Location access): "ok", "ask" (not asked yet) or
+    "denied". ask=True asks macOS (its own window, once) or, when it was refused, opens Location in System Settings."""
+    try:
+        CL = mac_objc_class("CoreLocation", "CLLocationManager")
+        status = int(CL.authorizationStatus())
+    except Exception:
+        log_error()
+        return "denied"
+    state = "ok" if status in (3, 4) else "ask" if status == 0 else "denied"
+    if ask and state == "ask":
+        from PyObjCTools import AppHelper
+
+        def request():  # (on the app's main thread, kept: macOS answers it there)
+            MAC_LOCATION["mgr"] = CL.alloc().init()
+            MAC_LOCATION["mgr"].requestWhenInUseAuthorization()
+        AppHelper.callAfter(request)
+    elif ask and state == "denied":
+        subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"], capture_output=True, timeout=10)
+    return state
+
+
+def mac_wifi_iface():
+    return mac_objc_class("CoreWLAN", "CWWiFiClient").sharedWiFiClient().interface()
+
+
+def mac_wifi_networks():
+    """Mac: Wi-Fi networks in range, strongest first, like wifi_networks. Names only with Location access (mac_location)."""
+    port = mac_wifi_port()
+    iface = mac_wifi_iface()
+    if not port or not iface:
+        return []
+    nets, _ = iface.scanForNetworksWithName_error_(None, None)
+    pref = subprocess.run(["networksetup", "-listpreferredwirelessnetworks", port], capture_output=True, text=True, timeout=5).stdout
+    saved = {l.strip() for l in pref.splitlines()[1:] if l.strip()}
+    current = str(iface.ssid() or "")
+    out = {}
+    for n in nets or []:
+        ssid = str(n.ssid() or "")
+        if not ssid:
+            continue  # (no name: macOS hides it without Location access)
+        sig = max(0, min(100, 2 * (int(n.rssiValue()) + 100)))
+        e = out.setdefault(ssid, {"ssid": ssid, "signal": 0, "secure": not n.supportsSecurity_(0), "saved": ssid in saved, "on": ssid == current})
+        e["signal"] = max(e["signal"], sig)
+    return sorted(out.values(), key=lambda n: (not n["on"], not n["saved"], -n["signal"]))
+
+
+def mac_wifi_join(ssid, password=None):
+    """Mac: joins a network: a saved one with the password the Mac keeps, a new one with the password typed in."""
+    iface = mac_wifi_iface()
+    nets, _ = iface.scanForNetworksWithName_error_(ssid, None)
+    net = next((n for n in nets or [] if str(n.ssid() or "") == ssid), None)
+    if net is None:
+        raise ValueError(T("That network isn't in range any more"))
+    if password is None:
+        port = mac_wifi_port()
+        r = subprocess.run(["networksetup", "-setairportnetwork", port, ssid], capture_output=True, text=True, timeout=30)
+        if r.returncode or r.stdout.strip():
+            raise OSError(T("Your Mac couldn't join that network"))
+        return "joining"
+    if net.supportsSecurity_(0) is False and len(password) < 8:
+        raise ValueError(T("Wi-Fi passwords are at least 8 characters"))
+    ok, _ = iface.associateToNetwork_password_error_(net, password or None, None)
+    if not ok:
+        raise OSError(T("Your Mac couldn't join that network. Check the password"))
+    return "joining"
+
+
 def mac_wifi(on=None):
     """Mac: Wi-Fi on or off (on= switches it first) and whether it's connected. The network's name only when macOS tells
     it: newer versions keep it from apps without Location access. None on a Mac without Wi-Fi."""
@@ -10986,9 +11068,15 @@ def mac_wifi(on=None):
     if power.strip().endswith("Off"):
         return {"off": True, "connected": False, "name": "", "signal": None}
     ip = subprocess.run(["ipconfig", "getifaddr", port], capture_output=True, text=True, timeout=5).stdout.strip()
-    m = re.search(r"Current Wi-Fi Network: (.+)", subprocess.run(["networksetup", "-getairportnetwork", port], capture_output=True, text=True, timeout=5).stdout)
-    name = m.group(1).strip() if m else ""
-    return {"off": False, "connected": bool(ip), "name": "" if "redacted" in name.lower() else name, "signal": None}
+    loc, name, signal = mac_location(), "", None
+    if loc == "ok":
+        try:
+            iface = mac_wifi_iface()
+            name, rssi = str(iface.ssid() or ""), int(iface.rssiValue() or 0)
+            signal = max(0, min(100, 2 * (rssi + 100))) if rssi else None
+        except Exception:
+            pass
+    return {"off": False, "connected": bool(ip), "name": name, "signal": signal, "location": loc}
 
 
 def wifi_status():
@@ -19648,13 +19736,25 @@ class Handler(SimpleHTTPRequestHandler):
                     proc_reset()
                 elif act == "displaykeep":
                     display_keep()
+                elif act == "wifijoin" and MAC:
+                    ssid = str(body.get("ssid") or "")
+                    net = next((n for n in mac_wifi_networks() if n["ssid"] == ssid), None)
+                    joined = ("password" if net and net["secure"] and not net["saved"] else mac_wifi_join(ssid, None if net and net["saved"] else ""))
+                    return self.reply({**qa_view(), "joined": joined})
+                elif act == "wifinew" and MAC:
+                    return self.reply({**qa_view(), "joined": mac_wifi_join(str(body.get("ssid") or ""), str(body.get("password") or ""))})
+                elif act == "wifilocation" and MAC:  # Quick Access › Wi-Fi: Location asked for (or its page in System Settings)
+                    mac_location(ask=True)
+                    return self.reply(qa_view())
                 elif act == "wifijoin":
                     return self.reply({**qa_view(), "joined": wifi_connect(str(body.get("ssid") or ""))})
                 elif act == "wifiscan":
-                    return self.reply({**qa_view(), "networks": [] if MAC else wifi_networks()})
+                    return self.reply({**qa_view(), "networks": mac_wifi_networks() if MAC else wifi_networks()})
                 elif act == "wifiradio" and MAC:
                     mac_wifi(on=bool(body.get("on")))
-                    return self.reply({**qa_view(), "networks": []})
+                    if body.get("on"):
+                        time.sleep(3)  # it takes a moment to find networks after switching on
+                    return self.reply({**qa_view(), "networks": mac_wifi_networks() if body.get("on") else []})
                 elif act == "wifiradio":
                     radios("WiFi", bool(body.get("on")))
                     time.sleep(3)  # it takes a moment to find networks after switching on
