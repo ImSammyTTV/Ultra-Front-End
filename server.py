@@ -8881,7 +8881,19 @@ def wait_game(game, proc, start):
     if RUNNING.get(game["id"]) is proc:  # not if the game has been started again meanwhile
         del RUNNING[game["id"]]
         session_end(game["id"])
+        if MAC and not RUNNING:
+            mac_front()
     SEEN_PIDS.pop(proc.pid, None)
+
+
+def mac_front():
+    """Mac: the app back in front once the game it started has ended (macOS would bring forward whatever was before)."""
+    app = re.match(r"(.*?\.app)/Contents/", sys.executable)
+    if app:
+        try:
+            subprocess.Popen(["open", app.group(1)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
 
 
 FOCUS = [0]
@@ -15081,8 +15093,7 @@ def steam_direct(appid):
     except (OSError, ValueError):
         pass
     # started in the game's folder, where its Steam part finds steam_appid.txt: it runs itself rather than asking the Steam app
-    subprocess.Popen([exe, *args], cwd=rec["dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    return True
+    return subprocess.Popen([exe, *args], cwd=rec["dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def start_game(game, L):
@@ -15092,7 +15103,9 @@ def start_game(game, L):
     if uri.startswith("steam://install/") and (MAC or "client" in (jwt_claims(acc.get("token") or "").get("aud") or []) or not launcher_installed("steam")):
         return steam_get(game["appid"])
     direct = uri.startswith("steam://rungameid/") and steam_direct(game["appid"])  # (downloaded here: opened itself, not through the Steam app)
-    if direct is True:
+    if isinstance(direct, subprocess.Popen):  # (a Mac: followed while it runs, the app back in front when it ends)
+        RUNNING[game["id"]] = direct
+        threading.Thread(target=wait_game, args=[game, direct, time.time()], daemon=True).start()
         return
     if direct:
         L = direct
