@@ -15067,6 +15067,13 @@ def steam_direct(appid):
         exe = os.path.join(app.group(1), "Contents", "MacOS", name or os.path.basename(app.group(1))[:-4])
     if not os.path.isfile(exe):
         return False
+    if not rec.get("runnable"):  # (a game downloaded before its programs were marked runnable: once)
+        import steam_download
+        steam_download.make_runnable(rec["dir"])
+        kept = load("steam-direct.json", {})
+        if isinstance(kept.get(str(appid)), dict):
+            kept[str(appid)]["runnable"] = True
+            store("steam-direct.json", kept)
     try:  # (a game downloaded before this was kept: the file that lets it start without the Steam app)
         if not os.path.exists(os.path.join(rec["dir"], "steam_appid.txt")):
             with open(os.path.join(rec["dir"], "steam_appid.txt"), "w") as f:
