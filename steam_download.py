@@ -713,17 +713,22 @@ def prepare(appid, acc, steam_root, system=None):
             "size": size, "launch": launch_entry(info, system), "owner": str(acc.get("steamid") or "0") if acc else "0"}
 
 
-def file_done(path, f):
+def pieces_missing(path, f):
+    """The pieces of a file that still have to be fetched: none for a file that is whole, None for one that isn't
+    there at its full length (all of it, from an empty file). A download that was stopped part of the way through a
+    file carries on with the pieces it hadn't got to: a 90 GB file that was half there used to be started again."""
     try:
-        if os.path.getsize(path) != f["size"]:
-            return False
-        h = hashlib.sha1()
+        if os.path.islink(path) or os.path.getsize(path) != f["size"]:
+            return None
+        missing = []
         with open(path, "rb") as fh:
-            for block in iter(lambda: fh.read(1 << 20), b""):
-                h.update(block)
-        return h.digest() == f["sha"]
+            for c in f["chunks"]:
+                fh.seek(c["offset"])
+                if hashlib.sha1(fh.read(c["size"])).digest() != c["sha"]:
+                    missing.append(c)
+        return missing
     except OSError:
-        return False
+        return None
 
 
 def run(plan, on_done=None):
@@ -740,17 +745,21 @@ def run(plan, on_done=None):
     lock, errors, fds, path_of = threading.Lock(), [], {}, {}
     try:
         os.makedirs(root, exist_ok=True)
-        todo, links = [], []
+        todo, links, have, size = [], [], 0, 0
         for f in plan["files"]:
             path = os.path.join(root, *f["name"].split("/"))
             if f["flags"] & FLAG_DIR:
                 os.makedirs(path, exist_ok=True)
             elif f["link"]:
                 links.append((f, path))
-            elif not file_done(path, f):
-                todo.append((f, path))
-        prog["total"] = sum(f["size"] for f, _ in todo)
-        st["BytesToDownload"] = str(prog["total"])
+            else:
+                miss = pieces_missing(path, f)
+                if miss is None or miss:
+                    todo.append((f, path, miss))
+                have += 0 if miss is None else f["size"] - sum(c["size"] for c in miss)
+                size += f["size"]
+        prog.update(done=have, total=size)  # of the whole game, so a download that carries on says how far it really is
+        st.update(BytesToDownload=str(size), BytesDownloaded=str(have))
         write_acf(apps, appid, st)
         sem = threading.BoundedSemaphore(IN_FLIGHT)
         last = [0.0]
@@ -794,7 +803,7 @@ def run(plan, on_done=None):
 
         with ThreadPoolExecutor(WORKERS) as pool:
             n = 0
-            for f, path in todo:
+            for f, path, miss in todo:
                 if errors:
                     break
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -803,15 +812,18 @@ def run(plan, on_done=None):
                     raise ValueError("a path outside the game's folder")
                 if os.path.islink(path):
                     os.remove(path)
-                fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o644)
+                fresh = miss is None  # (a file that is there at its full length keeps the pieces it has)
+                fd = os.open(path, os.O_RDWR | os.O_CREAT | (os.O_TRUNC if fresh else 0) | getattr(os, "O_BINARY", 0), 0o644)
                 path_of[fd] = path
-                os.ftruncate(fd, f["size"])
-                if not f["chunks"]:
+                want = f["chunks"] if fresh else miss
+                if fresh:
+                    os.ftruncate(fd, f["size"])
+                if not want:
                     os.close(fd)
                     continue
                 with lock:
-                    fds[fd] = [len(f["chunks"])]
-                for c in f["chunks"]:
+                    fds[fd] = [len(want)]
+                for c in want:
                     sem.acquire()
                     if errors:
                         sem.release()
@@ -825,8 +837,9 @@ def run(plan, on_done=None):
                     pool.submit(piece, f, fd, c, n)
         if errors:
             raise errors[0]
-        for f, path in todo:
-            if f["flags"] & FLAG_EXEC:
+        for f in plan["files"]:  # (all of them: one finished before the app was closed hadn't been marked yet)
+            path = os.path.join(root, *f["name"].split("/"))
+            if f["flags"] & FLAG_EXEC and not f["flags"] & FLAG_DIR and not f["link"] and os.path.isfile(path):
                 os.chmod(path, 0o755)
         if MAC:
             make_runnable(root)
