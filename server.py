@@ -8892,15 +8892,41 @@ def mac_front():
     if not app:
         return
 
+    def front():
+        try:
+            from AppKit import NSWorkspace
+            return str(NSWorkspace.sharedWorkspace().frontmostApplication().localizedName())
+        except Exception:
+            return "?"
+
+    def note(text):  # (data/front.log: what happened, for working out why the app didn't come back; the newest 20 KB)
+        try:
+            path = os.path.join(DATA, "front.log")
+            if os.path.exists(path) and os.path.getsize(path) > 20_000:
+                os.replace(path, path + ".old")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S ") + text + "\n")
+        except OSError:
+            pass
+
     def bring():  # again after a moment: leaving a full-screen game, macOS brings forward the app used before it, later
-        for gap in (0, 1.5, 1.5, 2):  # (at 0, 1.5, 3 and 5 seconds)
+        note(f"game ended, in front: {front()}, running: {list(RUNNING)}")
+        for gap in (0, 1.5, 1.5, 2, 3):  # (at 0, 1.5, 3, 5 and 8 seconds)
             time.sleep(gap)
             if RUNNING:
+                note("a game is running again: stopped")
                 return
             try:
+                from AppKit import NSRunningApplication  # the app asks for itself (macOS may refuse a request from another program)
+                NSRunningApplication.currentApplication().activateWithOptions_(1 | 2)  # all windows, ignoring other apps
+            except Exception as e:
+                note(f"activate: {e}")
+            try:
                 subprocess.run(["open", app.group(1)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-            except (OSError, subprocess.SubprocessError):
-                return
+            except (OSError, subprocess.SubprocessError) as e:
+                note(f"open: {e}")
+            time.sleep(0.3)
+            note(f"asked, in front: {front()}")
     threading.Thread(target=bring, daemon=True).start()
 
 
