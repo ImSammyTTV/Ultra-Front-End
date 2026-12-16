@@ -557,7 +557,7 @@ def account_toasts():
         s = account_failed(acc)
         if s:
             name = ACCOUNT_NAMES[acc]  # (worded whole, not from the row's text: that is in the language of the moment it failed)
-            out[acc] = ((T("{name} sign-in expired: reconnect in Settings \u203a Accounts", name=name) if acc in ("epic", "gog")
+            out[acc] = ((T("{name} sign-in expired: reconnect in Settings \u203a Accounts", name=name) if acc in ("epic", "gog") or not (load("accounts.json", {}).get(acc) or {}).get("key")  # (Steam signed in by QR code has no key)
                          else T("{name} key refused: reconnect in Settings \u203a Accounts", name=name)) if s["kind"] == "expired"
                         else T("Couldn't reach {name}. Check your connection.", name=name) if s["kind"] == "offline" else s["text"])
     return out
