@@ -25,12 +25,13 @@ T = lambda s, **kw: s.format(**kw) if kw else s  # (server.py puts its own in: t
 # no browser sandbox (its helper can't start here), pages drawn without the graphics card, no main window
 STEAM_ARGS = ["-no-cef-sandbox", "-cef-disable-gpu", "-silent"]
 # Steam's pages rewrite their own code as they run: the translator checks for that, or the pages stop with an error
-STEAM_ENV = {"FEX_SMCCHECKS": "full"}
+# (and Steam loads Wine's own graphics DLLs, not the games' replacements: it draws its pages without the graphics card)
+STEAM_ENV = {"FEX_SMCCHECKS": "full", "WINEDLLOVERRIDES": "mscoree,mshtml,winedbg.exe="}
 GAME_ENV = {"VKD3D_FEATURE_LEVEL": "12_0",
             "VKD3D_DISABLE_EXTENSIONS": "VK_EXT_swapchain_maintenance1,VK_KHR_swapchain_maintenance1,VK_KHR_present_wait,"
                                         "VK_KHR_present_id,VK_KHR_present_wait2,VK_KHR_present_id2,VK_KHR_maintenance7"}
-STEAM_WAIT = 300  # seconds for Steam to start and sign in (about two minutes here)
-STEAM_IDLE = 300  # Steam started here is closed this long after the last game ended (its cloud saves are up by then)
+STEAM_WAIT = 600  # seconds for Steam to start and sign in (two minutes on a quiet Mac, over seven measured on a busy one)
+STEAM_IDLE = 1800  # Steam started here is closed this long after the last game ended: starting it again is the slow part
 PLAYING = set()
 STARTED = [False]  # Steam was started by the app (one it didn't start is left alone)
 IDLE = [0]

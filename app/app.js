@@ -1497,7 +1497,7 @@ async function launchGame(g) {
       }
       if (r.failed) toast(r.failed, Math.max(5000, r.failed.length * 55));  // a Windows game on a Mac that couldn't start: why
       // (r.step: a Windows game on a Mac whose Steam is still starting, which takes a couple of minutes; the screen says nothing extra)
-      if (!r.waiting || performance.now() - start > (r.step ? 420000 : 180000)) break;  // a first-time unpack can take a while
+      if (!r.waiting || performance.now() - start > (r.step ? 660000 : 180000)) break;  // a first-time unpack can take a while
     }
     return done();
   }
