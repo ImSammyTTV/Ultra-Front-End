@@ -1495,9 +1495,8 @@ async function launchGame(g) {
         const name = g.source === 'Emulators' ? await emulatorName(g) : g.title;
         toast(T('{name} closed straight away.', { name }) + ' ' + (g.source === 'Emulators' ? T('It may need a BIOS or first-time setup: open it once from Settings › Systems.') : T('Try starting it again.')), 8000);
       }
-      // a Windows game on a Mac: what its launch is doing (Steam for Windows starting takes a couple of minutes), or why it stopped
-      if (r.step) L.querySelector('.lh').textContent = r.step + ' ' + T('Press {button} or tap to hide this screen.', { button: btn('b') });
-      if (r.failed) toast(r.failed, Math.max(5000, r.failed.length * 55));
+      if (r.failed) toast(r.failed, Math.max(5000, r.failed.length * 55));  // a Windows game on a Mac that couldn't start: why
+      // (r.step: a Windows game on a Mac whose Steam is still starting, which takes a couple of minutes; the screen says nothing extra)
       if (!r.waiting || performance.now() - start > (r.step ? 420000 : 180000)) break;  // a first-time unpack can take a while
     }
     return done();
