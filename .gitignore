@@ -14,3 +14,4 @@ prototype/
 docs/
 tools/extract_covers.py
 .cache/
+mac_build.py

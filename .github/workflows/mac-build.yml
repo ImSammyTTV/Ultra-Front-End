@@ -1,5 +1,7 @@
 # Mac test build: checks that the helper starts and answers on macOS, then builds "Ultra Front End.app" (Apple Silicon,
-# unsigned) and keeps it as a download on the run's page (UltraFrontEnd-mac-test). Nothing is published or released.
+# unsigned), keeps it as a download on the run's page (UltraFrontEnd-mac-test) and, from main, puts it in the "mac-test"
+# pre-release (UltraFrontEnd-mac.zip, notes "Mac test build N"), which Mac copies update themselves from. It never becomes
+# the latest release: Windows copies don't see it.
 # Actions › Mac test build › Run workflow (or push to the "mac" branch). How to open it: MAC-TEST.md.
 name: Mac test build
 
@@ -9,7 +11,7 @@ on:
     branches: [mac]
 
 permissions:
-  contents: read
+  contents: write  # (the mac-test pre-release)
 
 concurrency:
   group: mac-build-${{ github.ref }}
@@ -126,12 +128,46 @@ jobs:
 
       - name: Build
         run: |
+          echo "MAC_BUILD = ${{ github.run_number }}" > mac_build.py  # the number Mac copies compare to update themselves
           python -m PyInstaller --noconfirm --clean "Ultra Front End-mac.spec"
           test -d "dist/Ultra Front End.app"
           du -sh "dist/Ultra Front End.app"
           cd dist
           ditto -c -k --keepParent "Ultra Front End.app" UltraFrontEnd-mac-test.zip
+          cp UltraFrontEnd-mac-test.zip UltraFrontEnd-mac.zip
           ls -la
+
+      - name: Publish to the mac-test pre-release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "Mac test build ${{ github.run_number }}"; echo; git log -1 --format='- %s'; } > notes.md
+          if gh release view mac-test >/dev/null 2>&1; then
+            gh release upload mac-test dist/UltraFrontEnd-mac.zip --clobber
+            gh release edit mac-test --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create mac-test dist/UltraFrontEnd-mac.zip --prerelease --latest=false --title "Mac test build" --notes-file notes.md --target "$GITHUB_SHA"
+          fi
+
+      - name: Mac update check (finds, downloads and unpacks the build just published)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          sleep 10
+          python - <<'EOF'
+          import os, sys, subprocess, tempfile
+          sys.path.insert(0, ".")
+          import server, mac_emulators
+          rel = server.mac_release()
+          print("release", {k: v for k, v in (rel or {}).items() if k != "notes"})
+          assert rel and rel["zip"] and rel["build"] == ${{ github.run_number }}, "the mac-test release wasn't found or has no checked zip"
+          path = server.mac_download_update(rel)
+          out = tempfile.mkdtemp()
+          subprocess.run(["ditto", "-x", "-k", path, out], check=True)
+          app = mac_emulators.find_app(out)
+          assert app and os.path.isdir(os.path.join(app, "Contents", "MacOS")), "no app in the zip"
+          print("OK", path, app)
+          EOF
 
       - uses: actions/upload-artifact@v4
         with:

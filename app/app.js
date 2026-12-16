@@ -4088,13 +4088,13 @@ function updateRows(u) {
   const mb = n => fixed(n / 1048576, n < 10485760 ? 1 : 0);
   const note = u.off || u.error || { checking: T('Checking for a new version…'),
     downloading: u.progress != null ? T('Downloading version {version}… {pct}% ({got} of {size} MB)', { version: u.latest, pct: u.progress, got: mb(u.got), size: mb(u.size) }) : T('Downloading version {version}…', { version: u.latest }),
-    ready: T('Version {version} is ready. It installs by itself when the frontend is closed or left alone for a few minutes.', { version: u.latest }), installing: T('Installing version {version}…', { version: u.latest }),
+    ready: IS_MAC ? T('Version {version} is ready. It installs by itself the next time Ultra Front End opens.', { version: u.latest }) : T('Version {version} is ready. It installs by itself when the frontend is closed or left alone for a few minutes.', { version: u.latest }), installing: T('Installing version {version}…', { version: u.latest }),
     installed: T('Version {version} is installed and takes over the next time the frontend opens', { version: u.latest }) }[u.state]
     || (u.latest ? T('Version {version} is available', { version: u.latest }) : u.state === 'current' ? T('This is the newest version') : T('Looks for new versions every few hours'));
   // a bar while it works: how far the download is, or a sliding one while it checks or installs
   const bar = u.error ? null : u.state === 'downloading' ? u.progress ?? 'busy' : ['checking', 'installing'].includes(u.state) ? 'busy' : null;
   // a dev build says so here, and only here (Dev build 5: its number from the Dev build workflow)
-  return [{ kind: 'info', label: T('Version {version}', { version: u.version }) + (u.dev ? ' · ' + T('Dev build {n}', { n: u.dev }) : ''), sub: note, ...(bar != null ? { bar } : {}) },
+  return [{ kind: 'info', label: T('Version {version}', { version: u.version }) + (u.dev ? ' · ' + T('Dev build {n}', { n: u.dev }) : '') + (u.mac ? ' · ' + T('Mac test build {n}', { n: u.mac }) : ''), sub: note, ...(bar != null ? { bar } : {}) },
     // one press: it checks, downloads, and the frontend opens again on the new version (never over a game)
     ...(u.off ? [] : [{ kind: 'row', label: u.latest ? T('Update now to version {version}', { version: u.latest }) : T('Check for updates'),
       sub: u.latest ? T('The frontend closes and opens again on the new version') : T('If there’s a new version, it installs and the frontend opens again on it'),

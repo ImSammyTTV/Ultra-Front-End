@@ -319,6 +319,10 @@ UPDATE_REPO = "ImSammyTTV/Ultra-Front-End"  # whose GitHub releases a copy of th
 # (devkey.py), which supporters and testers get from the Discord bot's /devkey; a release leaves it empty. Any copy takes a
 # key in Settings › About › Dev builds and then updates itself to the dev builds (the "dev" pre-release) until it leaves.
 DEV_BUILD = ""
+try:  # the Mac test build's number (mac_build.py is written by .github/workflows/mac-build.yml), 0 for one built by hand
+    from mac_build import MAC_BUILD
+except ImportError:
+    MAC_BUILD = 0
 DEV_PUBLIC_KEY = "4be9e2e4140eb0a14edd4d1394770fffc3c570d3602bd11f216d117071b5b26f"  # checks those keys; the bot signs them on the Pi
 os.makedirs(DATA, exist_ok=True)
 import devkey  # noqa: E402
@@ -19738,7 +19742,7 @@ def file_sha256(path):
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
     if MAC:
-        return T("The Mac test version doesn't update itself")
+        return "" if mac_bundle() else T("Only the downloaded Mac app updates itself")
     if not getattr(sys, "frozen", False):
         return T("Only the downloaded exe updates itself")
     if os.path.isdir(os.path.join(ROOT, ".git")):
@@ -22012,6 +22016,8 @@ def update_step(action=None):
     """Ask GitHub if it's time, fetch a newer release, and install it if nothing is in the way. action comes from Settings:
     "check" asks GitHub now and gives a version that failed another go; "install" also goes ahead while the frontend is
     open (it closes, and the new copy opens it again)."""
+    if MAC:
+        return mac_update_step(action)
     if updates_off() or UPDATE["done"] or not UPDATE_LOCK.acquire(blocking=False):
         return
     closed = False  # the frontend was closed for this install: it opens again if the install doesn't go through
@@ -22090,6 +22096,8 @@ def clean_after_update():
 
 def watch_updates():
     """In the helper, once it has the port: finish an update that just went in, then look for the next one now and then."""
+    if MAC:
+        return mac_watch_updates()
     if updates_off():
         return
     saved = load("update.json", {})
@@ -22113,6 +22121,12 @@ def watch_updates():
 
 def update_view():
     saved = load("update.json", {})
+    if MAC:  # the Mac test builds: no dev builds or access keys there
+        rel = UPDATE["latest"] if (UPDATE["latest"] or {}).get("build", 0) > MAC_BUILD else None
+        return {"version": VERSION, "dev": "", "mac": MAC_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
+                **({"progress": min(100, round(UPDATE["got"] * 100 / UPDATE["size"])), "got": UPDATE["got"], "size": UPDATE["size"]}
+                   if UPDATE["state"] == "downloading" and UPDATE["size"] else {}),
+                "latest": rel["version"] if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated"), "devCode": None}
     rel = target_release(UPDATE["latest"] or saved.get("release"), (UPDATE.get("dev") or saved.get("dev_release")) if dev_channel() else None)
     expiry, why = DEV_KEYS.state()
     return {"version": VERSION, "dev": DEV_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
@@ -22121,6 +22135,179 @@ def update_view():
             "latest": release_label(rel) if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated"),
             # Settings › About › Dev builds: this PC's code for /devkey, the key's state, and whether it follows the dev builds
             "devCode": devkey.machine_code(), "devUntil": expiry, "devWhy": why, "devChannel": dev_channel()}
+
+
+# ---------- the Mac test builds update themselves ----------
+# Each run of .github/workflows/mac-build.yml replaces the "mac-test" pre-release: UltraFrontEnd-mac.zip (the app), its notes
+# starting "Mac test build N". A Mac copy looks every half hour, downloads a newer one (checked against GitHub's SHA-256) into
+# its data folder, and puts it in place of its own Ultra Front End.app the next time it opens (or at once from Settings ›
+# About): the app quits, and a small shell waits for it to be gone, then opens the new one. A file the app downloads itself
+# isn't quarantined, so macOS opens it without asking, signed or not. Saves, settings and games are never touched.
+MAC_RELEASE_TAG, MAC_ASSET = "mac-test", "UltraFrontEnd-mac.zip"
+MAC_STARTED = [time.time()]
+MAC_AUTO_WINDOW = 300  # an update found this soon after the app opened goes in straight away; later, at the next opening
+
+
+def mac_bundle():
+    """The Ultra Front End.app this copy runs from, or None when it runs from the code."""
+    if not getattr(sys, "frozen", False):
+        return None
+    app = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))  # <app>/Contents/MacOS/<program>
+    return app if app.endswith(".app") and os.path.isdir(app) else None
+
+
+def mac_update_folder():
+    folder = os.path.join(DATA, "mac-update")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def mac_release():
+    """The newest Mac test build ({build, version, notes, zip: {url, size, sha256}}), or None while there's none."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/tags/{MAC_RELEASE_TAG}",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            rel = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    m = re.match(r"Mac test build (\d+)", str(rel.get("body") or ""))
+    asset = next((a for a in rel.get("assets") or [] if a.get("name") == MAC_ASSET), None) or {}
+    url, digest = asset.get("browser_download_url", ""), str(asset.get("digest") or "").lower()
+    if not m or not rel.get("prerelease"):
+        return None
+    ok = digest.startswith("sha256:") and asset.get("size") and on_project(url, UPDATE_REPO)  # only this project's own, checked
+    return {"build": int(m.group(1)), "version": f"{VERSION} · Mac test build {m.group(1)}",
+            "notes": "\n".join(l for l in str(rel.get("body") or "").split("\n")[1:] if l.startswith("- ")),
+            "zip": {"url": url, "size": asset["size"], "sha256": digest[7:]} if ok else None}
+
+
+def mac_download_update(rel):
+    """The build's zip in the update folder, once its size and SHA-256 match what GitHub lists (kept: not fetched twice)."""
+    asset = rel["zip"]
+    path = os.path.join(mac_update_folder(), f"UltraFrontEnd-mac-{rel['build']}.zip")
+    if os.path.isfile(path) and os.path.getsize(path) == asset["size"] and file_sha256(path) == asset["sha256"]:
+        return path
+    part, digest = path + ".download", hashlib.sha256()
+    try:
+        UPDATE["got"], UPDATE["size"] = 0, asset["size"]
+        with urllib.request.urlopen(urllib.request.Request(asset["url"], headers={"User-Agent": UA}), timeout=60) as r, open(part, "wb") as f:
+            while chunk := r.read(1 << 18):
+                digest.update(chunk)
+                f.write(chunk)
+                UPDATE["got"] += len(chunk)
+        with open(part, "rb") as f:
+            head = f.read(2)
+        if head != b"PK" or os.path.getsize(part) != asset["size"] or digest.hexdigest() != asset["sha256"]:
+            raise ValueError(T("the download didn't match the release, so it wasn't used"))
+        os.replace(part, path)
+    except BaseException:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        raise
+    return path
+
+
+def mac_install_update(path, rel):
+    """Put the downloaded build in place of this app, then quit: a shell started on its own waits for this copy to be gone
+    and opens the new one (or, if that won't open, puts the old one back and opens it)."""
+    import shutil
+    import mac_emulators
+    app, folder = mac_bundle(), mac_update_folder()
+    staging, old = os.path.join(folder, "new"), os.path.join(folder, "previous.app")
+    for p in (staging, old):
+        shutil.rmtree(p, ignore_errors=True)
+    if file_sha256(path) != rel["zip"]["sha256"]:  # changed since it was downloaded
+        os.remove(path)
+        raise ValueError(T("the downloaded update changed on disk, so it will be fetched again"))
+    subprocess.run(["ditto", "-x", "-k", path, staging], capture_output=True, timeout=600, check=True)
+    new = mac_emulators.find_app(staging)
+    if not new or not os.path.isdir(os.path.join(new, "Contents", "MacOS")):
+        raise ValueError(T("the download has no app in it"))
+    subprocess.run(["xattr", "-dr", "com.apple.quarantine", new], capture_output=True, timeout=60)
+    try:
+        shutil.move(app, old)
+    except OSError:
+        raise ValueError(T("macOS wouldn't let it replace the app. Move Ultra Front End to your Applications folder")) from None
+    try:
+        shutil.move(new, app)
+    except OSError:
+        shutil.move(old, app)
+        raise
+    store("update.json", {**load("update.json", {}), "installing": rel["build"], "from": f"{VERSION} · Mac test build {MAC_BUILD}",
+                          "release": {"notes": rel.get("notes", "")}})
+    subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.5; done; sleep 1; '
+                      'open "$2" || { rm -rf "$2"; mv "$3" "$2"; open "$2"; }', "sh", str(os.getpid()), app, old],
+                     start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    UPDATE["done"], UPDATE["state"] = rel["version"], "installed"
+    threading.Timer(1.0, QUIT[0]).start()
+
+
+def mac_update_step(action=None):
+    """As update_step, for a Mac: look (every half hour, or when Settings asks), download a newer build, and put it in when
+    Settings says "install" or the app has only just opened, never while something is going on."""
+    if updates_off() or UPDATE["done"] or not UPDATE_LOCK.acquire(blocking=False):
+        return
+    try:
+        now = time.time()
+        if not action and now < UPDATE["retry"]:
+            return
+        if action or now - UPDATE["checked"] > 1800:
+            UPDATE["checked"], UPDATE["state"] = now, "checking"
+            UPDATE["latest"] = mac_release()
+        rel = UPDATE["latest"]
+        if not rel or not rel.get("zip") or rel["build"] <= MAC_BUILD:
+            UPDATE["state"], UPDATE["error"] = "current", ""
+            return
+        UPDATE["state"] = "downloading"
+        path = mac_download_update(rel)
+        UPDATE["state"], UPDATE["error"] = "ready", ""
+        busy = busy_with()
+        if busy:
+            if action == "install":
+                UPDATE["error"] = Tv(BUSY_UNTIL[busy])
+            return
+        if action == "install" or now - MAC_STARTED[0] < MAC_AUTO_WINDOW:
+            UPDATE["state"] = "installing"
+            mac_install_update(path, rel)
+    except Exception as e:
+        UPDATE["state"], UPDATE["error"] = "", T("Couldn't update: {error}", error=e)
+        UPDATE["retry"] = time.time() + 3600
+        log_error()
+    finally:
+        UPDATE_LOCK.release()
+
+
+def mac_watch_updates():
+    """The Mac's watch_updates: say once that an update went in, tidy what it left, then look now and then."""
+    import shutil
+    saved = load("update.json", {})
+    if saved.get("installing") and saved.get("installing") == MAC_BUILD:
+        store("update.json", {**saved, "installing": None, "updated": {"version": f"{VERSION} · Mac test build {MAC_BUILD}", "from": saved.get("from"),
+                                                                       "notes": (saved.get("release") or {}).get("notes", "")}})
+    elif saved.get("installing"):  # the old app came back (the new one wouldn't open): not again straight away
+        store("update.json", {**saved, "installing": None})
+        UPDATE["retry"] = time.time() + 86400
+    if updates_off():
+        return
+    folder = mac_update_folder()
+    for name in os.listdir(folder):
+        m = re.fullmatch(r"UltraFrontEnd-mac-(\d+)\.zip(\.download)?", name)
+        if name in ("new", "previous.app") or (m and (m.group(2) or int(m.group(1)) <= MAC_BUILD)):
+            p = os.path.join(folder, name)
+            shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+    if PORT != 8137:
+        return
+    wait_for_setup()
+    MAC_STARTED[0] = time.time()
+    time.sleep(15)
+    while True:
+        update_step()
+        time.sleep(QUICK_EVERY)
 
 
 def update_paths():
