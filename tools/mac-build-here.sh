@@ -11,7 +11,7 @@ git pull -q --ff-only || echo "(couldn't pull; building the code that's here)"
 if [ ! -x .venv/bin/python ]; then
   "$UV" venv -q -p 3.12 .venv
 fi
-grep -E '^(pywebview|pillow|pyinstaller|tzdata)==' tools/build-requirements.txt > build-mac-requirements.txt
+grep -E '^(pywebview|pillow|pyinstaller|tzdata|zstandard)==' tools/build-requirements.txt > build-mac-requirements.txt
 "$UV" pip install -q -p .venv/bin/python -r build-mac-requirements.txt certifi
 rm -f build-mac-requirements.txt
 

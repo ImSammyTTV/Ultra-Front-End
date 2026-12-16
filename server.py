@@ -1139,7 +1139,8 @@ def jwt_claims(token):
 
 def steam_qr_start():
     """A new QR code to scan: {svg}."""
-    r = steam_auth_call("BeginAuthSessionViaQR", {"device_friendly_name": "Ultra Front End", "platform_type": 2})
+    # signed in as a Steam client (1): the one sign-in reads the library and, on a Mac, downloads the games (steam_download.py)
+    r = steam_auth_call("BeginAuthSessionViaQR", {"device_friendly_name": "Ultra Front End", "platform_type": 1})
     STEAM_QR.clear()
     STEAM_QR.update(client=r["client_id"], request=r["request_id"], url=r["challenge_url"], t=time.time())
     return {"svg": qr_svg(r["challenge_url"])}
@@ -1183,7 +1184,7 @@ def steam_qr_poll():
     accounts["steam"] = acc
     store("accounts.json", accounts)
     scan()
-    return {"done": True, "launcher": launcher_too("steam")}
+    return {"done": True, "launcher": "" if MAC else launcher_too("steam")}  # (a Mac downloads Steam games itself: no Steam app)
 
 
 def steam_access(acc):
@@ -13941,10 +13942,21 @@ def watch_installs():
 
 
 def installs_view():
-    """For the page (in the ping): the installs followed, by game id."""
+    """For the page (in the ping): the installs followed, by game id. A Steam game downloaded here (Mac) has its own
+    figures (own: no store named), or the reason it stopped (state error, text)."""
+    own = sys.modules.get("steam_download")
     with INSTALLS_LOCK:
-        return {gid: {"store": e["store"], "title": e["title"], **({k: e["state"][k] for k in ("state", "pct", "done", "total")} if e["appid"] else {"state": "other"})}
-                for gid, e in INSTALLS.items()}
+        out = {}
+        for gid, e in INSTALLS.items():
+            d = own and e["appid"] and own.DOWNLOADS.get(int(e["appid"]))
+            if d and d["state"] == "error":
+                out[gid] = {"store": e["store"], "title": e["title"], "state": "error", "text": d["text"]}
+            elif d and d["state"] == "downloading":
+                out[gid] = {"store": e["store"], "title": e["title"], "state": "downloading", "own": True, "done": d["done"], "total": d["total"],
+                            "pct": min(100, d["done"] * 100 // d["total"]) if d["total"] else None}
+            else:
+                out[gid] = {"store": e["store"], "title": e["title"], **({k: e["state"][k] for k in ("state", "pct", "done", "total")} if e["appid"] else {"state": "other"})}
+        return out
 
 
 # ---------------------------------------------------------------- Settings > About > Windows and drivers (read only)
@@ -14806,13 +14818,88 @@ def launch(game):
         raise
 
 
+# ---------------------------------------------------------------- Steam games downloaded here (Mac): steam_download.py
+# Install on a Steam game downloads it with the app's own Steam sign-in, no Steam app. It goes into Steam's library folder
+# with an app manifest like Steam's, so the progress shows (INSTALLS) and the next scan lists it as installed.
+def steam_home():
+    return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Steam")
+
+
+def steam_get(appid):
+    """Starts downloading a Steam game (Mac). What can be refused (signed out, not owned, no Mac version, no space) is
+    refused here, before anything is written."""
+    import steam_download
+    steam_download.T = T
+    appid = int(appid)
+    with steam_download.LOCK:
+        if (steam_download.DOWNLOADS.get(appid) or {}).get("state") == "downloading":
+            return "started"
+    acc = load("accounts.json", {}).get("steam") or {}
+    if not acc.get("token"):
+        raise ValueError(T("Sign in to Steam in Settings \u203a Accounts first"))
+    if "client" not in (jwt_claims(acc["token"]).get("aud") or []):  # (a sign-in from before downloads: it can only read)
+        raise SignedOut(T("Sign in to Steam again in Settings \u203a Accounts, so games can download"))
+    try:
+        plan = steam_download.prepare(appid, acc, steam_home())
+    except steam_download.SignedOut:
+        raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
+    except (OSError, TimeoutError) as e:
+        log_error()
+        raise ValueError(str(e) if isinstance(e, ConnectionError) and str(e) else T("Couldn't reach Steam. Check the internet connection")) from None
+    except (KeyError, IndexError, TypeError, struct.error, steam_download.zipfile.BadZipFile):
+        log_error()
+        raise ValueError(T("Steam sent something unexpected. Try again in a minute")) from None
+    if plan["launch"]:
+        kept = load("steam-direct.json", {})
+        kept[str(appid)] = {"dir": os.path.join(plan["apps"], "common", plan["installdir"]), **plan["launch"]}
+        store("steam-direct.json", kept)
+
+    def run():
+        try:
+            steam_download.run(plan)
+        except Exception:
+            log_error()
+    threading.Thread(target=run, daemon=True).start()
+    return "started"
+
+
+def resume_steam_downloads():
+    """Downloads stopped by quitting the app carry on when it starts again."""
+    for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")):
+        try:
+            st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
+            if ci(st, "UltraFrontEnd") == "1" and ci(st, "StateFlags") != "4" and whole(ci(st, "appid")):
+                steam_get(ci(st, "appid"))
+                g = STATE["byId"].get(f"steam-{ci(st, 'appid')}")
+                if g and not g["installed"]:
+                    note_install(g)
+        except Exception:
+            log_error()
+
+
+def steam_direct(appid):
+    """A game downloaded here, started without the Steam app: True once its program was opened, else False."""
+    rec = load("steam-direct.json", {}).get(str(appid))
+    if not isinstance(rec, dict) or not rec.get("exe") or not rec.get("dir"):
+        return False
+    exe = os.path.join(rec["dir"], *str(rec["exe"]).split("/"))
+    args = str(rec.get("args") or "").split()
+    app = re.match(r"(.*?\.app)(?:/|$)", exe)
+    if app and os.path.isdir(app.group(1)):
+        subprocess.Popen(["open", app.group(1), *(["--args", *args] if args else [])])
+    elif os.path.isfile(exe):
+        subprocess.Popen([exe, *args], cwd=os.path.dirname(exe))
+    else:
+        return False
+    return True
+
+
 def start_game(game, L):
-    if MAC and L["type"] == "uri" and str(L.get("uri") or "").startswith("steam://") and not launcher_installed("steam"):
-        if L["uri"] not in STEAM_AFTER:  # Steam is set up first (built for Apple Silicon), then it gets the game
-            STEAM_AFTER.append(L["uri"])
-        queue_launcher("steam")
-        LAUNCH_NOTES.setdefault(game["id"], []).append(T("Getting Steam first. The game starts downloading as soon as it's ready."))
-        return "started"
+    uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
+    if MAC and uri.startswith("steam://install/"):
+        return steam_get(game["appid"])
+    if MAC and uri.startswith("steam://rungameid/") and not launcher_installed("steam") and steam_direct(game["appid"]):
+        return
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
         if L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
@@ -22499,6 +22586,8 @@ def main():
         except Exception:
             log_error()  # the next scan (a folder change, or the page asking) tries again
         keep_running(watch_folders)
+        if MAC and PORT == 8137:
+            threading.Thread(target=resume_steam_downloads, daemon=True).start()
         if not MAC:
             threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
             threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash

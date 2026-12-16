@@ -30,7 +30,7 @@ jobs:
       - name: Install
         run: |
           # the same versions as the Windows build, minus the Windows-only packages (pystray's tray, windows-capture, winrt)
-          grep -E '^(pywebview|pillow|pyinstaller|tzdata)==' tools/build-requirements.txt > mac-requirements.txt
+          grep -E '^(pywebview|pillow|pyinstaller|tzdata|zstandard)==' tools/build-requirements.txt > mac-requirements.txt
           cat mac-requirements.txt
           python -m pip install --disable-pip-version-check -r mac-requirements.txt certifi  # certifi: the app's list of trusted certificates
           python -c "import webview, PIL, PyInstaller; print('pywebview', webview.__version__ if hasattr(webview, '__version__') else '?')"

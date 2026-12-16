@@ -738,6 +738,8 @@ let INST = {};
 const gbOne = n => { const v = Math.round(n / 107374182.4) / 10; return fixed(v, Number.isInteger(v) ? 0 : 1) + ' GB'; };
 function instText(i, g) {
   const store = i.store || g?.source || '', pct = i.pct != null ? `${i.pct}%` : '';
+  if (i.state === 'error') return i.text || T('The download stopped');
+  if (i.own) return [T('Downloading'), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })].filter(Boolean).join(' · ');
   return { downloading: [T('Downloading in {store}', { store }), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })],
     staging: [T('Installing in {store}', { store }), pct], paused: [T('Paused in {store}', { store }), pct], queued: [T('Queued in {store}', { store })] }[i.state]?.filter(Boolean).join(' · ')
     || T('Installing in {store}…', { store });
@@ -758,7 +760,7 @@ function paintInstalls() {  // the badges and the game page follow the figures w
 function renderInstallNote() {  // "Downloading in Steam · 45% · 12.3 GB of 27 GB" under the game page's buttons
   const el = $('#details .d-dlnote'), g = D.open && D.game, i = g && g.installed === false && INST[g.id];
   // with a bar under it: how far it has got, or a moving one while the store gives no figure (and none while paused or queued)
-  const p = i && ['downloading', 'staging', 'paused'].includes(i.state) ? i.pct : null, wait = i && p == null && i.state !== 'queued';
+  const p = i && ['downloading', 'staging', 'paused'].includes(i.state) ? i.pct : null, wait = i && p == null && !['queued', 'error'].includes(i.state);
   el.innerHTML = i ? `<span>${esc(instText(i, g))}</span>${p != null ? `<b class="d-dlbar${i.state === 'paused' ? ' paused' : ''}"><i style="width:${p}%"></i></b>` : wait ? '<b class="d-dlbar busy"><i></i></b>' : ''}` : '';
 }
 // The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
