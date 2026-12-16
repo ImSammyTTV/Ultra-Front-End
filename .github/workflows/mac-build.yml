@@ -136,9 +136,3 @@ jobs:
           ditto -c -k --keepParent "Ultra Front End.app" UltraFrontEnd-mac-test.zip
           cp UltraFrontEnd-mac-test.zip UltraFrontEnd-mac.zip
           ls -la
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: UltraFrontEnd-mac-test
-          path: dist/UltraFrontEnd-mac-test.zip
-          retention-days: 14
