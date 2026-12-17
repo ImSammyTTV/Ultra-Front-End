@@ -1664,7 +1664,7 @@ body:not(.ready) #world, body:not(.ready) header, body:not(.ready) main, body:no
 .fav { position: absolute; top: 1vh; right: 1vh; z-index: 3; width: 3.4vh; height: 3.4vh; display: grid; place-items: center; border-radius: 50%; background: rgba(14, 16, 20, .72); color: #fff; }
 .fav svg { width: 2vh; height: 2vh; }
 /* A game that isn't installed: a small download badge in the bottom corner of its cover (a dark glass pill, readable over bright or dark art) */
-.dl-badge { position: absolute; right: 1vh; bottom: 1vh; z-index: 3; width: 3.2vh; height: 3.2vh; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 12, 22, .78); color: #fff;
+.dl-badge { font-style: normal; position: absolute; right: 1vh; bottom: 1vh; z-index: 3; width: 3.2vh; height: 3.2vh; display: grid; place-items: center; border-radius: 50%; background: rgba(8, 12, 22, .78); color: #fff;
   box-shadow: 0 0 0 .15vh rgba(255, 255, 255, .28), 0 .4vh 1vh rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .dl-badge svg { width: 1.9vh; height: 1.9vh; stroke-width: 2; }
 .sr-hit .sr-cover { position: relative; }
