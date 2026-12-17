@@ -660,7 +660,8 @@ const strip = $('#strip');
 // Most recently played first, then installed before not-installed, then A-Z. A game added in the last three days and not
 // played since counts as played when it arrived, so new games show at the front.
 const NEW_FOR = 3 * 86400;
-const recency = g => Math.max(g.lastPlayed || 0, g.added && Date.now() / 1000 - g.added < NEW_FOR ? g.added : 0);
+const newAt = g => g.added || g.firstSeen || 0;  // a game just bought (Steam, other stores) has no file date: when it first showed up
+const recency = g => Math.max(g.lastPlayed || 0, newAt(g) && Date.now() / 1000 - newAt(g) < NEW_FOR ? newAt(g) : 0);
 const byRecent = (a, b) => recency(b) - recency(a) || (b.installed !== false) - (a.installed !== false) || a.title.localeCompare(b.title);
 // ---------- games that are already running ----------
 let RUN = new Set(), PAUSED = new Set(), QUICK = new Set();  // running; frozen by Quick Resume; games it's switched on for
