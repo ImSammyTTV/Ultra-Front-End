@@ -1246,6 +1246,38 @@ def steam_web_auth(acc):
     return {"key": acc["key"]} if acc.get("key") else {"access_token": steam_access(acc)}
 
 
+STEAM_NAMES = {}
+
+
+def steam_local_extra(acc, known):
+    """Games Steam on this PC shows in the account's library that Steam's web list hasn't caught up with yet (a game
+    bought today can be missing from it for a day). Steam keeps a file per library game it has shown; its name comes
+    from the store."""
+    try:
+        folder = os.path.join(steam_path() or "", "userdata", str(int(acc["steamid"]) - 76561197960265728), "config", "librarycache")
+        ids = [f[:-5] for f in os.listdir(folder) if f.endswith(".json") and f[:-5].isdigit() and f[:-5] not in known]
+    except (OSError, ValueError, TypeError):
+        return []
+    out = []
+    for a in ids[:20]:
+        if a not in STEAM_NAMES:
+            try:
+                d = http_json(f"https://store.steampowered.com/api/appdetails?appids={a}&filters=basic").get(a) or {}
+                STEAM_NAMES[a] = (d.get("data") or {}).get("name", "") if d.get("success") and (d.get("data") or {}).get("type") == "game" else ""
+                if STEAM_NAMES[a] and acc.get("key"):  # Steam answers about an account's progress only in a game it can play
+                    q = urllib.parse.urlencode({"key": acc["key"], "steamid": acc["steamid"], "appid": a})
+                    try:
+                        ok = http_json("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?" + q)["playerstats"].get("success")
+                    except (urllib.error.URLError, ValueError, KeyError, OSError):
+                        ok = False
+                    STEAM_NAMES[a] = STEAM_NAMES[a] if ok else ""
+            except (urllib.error.URLError, ValueError, OSError):
+                continue
+        if STEAM_NAMES[a] and not STEAM_SKIP.search(STEAM_NAMES[a]):
+            out.append(steam_game(a, STEAM_NAMES[a], False))
+    return out
+
+
 def scan_steam_account(acc):
     """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
     no internet doesn't drop the owned-but-not-installed games from the library."""
@@ -1261,6 +1293,7 @@ def scan_steam_account(acc):
         raise
     found = [steam_game(str(g["appid"]), g.get("name", f"App {g['appid']}"), False, g.get("playtime_forever"), g.get("rtime_last_played"))
              for g in games if not STEAM_SKIP.search(g.get("name", ""))]
+    found += steam_local_extra(acc, {str(g["appid"]) for g in games})
     store("steam-owned-cache.json", {"steamid": acc["steamid"], "games": found})
     return found
 
