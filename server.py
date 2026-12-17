@@ -15368,6 +15368,10 @@ def start_game(game, L):
         return
     if direct:
         L = direct
+    instead = load("launch-instead.json", {}).get(str(game.get("appid") or game["id"]))  # (this PC only: a game started by another program)
+    if isinstance(instead, list) and instead and os.path.isfile(str(instead[0])):
+        local_spawn([str(x) for x in instead], os.path.dirname(str(instead[0])))
+        return
     if L["type"] == "uri":
         steam = os.path.join(steam_path() or "", "steam.exe")
         if L["uri"].startswith("steam://rungameid/") and os.path.isfile(steam):
