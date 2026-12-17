@@ -1250,7 +1250,7 @@ def scan_steam_account(acc):
     """The games on the Steam account. The last good list is kept on disk (the games only, never the key), so a scan with
     no internet doesn't drop the owned-but-not-installed games from the library."""
     try:  # (signed out: the kept list too, with the reason)
-        q = urllib.parse.urlencode({**steam_web_auth(acc), "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
+        q = urllib.parse.urlencode({**steam_web_auth(acc), "steamid": acc["steamid"], "include_appinfo": 1, "include_played_free_games": 1, "skip_unvetted_apps": 0, "format": "json"})
         games = http_json("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + q)["response"].get("games", [])
     except (urllib.error.URLError, ValueError, KeyError) as e:
         kept = load("steam-owned-cache.json", {})
