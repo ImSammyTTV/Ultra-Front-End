@@ -18920,7 +18920,7 @@ def install_recorder():
     rel = http_json(f"https://api.github.com/repos/{RECORDER_REPO}/releases/latest", timeout=30)
     pick = None
     for a in rel.get("assets", []):
-        m = re.fullmatch(r"ffmpeg-n(\d+(?:\.\d+)*)-latest-win64-lgpl-shared-[\d.]+\.zip", a.get("name", ""))
+        m = re.fullmatch(r"ffmpeg-n(\d+(?:\.\d+)*)-(?:latest|\d+-g[0-9a-f]+)-win64-lgpl-shared-[\d.]+\.zip", a.get("name", ""))
         if m and (not pick or version_key(m.group(1)) > version_key(pick[0])):
             pick = (m.group(1), a)
     if not pick:
