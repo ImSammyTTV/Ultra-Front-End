@@ -79,6 +79,7 @@
   <section class="view" id="v-install">
     <p id="intro"></p>
     <label class="check"><input type="checkbox" id="desktop" checked> Put a shortcut on the desktop</label>
+    <label class="check"><input type="checkbox" id="countme"> Count me as a user: once a day the app tells its maker someone is using it (a random number, the version, Windows and language; nothing about your games). You can turn it off in Settings</label>
     <div class="actions"><button class="btn primary" id="go">Install</button></div>
   </section>
 
@@ -187,7 +188,7 @@ $('#go').onclick = async () => {
   $('#lang').hidden = true; $('#langs').hidden = true;
   $('#workText').textContent = T('Installing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
-  await api().install($('#desktop').checked);
+  await api().install($('#desktop').checked, $('#countme').checked);
   follow(s => { $('#doneText').innerHTML = $('#desktop').checked ? T('<b>All set.</b> Ultra Front End is in the Start menu and on your desktop.') : T('<b>All set.</b> Ultra Front End is in the Start menu.'); show('done'); });
 };
 $('#retry').onclick = () => MODE === 'uninstall' ? $('#remove').onclick() : $('#go').onclick();

@@ -417,8 +417,9 @@ class Api:
         w = self.work
         return {"progress": w.progress, "step": w.step, "error": w.error, "done": w.done, "kept": w.kept}
 
-    def install(self, want_desktop):
+    def install(self, want_desktop, count_me=False):
         self.work = Work()
+        self.count_me = bool(count_me)
         threading.Thread(target=self._run, args=[self._install, bool(want_desktop)], daemon=True).start()
 
     def uninstall(self, wipe):
@@ -472,6 +473,10 @@ class Api:
             shortcut(place, exe)
         elif want_desktop is not None and os.path.isfile(place):  # (None, a silent install: one already there stays)
             os.remove(place)
+        if getattr(self, "count_me", False):  # (ticked: the app turns on Count me as a user when it starts; unticked changes nothing)
+            os.makedirs(os.path.join(TARGET, "data"), exist_ok=True)
+            with open(os.path.join(TARGET, "data", "count-yes"), "w") as f:
+                f.write("1")
         self._say(T("Adding it to Settings › Apps…"), 0.94)
         size = sum(os.path.getsize(os.path.join(TARGET, f)) for f in os.listdir(TARGET) if os.path.isfile(os.path.join(TARGET, f))) // 1024
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:

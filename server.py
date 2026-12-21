@@ -15586,6 +15586,15 @@ def count_send(body):
 
 def count_loop():
     import secrets
+    yes = os.path.join(DATA, "count-yes")  # ticked in Setup
+    try:
+        if os.path.isfile(yes):
+            cfg = config()
+            cfg["countMe"] = True
+            store("config.json", cfg)
+            os.remove(yes)
+    except OSError:
+        pass
     time.sleep(120)
     while True:
         try:
