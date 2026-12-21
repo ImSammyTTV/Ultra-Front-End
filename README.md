@@ -12,7 +12,7 @@
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest"><img src="https://img.shields.io/github/v/release/ImSammyTTV/Ultra-Front-End?style=for-the-badge&color=3aa0ff&label=Download" alt="Latest release"></a>
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases"><img src="https://img.shields.io/github/downloads/ImSammyTTV/Ultra-Front-End/total?style=for-the-badge&color=f5b400&label=Downloads" alt="Downloads"></a>
   <img src="assets/badges/windows.svg" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="assets/badges/license.svg" alt="GPL-3.0 license"></a>
+  <a href="LICENSE"><img src="assets/badges/license-gpl.svg" alt="GPL-3.0 license"></a>
   <a href="https://discord.gg/9aNNBU8Sbq"><img src="https://img.shields.io/badge/Join_us_on-Discord-5865f2?style=for-the-badge&logo=discord&logoColor=white" alt="Join us on Discord"></a>
   <a href="https://ko-fi.com/imsammy"><img src="https://img.shields.io/badge/Buy_me_a-drink-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white" alt="Buy me a drink on Ko-fi"></a>
 </p>
