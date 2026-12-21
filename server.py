@@ -15572,7 +15572,44 @@ LOCAL_PROVIDERS = {"ea": "EA app", "ubisoft": "Ubisoft Connect", "gog": "GOG", "
 # each launcher has installed on this PC from the entries it writes to Windows' installed-programs list, and starts
 # games through the launcher so sign-in, updates and cloud saves still work.
 SERVICE_SCANS = ("ea", "ubisoft", "gog", "battlenet", "rockstar", "amazon", "xbox")   # each has an on/off option "<id>Local" (on by default)
-OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "wakeFront", "dndWhilePlaying", "menuSound", "hudInApp", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS)
+# ---------- the user count: Settings › General › Count me as a user (off unless the person turns it on) ----------
+# Once a day: a random ID made on this PC, the app's version, Windows' version and the app's language. Nothing else, and
+# never the games, the accounts or the address (the server keeps no addresses). Turned off: the server is asked to forget it.
+COUNT_URL = "https://app-data.imsammy.com/ultra-front-end/count"
+
+
+def count_send(body):
+    req = urllib.request.Request(COUNT_URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.status == 200
+
+
+def count_loop():
+    import secrets
+    time.sleep(120)
+    while True:
+        try:
+            st = load("count.json", {})
+            if not re.fullmatch(r"[0-9a-f]{16}", st.get("id") or ""):
+                st = {"id": secrets.token_hex(8)}
+            today = time.strftime("%Y-%m-%d", time.gmtime())
+            if config().get("countMe", False):
+                if st.get("sent") != today:
+                    win = sys.getwindowsversion() if hasattr(sys, "getwindowsversion") else None
+                    windows = ("Windows 11" if win.build >= 22000 else f"Windows {win.major}") if win else ""
+                    if count_send({"id": st["id"], "version": VERSION, "windows": windows, "language": (saved_lang() or windows_language() or "")[:12]}):
+                        st.update(sent=today, counted=True)
+                        store("count.json", st)
+            elif st.get("counted"):
+                if count_send({"id": st["id"], "forget": True}):
+                    st = {"id": secrets.token_hex(8)}  # (a new one if it's turned on again)
+                    store("count.json", st)
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        time.sleep(3600)
+
+
+OPTION_KEYS = ("steamLocal", "onlineCovers", "showUninstalled", "artBackground", "showScore", "scoreSteam", "scoreUsers", "scoreOpenCritic", "guideOpens", "keepOnScreen", "wakeFront", "dndWhilePlaying", "menuSound", "hudInApp", "stayAwake", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies", "countMe") + tuple(p + "Local" for p in SERVICE_SCANS)
 # The options that change which games the scan lists or where it gets them from (scan_all and scan_cloud read them, and
 # onlineCovers decides whether it looks covers up online). Every other option is read when it's used, so changing it only saves.
 RESCAN_OPTIONS = frozenset(("steamLocal", "onlineCovers", "cloudGeforce", "cloudXbox", "cloudPs", "cloudMoonlight", "groupCopies") + tuple(p + "Local" for p in SERVICE_SCANS))
@@ -16358,7 +16395,7 @@ def settings_view():
     platforms = [system_view(p, cfg, chosen) for p in ROM_FOLDERS + extra]
     services = {p: {"detected": bool(service_app(p)), "count": STATE["counts"].get(f"{LOCAL_PROVIDERS[p]} (installed)", 0)} for p in SERVICE_SCANS}
     services["amazon"]["count"], services["amazon"]["notInstalled"] = AMAZON_FOUND["installed"], AMAZON_FOUND["missing"]
-    return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
+    return {"options": {**{k: cfg.get(k, True) for k in OPTION_KEYS}, "dndWhilePlaying": cfg.get("dndWhilePlaying", False), "countMe": cfg.get("countMe", False), **{k: bool(cfg.get(k)) for k, *_ in CLOUD},
                         "startup": cfg.get("startup"), "lowBattery": low_battery_limit(),
                         "replay": replay_length(), "replayOk": bool(own_ffmpeg() or ffmpeg_path()) and bool(replay_encoder()[1])}, "battery": system_battery(False) is not None, "services": services, "libraries": libs, "accounts": acc, "spotifyApp": bool(SPOTIFY_CLIENT),
             "errors": STATE["errors"], "steamDetected": bool(steam_path()), "steamSuggestedId": next(iter(users), None), "steamUser": next(iter(users.values()), ""),
@@ -23130,6 +23167,7 @@ def main():
     print(f"Game frontend on http://127.0.0.1:{PORT}")
     threading.Thread(target=watch_updates, daemon=True).start()  # once this copy really has the port
     threading.Thread(target=lang_pack_refresh, daemon=True).start()
+    threading.Thread(target=count_loop, daemon=True).start()
     server.serve_forever()
 
 

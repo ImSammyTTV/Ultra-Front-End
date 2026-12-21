@@ -4650,6 +4650,8 @@ function panelItems() {
     { kind: 'row', label: T('Start with Windows'), value: (l => l === T('Don’t start with Windows') ? T('Off') : l)(STARTUP.find(s => s.mode === startupMode(d)).label),
       sub: STARTUP.find(s => s.mode === startupMode(d)).sub, steps: false, choices: STARTUP.map(s => ({ value: s.mode, label: s.label })), cur: startupMode(d), set: setStartup },
     ...autologonRows(d),
+    { kind: 'head', label: T('Privacy') },
+    { kind: 'row', label: T('Count me as a user'), value: onOff(!!d.options.countMe), sub: T('Once a day, tells the app’s maker that someone is using it: a random number, the app’s version, your Windows version and language. Nothing about your games or accounts. Turn it off and your count is deleted'), act: () => setOpt('countMe') },
     { kind: 'head', label: T('Power') },
     { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
     ...powerSettingRows(),
