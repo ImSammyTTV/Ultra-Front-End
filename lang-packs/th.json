@@ -535,7 +535,7 @@
  "Trademarks": "เครื่องหมายการค้า",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "ชื่อผลิตภัณฑ์ โลโก้ และแบรนด์ทั้งหมดเป็นทรัพย์สินของเจ้าของ และใช้เพื่อระบุชื่อแพลตฟอร์มและร้านค้าเท่านั้น Ultra Front End ไม่มีส่วนเกี่ยวข้องหรือได้รับการรับรองจากเจ้าของใดๆ Valve, Steam และโลโก้ Steam เป็นเครื่องหมายการค้าของ Valve Corporation",
  "Open-source licences": "ใบอนุญาตโอเพนซอร์ส",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT สร้างด้วย Python, pywebview, Pillow และ pystray (LGPL-3.0) รวมถึงอื่นๆ: ดู THIRD_PARTY_NOTICES.md และโฟลเดอร์ licenses ในหน้า GitHub ของโปรเจกต์ ราคาร้านค้ามาจาก IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0 สร้างด้วย Python, pywebview, Pillow และ pystray (LGPL-3.0) รวมถึงอื่นๆ: ดู THIRD_PARTY_NOTICES.md และโฟลเดอร์ licenses ในหน้า GitHub ของโปรเจกต์ ราคาร้านค้ามาจาก IsThereAnyDeal.com",
  "Helper": "ตัวช่วย",
  "Running on this PC ({host})": "ทำงานบนพีซีเครื่องนี้ ({host})",
  "Not running: start the frontend with Start Frontend.bat": "ไม่ทำงาน: เริ่มส่วนหน้าด้วย Start Frontend.bat",

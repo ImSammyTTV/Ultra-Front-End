@@ -535,7 +535,7 @@
  "Trademarks": "ट्रेडमार्क",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "सभी उत्पादों के नाम, लोगो और ब्रांड उनके मालिकों की संपत्ति हैं और केवल प्लैटफ़ॉर्म और स्टोर के नाम बताने के लिए उपयोग किए गए हैं। Ultra Front End का इनमें से किसी से कोई संबंध या समर्थन नहीं है। Valve, Steam और Steam लोगो Valve Corporation के ट्रेडमार्क हैं।",
  "Open-source licences": "ओपन-सोर्स लाइसेंस",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT। Python, pywebview, Pillow और pystray (LGPL-3.0) आदि से बना: प्रोजेक्ट के GitHub पेज पर THIRD_PARTY_NOTICES.md और licenses फ़ोल्डर देखें। स्टोर की कीमतें IsThereAnyDeal.com से आती हैं",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0। Python, pywebview, Pillow और pystray (LGPL-3.0) आदि से बना: प्रोजेक्ट के GitHub पेज पर THIRD_PARTY_NOTICES.md और licenses फ़ोल्डर देखें। स्टोर की कीमतें IsThereAnyDeal.com से आती हैं",
  "Helper": "हेल्पर",
  "Running on this PC ({host})": "इस PC पर चल रहा है ({host})",
  "Not running: start the frontend with Start Frontend.bat": "चल नहीं रहा: Start Frontend.bat से फ्रंटएंड शुरू करें",

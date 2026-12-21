@@ -4293,7 +4293,7 @@ function panelItems() {
     { kind: 'info', label: T('Your data'), sub: T('Libraries, accounts, artwork and play history are kept on this PC only, in the frontend’s data folder.') },
     { kind: 'info', label: T('Artwork and info'), sub: T('Steam, Epic, SteamGridDB, libretro and Wikipedia. Descriptions from Wikipedia are under CC BY-SA 4.0') },
     { kind: 'info', label: T('Trademarks'), sub: T('All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.') },
-    { kind: 'info', label: T('Open-source licences'), sub: T('MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com') },
+    { kind: 'info', label: T('Open-source licences'), sub: T('GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com') },
     { kind: 'info', label: T('Helper'), sub: API ? T('Running on this PC ({host})', { host: location.host }) : T('Not running: start the frontend with Start Frontend.bat') },
     ...(API ? [{ kind: 'row', ic: icon('sliders'), label: T('Windows and drivers'), sub: T('Windows version, graphics driver and whether a restart is waiting'), act: openWindows }] : []),
     ...(API ? [{ kind: 'row', label: T('Run the setup guide again'), sub: T('Privacy choices, name, icon, time zone, accounts and games'), act: openSetup }] : []),

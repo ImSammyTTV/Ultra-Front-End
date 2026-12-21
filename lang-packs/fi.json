@@ -535,7 +535,7 @@
  "Trademarks": "Tavaramerkit",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Kaikki tuotenimet, logot ja tuotemerkit ovat omistajiensa omaisuutta, ja niitä käytetään vain alustojen ja kauppojen nimeämiseen. Ultra Front End ei ole sidoksissa niihin eikä niiden hyväksymä. Valve, Steam ja Steam-logo ovat Valve Corporationin tavaramerkkejä.",
  "Open-source licences": "Avoimen lähdekoodin lisenssit",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Rakennettu mm. Pythonilla, pywebviewillä, Pillowilla ja pystraylla (LGPL-3.0): katso THIRD_PARTY_NOTICES.md ja licenses-kansio projektin GitHub-sivulla. Kauppojen hinnat tulevat IsThereAnyDeal.comista",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Rakennettu mm. Pythonilla, pywebviewillä, Pillowilla ja pystraylla (LGPL-3.0): katso THIRD_PARTY_NOTICES.md ja licenses-kansio projektin GitHub-sivulla. Kauppojen hinnat tulevat IsThereAnyDeal.comista",
  "Helper": "Apuohjelma",
  "Running on this PC ({host})": "Käynnissä tällä tietokoneella ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Ei käynnissä: käynnistä käyttöliittymä tiedostolla Start Frontend.bat",

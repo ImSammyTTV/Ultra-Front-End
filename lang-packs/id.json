@@ -535,7 +535,7 @@
  "Trademarks": "Merek dagang",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Semua nama produk, logo, dan merek adalah milik pemiliknya masing-masing dan hanya dipakai untuk menyebut platform dan toko. Ultra Front End tidak berafiliasi dengan atau didukung oleh satu pun dari mereka. Valve, Steam, dan logo Steam adalah merek dagang Valve Corporation.",
  "Open-source licences": "Lisensi sumber terbuka",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Dibuat dengan Python, pywebview, Pillow, dan pystray (LGPL-3.0), antara lain: lihat THIRD_PARTY_NOTICES.md dan folder licenses di halaman GitHub proyek. Harga toko berasal dari IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Dibuat dengan Python, pywebview, Pillow, dan pystray (LGPL-3.0), antara lain: lihat THIRD_PARTY_NOTICES.md dan folder licenses di halaman GitHub proyek. Harga toko berasal dari IsThereAnyDeal.com",
  "Helper": "Pembantu",
  "Running on this PC ({host})": "Berjalan di PC ini ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Tidak berjalan: mulai frontend dengan Start Frontend.bat",

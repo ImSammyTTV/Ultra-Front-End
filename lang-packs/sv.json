@@ -535,7 +535,7 @@
  "Trademarks": "Varumärken",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Alla produktnamn, logotyper och varumärken tillhör sina ägare och används bara för att namnge plattformar och butiker. Ultra Front End är inte knutet till eller godkänt av någon av dem. Valve, Steam och Steam-logotypen är varumärken som tillhör Valve Corporation.",
  "Open-source licences": "Licenser för öppen källkod",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Byggt med bland annat Python, pywebview, Pillow och pystray (LGPL-3.0): se THIRD_PARTY_NOTICES.md och mappen licenses på projektets GitHub-sida. Butikspriser kommer från IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Byggt med bland annat Python, pywebview, Pillow och pystray (LGPL-3.0): se THIRD_PARTY_NOTICES.md och mappen licenses på projektets GitHub-sida. Butikspriser kommer från IsThereAnyDeal.com",
  "Helper": "Hjälpprogram",
  "Running on this PC ({host})": "Körs på den här datorn ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Körs inte: starta gränssnittet med Start Frontend.bat",

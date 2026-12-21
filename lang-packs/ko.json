@@ -535,7 +535,7 @@
  "Trademarks": "상표",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "모든 제품명, 로고, 브랜드는 각 소유자의 자산이며 플랫폼과 스토어를 가리키는 용도로만 사용됩니다. Ultra Front End는 이들과 제휴 관계가 아니며 보증을 받지 않았습니다. Valve, Steam, Steam 로고는 Valve Corporation의 상표입니다.",
  "Open-source licences": "오픈 소스 라이선스",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Python, pywebview, Pillow, pystray(LGPL-3.0) 등으로 제작되었습니다. 프로젝트 GitHub 페이지의 THIRD_PARTY_NOTICES.md와 licenses 폴더를 참고하세요. 스토어 가격은 IsThereAnyDeal.com에서 제공됩니다",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Python, pywebview, Pillow, pystray(LGPL-3.0) 등으로 제작되었습니다. 프로젝트 GitHub 페이지의 THIRD_PARTY_NOTICES.md와 licenses 폴더를 참고하세요. 스토어 가격은 IsThereAnyDeal.com에서 제공됩니다",
  "Helper": "도우미",
  "Running on this PC ({host})": "이 PC에서 실행 중({host})",
  "Not running: start the frontend with Start Frontend.bat": "실행 중이 아님: Start Frontend.bat로 프런트엔드를 시작하세요",

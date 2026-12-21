@@ -535,7 +535,7 @@
  "Trademarks": "Εμπορικά σήματα",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Όλα τα ονόματα προϊόντων, τα λογότυπα και οι επωνυμίες ανήκουν στους κατόχους τους και χρησιμοποιούνται μόνο για να ονομάσουν πλατφόρμες και καταστήματα. Το Ultra Front End δεν σχετίζεται ούτε εγκρίνεται από κανένα από αυτά. Οι Valve, Steam και το λογότυπο Steam είναι εμπορικά σήματα της Valve Corporation.",
  "Open-source licences": "Άδειες ανοιχτού κώδικα",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Φτιαγμένο με Python, pywebview, Pillow και pystray (LGPL-3.0), μεταξύ άλλων: δες το THIRD_PARTY_NOTICES.md και τον φάκελο licenses στη σελίδα του έργου στο GitHub. Οι τιμές καταστημάτων προέρχονται από το IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Φτιαγμένο με Python, pywebview, Pillow και pystray (LGPL-3.0), μεταξύ άλλων: δες το THIRD_PARTY_NOTICES.md και τον φάκελο licenses στη σελίδα του έργου στο GitHub. Οι τιμές καταστημάτων προέρχονται από το IsThereAnyDeal.com",
  "Helper": "Βοηθός",
  "Running on this PC ({host})": "Τρέχει σε αυτό το PC ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Δεν τρέχει: ξεκίνα το frontend με το Start Frontend.bat",

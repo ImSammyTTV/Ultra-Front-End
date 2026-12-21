@@ -535,7 +535,7 @@
  "Trademarks": "Mărci comerciale",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Toate numele de produse, siglele și mărcile aparțin proprietarilor lor și sunt folosite doar pentru a numi platforme și magazine. Ultra Front End nu este afiliat și nu este susținut de niciunul dintre ei. Valve, Steam și sigla Steam sunt mărci comerciale ale Valve Corporation.",
  "Open-source licences": "Licențe open-source",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Construit cu Python, pywebview, Pillow și pystray (LGPL-3.0), printre altele: vezi THIRD_PARTY_NOTICES.md și folderul licenses de pe pagina GitHub a proiectului. Prețurile din magazine vin de la IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Construit cu Python, pywebview, Pillow și pystray (LGPL-3.0), printre altele: vezi THIRD_PARTY_NOTICES.md și folderul licenses de pe pagina GitHub a proiectului. Prețurile din magazine vin de la IsThereAnyDeal.com",
  "Helper": "Asistent",
  "Running on this PC ({host})": "Rulează pe acest PC ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Nu rulează: pornește interfața cu Start Frontend.bat",

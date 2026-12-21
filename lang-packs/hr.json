@@ -535,7 +535,7 @@
  "Trademarks": "Zaštitni znakovi",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Svi nazivi proizvoda, logotipi i robne marke vlasništvo su njihovih vlasnika i koriste se samo za imenovanje platformi i trgovina. Ultra Front End nije povezan s njima niti ga oni podržavaju. Valve, Steam i Steam logotip zaštitni su znakovi tvrtke Valve Corporation.",
  "Open-source licences": "Licence otvorenog koda",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Izrađeno uz Python, pywebview, Pillow i pystray (LGPL-3.0), među ostalim: vidi THIRD_PARTY_NOTICES.md i mapu licenses na GitHub stranici projekta. Cijene u trgovinama dolaze s IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Izrađeno uz Python, pywebview, Pillow i pystray (LGPL-3.0), među ostalim: vidi THIRD_PARTY_NOTICES.md i mapu licenses na GitHub stranici projekta. Cijene u trgovinama dolaze s IsThereAnyDeal.com",
  "Helper": "Pomoćni program",
  "Running on this PC ({host})": "Radi na ovom računalu ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Ne radi: pokreni sučelje preko Start Frontend.bat",

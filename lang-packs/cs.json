@@ -535,7 +535,7 @@
  "Trademarks": "Ochranné známky",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Všechny názvy produktů, loga a značky jsou majetkem svých vlastníků a používají se jen k pojmenování platforem a obchodů. Ultra Front End s nimi není nijak spojen ani jimi podporován. Valve, Steam a logo Steamu jsou ochranné známky společnosti Valve Corporation.",
  "Open-source licences": "Open-source licence",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Vytvořeno mj. v Pythonu, pywebview, Pillow a pystray (LGPL-3.0): viz THIRD_PARTY_NOTICES.md a složku licenses na stránce projektu na GitHubu. Ceny v obchodech pocházejí z IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Vytvořeno mj. v Pythonu, pywebview, Pillow a pystray (LGPL-3.0): viz THIRD_PARTY_NOTICES.md a složku licenses na stránce projektu na GitHubu. Ceny v obchodech pocházejí z IsThereAnyDeal.com",
  "Helper": "Pomocník",
  "Running on this PC ({host})": "Běží na tomto PC ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Neběží: spusť rozhraní přes Start Frontend.bat",

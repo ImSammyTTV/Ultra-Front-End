@@ -53,7 +53,7 @@ BEGIN
       VALUE "FileDescription", "Ultra Front End in-game helper"
       VALUE "FileVersion", "{v}"
       VALUE "InternalName", "{NAME}"
-      VALUE "LegalCopyright", "Copyright (c) 2026 ImSammyTTV. MIT License."
+      VALUE "LegalCopyright", "Copyright (c) 2026 ImSammyTTV. GPL-3.0 License."
       VALUE "OriginalFilename", "{NAME}.dll"
       VALUE "ProductName", "Ultra Front End"
       VALUE "ProductVersion", "{v}"

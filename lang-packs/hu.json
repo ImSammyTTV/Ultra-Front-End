@@ -535,7 +535,7 @@
  "Trademarks": "Védjegyek",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Minden terméknév, logó és márka a tulajdonosaié, és csak a platformok és áruházak megnevezésére szolgál. Az Ultra Front End nem áll kapcsolatban velük, és ők sem támogatják. A Valve, a Steam és a Steam logó a Valve Corporation védjegye.",
  "Open-source licences": "Nyílt forráskódú licencek",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Többek közt Python, pywebview, Pillow és pystray (LGPL-3.0) felhasználásával készült: lásd a THIRD_PARTY_NOTICES.md fájlt és a licenses mappát a projekt GitHub-oldalán. Az áruházi árak az IsThereAnyDeal.com oldalról jönnek",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Többek közt Python, pywebview, Pillow és pystray (LGPL-3.0) felhasználásával készült: lásd a THIRD_PARTY_NOTICES.md fájlt és a licenses mappát a projekt GitHub-oldalán. Az áruházi árak az IsThereAnyDeal.com oldalról jönnek",
  "Helper": "Segédprogram",
  "Running on this PC ({host})": "Fut ezen a gépen ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Nem fut: indítsd a kezelőfelületet a Start Frontend.bat fájllal",

@@ -535,7 +535,7 @@
  "Trademarks": "Nhãn hiệu",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "Mọi tên sản phẩm, logo và thương hiệu thuộc về chủ sở hữu và chỉ dùng để gọi tên nền tảng và cửa hàng. Ultra Front End không liên kết hay được bảo trợ bởi bất kỳ bên nào trong số đó. Valve, Steam và logo Steam là nhãn hiệu của Valve Corporation.",
  "Open-source licences": "Giấy phép mã nguồn mở",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT. Xây dựng bằng Python, pywebview, Pillow và pystray (LGPL-3.0), cùng các thư viện khác: xem THIRD_PARTY_NOTICES.md và thư mục licenses trên trang GitHub của dự án. Giá cửa hàng lấy từ IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0. Xây dựng bằng Python, pywebview, Pillow và pystray (LGPL-3.0), cùng các thư viện khác: xem THIRD_PARTY_NOTICES.md và thư mục licenses trên trang GitHub của dự án. Giá cửa hàng lấy từ IsThereAnyDeal.com",
  "Helper": "Trình hỗ trợ",
  "Running on this PC ({host})": "Đang chạy trên PC này ({host})",
  "Not running: start the frontend with Start Frontend.bat": "Không chạy: hãy khởi động giao diện bằng Start Frontend.bat",

@@ -12,7 +12,7 @@
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases/latest"><img src="https://img.shields.io/github/v/release/ImSammyTTV/Ultra-Front-End?style=for-the-badge&color=3aa0ff&label=Download" alt="Latest release"></a>
   <a href="https://github.com/ImSammyTTV/Ultra-Front-End/releases"><img src="https://img.shields.io/github/downloads/ImSammyTTV/Ultra-Front-End/total?style=for-the-badge&color=f5b400&label=Downloads" alt="Downloads"></a>
   <img src="assets/badges/windows.svg" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="assets/badges/license.svg" alt="MIT license"></a>
+  <a href="LICENSE"><img src="assets/badges/license.svg" alt="GPL-3.0 license"></a>
   <a href="https://discord.gg/9aNNBU8Sbq"><img src="https://img.shields.io/badge/Join_us_on-Discord-5865f2?style=for-the-badge&logo=discord&logoColor=white" alt="Join us on Discord"></a>
   <a href="https://ko-fi.com/imsammy"><img src="https://img.shields.io/badge/Buy_me_a-drink-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white" alt="Buy me a drink on Ko-fi"></a>
 </p>
@@ -107,7 +107,7 @@ with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\
 
 ## Privacy and your PC
 
-Free and open source (MIT), made by one developer, ImSammyTTV. No account, ads or tracking, and your library
+Free and open source (GPL-3.0), made by one developer, ImSammyTTV. No account, ads or tracking, and your library
 stays on your PC. The only count is one you choose: **Count me as a user** (off unless you turn it on). If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
 The app stays free for everyone; [Ko-fi supporters](https://ko-fi.com/imsammy/tiers) (A$5 a month) also get the Supporter role on [Discord](https://discord.gg/9aNNBU8Sbq)
 and early access to development builds in a private channel.
@@ -162,12 +162,12 @@ The setup guide shows this when you first open the app, with **Find artwork & in
 
 ## License
 
-[MIT](LICENSE) © ImSammyTTV. Third-party software and artwork: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[GPL-3.0](LICENSE) © ImSammyTTV. Versions up to 1.3.4 were released under MIT. Third-party software and artwork: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Game artwork and names in the screenshots belong to their owners. Ultra Front End isn't affiliated with the stores or
 services it works with.
 
 ### Name and logo
 
-The MIT license covers the code, not the name or the logo. You're welcome to fork Ultra Front End and share your own
-version, but please give it a different name and don't use the Ultra Front End logo, so nobody mistakes it for this
+The GPL-3.0 license covers the code, not the name or the logo. You're welcome to fork Ultra Front End and share your own
+version (under GPL-3.0 too, with its source), but please give it a different name and don't use the Ultra Front End logo, so nobody mistakes it for this
 project or its releases. Saying your version is "based on Ultra Front End" is fine. See [TRADEMARKS.md](TRADEMARKS.md).

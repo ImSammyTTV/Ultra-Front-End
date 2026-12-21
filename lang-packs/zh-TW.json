@@ -535,7 +535,7 @@
  "Trademarks": "商標",
  "All product names, logos and brands are the property of their owners and are used only to name platforms and stores. Ultra Front End is not affiliated with or endorsed by any of them. Valve, Steam and the Steam logo are trademarks of Valve Corporation.": "所有產品名稱、標誌和品牌均為其擁有者的財產，僅用於標示平台和商店。Ultra Front End 與其中任何一方均無隸屬關係，也未獲其認可。Valve、Steam 及 Steam 標誌為 Valve Corporation 的商標。",
  "Open-source licences": "開放原始碼授權",
- "MIT. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "MIT。使用 Python、pywebview、Pillow 和 pystray（LGPL-3.0）等建置：請參閱專案 GitHub 頁面上的 THIRD_PARTY_NOTICES.md 和 licenses 資料夾。商店價格來自 IsThereAnyDeal.com",
+ "GPL-3.0. Built with Python, pywebview, Pillow and pystray (LGPL-3.0), among others: see THIRD_PARTY_NOTICES.md and the licenses folder on the project’s GitHub page. Store prices come from IsThereAnyDeal.com": "GPL-3.0。使用 Python、pywebview、Pillow 和 pystray（LGPL-3.0）等建置：請參閱專案 GitHub 頁面上的 THIRD_PARTY_NOTICES.md 和 licenses 資料夾。商店價格來自 IsThereAnyDeal.com",
  "Helper": "輔助程式",
  "Running on this PC ({host})": "在這台電腦上執行中（{host}）",
  "Not running: start the frontend with Start Frontend.bat": "未執行：請用 Start Frontend.bat 啟動前端",

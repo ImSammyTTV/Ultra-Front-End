@@ -1,6 +1,6 @@
 # Name and logo
 
-"Ultra Front End" and the Ultra Front End logo belong to ImSammyTTV. The [MIT license](LICENSE) lets you use, change
+"Ultra Front End" and the Ultra Front End logo belong to ImSammyTTV. The [GPL-3.0 license](LICENSE) lets you use, change
 and share the code; it doesn't give permission to use the name or the logo.
 
 **Fine without asking**
