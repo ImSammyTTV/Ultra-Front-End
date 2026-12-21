@@ -107,15 +107,17 @@ with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\
 
 ## Privacy and your PC
 
-Free and open source (MIT), made by one developer, ImSammyTTV. No account, ads, analytics or tracking, and your library
-stays on your PC. If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
+Free and open source (MIT), made by one developer, ImSammyTTV. No account, ads or tracking, and your library
+stays on your PC. The only count is one you choose: **Count me as a user** (off unless you turn it on). If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
 The app stays free for everyone; [Ko-fi supporters](https://ko-fi.com/imsammy/tiers) (A$5 a month) also get the Supporter role on [Discord](https://discord.gg/9aNNBU8Sbq)
 and early access to development builds in a private channel.
 
 <details>
 <summary><b>What it connects to</b></summary>
 
-There is no account, analytics or tracking, and your library stays on your PC.
+There is no account, ads or tracking, and your library stays on your PC.
+
+- **Count me as a user** (off unless you tick it in Setup or turn it on in Settings › General). Once a day it sends a random number made on your PC, the app's version, your Windows version and the app's language to app-data.imsammy.com, so I can see how many people use the app. Nothing about your games, accounts or name, and the server keeps no addresses. Turn it off and your count is deleted from the server.
 
 - **Artwork and details.** The frontend looks up your games' names on Steam, libretro, Wikipedia, Wikidata and
   Metacritic. Only the name is sent: to Steam's store search, for instance, which also finds the cover of a game from
