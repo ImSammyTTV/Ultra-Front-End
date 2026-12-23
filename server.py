@@ -6905,11 +6905,6 @@ def session_seen(game_id):
 
 def session_start(game_id):
     SEEN_RUNNING.discard(game_id)
-    if not MAC:  # (Windows only)
-        dnd_for_game(True)
-        game_display_start(game_id)
-        game_hdr_start(game_id)  # (after the display mode; put back before it)
-        game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -6918,6 +6913,11 @@ def session_start(game_id):
                 ended.append(s)
         sessions.append({"game": game_id, "start": now, "end": None})
         store("sessions.json", sessions[-3000:])
+    if not MAC:  # (Windows only. Once the session is noted: it's the session's end that puts all this back)
+        dnd_for_game(True)
+        game_display_start(game_id)
+        game_hdr_start(game_id)  # (after the display mode; put back before it)
+        game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
     for s in ended:  # a game still open from before (started through a link): its time counts too
         record_play(s["game"], s["end"] - s["start"])
     if MAC:

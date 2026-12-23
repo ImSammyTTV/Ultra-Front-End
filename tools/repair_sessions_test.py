@@ -293,6 +293,23 @@ def full_disk():
     calls.clear()
     ns["launch"](game)
     check("with room again, the next press starts it", [c[0] for c in calls] == ["session", "emulator", "played"], calls)
+    on = []
+    switch = lambda name: lambda *a: on.append(name)
+    ns = cut(["session_start"], **{**QUIET, "record_play": NOTHING, **{n: switch(n) for n in ("dnd_for_game", "game_display_start", "game_hdr_start", "game_fps_start")}})
+    keep = ns["store"]
+
+    def no_room(*a, **k):
+        raise OSError(28, "No space left on device")
+    ns["store"] = no_room
+    try:
+        ns["session_start"]("disc")
+    except OSError:
+        pass
+    check("the screen and the pop-ups aren't changed for a session that couldn't be noted", not on, on)
+    ns["store"] = keep
+    ns["threading"] = type("T", (), {"Timer": lambda *a: type("X", (), {"start": NOTHING})(), "get_ident": threading.get_ident})
+    ns["session_start"]("disc")
+    check("  and are, in the same order, for one that was", on == ["dnd_for_game", "game_display_start", "game_hdr_start", "game_fps_start"], on)
 
 
 @part("4. The controller while a game is in front")
