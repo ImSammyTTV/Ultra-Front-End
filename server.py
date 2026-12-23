@@ -6776,7 +6776,7 @@ def store_records():
             changed = os.stat(path).st_mtime_ns
             old = was.get(path)
             now[path] = old if old and old[0] == changed else (changed, installed(read(path, STEAM_FILE_LIMIT)))
-        except (OSError, ValueError, AttributeError):  # (being written at that moment: as it was, and read again the next time)
+        except (OSError, ValueError, AttributeError, TypeError):  # (being written at that moment, or damaged: as it was, and read again the next time)
             if path in was and os.path.exists(path):
                 now[path] = (0, was[path][1])
         if path in now and now[path][1]:

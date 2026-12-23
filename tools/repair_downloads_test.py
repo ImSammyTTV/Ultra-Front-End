@@ -487,6 +487,18 @@ def noticed():
     now = look()
     programs.append({"key": "New game"})
     check("installed in EA, Ubisoft, GOG or another: noticed", look() != now)
+    # a store's file that is damaged, or half written, never ends the watching
+    SD.write_acf(apps, 52, {"appid": "52", "StateFlags": {"4": "x"}, "installdir": {"a": "b"}})
+    with open(os.path.join(apps, "appmanifest_53.acf"), "wb") as f:
+        f.write(b'"AppState"\n{\n\t"appid"\t"53"\n\t"StateFlags"\t"4"\n\t"installdir"\t{\n\xff\xfe')
+    with open(os.path.join(items, "bad.item"), "w") as f:
+        f.write('["a list", {"bIsIncomplete')
+    with open(os.path.join(items, "list.item"), "w") as f:
+        f.write('[1, 2]')
+    try:
+        check("a damaged file of a store doesn't end the watching", look() == look() and not ns["errors"], ns["errors"])
+    except Exception as e:
+        check("a damaged file of a store doesn't end the watching", False, f"{type(e).__name__}: {e}")
 
 
 for d, _, names in os.walk(TMP):
