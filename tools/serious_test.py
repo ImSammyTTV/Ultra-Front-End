@@ -419,6 +419,36 @@ def restore():
         ns["restore_backup"](backup)
         time.sleep(0.02)
     check("without a profile in them the last two are kept, as before", len(ns["backup_undo_folders"]()) == 2, len(ns["backup_undo_folders"]()))
+    # a restore that fails half way, and whose putting back fails too (a file is held): the profile is still in its undo folder
+    put("profiles.json", {"active": "", "profiles": [kid]})
+    put(f"profiles/{kid}/profile.json", {"name": "Kid"})
+    write(os.path.join(data, "profiles", kid, "saves", "card.mcr"), b"my save")
+    write_over, move, held = ns["replace_retry"], shutil.move, [True]
+
+    def refused(src, dst):
+        if "restore-stage" in src:
+            raise PermissionError("held")
+        write_over(src, dst)
+
+    def stuck(src, dst, *a, **k):
+        if "restore-undo" in src and held[0]:
+            raise PermissionError("held")
+        return move(src, dst, *a, **k)
+    ns["replace_retry"], shutil.move = refused, stuck
+    try:
+        ns["restore_backup"](backup)
+        failed = False
+    except ValueError:
+        failed = True
+    finally:
+        ns["replace_retry"] = write_over
+    check("a restore that fails, and can't put the profile back: its saves are kept", failed and bool(card()), card())
+    held[0] = False
+    try:
+        ns["restore_undo"]()
+    finally:
+        shutil.move = move
+    check("  Undo the last restore then brings it back", card() == [os.path.join(data, "profiles", kid, "saves")], card())
 
 
 # ---------------------------------------------------------------- 4. Pause pressed twice
