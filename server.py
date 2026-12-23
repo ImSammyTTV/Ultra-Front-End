@@ -7017,8 +7017,8 @@ def game_focused(game_id):
     if window and pid.value == window[1]:
         return True
     pids = game_pids(game_id)
-    # a game whose program can't be told (some store apps): a window filling the screen is taken to be it
-    return pid.value in pids if pids else bool(fullscreen_process())
+    # a game whose program isn't found that way (some store apps): the window filling the screen, if that can be it
+    return pid.value in pids if pids else bool(game_on_screen(open_session()))
 
 
 def watch_focus():
@@ -9752,6 +9752,47 @@ def fullscreen_process():
     return pid.value if r.right - r.left >= w and r.bottom - r.top >= h and not style & 0x00C00000 else 0
 
 
+# Browsers, players and launchers: never taken for a game that can't be told by its program or folder
+NOT_GAMES = re.compile(r"chrome|chromium|msedge|firefox|librewolf|waterfox|floorp|zen|brave|opera|vivaldi|arc|iexplore|vlc|mpc-(hc|be)(64)?|mpv(net)?|wmplayer|"
+                       r"potplayer(mini)?(64)?|kodi|plex( htpc)?|stremio.*|jellyfin.*|spotify|netflix|disney.*|steam|steamwebhelper|epicgameslauncher|galaxyclient|battle\.net")
+
+
+def game_on_screen(session):
+    """The process filling the screen, if it is the open session's game: asked when neither RUNNING nor RUN_NOW knows that
+    one (a launcher handed over to it, or the helper restarted). 0 for anything else that fills the screen: the desktop, a
+    browser, a video. Close game ends what this finds, so a program that may not be the game never counts."""
+    pid = fullscreen_process() if session else 0
+    if not pid or os.getpid() in process_tree(pid):  # (nor what this app itself was started from)
+        return 0
+    image = os.path.normcase(process_image(pid))
+    name = os.path.splitext(os.path.basename(image))[0]
+    if name == "explorer":
+        return 0
+    g = STATE["byId"].get(session["game"]) or {}
+    L = g.get("launch") or {}
+    if g.get("source") == "Cloud" and L.get("type") == "uri":  # it plays in the browser: that one, while the service's page is the one showing
+        return pid if NOT_GAMES.fullmatch(name) and g["title"].split()[0].lower() in foreground_title().lower() else 0
+    if not image:  # a program Windows won't let anyone look at is a protected game: none of the others is
+        return pid
+    app = re.match(r"shell:AppsFolder\\([^_!]+)_([^_!]+)!", str(L.get("uri") or ""), re.I)  # a Store game also runs from its package's folder
+    if app and re.search(rf"\\windowsapps\\{re.escape(app[1])}_[^\\]*_{re.escape(app[2])}\\", image, re.I):
+        return pid
+    instead = load("launch-instead.json", {}).get(str(g.get("appid") or session["game"]))
+    programs = [L.get("emu"), "" if L.get("handoff") else L.get("exe"), str(instead[0]) if isinstance(instead, list) and instead else ""]
+    folders = {d for d, i in game_folders().items() if i == session["game"]}
+    for program in filter(None, programs):
+        program = os.path.normcase(os.path.abspath(program))
+        if image == program:
+            return pid
+        folders |= {os.path.dirname(program) + os.sep} if os.path.dirname(program) not in SHARED_DIRS else {""}
+    if folders:  # known where it runs from
+        return pid if any(f and image.startswith(f) for f in folders) else 0
+    # nothing is known of it (a shortcut to a store's link): a program of its own, started since Play was pressed
+    if NOT_GAMES.fullmatch(name) or image.startswith(os.path.dirname(os.path.normcase(SYSTEM32)) + os.sep):
+        return 0
+    return pid if process_birth(pid) >= (session["start"] + 11644473600 - 5) * 10 ** 7 else 0  # (counted as Windows counts a process' start)
+
+
 def foreground_pid():
     """The process of the window in front."""
     import ctypes
@@ -9776,7 +9817,7 @@ def toggle_overlay():
     running = RUNNING.get(session["game"]) if session else None
     tree = game_tree(running.pid) if running else sbs_pids(session["game"]) if session else set()  # (side by side: both copies)
     if session and not tree:  # a launcher that handed over, or a store game: its own window if watch_running knows it (also when the
-        pid = (RUN_NOW.get(session["game"]) or (None, 0))[1] or fullscreen_process()  # game runs in a window), else a window filling the screen
+        pid = (RUN_NOW.get(session["game"]) or (None, 0))[1] or game_on_screen(session)  # game runs in a window), else a window filling the screen
         tree = process_tree(pid) if pid else set()
     if not tree:
         return open_frontend()
@@ -10710,7 +10751,7 @@ def playing():
     session = open_session()
     running = RUNNING.get(session["game"]) if session else None
     front = (RUN_NOW.get(session["game"]) or (None, 0))[1] == foreground_pid() if session else False  # its own window in front, full screen or not
-    return bool(session and ((running and game_tree(running.pid)) or sbs_pids(session["game"]) or front or fullscreen_process()))
+    return bool(session and ((running and game_tree(running.pid)) or sbs_pids(session["game"]) or front or game_on_screen(session)))
 
 
 def audio_volume(level=None, delta=None, mute=None):
