@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "server.py")
@@ -98,6 +99,56 @@ def child(code, *args):
 
 
 # ---------------------------------------------------------------- 1. saves beside an unpacked game
+SEVEN_LIST = r"""
+7-Zip 23.01 (x64) : Copyright (c) 1999-2023 Igor Pavlov : 2023-06-20
+
+Scanning the drive for archives:
+1 file, 2 bytes (1 KiB)
+
+Listing archive: seven.7z
+
+--
+Path = seven.7z
+Type = 7z
+Physical Size = 2
+Headers Size = 122
+Method = LZMA2:12
+Solid = +
+Blocks = 1
+
+----------
+Path = Disc
+Size = 0
+Packed Size = 0
+Modified = 2024-01-01 12:00:00
+Attributes = D
+CRC =
+Encrypted = -
+Method =
+Block =
+
+Path = Disc\Game.iso
+Size = 5000
+Packed Size = 60
+Modified = 2024-01-01 12:00:00
+Attributes = A
+CRC = %08X
+Encrypted = -
+Method = LZMA2:12
+Block = 0
+
+Path = Readme.txt
+Size = 7
+Packed Size =
+Modified = 2024-01-01 12:00:00
+Attributes = A
+CRC = %08X
+Encrypted = -
+Method = LZMA2:12
+Block = 0
+""".replace("\n", "\r\n") % (zlib.crc32(b"i" * 5000), zlib.crc32(b"read me"))
+
+
 def zipped(path, files):
     with zipfile.ZipFile(path, "w") as z:
         for name, data in files.items():
@@ -106,7 +157,13 @@ def zipped(path, files):
 
 @part("1. A zipped game's saves beside its unpacked files")
 def unpacked():
-    ns = cut(["clean_unpacked", "unpacked_rom"], RUN_NOW={}, LAUNCHING=set())
+    class SevenZip:  # 7-Zip isn't run here: its list, as "7z l -slt" prints it
+        code = 2
+
+        @staticmethod
+        def run(cmd, **k):
+            return subprocess.CompletedProcess(cmd, SevenZip.code, SEVEN_LIST.encode(), b"")
+    ns = cut(["clean_unpacked", "unpacked_rom"], RUN_NOW={}, LAUNCHING=set(), subprocess=SevenZip, seven_zip=lambda: "7z")
     roms, un = os.path.join(TMP, "roms"), os.path.join(ns["DATA"], "unpacked")
     os.makedirs(roms)
 
@@ -154,6 +211,90 @@ def unpacked():
     age("old", 31)
     ns["clean_unpacked"]()
     check("  and cleaned the same: its save and its changed file stay, the rest goes", there("old", "Old.sav") and there("old", "Tune.bin") and not there("old", "Old.nds"))
+    with open(play(old), "rb") as f:
+        check("  played again: the changed file is still the person's", f.name.endswith("Old.nds") and there("old", "Old.sav") and
+              open(os.path.join(un, "old", "Tune.bin"), "rb").read() == b"T" * 100)
+    # the same for a .7z, by 7-Zip's list of it
+    rom7 = os.path.join(roms, "seven.7z")
+    write(rom7, b"7z")
+    ns["STATE"]["games"].append({"id": "seven", "launch": {"rom": rom7, "exts": [".iso"]}})
+    write(os.path.join(un, "seven", "Disc", "Game.iso"), b"i" * 5000)
+    write(os.path.join(un, "seven", "Disc", "Game.sav"), b"my save")
+    write(os.path.join(un, "seven", "Readme.txt"), b"changed")
+    write(os.path.join(un, "seven.done"), f"{os.path.getsize(rom7)}:{int(os.path.getmtime(rom7))}".encode())
+    age("seven", 31)
+    ns["clean_unpacked"]()
+    check("a .7z copy made by an earlier version, when 7-Zip can't list it: left alone", there("seven", "Disc", "Game.iso") and b"{" not in open(os.path.join(un, "seven.done"), "rb").read())
+    SevenZip.code = 0
+    ns["clean_unpacked"]()
+    check("  and when it can, cleaned too: its save stays, its own file goes",
+          there("seven", "Disc", "Game.sav") and there("seven", "Readme.txt") and not there("seven", "Disc", "Game.iso"))
+    # an earlier version unpacked into the folder itself: stopped half way, the files there are not whole
+    whole = bytes(range(256)) * 40
+    for gid, note in (("half", None), ("half2", b"1:1")):
+        g = game(gid, {"Big.iso": whole, "Small.bin": b"s" * 10}, ".iso")
+        write(os.path.join(un, gid, "Big.iso"), whole[:3000])
+        write(os.path.join(un, gid, "Mine.sav"), b"my save")
+        if note:
+            write(os.path.join(un, gid + ".done"), note)
+        with open(play(g), "rb") as f:
+            check(f"an unpack an earlier version left half done{' (over an older copy)' if note else ''}: the whole game is played",
+                  f.read() == whole and there(gid, "Mine.sav") and sorted(os.listdir(os.path.join(un, gid))) == ["Big.iso", "Mine.sav", "Small.bin"])
+    # an earlier version's copy of another archive: a file that differs is put aside, never deleted
+    g = game("was", {"Disk.d64": b"n" * 5000}, ".d64")
+    write(os.path.join(un, "was", "Disk.d64"), b"d" * 4990 + b"highscores")
+    write(os.path.join(un, "was.done"), b"1:1")
+    with open(play(g), "rb") as f:
+        aside = [n for n in os.listdir(os.path.join(un, "was")) if ".old-" in n]
+        check("an earlier version's copy of another archive: the new game is played, the old file is put aside",
+              f.read() == b"n" * 5000 and len(aside) == 1 and open(os.path.join(un, "was", aside[0]), "rb").read().endswith(b"highscores"))
+    # the archive is replaced by one that can't be read, then by a good one: the changed disk image is still the person's
+    write(c64["launch"]["rom"], b"not an archive")
+    try:
+        play(c64)
+        broke = False
+    except Exception:
+        broke = True
+    zipped(c64["launch"]["rom"], {"Disk.d64": b"e" * 5000, "Side B.d64": b"b" * 5000})
+    with open(play(c64), "rb") as f:
+        check("an archive that can't be read, then a good one: the disk image is still the person's", broke and f.read().endswith(b"highscores") and there("c64", "Side B.d64"))
+    # a clean-up that was stopped goes on: the note it left says what is still the archive's
+    g = game("cut", {"A.bin": b"a" * 100, "B.iso": b"b" * 5000}, ".iso")
+    play(g)
+    write(os.path.join(un, "cut", "B.sav"), b"my save")
+    drop, removed = ns["os"].remove, []
+
+    def stopped(p):
+        if not p.endswith(".done"):
+            if removed:
+                raise KeyboardInterrupt  # (as if the helper was closed here)
+            removed.append(p)
+        drop(p)
+    age("cut", 31)
+    ns["os"].remove = stopped
+    try:
+        ns["clean_unpacked"]()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ns["os"].remove = drop
+    half = sum(there("cut", n) for n in ("A.bin", "B.iso"))
+    with open(play(g), "rb") as f:
+        check("a clean-up that was stopped: played again, the game is whole", half == 1 and f.read() == b"b" * 5000 and there("cut", "A.bin") and there("cut", "B.sav"))
+    ns["STATE"]["games"].remove(g)
+    ns["clean_unpacked"]()
+    check("  and it is cleaned the next time", there("cut", "B.sav") and not there("cut", "A.bin") and not there("cut", "B.iso"))
+    # a file outside the folder is never touched, whatever an archive calls its files
+    mine = os.path.join(TMP, "mine.txt")
+    write(mine, b"mine")
+    rom = os.path.join(roms, "out.zip")
+    zipped(rom, {"Game.nds": b"g" * 100, "../../../mine.txt": b"mine", mine.replace("\\", "/"): b"mine"})
+    ns["STATE"]["games"].append({"id": "out", "launch": {"rom": rom, "exts": [".nds"]}})
+    write(os.path.join(un, "out", "Game.nds"), b"g" * 100)
+    write(os.path.join(un, "out.done"), f"{os.path.getsize(rom)}:{int(os.path.getmtime(rom))}".encode())
+    age("out", 31)
+    ns["clean_unpacked"]()
+    check("a file outside the folder is never touched", os.path.exists(mine) and not there("out", "Game.nds"))
     check("no errors", not ns["errors"], ns["errors"])
 
 

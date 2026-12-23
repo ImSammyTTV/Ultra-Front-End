@@ -15080,7 +15080,8 @@ UNPACK_ERRORS, UNPACKING = {}, set()  # read by the page through /api/unpack whi
 
 def unpacked_note(dest):
     """What the .done note beside an unpacked game says: the archive's size and date, and the files that archive brought as
-    {path: [size, modified]} (None: the person's own version was left there). None for the files in a note from before they were kept."""
+    {path: [size, modified]} (None: the person's own version was left there). None for the files in a note from before they were kept.
+    A note with no size and date is the clean-up's: whatever else is in the folder is the person's."""
     try:
         text = read(dest + ".done")
     except OSError:
@@ -15092,33 +15093,62 @@ def unpacked_note(dest):
         return text if re.fullmatch(r"\d+:\d+", text) else "", None
 
 
+def unpacked_mark(dest, stamp, files):
+    write_text(dest + ".done", json.dumps({"stamp": stamp, "files": files}))
+
+
+def seven_list(src):
+    """What a .7z holds, from 7-Zip's own list: [(path, size, checksum)]. None when it can't be had (7-Zip has gone)."""
+    sz = seven_zip()
+    r = subprocess.run([sz, "l", "-slt", "-sccUTF-8", src], capture_output=True, timeout=300) if sz else None
+    if not r or r.returncode:
+        return None
+    found = []
+    for block in r.stdout.decode("utf-8", "replace").replace("\r", "").split("\n\n"):
+        f = dict(line.split(" = ", 1) for line in block.split("\n") if " = " in line)
+        if f.get("Path") and f.get("Size", "").isdigit() and re.fullmatch(r"[0-9A-Fa-f]{8}", f.get("CRC", "")):  # (a folder has no checksum)
+            found.append((f["Path"], int(f["Size"]), int(f["CRC"], 16)))
+    return found
+
+
 def unpacked_same(dest, src):
-    """The files of an unpacked game that are exactly the .zip's (by checksum), for a copy whose note names none."""
-    import zipfile
+    """The files of an unpacked game that are exactly the archive's (by checksum), for a copy whose note names none.
+    None when the archive can't say what it holds."""
     import zlib
+    if src.lower().endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(src) as z:
+            listed = [(m.filename, m.file_size, m.CRC) for m in z.infolist()]
+    else:
+        listed = seven_list(src)
+    if listed is None:
+        return None
     same = {}
-    with zipfile.ZipFile(src) as z:
-        for m in z.infolist():
-            path = os.path.join(dest, m.filename)
-            if not os.path.isfile(path) or os.path.getsize(path) != m.file_size:
-                continue
-            crc = 0
-            with open(path, "rb") as f:
-                while chunk := f.read(1024 * 1024):
-                    crc = zlib.crc32(chunk, crc)
-            if crc == m.CRC:
-                same[m.filename] = [m.file_size, os.path.getmtime(path)]
+    for name, size, checksum in listed:
+        path = os.path.join(dest, name)
+        if not os.path.isfile(path) or os.path.getsize(path) != size:
+            continue
+        crc = 0
+        with open(path, "rb") as f:
+            while chunk := f.read(1024 * 1024):
+                crc = zlib.crc32(chunk, crc)
+        if crc == checksum:
+            same[name] = [size, os.path.getmtime(path)]
     return same
 
 
 def unpacked_drop(dest, files):
     """Takes away what the archive brought and the game never changed. Anything else in there (a save beside the game, a
-    disk image it wrote into) is the person's: it stays, and is there again once the game is next unpacked."""
+    disk image it wrote into) is the person's: it stays, and is there again once the game is next unpacked. The note says
+    so from the start (cut short, this goes on next time), and goes when the folder does."""
+    unpacked_mark(dest, "", files)
+    root = os.path.realpath(dest) + os.sep
     for rel, was in files.items():
         path = os.path.join(dest, rel)
         try:
             st = os.stat(path)
-            if was and st.st_size == was[0] and abs(st.st_mtime - was[1]) <= 2:  # (a drive may round its times to 2 seconds)
+            # (a drive may round its times to 2 seconds; never a file outside the folder, whatever an archive called it)
+            if was and st.st_size == was[0] and abs(st.st_mtime - was[1]) <= 2 and os.path.realpath(path).startswith(root):
                 os.chmod(path, 0o600)  # (7-Zip keeps "read-only", which can't be deleted)
                 os.remove(path)
         except OSError:
@@ -15128,6 +15158,21 @@ def unpacked_drop(dest, files):
             os.rmdir(d)  # (only an empty one goes)
         except OSError:
             pass
+    if os.path.isdir(dest):
+        unpacked_mark(dest, "", {rel: was for rel, was in files.items() if was and os.path.isfile(os.path.join(dest, rel))})  # (one that wouldn't go: tried again)
+    else:
+        os.remove(dest + ".done")
+
+
+def cut_short(old, new):
+    """Whether `old` is only the start of `new`: a file whose unpacking never finished."""
+    if os.path.getsize(old) >= os.path.getsize(new):
+        return False
+    with open(old, "rb") as a, open(new, "rb") as b:
+        while chunk := a.read(1024 * 1024):
+            if chunk != b.read(len(chunk)):
+                return False
+    return True
 
 
 def clean_unpacked(days=30):
@@ -15138,8 +15183,9 @@ def clean_unpacked(days=30):
     if not os.path.isdir(root):
         return
     keep = {safe_name(g["id"]): g for g in STATE["games"]}
+    busy = lambda: {safe_name(g) for g in set(RUN_NOW) | UNPACKING | LAUNCHING}
     for base in {re.sub(r"\.(done|part)$", "", name) for name in os.listdir(root)}:
-        if base in {safe_name(g) for g in set(RUN_NOW) | UNPACKING | LAUNCHING}:
+        if base in busy():
             continue
         dest = os.path.join(root, base)
         shutil.rmtree(dest + ".part", ignore_errors=True)  # an unpack that was cut short
@@ -15149,11 +15195,9 @@ def clean_unpacked(days=30):
             stamp, files = unpacked_note(dest)
             if files is None:  # told from the archive itself, while that is still the one it came from; else the copy is left alone
                 src = ((keep.get(base) or {}).get("launch") or {}).get("rom") or ""
-                if not src.lower().endswith(".zip") or archive_stamp(src) != stamp:
-                    continue
-                files = unpacked_same(dest, src)
-            os.remove(dest + ".done")  # first: whatever happens next, it's unpacked again
-            unpacked_drop(dest, files)
+                files = unpacked_same(dest, src) if stamp and os.path.isfile(src) and archive_stamp(src) == stamp else None
+            if files is not None and base not in busy():  # (the checksums of a big game take a while: it may have been started meanwhile)
+                unpacked_drop(dest, files)
         except Exception:
             log_error()
 
@@ -15177,7 +15221,6 @@ def unpacked_rom(game, L):
     was, brought = unpacked_note(dest)
     if not (os.path.isdir(dest) and was == stamp):
         if brought:  # another version of the archive: the last one's files make room first
-            os.remove(marker)
             unpacked_drop(dest, brought)
         shutil.rmtree(part, ignore_errors=True)
         os.makedirs(part)
@@ -15197,7 +15240,7 @@ def unpacked_rom(game, L):
             if r.returncode != 0:
                 raise ValueError(T("Couldn't unpack that .7z"))
         import filecmp
-        unsure, brought = bool(was) and brought is None, {}  # unsure: whose a file there is can't be told (an older note, of another archive)
+        unsure, brought = brought is None, {}  # unsure: whose a file there is can't be told (an earlier version's copy: no note, or one of another archive)
         for new in [os.path.join(d, n) for d, _, ns in os.walk(part) for n in ns]:
             rel = os.path.relpath(new, part)
             path = os.path.join(dest, rel)
@@ -15205,13 +15248,16 @@ def unpacked_rom(game, L):
                 if not unsure:  # the game wrote into it: the person's version is the one to play
                     brought[rel] = None
                     continue
-                os.replace(path, path + time.strftime(".old-%Y%m%d-%H%M%S"))
+                if cut_short(path, new):  # (an earlier version unpacked into the folder itself, and was stopped)
+                    os.chmod(path, 0o600)
+                    os.remove(path)
+                else:
+                    os.replace(path, path + time.strftime(".old-%Y%m%d-%H%M%S"))
             if not os.path.isfile(path):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 replace_retry(new, path)
             brought[rel] = [os.path.getsize(path), os.path.getmtime(path)]
-        with open(marker, "w", encoding="utf-8") as f:
-            json.dump({"stamp": stamp, "files": brought}, f)
+        unpacked_mark(dest, stamp, brought)
         shutil.rmtree(part, ignore_errors=True)
     files = [os.path.join(d, n) for d, _, ns in os.walk(dest) for n in ns]
     if brought:  # the archive's own: never a save beside them, or an older file put aside
