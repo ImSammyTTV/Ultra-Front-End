@@ -23,7 +23,9 @@ A keyboard (arrow keys, **Enter**, **Esc**), a mouse and touch screens work too.
 to search. Text fields open an on-screen keyboard you can use with the controller.
 
 Xbox-style controllers, DualSense, DualShock 4, Switch Pro controllers and the Steam Controller all work. Check yours in
-**Settings › Controllers › Controller tester**.
+**Settings › Controllers › Controller tester**. **View** and **Start** are **Create** (or **Share**) and **Options** on a
+PlayStation controller, and **−** and **+** on a Switch Pro controller. Their PlayStation and Home buttons are left to
+Steam and your games: hold the other two together instead.
 
 ## A game's page
 
