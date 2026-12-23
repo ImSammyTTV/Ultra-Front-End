@@ -7214,26 +7214,36 @@ def record_note(entry, audio):
         pass
 
 
-def record_recover(ffmpeg):
-    """At the start: a recording the last run never finished (a crash, a power cut) goes into the Album with what was kept,
-    and the sound and joined files nothing names any more are removed."""
-    note = load("recording.json", None)
-    if isinstance(note, dict) and isinstance(note.get("entry"), dict) and note["entry"].get("file") and ffmpeg:
-        entry = note["entry"]
+def record_recover(ffmpeg, note, since):
+    """A while after the start: a recording the last run never finished (a crash, a power cut) goes into the Album with what
+    was kept, and the sound and joined files nothing names any more are removed. note: recording.json as it was when this
+    run began; since: when that was. A recording made in this run has its own note and files: those are left alone."""
+    def older(f):
+        try:
+            return os.path.getctime(f) < since
+        except OSError:
+            return False
+    left = [f for f in glob.glob(os.path.join(CAPTURES, "own-*.raw")) + glob.glob(os.path.join(CAPTURES, "own-*.joined.mp4")) if older(f)]
+    if isinstance(note, dict) and isinstance(note.get("entry"), dict) and isinstance(note["entry"].get("file"), str) and note["entry"]["file"] and ffmpeg:
+        entry = dict(note["entry"])
         video = os.path.join(CAPTURES, os.path.basename(entry["file"]))
-        raw = os.path.join(CAPTURES, os.path.basename(note.get("raw") or entry["file"] + ".raw"))
-        if os.path.isfile(video) and os.path.getsize(video):
-            entry["duration"] = max(0, os.path.getmtime(video) - entry.get("created", 0))
-            add_sound(ffmpeg, video, {"file": raw, "info": note.get("info") or {}, "video_start": note.get("video_start") or 0})
-            if not any(e.get("id") == entry.get("id") for e in load("captures.json", [])):
-                add_capture(entry)
+        raw = os.path.join(CAPTURES, os.path.basename(str(note.get("raw") or entry["file"] + ".raw")))
+        if os.path.isfile(video) and in_use(video):
+            return  # (something still writes or reads it, a recorder left running: looked at again at the next start)
+        # (one in the Album already was finished, and only its note stayed: it is not touched again)
+        if os.path.isfile(video) and os.path.getsize(video) and not any(e.get("id") == entry.get("id") for e in load("captures.json", [])):
+            made = entry.get("created")
+            entry["duration"] = max(0, os.path.getmtime(video) - made) if isinstance(made, (int, float)) else 0
+            add_sound(ffmpeg, video, {"file": raw, "info": note["info"] if isinstance(note.get("info"), dict) else {}, "video_start": note.get("video_start") or 0})
+            add_capture(entry)
     elif note is not None and not ffmpeg:
         return  # (no recorder to finish it with yet: kept for the next start)
     try:
-        os.remove(os.path.join(DATA, "recording.json"))
+        if load("recording.json", None) == note:  # (not the note of a recording begun meanwhile)
+            os.remove(os.path.join(DATA, "recording.json"))
     except OSError:
         pass
-    for f in glob.glob(os.path.join(CAPTURES, "own-*.raw")) + glob.glob(os.path.join(CAPTURES, "own-*.joined.mp4")):
+    for f in left:
         try:
             os.remove(f)
         except OSError:
@@ -7260,8 +7270,10 @@ def start_recording(game):
     RECORD["audio"] = audio
     RECORD["proc"] = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-f", "lavfi", "-i", "ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra",
                                        "-c:v", encoder[0], *encoder[1], "-pix_fmt", "yuv420p", "-t", "3600",
-                                       "-movflags", "+frag_keyframe+empty_moov+default_base_moof", os.path.join(CAPTURES, stamp + ".mp4")],  # (a file that plays up to the last keyframe, even if the PC dies)
+                                       "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "10000000",  # (a file that plays up to the last keyframe, even if the PC dies; no piece longer than 10 s, however rare an encoder's keyframes are)
+                                       os.path.join(CAPTURES, stamp + ".mp4")],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    end_with_helper(RECORD["proc"])  # (a helper that dies takes the recorder with it: record_recover finishes the video at the next start)
 
     def watch(proc):
         """ffmpeg reports how much video it has: the first report dates the first frame, which lines the sound up."""
@@ -7457,19 +7469,19 @@ def add_sound(ffmpeg, video, audio):
     it plays up to a crash). If anything goes wrong, the video is kept as it was."""
     raw, info = audio["file"], audio["info"]
     joined = video + ".joined.mp4"
-    runs = [["-map", "0:v"]]  # (without sound: the last try)
+    runs = [["-map", "0:v", "-map", "0:a?", "-c:a", "copy"]]  # (without the sound file, the last try: sound the video already has stays)
     try:
         if "start" in info and os.path.getsize(raw) and audio["video_start"]:
             gap = audio["video_start"] - info["start"]  # above zero: the sound began first
             timing = ["-ss", f"{gap:.3f}"] if gap > 0 else ["-itsoffset", f"{-gap:.3f}"]
             runs.insert(0, ["-f", info["format"], "-ar", str(info["rate"]), "-ac", str(info["channels"]), *timing, "-i", raw,
                             "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"])
-    except (OSError, KeyError):
+    except (OSError, KeyError, TypeError, ValueError):
         pass
     for run in runs if ffmpeg else []:
         try:
-            done = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", video, *run, "-c:v", "copy", "-movflags", "+faststart", joined],
-                                  capture_output=True, timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            done = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", video, *run, "-c:v", "copy", joined],
+                                  capture_output=True, timeout=300 + (os.path.getsize(video) >> 23), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # (an hour is several GB: a second more for each 8 MB)
             if done.returncode == 0 and os.path.isfile(joined) and os.path.getsize(joined):
                 os.replace(joined, video)
                 break
@@ -23455,7 +23467,7 @@ def main():
         if not MAC:
             threading.Thread(target=lambda: (time.sleep(15), open_session() or (game_fps_end(), game_hdr_end(), game_display_end())), daemon=True).start()  # a game's frame-rate cap, HDR and display mode left by a crash
             threading.Thread(target=lambda: (time.sleep(5), overlay_open() or menu_duck(False)), daemon=True).start()  # a game left quiet by a crash
-            threading.Thread(target=lambda: (time.sleep(20), RECORD["proc"] or record_recover(ffmpeg_path())), daemon=True).start()  # a video the PC stopped in the middle of
+            threading.Thread(target=lambda note=load("recording.json", None), since=time.time(): (time.sleep(20), record_recover(ffmpeg_path(), note, since)), daemon=True).start()  # a video the PC stopped in the middle of
             keep_running(watch_keep_awake)  # the PC kept from sleeping while the app downloads or installs something
         try:  # the countdown tile's saved pictures (the tile is gone)
             shutil.rmtree(os.path.join(ART_DIR, "egg"), ignore_errors=True)
