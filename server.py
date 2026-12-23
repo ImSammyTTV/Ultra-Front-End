@@ -22369,7 +22369,7 @@ def save_write_member(zf, info, folder, rel, target):
 # chose, and a few small per-game choices. It leaves out whatever can be found or downloaded again (caches, tools, emulators),
 # whatever belongs to this PC's running state (captures, logs, what a game paused) and the printer's access code. The sign-ins
 # (accounts.json) go in only when asked. A restore reads the zip into a staging folder and checks all of it before it changes
-# anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept), and writes with temp file + os.replace.
+# anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept, and any holding a profile), and writes with temp file + os.replace.
 BACKUP_FORMAT = 1
 # (Never launch-games.json or sidebyside-games.json: games' launch options and side by side settings name programs to run,
 # and a backup made elsewhere mustn't plant one.)
@@ -22639,6 +22639,17 @@ def backup_undo_folders():
     return sorted(found, reverse=True)
 
 
+def backup_holds_profile(folder):
+    """Whether a profile that a restore put aside (its emulator saves are in its folder) is still in this restore-undo folder."""
+    try:
+        with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
+            return any(os.path.isdir(os.path.join(folder, rel)) for rel in json.load(f).get("movedDirs") or [])
+    except FileNotFoundError:  # (written before any profile is moved)
+        return False
+    except (OSError, ValueError, TypeError, AttributeError):
+        return True  # (it can't be told: kept)
+
+
 def backup_status():
     undo = backup_undo_folders()
     return {"undo": {"at": undo[0][0]} if undo else None}
@@ -22754,12 +22765,15 @@ def restore_backup(path, pin=None):
                         backup_undo_apply(undo)
                     except Exception:
                         pass
-                    shutil.rmtree(undo, ignore_errors=True)
+                    if not backup_holds_profile(undo):
+                        shutil.rmtree(undo, ignore_errors=True)
                     if isinstance(e, (OSError, shutil.Error)):
                         raise ValueError(T("The restore couldn't finish, so your settings were put back as they were. Close other programs that may hold them, then try again"))
                     raise
-                for old in backup_undo_folders()[BACKUP_UNDO_KEEP:]:
-                    shutil.rmtree(old[1], ignore_errors=True)
+                for _, old in reversed(backup_undo_folders()[BACKUP_UNDO_KEEP:]):
+                    if backup_holds_profile(old):  # nowhere else has that profile's saves: kept, with every later one, as undoing goes step by step
+                        break
+                    shutil.rmtree(old, ignore_errors=True)
                 backup_adopt(info["active"])
                 missing = backup_missing(load("config.json", {}))
         return {"missing": missing, "accounts": info["accounts"], "profile": info["active"]}
