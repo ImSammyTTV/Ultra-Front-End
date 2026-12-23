@@ -134,6 +134,52 @@ def _():
     check("  choosing no systems at all still keeps the launchers", {1, 2, 3} <= {j["id"] for j in ns["QUEUE"]["jobs"]})
 
 
+# ---------------------------------------------------------------- 8. the update check in a folder Windows won't write to
+@part("8. a folder it can't write to: the update check and the data folder answer at once")
+def _():
+    tried = []
+
+    def hang(*a, **k):  # (Python 3.12 on Windows tries again for hours here: seen as one call, then an answer)
+        tried.append(1)
+        raise PermissionError(13, "Access is denied")
+
+    real = tempfile.TemporaryFile
+    tempfile.TemporaryFile = hang
+    sys.frozen = True
+    try:
+        good = os.path.join(TMP, "w8", "good")
+        os.makedirs(good)
+        locked = os.path.join(TMP, "w8", "locked")  # (a file where the folder should be: nothing can be made in it)
+        write(locked)
+        ns = cut(["updates_off"], ROOT=good)
+        check("a folder it can write to: updates are on", ns["updates_off"]() == "")
+        check("  the probe file is removed again", os.listdir(good) == [])
+        ns = cut(["updates_off"], ROOT=locked)
+        why = ns["updates_off"]()
+        check("a folder it can't write to: says so", why.startswith("Windows won't let it change the folder"), why)
+        check("  without going through tempfile", not tried, f"{len(tried)} call(s)")
+        calls = []
+        if "can_write_in" in ns:
+            inner = ns["can_write_in"]
+            ns["can_write_in"] = lambda folder: calls.append(folder) or inner(folder)
+            ns["updates_off"]()
+            ns["updates_off"]()
+            check("  and asks the folder once, not at every page load", not calls, f"{len(calls)} more")
+        here = os.path.join(TMP, "w8", "app")
+        os.makedirs(here)
+        mine = os.path.join(TMP, "w8", "mine")
+        ns = cut(["data_folder"], ROOT=here, USER_APP_DIR=mine)
+        check("data folder: beside the exe when it can be written", ns["data_folder"]() == os.path.join(here, "data"))
+        check("  without going through tempfile", not tried, f"{len(tried)} call(s)")
+        write(os.path.join(TMP, "w8", "app2", "data"))  # (a file where the data folder should be: nothing can be made there)
+        ns = cut(["data_folder"], ROOT=os.path.join(TMP, "w8", "app2"), USER_APP_DIR=mine)
+        check("  in the user's own app data when it can't", ns["data_folder"]() == os.path.join(mine, "data"))
+        check("  without going through tempfile", not tried, f"{len(tried)} call(s)")
+    finally:
+        tempfile.TemporaryFile = real
+        del sys.frozen
+
+
 # ---------------------------------------------------------------- the end
 for d, dirs, names in os.walk(TMP):
     for name in dirs + names:

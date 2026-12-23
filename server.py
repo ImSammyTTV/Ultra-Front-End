@@ -278,6 +278,19 @@ def older_copy_data(here):
     return max(found)[1] if found else None
 
 
+def can_write_in(folder):
+    """Whether Windows lets a file be made in this folder: one probe file, made and removed. (Not tempfile: Python 3.12 takes
+    "access denied" there for a taken name and tries again for hours.)"""
+    probe = os.path.join(folder, f".ufe-{os.getpid()}-{threading.get_ident()}.probe")
+    try:
+        with open(probe, "w"):
+            pass
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
+
 def data_folder():
     """Beside the exe, so a copy and its settings stay together, unless Windows won't let it write there (Program Files):
     then the user's own app data. A copy with no finished setup beside it uses the settings the last copy used, when they
@@ -298,12 +311,10 @@ def data_folder():
             if found:
                 return found
     try:
-        import tempfile
         os.makedirs(here, exist_ok=True)
-        tempfile.TemporaryFile(dir=here).close()
-        return here
     except OSError:
         return os.path.join(USER_APP_DIR, "data")
+    return here if can_write_in(here) else os.path.join(USER_APP_DIR, "data")
 
 
 DATA = data_folder()
@@ -20739,6 +20750,9 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+WRITABLE = {}  # {folder: whether files can be made in it}, for updates_off
+
+
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
     if MAC:
@@ -20747,10 +20761,9 @@ def updates_off():
         return T("Only the downloaded exe updates itself")
     if os.path.isdir(os.path.join(ROOT, ".git")):
         return T("This copy runs from the project folder: build it again to update")
-    import tempfile
-    try:  # os.access can't tell on Windows, so try it
-        tempfile.TemporaryFile(dir=ROOT).close()
-    except OSError:
+    if ROOT not in WRITABLE:  # os.access can't tell on Windows, so try it (once: this is asked at every page load)
+        WRITABLE[ROOT] = can_write_in(ROOT)
+    if not WRITABLE[ROOT]:
         return T("Windows won't let it change the folder it's in. Move it to a folder of your own to get updates")
     return ""
 
