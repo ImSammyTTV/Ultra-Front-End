@@ -13,6 +13,7 @@ copied: the installed app finds the ones the copy used before where they are (se
 """
 import base64
 import ctypes
+import glob
 import json
 import os
 import re
@@ -379,10 +380,101 @@ def remove_home_app():
             pass
 
 
+def settings_folders(folder):
+    """The settings of the app in `folder`: its own data folder first. They can live outside it too (an older download's, or
+    the user's app data when the folder wasn't writable): wherever the note says, and the app-data one. Only a folder that is
+    this app's settings (named data, with its config.json in it) counts."""
+    places = [os.path.join(LOCAL, NAME, "data")]
+    try:
+        with open(NOTE, encoding="utf-8") as f:
+            places.append(f.read().strip())
+    except OSError:
+        pass
+    found = [os.path.abspath(os.path.join(folder, "data"))]
+    for d in places:
+        d = os.path.abspath(d) if d else ""
+        if (d and os.path.normcase(d) not in [os.path.normcase(f) for f in found] and os.path.basename(d).lower() == "data"
+                and os.path.isfile(os.path.join(d, "config.json"))):
+            found.append(d)
+    return found
+
+
+def game_saves(data):
+    """The game saves in a settings folder, which nothing can bring back: the emulator saves of each profile but the first
+    (those a restore or its undo put aside too), side by side's second copies, what playing left in an unpacked game, and
+    the save backups. Returns the files and folders."""
+    def files(top):
+        return [os.path.join(d, n) for d, _, names in os.walk(top) for n in names]
+    here = glob.escape(data)
+    found = [f for p in ("save-backups", "profiles/*/saves", "restore-und*/profiles/*/saves", "sidebyside/copy2-*")
+             for f in glob.glob(os.path.join(here, *p.split("/"))) if files(f)]
+    for game in glob.glob(os.path.join(here, "unpacked", "*")):
+        if not os.path.isdir(game) or game.endswith(".part"):
+            continue
+        try:  # the note beside it says what the archive brought (server.unpacked_note)
+            with open(game + ".done", encoding="utf-8") as f:
+                brought = {os.path.normcase(os.path.normpath(k)): v for k, v in json.load(f)["files"].items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            brought = {}  # (it can't be told: all of it is kept)
+        for path in files(game):
+            was = brought.get(os.path.normcase(os.path.relpath(path, game)))
+            try:
+                st = os.stat(path)
+                same = bool(was) and st.st_size == was[0] and abs(st.st_mtime - was[1]) <= 2
+            except (OSError, TypeError, IndexError):
+                same = False
+            if not same:
+                found.append(path)
+    return found
+
+
+def wipe_settings(folder, keep):
+    """Deletes what is in a settings folder but for the paths in `keep`. A link to a folder somewhere else is never gone into."""
+    low = lambda p: os.path.normcase(os.path.abspath(p))
+    keep = {low(p) for p in keep}
+    holds = {up for p in keep for up in parents(p)}
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        link = os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
+        if low(path) in keep or link and low(path) in holds:
+            continue
+        if low(path) in holds:
+            wipe_settings(path, keep)
+            continue
+        for _ in range(5):  # (something the app started may still be closing; and nothing "read-only" can be deleted)
+            try:
+                if link:
+                    os.rmdir(path) if os.path.isdir(path) else os.remove(path)
+                elif os.path.isdir(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+                break
+            except OSError:
+                for d, dirs, inside in [] if link else os.walk(path):
+                    for n in dirs + inside:
+                        try:
+                            os.chmod(os.path.join(d, n), 0o700)
+                        except OSError:
+                            pass
+                try:
+                    os.chmod(path, 0o700)
+                except OSError:
+                    pass
+                time.sleep(0.2)
+
+
+def parents(path):
+    while os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+        yield path
+
+
 class Work:
     """What the page shows while Setup or Uninstall runs."""
     def __init__(self):
         self.progress, self.step, self.error, self.done, self.kept = 0.0, "", "", False, True
+        self.saves = []  # settings folders deleted but for the game saves in them
 
 
 class Api:
@@ -392,7 +484,8 @@ class Api:
     def info(self):
         here = os.path.dirname(sys.executable) if self.mode == "uninstall" and getattr(sys, "frozen", False) else TARGET
         return {"mode": self.mode, "version": version(), "installed": installed_version(), "target": here,
-                "user": os.environ.get("USERNAME") or "you", "langName": lang_name()}
+                "user": os.environ.get("USERNAME") or "you", "langName": lang_name(),
+                "saves": self.mode == "uninstall" and any(game_saves(d) for d in settings_folders(here))}
 
     def languages(self):
         """The language button's list: English first, then the project's list by name (English alone when it can't be read)."""
@@ -415,15 +508,16 @@ class Api:
 
     def state(self):
         w = self.work
-        return {"progress": w.progress, "step": w.step, "error": w.error, "done": w.done, "kept": w.kept}
+        return {"progress": w.progress, "step": w.step, "error": w.error, "done": w.done, "kept": w.kept, "saves": w.saves}
 
     def install(self, want_desktop, count_me=False):
         self.work = Work()
         self.count_me = bool(count_me)
         threading.Thread(target=self._run, args=[self._install, bool(want_desktop)], daemon=True).start()
 
-    def uninstall(self, wipe):
+    def uninstall(self, wipe, drop_saves=False):
         self.work = Work()
+        self.drop_saves = bool(drop_saves)
         threading.Thread(target=self._run, args=[self._uninstall, bool(wipe)], daemon=True).start()
 
     def _run(self, job, arg):
@@ -547,27 +641,20 @@ class Api:
         remove_home_app()
         if wipe:
             self._say(T("Deleting your settings…"), 0.75)
-            # the settings can live outside the app's folder (an older download's, or the user's app data when the
-            # folder wasn't writable): wherever the note says, and the app-data one, go too. Only a folder that is
-            # this app's settings (named data, with its config.json in it) is ever deleted.
-            places = [os.path.join(LOCAL, NAME, "data")]
-            try:
-                with open(NOTE, encoding="utf-8") as f:
-                    places.append(f.read().strip())
-            except OSError:
-                pass
-            own = os.path.normcase(os.path.abspath(os.path.join(folder, "data")))
-            for d in places:
-                d = os.path.abspath(d) if d else ""
-                if (d and os.path.normcase(d) != own and os.path.basename(d).lower() == "data"
-                        and os.path.isfile(os.path.join(d, "config.json"))):
+            own, *others = settings_folders(folder)
+            for d in (own, *others):
+                saves = [] if getattr(self, "drop_saves", False) else game_saves(d)
+                if saves:  # game saves in it: they stay, unless the second tick said otherwise
+                    wipe_settings(d, saves)
+                    self.work.saves.append(d)
+                elif d != own:
                     shutil.rmtree(d, ignore_errors=True)
             try:
                 os.remove(NOTE)
             except OSError:
                 pass
         self.work.kept = not wipe
-        self.removal = (folder, wipe)  # the folder itself goes once this program has left (a running exe can't be deleted)
+        self.removal = (folder, wipe and own not in self.work.saves)  # the folder itself goes once this program has left (a running exe can't be deleted)
         self._say(T("Done"), 1.0)
 
     def open_app(self):
