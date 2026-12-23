@@ -406,6 +406,58 @@ def recording_meanwhile():
     check("once the recorder is gone it goes in, with its sound", [e["id"] for e in load("captures.json", [])] == ["own-5"] and streams(video)["audio"] and ffmpeg_ok(video), f"{load('captures.json', [])}")
 
 
+def running(pid):
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+    if not h:
+        return False
+    try:
+        return k32.WaitForSingleObject(ctypes.c_void_p(h), 0) == 258  # WAIT_TIMEOUT: not ended
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+@part("37. A helper that dies takes its recorder with it")
+def recorder_tied():
+    if not FFMPEG or "args" not in CAPTURED:
+        print("  (no ffmpeg on this PC, or the part before it didn't run: skipped)")
+        return
+    source = open(SERVER, encoding="utf-8").read()
+    tied = "end_with_helper(" in ast.get_source_segment(source, NAMES["start_recording"])
+    video = os.path.join(tempfile.mkdtemp(dir=TMP), "own-2.mp4")
+    args = list(CAPTURED["args"])
+    args[0] = FFMPEG
+    args[args.index("-i") + 1] = "testsrc=size=320x240:rate=30"
+    args[args.index("-i"):args.index("-i")] = ["-re"]
+    args[-1] = video
+    del args[args.index("-progress"):args.index("-progress") + 2]
+    # a stand-in for the helper: it starts the recorder the way start_recording does, and is then killed (a crash, End task)
+    code = "import os, subprocess, sys, time\n" + "\n".join(ast.get_source_segment(source, NAMES[n]) for n in ("_REPLAY_JOB", "end_with_helper")) + f"""
+p = subprocess.Popen({args!r}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags={NOWIN})
+if {tied!r}:
+    end_with_helper(p)
+print(p.pid, flush=True)
+time.sleep(60)
+"""
+    helper = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, creationflags=NOWIN)
+    pid = int(helper.stdout.readline())
+    try:
+        time.sleep(2.5)
+        alive = running(pid)
+        helper.kill()
+        helper.wait()
+        deadline = time.time() + 5
+        while running(pid) and time.time() < deadline:
+            time.sleep(0.1)
+        check("the recorder was recording, and stopped when the helper was killed", alive and not running(pid))
+        check("  what it had written plays", os.path.isfile(video) and ffmpeg_ok(video))
+    finally:
+        helper.kill()
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=NOWIN)
+
+
 @part("37. Stopping a recording always leaves an ordinary mp4")
 def recording_stop():
     if not FFMPEG or "args" not in CAPTURED:
