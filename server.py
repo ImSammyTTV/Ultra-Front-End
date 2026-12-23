@@ -22845,6 +22845,7 @@ def restore_backup(path, pin=None):
                 undo = os.path.join(DATA, "restore-undo-" + time.strftime("%Y%m%d-%H%M%S"))
                 while os.path.exists(undo):
                     undo += "-x"
+                changed = False
                 try:
                     os.makedirs(undo)
                     for rel in sorted(replace) + art_gone:
@@ -22853,6 +22854,7 @@ def restore_backup(path, pin=None):
                     with open(os.path.join(undo, "undo.json"), "w", encoding="utf-8") as f:
                         json.dump({"at": time.time(), "added": added, "addedDirs": added_dirs, "movedDirs": [f"profiles/{p}" for p in gone],
                                    "was": PROFILE["id"]}, f, indent=1)
+                    changed = True
                     for p in gone:  # (a profile that isn't in the backup is kept whole in the undo folder, not deleted)
                         os.makedirs(os.path.join(undo, "profiles"), exist_ok=True)
                         replace_retry(profile_folder(p), os.path.join(undo, "profiles", p))  # (renamed: whole or, with a file in use in it, not at all)
@@ -22867,11 +22869,14 @@ def restore_backup(path, pin=None):
                         replace_retry(src, dest)
                 except BaseException as e:  # nothing half done: what was replaced goes back
                     try:
-                        backup_undo_apply(undo)
+                        back = not changed or not backup_undo_apply(undo) and not backup_holds_profile(undo)
                     except Exception:
-                        pass
-                    if not backup_holds_profile(undo):
+                        log_error()
+                        back = False
+                    if back:
                         shutil.rmtree(undo, ignore_errors=True)
+                    elif isinstance(e, OSError):  # (the only copy of the rest is in the undo folder: it stays, and Undo the last restore goes on from there)
+                        raise ValueError(T("The restore couldn't finish, and some of your settings couldn't be put back yet. Close other programs that may hold them, then choose Undo the last restore"))
                     if isinstance(e, (OSError, shutil.Error)):
                         raise ValueError(T("The restore couldn't finish, so your settings were put back as they were. Close other programs that may hold them, then try again"))
                     raise
@@ -22887,7 +22892,10 @@ def restore_backup(path, pin=None):
 
 
 def backup_undo_apply(folder):
-    """Puts back what the restore in `folder` replaced and takes away what it added."""
+    """Puts back what the restore in `folder` replaced and takes away what it added. A file another program holds doesn't stop
+    the rest: what couldn't be done is returned, and doing it all again later finishes it."""
+    import filecmp
+    failed = []
     with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
         meta = json.load(f)
     for rel in meta.get("added") or []:
@@ -22895,26 +22903,44 @@ def backup_undo_apply(folder):
             os.remove(backup_rel(rel))
         except FileNotFoundError:
             pass
+        except OSError:
+            failed.append(rel)
     for rel in meta.get("addedDirs") or []:
         if re.fullmatch(rf"profiles/{_HEX8}", rel):
             shutil.rmtree(backup_rel(rel), ignore_errors=True)
-    for rel in meta.get("movedDirs") or []:
-        if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(os.path.join(folder, rel)):
+            if os.path.isdir(backup_rel(rel)):
+                failed.append(rel)
+    moved = [rel for rel in meta.get("movedDirs") or [] if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(os.path.join(folder, rel))]
+    for rel in moved:
+        try:
             os.makedirs(os.path.join(DATA, "profiles"), exist_ok=True)
             if os.path.isdir(backup_rel(rel)) and not os.listdir(backup_rel(rel)):
                 os.rmdir(backup_rel(rel))
             replace_retry(os.path.join(folder, rel), backup_rel(rel))  # (never into or over a folder that has something in it)
+        except OSError:
+            failed.append(rel)
     for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if os.path.relpath(os.path.join(root, d), folder).replace(os.sep, "/") not in moved]  # (one that is still here goes back whole, or not yet)
         for name in files:
             src = os.path.join(root, name)
             rel = os.path.relpath(src, folder).replace(os.sep, "/")
             if rel == "undo.json":
                 continue
             dest = backup_rel(rel)
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
             tmp = dest + ".undo.tmp"
-            shutil.copy2(src, tmp)
-            replace_retry(tmp, dest)
+            try:
+                if os.path.isfile(dest) and filecmp.cmp(src, dest, shallow=False):
+                    continue  # (never replaced, as when it is the file in use that stopped the restore)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.copy2(src, tmp)
+                replace_retry(tmp, dest)
+            except OSError:
+                failed.append(rel)
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+    return failed
 
 
 def restore_undo(pin=None):
@@ -22931,7 +22957,8 @@ def restore_undo(pin=None):
         if busy:
             raise ValueError(Tv(BUSY_FIRST[busy]))
         try:
-            backup_undo_apply(found[0][1])
+            if backup_undo_apply(found[0][1]):
+                raise OSError("held")
         except (OSError, shutil.Error):
             raise ValueError(T("The undo couldn't finish. Close other programs that may hold your settings, then try again"))
         shutil.rmtree(found[0][1], ignore_errors=True)

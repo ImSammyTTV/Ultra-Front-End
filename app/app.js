@@ -5108,7 +5108,7 @@ const pinFirst = (fn, pin) => PROFILE.pin && pin === undefined && (askPin(T('PIN
 async function bkRestore(pin) {
   if (pinFirst(bkRestore, pin)) return;
   const r = await work(api('/api/restore', { action: 'restore', path: BK.path, pin }), null, null, true);
-  if (!r) return;
+  if (!r) return bkLoad();  // (one that couldn't put everything back can be undone)
   BK.info = null; BK.undo = { at: Date.now() / 1000 };
   const notes = [...(r.accounts ? [] : [T('Your accounts weren’t in the backup: connect them again in Settings › Accounts.')]),
     ...(r.missing.length ? [T('These folders or programs from the backup aren’t on this PC, so set them up again: {list}.', { list: r.missing.slice(0, 6).join('; ') + (r.missing.length > 6 ? ' ' + T('and {n} more', { n: r.missing.length - 6 }) : '') })] : [])];
