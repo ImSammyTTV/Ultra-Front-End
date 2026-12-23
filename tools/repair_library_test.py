@@ -146,7 +146,7 @@ def first_seen():
     takes_accounts = "listed" in inspect.signature(note).parameters
 
     def scan(ids, **listed):
-        games = {i: {"id": i} for i in ids}
+        games = {i: {"id": i, "installed": i in installed} for i in ids}
         note(games, listed) if takes_accounts else note(games)
         return {i: g["firstSeen"] for i, g in games.items()}
 
@@ -172,6 +172,24 @@ def first_seen():
     got = scan(installed + owned + ["steam-99", "steam-100", "steam-x1", "steam-x2", "steam-y"])  # (the list failed this time, nothing says its account)
     check("a game found while no account list came back is stamped now (as before)", got["steam-y"] == clock[0])
     check("the file keeps the games' times beside the marks (older readers only look games up by id)", all(isinstance(files["first-seen.json"][k], int) for k in ("steam-1", "steam-99")))
+
+    # the update itself: Steam and Epic were linked long before, and the file an older version wrote has no marks
+    epics = [f"epic-{n}" for n in range(20)]
+    files["first-seen.json"] = {i: 0 for i in installed + owned + epics}
+    clock[0] += DAY
+    got = scan(installed + owned + epics + ["steam-bought", "epic-bought"], steam="765", epic="e1")
+    check("after the update, with the accounts linked long before: a game bought meanwhile still goes first",
+          got["steam-bought"] == clock[0] and got["epic-bought"] == clock[0], (got["steam-bought"], got["epic-bought"]))
+    check("  and the accounts are marked from then on", files["first-seen.json"].get("@steam") == "765" and files["first-seen.json"].get("@epic") == "e1")
+    # a first sign-in on a PC where a few of the account's games were installed once and removed again
+    files["first-seen.json"] = {i: 0 for i in installed + owned[:4]}
+    got = scan(installed + owned, steam="765")
+    check("a first sign-in with a few games known from earlier installs is still not a purchase", all(got[i] == 0 for i in owned), sum(1 for i in owned if got[i]))
+    files["first-seen.json"] = {"steam-1": 0, "steam-2": 0}
+    joined = {"steam-1": {"id": "steam-1", "installed": True, "copies": [{"id": "steam-1", "installed": True}, {"id": "epic-1", "installed": False}]},
+              **{i: {"id": i, "installed": False} for i in epics[2:]}}
+    note(joined, {"epic": "e1"}) if takes_accounts else note(joined)
+    check("  nor is a copy on the new account of a game already there", files["first-seen.json"].get("epic-1") == 0 and joined["steam-1"]["firstSeen"] == 0, files["first-seen.json"].get("epic-1"))
 
 
 # ---------------------------------------------------------------- 34. a hidden second copy

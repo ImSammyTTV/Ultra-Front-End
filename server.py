@@ -6520,7 +6520,10 @@ def note_first_seen(games, listed=None):
     arrived when that is known (ROMs), else 0, which sorts after every game seen from then on. A game that is new on a
     later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"].
     `listed` = {"steam": id, "epic": id} for the accounts whose own list came back in this scan: the first time one is
-    seen (marked "@steam" in the file), the whole list is new at once, so it counts as the first scan for those games."""
+    seen (marked "@steam" in the file), the whole list is new at once, so it counts as the first scan for those games.
+    An account with no mark yet was either just signed in or listed by a version from before the marks: the second when
+    most of its games that aren't installed are known already (only its list can have brought those), and then a game
+    that is new in it is stamped now like any other."""
     listed = listed or {}
     try:
         with FIRST_SEEN_LOCK:
@@ -6528,7 +6531,10 @@ def note_first_seen(games, listed=None):
             first = not isinstance(seen, dict)
             seen = {} if first else seen
             now, changed = int(time.time()), first
-            fresh = tuple(p + "-" for p in listed if seen.get("@" + p) != listed[p])  # (an account just signed in, or another one)
+            away = [c["id"] for g in games.values() for c in g.get("copies") or (g,) if not c.get("installed")]
+            known = lambda p: [i in seen for i in away if i.startswith(p + "-")]
+            fresh = tuple(p + "-" for p in listed if seen.get("@" + p) != listed[p]  # (an account just signed in, or another one)
+                          and ("@" + p in seen or 2 * sum(known(p)) <= len(known(p))))
             for g in games.values():
                 ids = [c["id"] for c in g.get("copies") or ()] or [g["id"]]
                 for i in ids:
