@@ -1,0 +1,126 @@
+"""Proves the repairs to Setup, the setup guide and moving folders, on functions cut out of server.py, setup_ui.py and app.js.
+
+    python tools/repair_setup_test.py [SERVER.PY [SETUP_UI.PY [APP.JS]]]   the ones of this project, or others (older ones fail)
+
+Nothing of the app is started: each part runs in a temp folder of its own. Windows only, no window, no network, under a minute.
+"""
+import ast
+import builtins
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "server.py")
+SETUP = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ROOT, "setup_ui.py")
+APPJS = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 else os.path.join(ROOT, "app", "app.js")
+TMP = tempfile.mkdtemp(prefix="ufe-repair-")
+FAILED = []
+
+
+def index(path):
+    """Every top-level name of a Python file -> the statement that makes it."""
+    found = {}
+    with open(path, encoding="utf-8") as f:
+        for node in ast.parse(f.read()).body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                found[node.name] = node
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    for x in ast.walk(target):
+                        if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store):
+                            found.setdefault(x.id, node)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for a in node.names:
+                    found[(a.asname or a.name).split(".")[0]] = node
+    return found
+
+
+NAMES = {SERVER: index(SERVER), SETUP: index(SETUP)}
+
+
+def cut(want, source=SERVER, **stubs):
+    """The functions named, with whatever of the file they lean on, and `stubs` in place of the rest."""
+    names = NAMES[source]
+    data = tempfile.mkdtemp(dir=TMP)
+    ns = {"__name__": "cut", "__file__": source, "DATA": data, "ROOT": data, "MAC": False, "T": lambda s, **k: s.format(**k) if k else s,
+          "log_error": lambda: ns["errors"].append(repr(sys.exc_info()[1])), "errors": [], **stubs}
+    nodes, todo = {}, list(want)
+    while todo:
+        name = todo.pop()
+        if name in stubs or name in ns or name not in names or id(names[name]) in nodes:
+            continue
+        nodes[id(names[name])] = names[name]
+        todo += [x.id for x in ast.walk(names[name]) if isinstance(x, ast.Name) and not hasattr(builtins, x.id)]
+    for node in sorted(nodes.values(), key=lambda n: n.lineno):
+        try:
+            exec(compile(ast.Module(body=[node], type_ignores=[]), source, "exec"), ns)
+        except (ImportError, NameError):
+            pass  # (another file of the app, and what is made with it: not needed here)
+    ns.update(stubs)
+    return ns
+
+
+def check(what, ok, note=""):
+    print(("  ok    " if ok else "  FAIL  ") + what + (f"  ({note})" if note and not ok else ""))
+    if not ok:
+        FAILED.append(what)
+
+
+def part(name):
+    def deco(fn):
+        print(f"\n{name}")
+        try:
+            fn()
+        except Exception as e:  # (an older file may not get to the end of it)
+            check("ran to the end", False, f"{type(e).__name__}: {e}")
+        return fn
+    return deco
+
+
+def write(path, data=b""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read().decode("utf-8")
+
+
+# ---------------------------------------------------------------- 5. a read-only emulator settings file stops the move
+@part("5. moving into C:\\Ultra-Front-End: one settings file that can't be written doesn't stop the others")
+def _():
+    ns = cut(["fix_emulator_settings"])
+    folder = os.path.join(TMP, "emu5", "Dolphin")
+    old, new = r"C:\Users\x\Emulators\Dolphin", r"C:\Ultra-Front-End\Emulators\Dolphin"
+    write(os.path.join(folder, "a.ini"), f"path={old}\n")
+    write(os.path.join(folder, "b.ini"), f"path={old}\n")
+    os.chmod(os.path.join(folder, "a.ini"), stat.S_IREAD)  # (people make emulator settings read-only to keep them)
+    try:
+        ns["fix_emulator_settings"](folder, old, new)
+        went_on = True
+    except OSError as e:
+        went_on = False
+    check("a read-only file that names the old folder doesn't raise", went_on)
+    check("  the read-only file is left as it was", read(os.path.join(folder, "a.ini")) == f"path={old}\n")
+    check("  a writable one after it is still fixed", read(os.path.join(folder, "b.ini")) == f"path={new}\n")
+
+
+# ---------------------------------------------------------------- the end
+for d, dirs, names in os.walk(TMP):
+    for name in dirs + names:
+        try:
+            os.chmod(os.path.join(d, name), 0o700)
+        except OSError:
+            pass
+shutil.rmtree(TMP, ignore_errors=True)
+print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
+sys.exit(bool(FAILED))

@@ -16790,8 +16790,11 @@ def fix_emulator_settings(folder, old, new):
             for a, b in pairs:
                 changed = re.sub(re.escape(a), lambda m: b, changed, flags=re.I)
             if changed != text:
-                with open(full, "w", encoding="utf-8", newline="") as fh:
-                    fh.write(changed)
+                try:  # (a read-only file is left as it is: the move still has to go on and save the new places)
+                    with open(full, "w", encoding="utf-8", newline="") as fh:
+                        fh.write(changed)
+                except OSError:
+                    continue
 
 
 def held_inside(folder):
