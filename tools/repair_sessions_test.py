@@ -406,6 +406,12 @@ def close_order():
              frontend_window=NOTHING, frontend_in_front=NOTHING, open_session=NOTHING, RUN_NOW={}, CLOSING=set())
     ns["overlay_action"]("close")
     check("the volume first, then the menu, then the game", did == ["volume", "menu gone", "game closed", "session"], did)
+    del did[:]
+    stuck = threading.Event()
+    ns["menu_duck"], ns["CLOSING"], began = lambda *a: stuck.wait(30), set(), time.time()
+    ns["overlay_action"]("close")
+    stuck.set()
+    check("Windows' sound doesn't answer: the game is closed all the same, a moment later", did == ["menu gone", "game closed", "session"] and time.time() - began < 10, (did, time.time() - began))
 
 
 # ---------------------------------------------------------------- 6. Quick Resume and anti-cheat

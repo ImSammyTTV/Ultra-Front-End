@@ -10299,7 +10299,9 @@ def overlay_action(action):
         bring_back_game(pids)
         time.sleep(0.1)
     if action == "close":  # the game's over: the menu goes with it
-        menu_duck(False, True)  # its volume first, while it's still there to be set
+        duck = threading.Thread(target=menu_duck, args=[False, True], daemon=True)  # its volume first, while it's still there to be set
+        duck.start()
+        duck.join(2)  # (no longer: the game closes all the same if Windows' sound doesn't answer; duck_owed then puts it back)
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         overlay_finish(proc)
     else:  # put away, ready for the next time: hidden by its own program (it waits on /api/overlay/wake)
