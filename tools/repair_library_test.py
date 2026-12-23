@@ -225,17 +225,19 @@ def warm():
     for g in games[30:35]:  # saved without the scores
         files["info-cache.json"][g["id"]] = {"fresh": True, "d": {}}
     files["info-cache.json"]["g99"] = {"fresh": True, "d": {}}  # (a game that is no longer in the library)
-    looked, scored = [], []
+    looked, scored, held = [], [], []
+    holds = lambda: held.append(isinstance(sys._getframe(2).f_locals.get("cache"), dict))  # (asked from inside a lookup: what warm_details has by then)
     ns = cut(["warm_details", "has_scores"], load=load, store=store, STATE={"games": games}, WIKI_BG=types.SimpleNamespace(on=False),
              time=types.SimpleNamespace(sleep=NOTHING, time=real_time.time), wait_for_setup=NOTHING, all_news=NOTHING,
              info_fresh=lambda hit, g: bool(hit and hit.get("fresh")), config=lambda: {"onlineCovers": True},
              steam_appid_for=lambda g: None, local_steam_art=lambda g, a: {},
-             remote_info=lambda g, a, art: looked.append(g["id"]), fill_metacritic=lambda g: scored.append(g["id"]))
+             remote_info=lambda g, a, art: (looked.append(g["id"]), holds()), fill_metacritic=lambda g: (scored.append(g["id"]), holds()))
     ns["warm_details"]()
     reads = loads.get("info-cache.json", 0)
     check("the file is read twice at the most (the old one: about three times for each game)", reads <= 2, f"{reads} reads for 40 games")
     check("  only the games without saved details are looked up", sorted(looked) == [f"g{n}" for n in range(35, 40)], sorted(looked))
     check("  only the games saved without scores are asked for them", sorted(scored) == [f"g{n}" for n in range(30, 35)], sorted(scored))
+    check("  the whole file is not held in memory while the lookups run (hours, on a big library)", len(held) == 10 and not any(held), held)
 
 
 @part("27. The library list reads the genres again only when the details file changed")
@@ -263,6 +265,12 @@ def genres():
     check("a second and third list read nothing again (the old one: every time)", loads.get("info-cache.json", 0) <= 1, f"{loads.get('info-cache.json', 0)} reads for 3 lists")
     save({"a": {"d": {"genres": ["Racing video game"]}}, "b": {"d": {"genres": ["Puzzle"]}}})
     check("  a changed file is read again", listed() == {"a": ["Racing"], "b": ["Puzzle"]})
+    save({"a": {"d": {"genres": ["Racing video game"]}}, "gone-1": {"d": {"genres": [None]}}, "gone-2": ["not details"], "gone-3": None})
+    try:
+        odd = listed()
+    except Exception as e:
+        odd = type(e).__name__
+    check("  an odd entry of a game that is no longer there doesn't take the list down", odd == {"a": ["Racing"], "b": []}, odd)
 
 
 # ---------------------------------------------------------------- 24. Epic games with no internet

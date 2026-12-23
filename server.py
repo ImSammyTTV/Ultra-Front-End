@@ -6163,8 +6163,10 @@ def warm_details():
     except Exception:
         pass
     cache = load("info-cache.json", {})  # read once (it is a big file): a game whose entry went stale meanwhile only costs remote_info a second look
+    fresh = {g["id"] for g in STATE["games"] if info_fresh(cache.get(g["id"]), g)}
+    cache = None  # (only the answer is kept: the lookups below can take hours on a big library, and a game may be running)
     for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
-        if info_fresh(cache.get(g["id"]), g):
+        if g["id"] in fresh:
             continue
         try:
             appid = steam_appid_for(g) if g.get("appid") or config()["onlineCovers"] else None
@@ -6174,9 +6176,11 @@ def warm_details():
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
     if config()["onlineCovers"]:  # then the scores for games whose details were saved without them
         cache = load("info-cache.json", {})  # again, now that the lookups above have saved theirs
+        need = {i for i, h in cache.items() if isinstance(h, dict) and isinstance(h.get("d"), dict) and not has_scores(h["d"])}
+        cache = None
         for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
             try:
-                if g["id"] not in cache or has_scores((cache[g["id"]] or {}).get("d", {})):
+                if g["id"] not in need:
                     continue  # nothing saved to add to, or it has them already
                 fill_metacritic(g)
                 time.sleep(1.5)
@@ -6877,8 +6881,12 @@ def cached_genres():
         key = None
     memo = GENRES_OF[:]  # (one list swapped whole: another thread never sees a key with the wrong genres)
     if key is None or key != memo[0]:
-        info = load("info-cache.json", {})
-        memo = [key, {i: tidy_genres((((h or {}).get("d") or {}).get("genres"))) for i, h in info.items()}]
+        memo = [key, {}]
+        for i, h in load("info-cache.json", {}).items():
+            try:
+                memo[1][i] = tidy_genres(((h or {}).get("d") or {}).get("genres"))
+            except (AttributeError, TypeError):  # (an entry not in today's shape, maybe of a game long gone: it can't take the whole list down)
+                pass
         GENRES_OF[:] = memo
     return memo[1]
 
