@@ -246,6 +246,48 @@ def _():
     check("an old folder with no settings in it is removed as before", not os.path.exists(old))
 
 
+# ---------------------------------------------------------------- 31. systems chosen with no ROMs folder set
+@part("31. choosing systems with no ROMs folder set: C:\\Ultra-Front-End\\ROMs is the one, and the console folders get made")
+def _():
+    home = os.path.join(TMP, "s31", "home")
+    made, saved = [], []
+    cfg = {}
+
+    def stubs(cfg):
+        return dict(UFE_HOME=home, ROM_FOLDERS=["PS2", "SNES", "NES"], STATE={"counts": {}}, config=lambda: cfg, store=lambda n, c: saved.append(dict(c)),
+                    ensure_folders=lambda s, c=None: made.append((s, c.get("romRoot"))), unqueue=lambda s: None, queue_install=lambda s: None, apply_soon=lambda: None)
+
+    ns = cut(["choose_systems", "default_rom_root", "default_rom_root_if_none"], **stubs(cfg))
+    ns["choose_systems"]({"PS2", "SNES"}, True)
+    want = os.path.join(home, "ROMs")
+    check("no folder set: the default one is saved with the systems", saved and saved[-1].get("romRoot") == want, str(saved[-1:]))
+    check("  and the console folders are made in it", made == [("PS2", want), ("SNES", want)], str(made))
+    check("  the folder itself exists", os.path.isdir(want))
+    cfg2 = {"romRoot": os.path.join(TMP, "s31", "unplugged", "ROMs")}  # (set, but the drive is not there: left alone)
+    saved.clear()
+    ns = cut(["choose_systems", "default_rom_root", "default_rom_root_if_none"], **stubs(cfg2))
+    ns["choose_systems"]({"PS2"}, True)
+    check("a folder that is set (even a missing one) is left alone", saved and saved[-1]["romRoot"] == cfg2["romRoot"])
+    cfg3 = {}
+    saved.clear()
+    ns = cut(["choose_systems", "default_rom_root", "default_rom_root_if_none"], **stubs(cfg3))
+    ns["choose_systems"](set(), False)
+    check("no system chosen: no folder is made", not saved[-1].get("romRoot"))
+    cfg4 = {"systems": ["NES"]}
+    saved.clear()
+    made.clear()
+    ns = cut(["add_system", "default_rom_root", "default_rom_root_if_none"], **stubs(cfg4))
+    ns["add_system"]("SNES")
+    check("adding a system does the same", saved and saved[-1].get("romRoot") == want and made == [("SNES", want)], str(made))
+    locked = os.path.join(TMP, "s31", "file")  # (a file where C:\\Ultra-Front-End should be: nothing can be made there)
+    write(locked)
+    cfg5 = {}
+    saved.clear()
+    ns = cut(["choose_systems", "default_rom_root", "default_rom_root_if_none"], **{**stubs(cfg5), "UFE_HOME": locked})
+    ns["choose_systems"]({"PS2"}, True)
+    check("a place Windows won't let it make: the choice still goes through, with no folder", saved and not saved[-1].get("romRoot"))
+
+
 # ---------------------------------------------------------------- the end
 for d, dirs, names in os.walk(TMP):
     for name in dirs + names:

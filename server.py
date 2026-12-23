@@ -16685,6 +16685,17 @@ def default_rom_root():
     return folder
 
 
+def default_rom_root_if_none(cfg):
+    """Choosing systems with no ROMs folder set at all: C:\\Ultra-Front-End\\ROMs is the one, so the console folders get made.
+    A folder that is set but missing (a drive that's unplugged) is left alone."""
+    if cfg.get("romRoot"):
+        return
+    try:
+        cfg["romRoot"] = default_rom_root()
+    except OSError:  # (C:\ won't let it: the guide's row still offers a folder to choose)
+        pass
+
+
 def set_rom_root(path):
     """Use this folder as the ROMs folder, with a subfolder for every system you play that doesn't have one."""
     emus = find_emulators()  # (the slow search before reading the settings it changes)
@@ -18228,6 +18239,8 @@ def choose_systems(systems, install):
     with_games = {s for s in ROM_FOLDERS if STATE["counts"].get(f"ROMs/{s}")}
     cfg["systems"] = picked
     cfg["systemsRemoved"] = sorted(((set(cfg.get("systemsRemoved") or []) | (with_games | old)) - set(picked)) & set(ROM_FOLDERS))  # left unticked: not added back
+    if picked:
+        default_rom_root_if_none(cfg)
     store("config.json", cfg)
     for s in picked:
         ensure_folders(s, cfg)
@@ -18241,6 +18254,7 @@ def add_system(system):
     cfg = config()
     cfg["systems"] = [s for s in ROM_FOLDERS if s in (cfg.get("systems") or []) or s == system]
     cfg["systemsRemoved"] = [s for s in cfg.get("systemsRemoved") or [] if s != system]
+    default_rom_root_if_none(cfg)
     store("config.json", cfg)
     ensure_folders(system, cfg)
     queue_install([system])
