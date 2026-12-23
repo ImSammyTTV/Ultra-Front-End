@@ -3764,7 +3764,8 @@ async function toggleArtBg() {
 }
 function openQuick(g) {
   if (!g) return;
-  Object.assign(Q, { open: true, game: g, i: 0, items: quickItems(g) });
+  const items = quickItems(g);
+  Object.assign(Q, { open: true, game: g, i: Math.max(0, items.findIndex(it => !it.warn)), items });  // never on Close game: Y then A would lose what isn't saved
   const cover = $('#quick .q-cover');
   cover.style.setProperty('--c', colorOf(g));
   cover.style.backgroundImage = g.cover ? `url("${g.coverAnim || g.cover}")` : 'none';

@@ -540,6 +540,41 @@ def helper_vac():
         ingame_loader.load, ingame_loader.bundled_dll, ingame_loader.installed_dll = kept
 
 
+# ---------------------------------------------------------------- 8. where the Y menu starts (needs node)
+@part("8. Y then A on a running game")
+def y_menu():
+    node = shutil.which("node")
+    if not node:
+        return print("  (skipped: node isn't here)")
+    with open(os.path.join(ROOT, "app", "app.js"), encoding="utf-8") as f:
+        page = f.read()
+
+    def fn(name):  # a function of the page, up to the line that ends it
+        at = page.index(f"\nfunction {name}(") + 1
+        line = page[at:page.index("\n", at)]
+        return line if line.count("{") == line.count("}") else page[at:page.index("\n}", at) + 2]
+    script = """
+const el = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} } });
+const $ = el, document = { body: el() }, T = s => s, esc = s => s, icon = () => '', ICON_PLAY = '', colorOf = () => '', fmtTime = () => '', qLabel = it => it.label, tick = () => {}, quickFocus = () => {};
+const did = [], RUN = new Set(), QUICK = new Set(), PAUSED = new Set(), D = { open: false }, Q = { open: false, game: null, i: 0, items: [] };
+const askClose = () => did.push('closed'), pauseGame = () => did.push('paused'), openFromPage = () => did.push('details'), gameItems = () => [{ label: 'Favourites', run: () => did.push('favourite') }];
+const canPause = g => RUN.has(g.id) && QUICK.has(g.id) && !PAUSED.has(g.id), closeQuick = () => {}, g = { id: 'g', title: 'G' };
+FUNCTIONS
+const press = () => { openQuick(g); quickActivate(); };
+press(); RUN.add('g'); press(); D.open = true; press(); QUICK.add('g'); press(); PAUSED.add('g'); press();
+openQuick(g); quickMove(-1); quickActivate();
+sysMenu('Choose', [{ label: 'one', run: () => did.push('one') }, { label: 'two', run: () => did.push('two') }]); quickActivate();
+console.log(JSON.stringify(did));
+""".replace("FUNCTIONS", "\n".join(fn(n) for n in ("quickItems", "openQuick", "quickMove", "quickActivate", "sysMenu", "clamp") if f"\nfunction {n}(" in page)
+            + ("" if "\nfunction clamp(" in page else "\nconst clamp = (v, a, b) => Math.max(a, Math.min(b, v));"))
+    path = os.path.join(TMP, "menu.js")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(script)
+    r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8", creationflags=0x08000000)
+    did = json.loads(r.stdout) if r.returncode == 0 else r.stderr[-400:]
+    check("it never closes the game; Close game is one press up from there", did == ["details", "details", "favourite", "paused", "favourite", "closed", "one"], did)
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))
