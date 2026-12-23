@@ -407,6 +407,16 @@ def sleep_when_done():
         return slept, ns["SLEEP_AFTER"]["on"]
     check("still installing after two hours: the PC isn't put to sleep, and the switch is off", night({"installed": False}) == ([], False))
     check("done after an hour: it sleeps", night({"installed": False}, 4600) == (["sleep"], False))
+    # a download of the app's own that failed in the night: its manifest still says downloading, but nothing is
+    lib, going = tempfile.mkdtemp(dir=TMP), [False]
+    ns = cut(["downloads_busy"], steam_libraries=lambda: [lib], downloading_now=lambda: going[0])
+    manifest(os.path.join(lib, "steamapps"), 60, "Own", "1049602", UltraFrontEnd="1", BytesToDownload="100", BytesDownloaded="50")
+    check("a download here that failed doesn't keep Sleep when done waiting for ever", ns["downloads_busy"]() is False)
+    going[0] = True
+    check("one that is under way does", ns["downloads_busy"]() is True)
+    going[0] = False
+    manifest(os.path.join(lib, "steamapps"), 61, "Steams", "1026", BytesToDownload="100", BytesDownloaded="50")
+    check("and so does one Steam is downloading", ns["downloads_busy"]() is True)
     epic = os.path.join(TMP, "Epic")
     os.makedirs(os.path.join(epic, "Data", "Manifests"))
     for name, half in (("A", False), ("B", True)):

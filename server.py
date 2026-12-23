@@ -21131,7 +21131,8 @@ def downloads_busy():
     for lib in libs:
         for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
             try:
-                if steam_install_state(ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState"))["state"] in ("downloading", "staging"):
+                st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState")
+                if not own_mark(st) and steam_install_state(st)["state"] in ("downloading", "staging"):  # (the app's own: counted above, while it really is under way)
                     return True
             except (OSError, ValueError):
                 continue
