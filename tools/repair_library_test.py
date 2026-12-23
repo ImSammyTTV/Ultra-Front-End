@@ -401,6 +401,7 @@ const at = days => Math.floor(Date.now() / 1000) + days * 86400, year = new Date
 const out = [
   when({ date: at(40), dated: '' }), when({ date: at(1), dated: 'date_full' }), when({ date: at(400), dated: '' }),
   when({ date: at(60), dated: 'date_month' }), when({ date: at(500), dated: 'date_year' }), when({ date: 0 }), when({ when: 'Q3 2027', date: at(5) }),
+  when({ date: at(500), dated: 'date_quarter' }), when({ date: at(300), dated: 'text_comingsoon' }), when({ date: at(300), dated: 'text_tba' }),
 ];
 console.log(JSON.stringify(out));
 """)
@@ -415,6 +416,20 @@ console.log(JSON.stringify(out));
     check("  a month is shown as a month and year", bool(re.fullmatch(r"[A-Z][a-z]+ \d{4}", got[3])), got[3])
     check("  a year alone as the year", bool(re.fullmatch(r"\d{4}", got[4])), got[4])
     check("  no date yet: it says so; a message from the store is kept", got[5] == "Date to be announced" and got[6] == "Q3 2027", got[5:])
+    check("  a quarter as its year", bool(re.fullmatch(r"\d{4}", got[7])), got[7])
+    check("  a game the store only calls coming soon gets no year made up from the placeholder date", got[8:] == ["Date to be announced"] * 2, got[8:])
+
+
+@part("29. A GOG game's release day is that day wherever the PC is")
+def gog_day():
+    def down(*a, **k):
+        raise urllib.error.URLError("no internet")
+
+    ns = cut(["gog_item"], http_json=down, store_country=lambda: "US")
+    item = ns["gog_item"]({"id": 7, "title": "Some Game", "release_date": "2031-02-02T00:00:00+0200"})
+    days = {real_time.gmtime(item["date"] + hours * 3600)[:3] for hours in range(-10, 14)}
+    check("the card and the calendar say the store's day from Hawaii to New Zealand (the old one: the day before in the Americas)", days == {(2031, 2, 2)}, sorted(days))
+    check("  it is still coming soon, and one with no date has none", item["soon"] is True and ns["gog_item"]({"id": 8})["date"] == 0, item)
 
 
 # ---------------------------------------------------------------- 28. the weather add-on and a time zone left on Automatic

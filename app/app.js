@@ -3008,7 +3008,8 @@ function renderWishlist() {
     const d = new Date(n.date * 1000), z = zoneOpt(), year = t => new Date(t).toLocaleDateString('en-CA', z).slice(0, 4);
     return n.dated === 'date_month' ? d.toLocaleDateString(LOC('en-US'), { month: 'long', year: 'numeric', ...z })
       : ['', 'date_full'].includes(n.dated) ? d.toLocaleDateString(LOC('en-US'), { month: 'short', day: 'numeric', ...z, ...(year(d) !== year(Date.now()) && { year: 'numeric' }) })
-      : d.toLocaleDateString(LOC('en-US'), { year: 'numeric', ...z });
+      : /^date/.test(n.dated) ? d.toLocaleDateString(LOC('en-US'), { year: 'numeric', ...z })
+      : T('Date to be announced');  // (the store says only "coming soon": the date it sends along is a placeholder, not one to show)
   };
   const when = n => n.when || (n.date ? soonDate(n) : T('Date to be announced'));
   const group = n => n.soon ? T('Coming soon') : n.off ? T('On sale') : T('Out now');

@@ -1597,7 +1597,7 @@ def gog_item(product):
     release = str(product.get("release_date") or "")
     soon = release[:10] > time.strftime("%Y-%m-%d")
     try:
-        date = int(calendar.timegm(time.strptime(release[:10], "%Y-%m-%d")))
+        date = int(calendar.timegm(time.strptime(release[:10], "%Y-%m-%d"))) + 10 * 3600  # (mid-morning UTC: that same day on the card and the calendar from Hawaii to New Zealand)
     except ValueError:
         date = 0
     return {"appid": "gog:" + pid, "name": product.get("title") or f"GOG game {pid}", "shop": "GOG",
