@@ -10,6 +10,7 @@ import builtins
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -157,11 +158,18 @@ def zipped(path, files):
 
 @part("1. A zipped game's saves beside its unpacked files")
 def unpacked():
-    class SevenZip:  # 7-Zip isn't run here: its list, as "7z l -slt" prints it
+    class SevenZip:  # 7-Zip isn't run here: its list, as "7z l -slt" prints it, and what "7z x" leaves (it keeps "read-only")
         code = 2
 
         @staticmethod
         def run(cmd, **k):
+            if cmd[1] == "x":
+                out = next(a[2:] for a in cmd if a.startswith("-o"))
+                write(os.path.join(out, "Disc", "Game.iso"), b"i" * 5000)
+                write(os.path.join(out, "Readme.txt"), b"read me")
+                for path in (os.path.join(out, "Disc", "Game.iso"), os.path.join(out, "Readme.txt"), os.path.join(out, "Disc")):
+                    os.chmod(path, stat.S_IREAD)
+                return subprocess.CompletedProcess(cmd, 0, b"", b"")
             return subprocess.CompletedProcess(cmd, SevenZip.code, SEVEN_LIST.encode(), b"")
     ns = cut(["clean_unpacked", "unpacked_rom"], RUN_NOW={}, LAUNCHING=set(), subprocess=SevenZip, seven_zip=lambda: "7z")
     roms, un = os.path.join(TMP, "roms"), os.path.join(ns["DATA"], "unpacked")
@@ -229,6 +237,26 @@ def unpacked():
     ns["clean_unpacked"]()
     check("  and when it can, cleaned too: its save stays, its own file goes",
           there("seven", "Disc", "Game.sav") and there("seven", "Readme.txt") and not there("seven", "Disc", "Game.iso"))
+    # what 7-Zip unpacks is "read-only", folders too: Windows deletes none of it as it is
+    seven = ns["STATE"]["games"][-1]
+    os.utime(rom7, (time.time() + 5,) * 2)  # (another version of the archive)
+    first = os.path.relpath(play(seven), un)
+    write(os.path.join(un, "seven", "Disc", "Mine.sav"), b"my save")
+    age("seven", 31)
+    ns["clean_unpacked"]()
+    cleaned = not there("seven", "Disc", "Game.iso") and there("seven", "Disc", "Mine.sav") and not there("seven.part")
+    try:
+        again = os.path.relpath(play(seven), un)
+    except OSError as e:
+        again = repr(e)
+    os.remove(os.path.join(un, "seven.done"))  # (as an earlier version's copy: its files are there already, and the new ones are left over)
+    try:
+        third = os.path.relpath(play(seven), un)
+    except OSError as e:
+        third = repr(e)
+    want = os.path.join("seven", "Disc", "Game.iso")
+    check("a .7z whose files are read-only: unpacked, cleaned and unpacked again", (first, cleaned, again, third) == (want, True, want, want) and not there("seven.part"),
+          f"{first}, {cleaned}, {again}, {third}, {os.listdir(un)}")
     # an earlier version unpacked into the folder itself: stopped half way, the files there are not whole
     whole = bytes(range(256)) * 40
     for gid, note in (("half", None), ("half2", b"1:1")):
@@ -604,6 +632,9 @@ for p in CHILDREN:
     if p.poll() is None:
         p.kill()
     p.wait()
+for d, dirs, names in os.walk(TMP):
+    for name in dirs + names:
+        os.chmod(os.path.join(d, name), 0o700)
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))

@@ -15094,6 +15094,18 @@ def unpacked_note(dest):
         return text if re.fullmatch(r"\d+:\d+", text) else "", None
 
 
+def unpacked_wipe(folder):
+    """Removes an unpack's work folder whole. 7-Zip keeps "read-only" on what it unpacks, folders too, and Windows deletes
+    nothing that has it: left there, no later unpack could start."""
+    for d, dirs, names in os.walk(folder):
+        for name in dirs + names:
+            try:
+                os.chmod(os.path.join(d, name), 0o700)
+            except OSError:
+                pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def unpacked_mark(dest, stamp, files):
     write_text(dest + ".done", json.dumps({"stamp": stamp, "files": files}))
 
@@ -15156,7 +15168,9 @@ def unpacked_drop(dest, files):
             pass
     for d, _, _ in os.walk(dest, topdown=False):
         try:
-            os.rmdir(d)  # (only an empty one goes)
+            if not os.listdir(d):  # (only an empty one goes)
+                os.chmod(d, 0o700)
+                os.rmdir(d)
         except OSError:
             pass
     if os.path.isdir(dest):
@@ -15189,7 +15203,7 @@ def clean_unpacked(days=30):
         if base in busy():
             continue
         dest = os.path.join(root, base)
-        shutil.rmtree(dest + ".part", ignore_errors=True)  # an unpack that was cut short
+        unpacked_wipe(dest + ".part")  # an unpack that was cut short
         try:
             if not os.path.isfile(dest + ".done") or (base in keep and time.time() - os.path.getmtime(dest + ".done") <= days * 86400):
                 continue
@@ -15223,7 +15237,7 @@ def unpacked_rom(game, L):
     if not (os.path.isdir(dest) and was == stamp):
         if brought:  # another version of the archive: the last one's files make room first
             unpacked_drop(dest, brought)
-        shutil.rmtree(part, ignore_errors=True)
+        unpacked_wipe(part)
         os.makedirs(part)
         if src.lower().endswith(".zip"):
             import zipfile
@@ -15259,7 +15273,7 @@ def unpacked_rom(game, L):
                 replace_retry(new, path)
             brought[rel] = [os.path.getsize(path), os.path.getmtime(path)]
         unpacked_mark(dest, stamp, brought)
-        shutil.rmtree(part, ignore_errors=True)
+        unpacked_wipe(part)
     files = [os.path.join(d, n) for d, _, ns in os.walk(dest) for n in ns]
     if brought:  # the archive's own: never a save beside them, or an older file put aside
         files = [f for f in files if os.path.relpath(f, dest) in brought] or files
