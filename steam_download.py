@@ -768,7 +768,7 @@ def remove(plan):
             real = os.path.realpath(d)
             dirs[d] = real == real_root or real.startswith(real_root + os.sep)
             d = os.path.dirname(d)
-        if is_dir or not dirs[os.path.dirname(path)] or not os.path.lexists(path):
+        if is_dir or not dirs.get(os.path.dirname(path)) or not os.path.lexists(path):
             continue
         try:
             try:
@@ -781,6 +781,8 @@ def remove(plan):
     if left:  # (its manifest stays, so it can be tried again)
         raise Refused(T("Some files couldn't be deleted. Try again in a minute"))
     for d in sorted((d for d, inside in dirs.items() if inside), key=len, reverse=True):
+        if os.path.islink(d) or getattr(os.path, "isjunction", lambda p: False)(d):
+            continue  # (a link the person made, such as the game's folder kept on another drive: Windows would take the link away with things still behind it)
         try:
             os.rmdir(d)
         except OSError:

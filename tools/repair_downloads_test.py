@@ -319,6 +319,17 @@ def deleting():
     check("one that isn't under way can be stopped too: it no longer starts with the app, and its files stay", not said and not asked and ns["steam_install_state"](st)["state"] == "stopped"
           and st["BytesDownloaded"] == "50" and os.path.exists(os.path.join(common, "Waiting", "w.bin")), (said, asked, st))
     check("stopping one that is stopped already is fine", not fails(ns["steam_stop"], "steam-37") and field(waiting, "UltraFrontEnd") == "0")
+    # the game's own folder is a link the person made to a folder on another drive
+    far = tempfile.mkdtemp(dir=TMP)
+    _winapi.CreateJunction(far, os.path.join(common, "Far"))
+    plan = made_up(apps, 38, {"d.bin": 2}, "Far")
+    for name in ("d.bin", "mine.sav"):
+        open(os.path.join(far, name), "w").close()
+    manifest(apps, 38, "Far", "1538", UltraFrontEnd="0")
+    ns["steam_get"] = lambda appid, plan_only=False: plan if plan_only else refuse()
+    ns["steam_stop"]("steam-38", True)
+    check("a game folder that is a link: what was downloaded goes, the link and a save behind it stay", not os.path.exists(os.path.join(far, "d.bin"))
+          and os.path.exists(os.path.join(far, "mine.sav")) and os.path.exists(os.path.join(common, "Far", "mine.sav")) and not os.path.exists(os.path.join(apps, "appmanifest_38.acf")))
     # two games in one folder
     shared = manifest(apps, 34, "Steams", "1538", UltraFrontEnd="0")
     check("a folder another game uses too is left alone", "same folder" in fails(ns["steam_stop"], "steam-34", True) and os.path.exists(shared) and os.path.exists(os.path.join(common, "Steams", "s.bin")))
