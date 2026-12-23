@@ -327,6 +327,21 @@ def epic():
     files["epic-catalog.json"] = {}  # (catalog saved earlier is gone, and the lookup fails now)
     again = scan(accounts)
     check("one game whose lookup fails keeps its place from the kept list", sorted(g["id"] for g in again) == ["epic-AppA", "epic-AppB"], [g["id"] for g in again])
+    state["catalog_up"] = True
+    for junk in (None, ["x"], {"account_id": "acc1", "games": "x"}, {"account_id": "acc1", "games": [{"id": "epic-AppA", "epic": {}}]}, {"account_id": "acc1"}):
+        files["epic-owned-cache.json"] = junk  # (a kept file that is not such a list)
+        try:
+            state["online"] = True
+            fine = sorted(g["id"] for g in scan(accounts)) == ["epic-AppA", "epic-AppB"]
+            files["epic-owned-cache.json"], state["online"] = junk, False
+            try:
+                scan(accounts)
+                fine = False
+            except urllib.error.URLError:
+                pass  # (nothing kept that can be used: the plain failure, as with no file)
+        except Exception as e:
+            fine = type(e).__name__
+        check(f"a kept file that can't be used never stops Epic being asked ({json.dumps(junk)[:40]})", fine is True, fine)
 
 
 # ---------------------------------------------------------------- 29. coming soon: the date

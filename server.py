@@ -2130,7 +2130,10 @@ def scan_epic(accounts):
     so a scan with no internet or a failed Epic doesn't drop the owned games from the library."""
     who = str((accounts.get("epic") or {}).get("account_id") or "")
     kept = load("epic-owned-cache.json", {})
-    kept = {g["id"]: g for g in kept.get("games") or () if g.get("epic")} if kept.get("account_id") == who else {}
+    try:
+        kept = {g["id"]: g for g in kept["games"] if g["epic"]["ns"] and g["epic"]["cid"]} if kept["account_id"] == who else {}
+    except (KeyError, TypeError):  # (none kept yet, or a file that isn't such a list: it must never stop Epic being asked)
+        kept = {}
     try:
         games = epic_listed(kept)
     except (urllib.error.URLError, ValueError, KeyError) as e:
