@@ -222,6 +222,65 @@ def late_undo():
     check("there is nothing more to undo", not ns["backup_undo_folders"]())
 
 
+@part("13. An undo that a file in use stops part way")
+def undo_part_way():
+    ns, data, backup, put = settings()
+    out = tempfile.mkdtemp(dir=TMP)
+    ns["make_backup"](out)  # (with Kid in it)
+    shutil.rmtree(os.path.join(data, "profiles", KID))
+    put("profiles.json", {"active": "", "profiles": []})
+    ns["restore_backup"](os.path.join(out, os.listdir(out)[0]))
+    put(f"profiles/{KID}/saves/card.mcr", b"a month of playing")
+    put("overrides.json", {"which": "a month of favourites"})
+    put("playlog.json", {"which": "a month of play time"})
+    ns["PROFILE"]["id"] = KID  # (the profile the restore added is the one in use)
+    p = hold(os.path.join(data, "overrides.json"))
+    r = ns["restore_undo"]()
+    first = r.get("kept") or os.path.join(data, "nowhere")
+    check("it says that it couldn't finish, and is still there to choose", bool(r.get("unfinished")) and bool(ns["backup_undo_folders"]()), r)
+    check("  the rest is done", b"mine" in read(os.path.join(data, "playlog.json")) and b"a month" in read(os.path.join(data, "overrides.json")))
+    check("  the profile whose folder went aside is no longer the one in use", ns["PROFILE"]["id"] == "", ns["PROFILE"])
+    check("  and it says where the month of playing is kept", read(os.path.join(first, "profiles", KID, "saves", "card.mcr")) == b"a month of playing", os.listdir(data))
+    let_go(p)
+    put("playlog.json", {"which": "between the tries"})
+    r = ns["restore_undo"]()
+    aside = [n for n in os.listdir(data) if n.startswith("restore-undone")]
+    check("the next try finishes it", not r.get("unfinished") and b"mine" in read(os.path.join(data, "overrides.json")) and not ns["backup_undo_folders"]())
+    check("  and names the same folder, the only one, with all of it", r.get("kept") == first and aside == [os.path.basename(first)]
+          and all(b"a month" in (read(os.path.join(first, n)) or b"") for n in ("overrides.json", "playlog.json")), aside)
+    check("  what was written between the tries is kept beside it, over nothing", b"between" in (read(os.path.join(first, "playlog.json-later")) or b""), find(first, "playlog.json-later"))
+
+
+@part("13. The page after an undo")
+def undo_page():
+    node = shutil.which("node")
+    if not node:
+        return print("  (no node here: left out)")
+    with open(os.path.join(FROM, "app", "app.js"), encoding="utf-8") as f:
+        src = f.read()
+    code = src[src.index("async function bkUndo(pin) {"):src.index("function backupRows() {")] + r"""
+let said = '', reloads = 0, answer = null;
+const T = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m), P = {}, BK = {}, pinFirst = () => false, api = () => null, work = async () => answer,
+  toast = s => { said = s; }, renderPanel = () => {}, profileReload = () => { reloads++; };
+(async () => {
+  const out = [];
+  for (answer of [{ kept: '', unfinished: '' }, { kept: 'D:\\kept', unfinished: '' }, { kept: 'D:\\kept', unfinished: 'Not all of it' }, null]) {
+    said = ''; reloads = 0; BK.undo = { at: 1 }; BK.done = null;
+    await bkUndo();
+    out.push({ said, reloads, offered: !!BK.undo, notes: BK.done ? BK.done.notes : null });
+  }
+  console.log(JSON.stringify(out));
+})();"""
+    r = subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=20, creationflags=0x08000000)
+    got = json.loads(r.stdout or "[]")
+    got += [{"said": r.stderr[-300:], "reloads": 0, "offered": None, "notes": None}] * (4 - len(got))
+    check("nothing kept: it says the settings are back and starts again, as before", bool(got[0]["said"]) and got[0]["reloads"] == 1 and not got[0]["offered"], got[0])
+    check("something kept: it says where, and waits for Continue", got[1]["reloads"] == 0 and not got[1]["offered"] and "D:\\kept" in " ".join(got[1]["notes"] or []), got[1])
+    check("not finished: it says so and where the copy is, and the undo is still offered",
+          got[2]["offered"] is True and "Not all of it" in (got[2]["notes"] or []) and "D:\\kept" in " ".join(got[2]["notes"] or []), got[2])
+    check("refused: nothing changes on the page", got[3]["offered"] is True and got[3]["notes"] is None and got[3]["reloads"] == 0, got[3])
+
+
 # ---------------------------------------------------------------- PC game save backups
 def game(**stubs):
     """A Steam game with saves, in a Steam folder of its own. Returns (functions, its save folder, the folder of its backups)."""

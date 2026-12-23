@@ -5119,9 +5119,11 @@ async function bkUndo(pin) {
   if (pinFirst(bkUndo, pin)) return;
   const r = await work(api('/api/restore', { action: 'undo', pin }), null, null, true);
   if (!r) return;
-  BK.undo = null;
-  if (!r.kept) { toast(T('Your settings from before the restore are back')); return profileReload(); }
-  BK.done = { title: T('Your settings from before the restore are back'), notes: [T('What was here until now is kept in {folder}', { folder: r.kept })] }; P.focusKey = 'bk-continue'; renderPanel();
+  if (!r.unfinished) BK.undo = null;
+  if (!r.kept && !r.unfinished) { toast(T('Your settings from before the restore are back')); return profileReload(); }
+  // (one that couldn't finish says so here, not in a toast: part of it is done, and Continue starts the page again with that)
+  BK.done = { title: r.unfinished ? T('Undo the last restore') : T('Your settings from before the restore are back'),
+    notes: [...(r.unfinished ? [r.unfinished] : []), ...(r.kept ? [T('What was here until now is kept in {folder}', { folder: r.kept })] : [])] }; P.focusKey = 'bk-continue'; renderPanel();
 }
 function backupRows() {
   if (!API) return [];

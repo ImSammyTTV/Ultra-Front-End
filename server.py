@@ -22983,12 +22983,24 @@ def backup_undo_apply(folder):
 def backup_undo_keep(folder):
     """Before an undo: what it will replace or take away, as it is now, in restore-undone-<time>/ laid out like the data folder
     (files are copied; the folder of a profile goes there whole, with its emulator saves). It may be a month of playing, so the
-    app never deletes it, and the page says where it is. When something can't be kept, everything is as it was and it raises."""
+    app never deletes it, and the page says where it is. When something can't be kept, everything is as it was and it raises.
+    An undo that couldn't finish is tried again: that try goes on in the same folder (undo.json names it), so all of it is in
+    the one place the page names, and writes over nothing in it."""
+    import filecmp
     with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
         meta = json.load(f)
-    keep = os.path.join(DATA, "restore-undone-" + time.strftime("%Y%m%d-%H%M%S"))
-    while os.path.exists(keep):
-        keep += "-x"
+    named = meta.get("kept") if isinstance(meta.get("kept"), str) else ""
+    keep = os.path.join(DATA, named)
+    again = bool(re.fullmatch(r"restore-undone-\d{8}-\d{6}(-x)*", named)) and os.path.isdir(keep)
+    if not again:
+        keep = os.path.join(DATA, "restore-undone-" + time.strftime("%Y%m%d-%H%M%S"))
+        while os.path.exists(keep):
+            keep += "-x"
+
+    def free(path):
+        while os.path.lexists(path):
+            path += "-later"
+        return path
     back = [rel for rel in meta.get("movedDirs") or [] if os.path.isdir(os.path.join(folder, rel))]
     whole = [rel for rel in [*(meta.get("addedDirs") or []), *back] if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(backup_rel(rel))]
     files = set(meta.get("added") or [])
@@ -22996,29 +23008,44 @@ def backup_undo_keep(folder):
         files |= {os.path.relpath(os.path.join(root, n), folder).replace(os.sep, "/") for n in names}
     moved = []
     try:
-        os.makedirs(keep)
+        os.makedirs(keep, exist_ok=True)
         for rel in sorted(files - {"undo.json"}):
-            if os.path.isfile(backup_rel(rel)) and not rel.startswith(tuple(w + "/" for w in whole)):
-                os.makedirs(os.path.dirname(os.path.join(keep, rel)), exist_ok=True)
-                shutil.copy2(backup_rel(rel), os.path.join(keep, rel))
+            src = backup_rel(rel)
+            if os.path.isfile(src) and not rel.startswith(tuple(w + "/" for w in whole)):
+                # (as it was before the restore: the undo changes nothing in it. Or an earlier try kept it already)
+                if any(os.path.isfile(f) and filecmp.cmp(src, f, shallow=False) for f in (os.path.join(folder, rel), os.path.join(keep, rel))):
+                    continue
+                dest = free(os.path.join(keep, rel))
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.copy2(src, dest)
         for rel in whole:
-            os.makedirs(os.path.join(keep, "profiles"), exist_ok=True)
-            replace_retry(backup_rel(rel), os.path.join(keep, rel))
-            moved.append(rel)
+            dest = free(os.path.join(keep, rel))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            replace_retry(backup_rel(rel), dest)
+            moved.append((rel, dest))
     except BaseException:
-        for rel in moved:
-            replace_retry(os.path.join(keep, rel), backup_rel(rel))
-        shutil.rmtree(keep, ignore_errors=True)
+        for rel, dest in moved:
+            replace_retry(dest, backup_rel(rel))
+        if not again:
+            shutil.rmtree(keep, ignore_errors=True)
         raise
     if not os.listdir(keep):
         os.rmdir(keep)
         return ""
+    if not again:
+        try:
+            with open(os.path.join(folder, "undo.json.tmp"), "w", encoding="utf-8") as f:
+                json.dump({**meta, "kept": os.path.basename(keep)}, f, indent=1)
+            replace_retry(os.path.join(folder, "undo.json.tmp"), os.path.join(folder, "undo.json"))
+        except OSError:
+            pass  # (a later try then keeps what it finds in a folder of its own)
     return keep
 
 
 def restore_undo(pin=None):
     """Brings back the settings from before the last restore (the profile in use's PIN first, when it has one). What they
-    replace is kept (backup_undo_keep), and a profile made since the restore stays in the list."""
+    replace is kept (backup_undo_keep), and a profile made since the restore stays in the list. When a file another program
+    holds stops part of it, what is done is in use already and "unfinished" says so: the undo stays there to be chosen again."""
     busy = busy_with()
     if busy:
         raise ValueError(Tv(BUSY_FIRST[busy]))
@@ -23038,15 +23065,15 @@ def restore_undo(pin=None):
             if later:
                 listed = load("profiles.json", {})
                 store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [*profile_ids(), *later]})
-            if failed:
-                raise OSError("held")
         except (OSError, shutil.Error):
             raise ValueError(T("The undo couldn't finish. Close other programs that may hold your settings, then try again"))
-        shutil.rmtree(found[0][1], ignore_errors=True)
+        if not failed:
+            shutil.rmtree(found[0][1], ignore_errors=True)
         listed = load("profiles.json", {})
         active = listed.get("active") if isinstance(listed, dict) else ""
         backup_adopt(active if active in profile_ids() else "")
-    return {"profile": PROFILE["id"], "kept": kept}
+    return {"profile": PROFILE["id"], "kept": kept,
+            "unfinished": T("The undo couldn't finish. Close other programs that may hold your settings, then try again") if failed else ""}
 
 
 def note_start():
