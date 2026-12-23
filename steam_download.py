@@ -631,11 +631,18 @@ def make_runnable(root):
                 continue
 
 
-def write_acf(apps, appid, st):
+def write_acf(apps, appid, st, tries=20):
+    """Windows refuses the swap while another program (Steam, a scan, an antivirus) is reading the file: tried again for a second."""
     path = os.path.join(apps, f"appmanifest_{appid}.acf")
     with open(path + ".part", "w", encoding="utf-8") as f:
         f.write("\n".join(vdf_dump({"AppState": st})) + "\n")
-    os.replace(path + ".part", path)
+    for attempt in range(tries):
+        try:
+            return os.replace(path + ".part", path)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.05)
 
 
 def launch_info(appid, acc, system=None):
@@ -790,7 +797,10 @@ def run(plan, on_done=None):
                     if time.time() - last[0] > 2:
                         last[0] = time.time()
                         st["BytesDownloaded"] = str(prog["done"])
-                        write_acf(apps, appid, st)
+                        try:
+                            write_acf(apps, appid, st, tries=1)
+                        except OSError:  # (only how far it has got: said again in two seconds, never the end of the download)
+                            pass
             except Exception as e:
                 errors.append(e)
             finally:
