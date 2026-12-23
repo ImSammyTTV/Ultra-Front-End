@@ -83,18 +83,18 @@
       "title": "Weather",
       "description": "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.",
       "author": "ImSammyTTV",
-      "version": "1.1",
+      "version": "1.2",
       "script": "addon.js",
       "icon": "icon.png",
       "files": [
         {
           "name": "addon.js",
-          "sha256": "544dad4e462a452cd556fdaf325fef3f60bbb1899bbd352c20e6fc9e586a8aca",
-          "size": 2948
+          "sha256": "5c6e0e4ad1f2944998d5e24d36b48a908bd63a42284a85889b448e7415e21072",
+          "size": 3109
         },
         {
           "name": "addon.json",
-          "sha256": "96801095d97be1f6190fea694b52c00dfb5af24a242a0bb0f0e0c31ef96dd472",
+          "sha256": "74fc385491f15298258c1d6e3982ae6f248cea51e6bf42b35777f0c053d42e00",
           "size": 10608
         },
         {

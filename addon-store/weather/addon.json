@@ -3,7 +3,7 @@
   "title": "Weather",
   "description": "The temperature next to the clock, in °C or °F, with the humidity if you want it. From Open-Meteo, free and with no account.",
   "author": "ImSammyTTV",
-  "version": "1.1",
+  "version": "1.2",
   "icon": "icon.png",
   "script": "addon.js",
   "translations": {

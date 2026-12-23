@@ -12,9 +12,10 @@ UFE.addon({
     const clock = slot.querySelector('#clock');
     clock ? clock.before(el) : slot.prepend(el);  // right next to the time
     const draw = async () => {
-      const s = api.settings('weather'), unit = s.unit === 'f' ? 'fahrenheit' : 'celsius';
+      const s = api.settings('weather'), unit = s.unit === 'f' ? 'fahrenheit' : 'celsius', tz = api.timezone();
       try {
-        const place = await this.place(s.city || (api.timezone() || '').split('/').pop().replace(/_/g, ' '));
+        const zone = !tz || tz === 'auto' ? Intl.DateTimeFormat().resolvedOptions().timeZone : tz;  // "auto" is not a place: this PC's own zone then
+        const place = await this.place(s.city || (zone || '').split('/').pop().replace(/_/g, ' '));
         if (!place) { el.textContent = ''; return; }
         const q = `latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,weather_code&temperature_unit=${unit}`;
         const w = (await (await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)).json()).current;
