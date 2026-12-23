@@ -368,12 +368,12 @@ def unpack_twice():
 # ---------------------------------------------------------------- 2. what the in-game menu takes for the game
 @part("2. The in-game menu over something that isn't the game")
 def menu():
-    screen, shown = {"pid": 0, "image": "", "title": ""}, []
+    screen, shown = {"pid": 0, "image": "", "title": "", "tree": set()}, []
     session = {"game": "steam-1", "start": time.time() - 600}
     births = {}
     ns = cut(["toggle_overlay", "playing"], RUNNING={}, RUN_NOW={}, SBS={}, overlay_open=lambda: False, profile_locked=lambda: False, adopt_game=NOTHING,
              open_session=lambda: session, fullscreen_process=lambda: screen["pid"], foreground_pid=lambda: 1, process_image=lambda p: screen["image"],
-             process_tree=lambda p: {p}, process_birth=lambda p: births.get(p, 0), foreground_title=lambda: screen["title"], ingame_open=NOTHING,
+             process_tree=lambda p: {p} | screen["tree"], process_birth=lambda p: births.get(p, 0), foreground_title=lambda: screen["title"], ingame_open=NOTHING,
              overlay_process=NOTHING, overlay_show=NOTHING, open_frontend=lambda: shown.append("frontend"),
              game_folders=lambda: {r"d:\steam\steamapps\common\game" + "\\": "steam-1"})
     ns["STATE"]["byId"].update({
@@ -405,7 +405,11 @@ def menu():
     check("  nor a browser opened since", not over("link-1", chrome, born=60))
     check("  nor a program that was there before it", not over("link-1", r"C:\Tools\Editor.exe", born=-3600))
     check("  but a program started since is", over("link-1", r"C:\Other\Linked.exe", born=60))
+    screen["tree"] = {os.getpid()}
+    check("  nor a program this app itself was started from", not over("link-1", r"C:\Other\Linked.exe", born=60))
+    screen["tree"] = set()
     check("a Steam game in its folder is the game", over("steam-1", r"D:\Steam\steamapps\common\Game\bin\game.exe"))
+    check("  one started from another folder isn't", not over("steam-1", r"D:\Other\game.exe", born=60))
     check("an emulator the helper lost sight of is the game", over("rom-1", r"D:\Emus\Mesen\Mesen.exe"))
     check("  the desktop in front of it isn't", not over("rom-1", windows + r"\explorer.exe"))
     check("a Store game in its package is the game", over("xbox-1", r"C:\Program Files\WindowsApps\Microsoft.Forza_1.2.3.0_x64__8wekyb3d8bbwe\forza.exe"))
@@ -539,7 +543,8 @@ const api = async () => { asked++; await new Promise(r => setTimeout(r, 50)); };
 
 # ---------------------------------------------------------------- 5. Close game
 # A program with a window off the screen that never takes the focus. What WM_CLOSE does: "save" writes its save and quits,
-# "slow" closes the window and writes for 6 seconds more, "ask" does nothing (a game asking whether to quit)
+# "slow" closes the window and writes for 6 seconds more, "ask" does nothing (a game asking whether to quit), "stay" closes
+# the window and runs on (into the tray)
 WINDOW = r"""
 import ctypes, ctypes.wintypes as W, sys, time
 how, path = sys.argv[1:]
@@ -549,7 +554,9 @@ u.DefWindowProcW.argtypes, u.DefWindowProcW.restype = [H, W.UINT, W.WPARAM, W.LP
 u.DestroyWindow.argtypes = [H]
 def proc(h, m, w, l):
     if m == 0x10:
-        if how != "ask":
+        if how == "stay":
+            u.DestroyWindow(h)
+        elif how != "ask":
             u.DestroyWindow(h)
             time.sleep(6 if how == "slow" else 0.3)
             open(path, "w").write("saved")
@@ -611,20 +618,27 @@ def close():
 
     jobs = []  # these take their time: side by side
     (ask, _), (slow, slow_path), quiet = window("ask"), window("slow"), child("print('ready', flush=True); import time; time.sleep(60)")
-    for name, p in (("ask", ask), ("slow", slow), ("quiet", quiet)):
+    stay, _ = window("stay")
+    for name, p in (("ask", ask), ("slow", slow), ("quiet", quiet), ("stay", stay)):
         ns["RUN_NOW"][name] = (None, p.pid)
-        job = {"name": name}
+        job = {"name": name, "t": time.time()}
         job["thread"] = threading.Thread(target=lambda j=job, n=name: j.update(took=timed(ns["running_close"], n)))
         job["thread"].start()
         jobs.append(job)
     time.sleep(1)
     check("while one is closing it is known, so Play waits", "ask" in ns.get("CLOSING", ()))
+    try:  # Play on it now: looked at only once it has gone (then this one's program isn't there, which is all it says)
+        took_play = timed(ns["launch"], {"id": "ask", "launch": {"type": "exe", "exe": os.path.join(TMP, "none.exe")}})
+    except ValueError:
+        took_play = time.time() - jobs[0]["t"]
+    check("  Play pressed meanwhile waits until it has gone", ask.poll() is not None and took_play > 3, f"{took_play:.1f} s")
     for job in jobs:
         job["thread"].join(30)
     took = {j["name"]: j["took"] for j in jobs}
     check("one that shows a question is ended all the same, after about 5 seconds", gone(ask) and 4.5 < took["ask"] < 8, f"{took['ask']:.1f} s")
     check("one still writing after its window has gone gets to finish", os.path.exists(slow_path) and gone(slow), f"{took['slow']:.1f} s")
     check("one without a window is ended at once", gone(quiet) and took["quiet"] < 3, f"{took['quiet']:.1f} s")
+    check("one that closes its window and runs on is ended after about 10 seconds", gone(stay) and 9 < took["stay"] < 14, f"{took['stay']:.1f} s")
     check("no errors", not ns["errors"], ns["errors"])
 
 
