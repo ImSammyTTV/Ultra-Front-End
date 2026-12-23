@@ -293,6 +293,26 @@ def full_disk():
     calls.clear()
     ns["launch"](game)
     check("with room again, the next press starts it", [c[0] for c in calls] == ["session", "emulator", "played"], calls)
+    rom = os.path.join(TMP, "roms", "full.zip")
+    write(rom, b"zip")
+    zipped = {**game, "launch": {**game["launch"], "rom": rom}}
+    full[0] = True
+    calls.clear()
+    ns = launcher(calls, unpacked_rom=lambda g, L: "disc.iso")
+    ns["session_start"] = begins
+    try:
+        got = ns["launch"](zipped)
+    except OSError:
+        got = "refused"
+    settled(ns)
+    check("a zipped game, the disk full once it has unpacked: not started, it says so, and it isn't on its way",
+          got == "unpacking" and "emulator" not in [c[0] for c in calls] and not ns["LAUNCHING"] and not ns["UNPACKING"] and "No space" in ns["UNPACK_ERRORS"].get("disc", ""),
+          (got, calls, ns["LAUNCHING"], ns["UNPACK_ERRORS"]))
+    full[0] = False
+    calls.clear()
+    ns["launch"](zipped)
+    settled(ns)
+    check("  with room again, the next press starts it", [c[0] for c in calls] == ["session", "emulator", "played"] and not ns["UNPACK_ERRORS"], calls)
     on = []
     switch = lambda name: lambda *a: on.append(name)
     ns = cut(["session_start"], **{**QUIET, "record_play": NOTHING, **{n: switch(n) for n in ("dnd_for_game", "game_display_start", "game_hdr_start", "game_fps_start")}})
