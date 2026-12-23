@@ -285,10 +285,13 @@ def can_write_in(folder):
     try:
         with open(probe, "w"):
             pass
-        os.remove(probe)
-        return True
     except OSError:
         return False
+    try:  # (made, so it can write here; a probe something holds for a moment must not send the settings elsewhere)
+        os.remove(probe)
+    except OSError:
+        pass
+    return True
 
 
 def data_folder():

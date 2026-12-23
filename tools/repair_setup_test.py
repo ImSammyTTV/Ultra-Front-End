@@ -186,6 +186,13 @@ def _():
         ns = cut(["data_folder"], ROOT=os.path.join(TMP, "w8", "app2"), USER_APP_DIR=mine)
         check("  in the user's own app data when it can't", ns["data_folder"]() == os.path.join(mine, "data"))
         check("  without going through tempfile", not tried, f"{len(tried)} call(s)")
+        real_remove = os.remove  # (the probe is made, but something holds it for a moment: an antivirus looking at the new file)
+        os.remove = lambda p, *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use")) if str(p).endswith(".probe") else real_remove(p, *a, **k)
+        try:
+            ns = cut(["data_folder"], ROOT=here, USER_APP_DIR=mine)
+            check("a probe that was made but can't be removed at once: the settings still stay beside the exe", ns["data_folder"]() == os.path.join(here, "data"))
+        finally:
+            os.remove = real_remove
     finally:
         tempfile.TemporaryFile = real
         del sys.frozen
