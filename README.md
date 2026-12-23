@@ -152,9 +152,13 @@ The setup guide shows this when you first open the app, with **Find artwork & in
   choices.
 - **Emulators and game launchers.** When you install them, Windows asks once for administrator permission and a helper
   runs `winget install` for those packages only, then closes.
+- **Signing in to Windows automatically** is optional and off unless you turn it on, in the setup guide or in
+  Settings › General. It asks for your Windows password once and for administrator permission. Windows then keeps the
+  password the way its own User Accounts window does, stops asking for the sign-in when the PC wakes up, and switches off
+  "only allow Windows Hello sign-in" if that was on. Turning it off in Settings › General undoes all of this.
 - **Uninstall** (Settings › Apps) removes the app, its shortcuts, its start-up entry and the Keep games on screen
   variable. Emulators stay in `C:\Ultra-Front-End\Emulators` and installed launchers stay in Settings › Apps, where
-  each can be removed on its own.
+  each can be removed on its own. It does not turn automatic sign-in off: do that in Settings › General first.
 
 </details>
 
