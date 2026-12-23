@@ -114,6 +114,26 @@ def _():
     check("  a writable one after it is still fixed", read(os.path.join(folder, "b.ini")) == f"path={new}\n")
 
 
+# ---------------------------------------------------------------- 6. leaving the Systems step drops waiting launchers
+@part("6. choosing systems keeps the game launchers still waiting to install")
+def _():
+    ns = cut(["unqueue"], QUEUE={"jobs": []}, QUEUE_COND=threading.Condition())
+    jobs = [{"id": 1, "emulator": "Steam", "package": ("Valve.Steam", "launcher"), "systems": [], "launcher": "steam", "state": "waiting", "error": ""},
+            {"id": 2, "emulator": "GOG", "package": ("GOG.Galaxy", "launcher"), "systems": [], "launcher": "gog", "state": "waiting", "error": ""},
+            {"id": 3, "emulator": "Recorder", "package": ("rec", "extra"), "systems": [], "extra": "rec", "state": "waiting", "error": ""},
+            {"id": 4, "emulator": "PCSX2", "package": ("pcsx2", "x"), "systems": ["PS2", "SNES"], "state": "waiting", "error": ""},
+            {"id": 5, "emulator": "Dolphin", "package": ("dolphin", "x"), "systems": ["GameCube"], "state": "waiting", "error": ""}]
+    ns["QUEUE"]["jobs"] = jobs
+    ns["unqueue"]({"PS2", "GameCube"})
+    left = {j["id"]: j for j in ns["QUEUE"]["jobs"]}
+    check("waiting launchers are kept", 1 in left and 2 in left)
+    check("  a waiting extra is kept as before", 3 in left)
+    check("  a system removed from a job is still taken out of it", left.get(4, {}).get("systems") == ["SNES"])
+    check("  a job left with no system is still dropped", 5 not in left)
+    ns["unqueue"](set())
+    check("  choosing no systems at all still keeps the launchers", {1, 2, 3} <= {j["id"] for j in ns["QUEUE"]["jobs"]})
+
+
 # ---------------------------------------------------------------- the end
 for d, dirs, names in os.walk(TMP):
     for name in dirs + names:

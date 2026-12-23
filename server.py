@@ -18249,9 +18249,9 @@ def unqueue(systems):
     """Take these systems out of installs still waiting their turn; a job left with none is dropped."""
     with QUEUE_COND:
         for j in QUEUE["jobs"]:
-            if j["state"] == "waiting" and not j.get("extra"):
+            if j["state"] == "waiting" and not j.get("extra") and not j.get("launcher"):
                 j["systems"] = [s for s in j["systems"] if s not in systems]
-        QUEUE["jobs"] = [j for j in QUEUE["jobs"] if j["systems"] or j.get("extra") or j["state"] != "waiting"]
+        QUEUE["jobs"] = [j for j in QUEUE["jobs"] if j["systems"] or j.get("extra") or j.get("launcher") or j["state"] != "waiting"]
 
 
 # --- installing emulators one at a time, in the background
