@@ -6756,7 +6756,7 @@ def folder_snapshot():
         if lib["type"] == "pc":  # one folder per game: only new or removed game folders matter, not what's inside
             fingerprint(lib["path"], 1, out, files=False)
             try:  # and the shortcuts directly in it
-                out += sorted(os.path.join(lib["path"], f) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url")))
+                out += [(os.path.join(lib["path"], f),) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url"))]  # (one-item tuples like the folders: the sort below can't mix them with strings)
             except OSError:
                 pass
         elif lib["type"] not in ("game", "folder", "link"):  # (a folder tile doesn't change with what's in it: a big movies folder isn't walked)
