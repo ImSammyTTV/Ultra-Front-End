@@ -3003,7 +3003,14 @@ function renderWishlist() {
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
   $('#newspage .np-sub').textContent = T('Your wishlists');
   drawPageTabs();
-  const when = n => n.when || (n.date ? fmtDate(n.date) : T('Date to be announced'));
+  // (fmtDate counts days back from today: a date still to come would read "Today"; same exact/month/year split as calExact)
+  const soonDate = n => {
+    const d = new Date(n.date * 1000), z = zoneOpt(), year = t => new Date(t).toLocaleDateString('en-CA', z).slice(0, 4);
+    return n.dated === 'date_month' ? d.toLocaleDateString(LOC('en-US'), { month: 'long', year: 'numeric', ...z })
+      : ['', 'date_full'].includes(n.dated) ? d.toLocaleDateString(LOC('en-US'), { month: 'short', day: 'numeric', ...z, ...(year(d) !== year(Date.now()) && { year: 'numeric' }) })
+      : d.toLocaleDateString(LOC('en-US'), { year: 'numeric', ...z });
+  };
+  const when = n => n.when || (n.date ? soonDate(n) : T('Date to be announced'));
   const group = n => n.soon ? T('Coming soon') : n.off ? T('On sale') : T('Out now');
   let last = '';
   grid.innerHTML = !w ? `<div class="d-empty">${T('Loading your wishlist…')}</div>`
