@@ -18275,6 +18275,22 @@ def profile_save_args(L, args, system, rom, pid):
     return args
 
 
+def saves_shared(game, told):
+    """Whether this game's emulator keeps one set of saves for every profile and the profile in use hasn't been told: the
+    page then says so before anything starts, once for each emulator. `told`: it was, and Play was pressed."""
+    L, pid = game["launch"], PROFILE["id"]
+    name = os.path.basename(L.get("emu") or "").lower() if L["type"] == "emu" else ""
+    if not pid or not name or game["id"] in RUN_NOW or not os.path.exists(L["emu"]) or any(re.search(pattern, name) for pattern, *_ in PROFILE_SAVES):
+        return False
+    p = load("profile.json", {}, profile_folder(pid))
+    known = p.get("savesShared") or []
+    if name in known:
+        return False
+    if told:
+        store("profile.json", {**p, "savesShared": [*known, name]}, profile_folder(pid))
+    return not told
+
+
 # --- which systems are chosen
 def sync_systems(counts):
     with CONFIG_LOCK:
@@ -19993,6 +20009,8 @@ class Handler(SimpleHTTPRequestHandler):
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
                     raise ValueError(T("Game not found"))
+                if "told" in body and saves_shared(g, bool(body["told"])):
+                    return self.reply({"savesShared": True})  # nothing is started: the page says so, and Play there asks again
                 result = launch(g)
                 note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(g["id"], [])] if n), ""
                 if not g["installed"]:
