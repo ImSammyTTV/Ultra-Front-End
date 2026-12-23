@@ -5209,7 +5209,7 @@ function saveRows() {
   const d = SV.data, g = SV.game, c = P.confirm;
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   if (!d.covered) return [{ kind: 'note', label: T('Save backups are for PC games. Emulated games keep their saves per profile.') }];
-  const where = d.folders.join(' · ');
+  const where = d.folders.join(' · '), from = b => b.folders?.join(' · ') || where;  // (a backup goes back where it was made from)
   const status = d.tooLarge ? d.note : d.missing ? T('The chosen save folder isn’t there: {folder}', { folder: d.chosen }) : !d.folders.length ? T('No save folder known · choose one')
     : !d.on ? T('Backups are off in Settings › General') : d.last ? T('Last backup: {when}', { when: fmtWhen(d.last) }) : T('Backed up after the game is next played and closed');
   return [
@@ -5222,10 +5222,10 @@ function saveRows() {
     ...d.backups.map(b => {
       const k = 'sv-' + b.name, first = c === k + '-1', second = c === k + '-2';
       return { kind: 'row', key: k, ic: icon('reset'), warn: first || second, label: fmtWhen(b.time) + (b.reason === 'before-restore' ? ' · ' + T('before a restore') : ''), value: fmtSize(b.size),
-        sub: second ? T("Last check: the save files in {folder} are replaced with this backup's. Press {button} to restore",{ folder: where, button: btn('a', 1) })
-          : first ? T('This replaces the current save files in {folder}. If the game syncs saves to the cloud, the store may ask which to keep. Press {button} again to go on', { folder: where, button: btn('a', 1) })
-          : Tn(b.files, '{n} file', '{n} files') + (b.locked ? ' · ' + T('{n} in use were left out', { n: b.locked }) : ''),
-        act: () => d.running ? toast(T('Close {title} first, then restore its saves', { title: g.title }), 4000) : !d.folders.length ? toast(T('Choose the save folder first'), 4000)
+        sub: second ? T("Last check: the save files in {folder} are replaced with this backup's. Press {button} to restore",{ folder: from(b), button: btn('a', 1) })
+          : first ? T('This replaces the current save files in {folder}. If the game syncs saves to the cloud, the store may ask which to keep. Press {button} again to go on', { folder: from(b), button: btn('a', 1) })
+          : Tn(b.files, '{n} file', '{n} files') + (d.folders.length ? '' : ' · ' + from(b)) + (b.locked ? ' · ' + T('{n} in use were left out', { n: b.locked }) : ''),
+        act: () => d.running ? toast(T('Close {title} first, then restore its saves', { title: g.title }), 4000) : b.usable === false ? toast(T('Choose the save folder first') + ': ' + from(b), 6000)
           : second ? svRestore(b) : (P.confirm = first ? k + '-2' : k + '-1', renderPanel()) };
     }),
     { kind: 'row', key: 'sv-back', ic: icon('back'), label: T('Back'), act: closePanel },

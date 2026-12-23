@@ -21560,14 +21560,15 @@ def save_nonempty(folder):
         return False
 
 
-def steam_remote(appid):
-    """<Steam>/userdata/<account>/<appid>/remote of the Steam user signed in on this PC, when it's there and not empty."""
+def steam_remote(appid, there=True):
+    """<Steam>/userdata/<account>/<appid>/remote of the Steam user signed in on this PC, when it's there and not empty
+    (there=False: whether it is or not)."""
     sp, users = steam_path(), steam_users()
     if not sp or not users or not str(appid).isdigit():
         return ""
     account = int(next(iter(users))) - 76561197960265728
     folder = os.path.join(sp, "userdata", str(account), str(int(appid)), "remote")
-    return folder if account > 0 and os.path.isdir(folder) and save_nonempty(folder) else ""
+    return folder if account > 0 and (not there or os.path.isdir(folder) and save_nonempty(folder)) else ""
 
 
 def save_chosen(game_id):
@@ -21588,6 +21589,19 @@ def save_sources(g):
         return ("steam", [remote])
     found = save_list_folders(g)
     return ("list", found) if found else ("", [])
+
+
+def save_same(path):
+    return os.path.normcase(os.path.normpath(path))
+
+
+def save_targets(g):
+    """Where a backup of this game may be put back, {save_same(folder): folder}: its save folders now, and those the same rules
+    name that are empty or gone (that is when a backup is needed most)."""
+    folders, chosen = save_sources(g)[1], save_chosen(g["id"])
+    named = [chosen] if chosen else [steam_remote(g["appid"], there=False) if g["appid"] else ""]
+    more = [f for f in named if f and not save_path_problem(f)] + ([] if chosen else save_list_folders(g, there=False))
+    return {save_same(f): f for f in [*more, *folders]}
 
 
 # ---- the list of save locations: off by default; downloaded only when switched on, then at most weekly
@@ -21657,9 +21671,9 @@ def save_list():
     return SAVE_LIST_MEM["data"]
 
 
-def save_list_folders(g):
+def save_list_folders(g, there=True):
     """The folders the list names for this game that are on this PC, usable and not empty. Matched by Steam app id, then
-    by the exact title (as copy_key compares them)."""
+    by the exact title (as copy_key compares them). there=False: every usable one it names, on this PC or not."""
     index = save_list()
     if not index:
         return []
@@ -21677,9 +21691,11 @@ def save_list_folders(g):
     for raw in paths[:40]:
         folder = save_expand(raw, places, base, g["appid"])
         # an entry naming the game's whole install folder (or what holds it) would copy the game itself
-        if (folder and os.path.isdir(folder) and not save_path_problem(folder, [base] if base else [])
-                and folder not in found and save_nonempty(folder)):
+        if (folder and (not there or os.path.isdir(folder)) and not save_path_problem(folder, [base] if base else [])
+                and folder not in found and (not there or save_nonempty(folder))):
             found.append(folder)
+    if not there:
+        return found
     # one folder inside another is the same files twice: only the outer one
     return [f for f in found if not any(o != f and os.path.normcase(f).startswith(os.path.normcase(o).rstrip(os.sep) + os.sep) for o in found)][:8]
 
@@ -22050,10 +22066,11 @@ def save_backup(game_id, reason="auto", force=False, protect=()):
         return {"made": None, "why": "busy"}
 
 
-def save_backup_now(g, reason, force=False, protect=()):
-    """save_backup's work, with the game already marked busy."""
+def save_backup_now(g, reason, force=False, protect=(), folders=None):
+    """save_backup's work, with the game already marked busy. Of `folders` when given, else of its save folders."""
     import zipfile
-    kind, folders = save_sources(g)
+    kind, found = save_sources(g)
+    folders = found if folders is None else folders
     if not folders:
         return {"made": None, "why": "no folder"}
     try:
@@ -22210,7 +22227,7 @@ def save_read_manifest(path):
 
 
 def save_list_backups(game_id):
-    """The game's backups, newest first: [{name, time, files, size, reason, locked}]."""
+    """The game's backups, newest first: [{name, folders it was made from, time, files, size, reason, locked}]."""
     folder, out = save_backup_dir(game_id), []
     try:
         names = [n for n in os.listdir(folder) if SAVE_ZIP.fullmatch(n)]
@@ -22221,7 +22238,9 @@ def save_list_backups(game_id):
         if not meta or meta.get("id") != game_id:
             continue
         num = lambda k: meta.get(k) if isinstance(meta.get(k), (int, float)) and not isinstance(meta.get(k), bool) else 0
-        out.append({"name": n, "time": num("time"), "files": int(num("files")), "size": int(num("size")),
+        sources = meta.get("sources") if isinstance(meta.get("sources"), list) else []
+        out.append({"name": n, "folders": [s["path"] for s in sources[:20] if isinstance(s, dict) and isinstance(s.get("path"), str)],
+                    "time": num("time"), "files": int(num("files")), "size": int(num("size")),
                     "reason": meta.get("reason") if meta.get("reason") in ("auto", "before-restore") else "auto",
                     "locked": len(meta.get("locked") or []) if isinstance(meta.get("locked"), list) else 0})
     return out
@@ -22235,6 +22254,11 @@ def save_view(game_id):
     kind, folders = save_sources(g)
     state, chosen = save_state(game_id), save_chosen(game_id)
     backups = save_list_backups(game_id)
+    fits = {save_same(f) for f in folders}
+    if any(save_same(f) not in fits for b in backups for f in b["folders"]):
+        fits = set(save_targets(g))
+    for b in backups:  # "usable": it can be put back where it was made from
+        b["usable"] = all(save_same(f) in fits for f in b["folders"])
     return {"id": game_id, "covered": True, "title": g["title"], "kind": kind, "folders": folders, "chosen": chosen,
             "missing": bool(chosen and not folders), "backups": backups, "last": backups[0]["time"] if backups else 0,
             "tooLarge": bool(state.get("tooLarge")), "note": str(state.get("note") or ""), "running": save_game_running(game_id),
@@ -22337,13 +22361,12 @@ def save_restore(game_id, name):
         meta = save_read_manifest(path)
         if not meta or meta.get("id") != game_id or not isinstance(meta.get("sources"), list):
             raise ValueError(T("That backup can't be read, so nothing was restored"))
-        kind, folders = save_sources(g)
-        now = {os.path.normcase(os.path.normpath(f)): f for f in folders}
+        now = save_targets(g)
         sources = {}
         for s in meta["sources"][:20]:
             if not (isinstance(s, dict) and isinstance(s.get("n"), int) and not isinstance(s.get("n"), bool) and isinstance(s.get("path"), str)):
                 raise ValueError(T("That backup can't be read, so nothing was restored"))
-            dest = now.get(os.path.normcase(os.path.normpath(s["path"])))
+            dest = now.get(save_same(s["path"]))
             if not dest or save_path_problem(dest):
                 raise ValueError(T("That backup was made from {path}, which isn't this game's save folder now. Nothing was restored", path=s['path']))
             sources[s["n"]] = dest
@@ -22382,8 +22405,14 @@ def save_restore(game_id, name):
                 plan.append((info, folder, parts[1:], target, "/".join(str(p) for p in parts)))
             if save_game_running(game_id):
                 raise ValueError(T("Close {title} first, then restore its saves", title=g['title']))
+            folders = list(dict.fromkeys(p[1] for p in plan))
+            try:
+                for folder in folders:  # (one that has gone is made again)
+                    os.makedirs(folder, exist_ok=True)
+            except OSError:
+                raise ValueError(T("The save folder isn't there and can't be made again, so nothing was restored"))
             # the folder as it is now, first: a restore can be undone by restoring this one
-            safety = save_backup_now(g, "before-restore", force=True, protect={name})
+            safety = save_backup_now(g, "before-restore", force=True, protect={name}, folders=folders) if folders else {"why": "empty"}
             if safety.get("why") == "too large":
                 raise ValueError(T("The save folder is too large to back up first, so nothing was restored"))
             if not safety.get("made") and safety.get("why") != "empty":
