@@ -14183,9 +14183,12 @@ def system_power(action):
         import ctypes
         # SetSuspendState(hibernate=False). Through rundll32 its arguments are garbage, so a PC with hibernation on hibernates.
         def sleep():
-            suspend = ctypes.WinDLL("powrprof").SetSuspendState
-            suspend.restype = ctypes.c_ubyte  # (a BOOLEAN)
-            if not suspend(False, False, False):  # refused (a handheld with only Modern Standby may): the screen goes off instead, and a press wakes it
+            powrprof = ctypes.WinDLL("powrprof")
+            powrprof.SetSuspendState.restype = ctypes.c_ubyte  # (a BOOLEAN)
+            caps = ctypes.create_string_buffer(76)  # SYSTEM_POWER_CAPABILITIES: byte 20 is AoAc, a PC whose sleep is Modern Standby
+            # Refused, on a PC (a handheld) that sleeps by turning its screen off: the screen goes off instead. Any other PC
+            # that refuses is left as it is, as before: a controller couldn't wake a screen that is only dark.
+            if not powrprof.SetSuspendState(False, False, False) and powrprof.GetPwrCapabilities(caps) and caps.raw[20]:
                 user32 = ctypes.WinDLL("user32")
                 user32.GetShellWindow.restype = ctypes.c_void_p
                 user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
