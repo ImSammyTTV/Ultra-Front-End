@@ -4237,7 +4237,7 @@ if (API) setInterval(async () => {
   try {
     const u = await api('/api/update');
     if (u.state !== 'ready' || !u.latest) return;
-    if (Date.now() - lastActive > 180000) {
+    if (Date.now() - lastActive > 180000 && !Object.values(INST).some(i => i.own && i.state === 'downloading')) {  // (a game downloading here: the helper lets the update wait for it)
       toast(T('Updating to version {version}…', { version: u.latest }), 4000);
       return api('/api/update', { action: 'install' }).catch(() => {});
     }
