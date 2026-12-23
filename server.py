@@ -22475,6 +22475,7 @@ def save_write_member(zf, info, folder, rel, target):
 # whatever belongs to this PC's running state (captures, logs, what a game paused) and the printer's access code. The sign-ins
 # (accounts.json) go in only when asked. A restore reads the zip into a staging folder and checks all of it before it changes
 # anything, keeps what it replaces in restore-undo-<time>/ (the last two are kept, and any holding a profile), and writes with temp file + os.replace.
+# An undo in turn keeps what it replaces, in restore-undone-<time>/.
 BACKUP_FORMAT = 1
 # (Never launch-games.json or sidebyside-games.json: games' launch options and side by side settings name programs to run,
 # and a backup made elsewhere mustn't plant one.)
@@ -22943,8 +22944,45 @@ def backup_undo_apply(folder):
     return failed
 
 
+def backup_undo_keep(folder):
+    """Before an undo: what it will replace or take away, as it is now, in restore-undone-<time>/ laid out like the data folder
+    (files are copied; the folder of a profile goes there whole, with its emulator saves). It may be a month of playing, so the
+    app never deletes it, and the page says where it is. When something can't be kept, everything is as it was and it raises."""
+    with open(os.path.join(folder, "undo.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    keep = os.path.join(DATA, "restore-undone-" + time.strftime("%Y%m%d-%H%M%S"))
+    while os.path.exists(keep):
+        keep += "-x"
+    back = [rel for rel in meta.get("movedDirs") or [] if os.path.isdir(os.path.join(folder, rel))]
+    whole = [rel for rel in [*(meta.get("addedDirs") or []), *back] if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(backup_rel(rel))]
+    files = set(meta.get("added") or [])
+    for root, dirs, names in os.walk(folder):
+        files |= {os.path.relpath(os.path.join(root, n), folder).replace(os.sep, "/") for n in names}
+    moved = []
+    try:
+        os.makedirs(keep)
+        for rel in sorted(files - {"undo.json"}):
+            if os.path.isfile(backup_rel(rel)) and not rel.startswith(tuple(w + "/" for w in whole)):
+                os.makedirs(os.path.dirname(os.path.join(keep, rel)), exist_ok=True)
+                shutil.copy2(backup_rel(rel), os.path.join(keep, rel))
+        for rel in whole:
+            os.makedirs(os.path.join(keep, "profiles"), exist_ok=True)
+            replace_retry(backup_rel(rel), os.path.join(keep, rel))
+            moved.append(rel)
+    except BaseException:
+        for rel in moved:
+            replace_retry(os.path.join(keep, rel), backup_rel(rel))
+        shutil.rmtree(keep, ignore_errors=True)
+        raise
+    if not os.listdir(keep):
+        os.rmdir(keep)
+        return ""
+    return keep
+
+
 def restore_undo(pin=None):
-    """Brings back the settings from before the last restore (the profile in use's PIN first, when it has one)."""
+    """Brings back the settings from before the last restore (the profile in use's PIN first, when it has one). What they
+    replace is kept (backup_undo_keep), and a profile made since the restore stays in the list."""
     busy = busy_with()
     if busy:
         raise ValueError(Tv(BUSY_FIRST[busy]))
@@ -22956,8 +22994,15 @@ def restore_undo(pin=None):
         busy = busy_with()
         if busy:
             raise ValueError(Tv(BUSY_FIRST[busy]))
+        before = profile_ids()
         try:
-            if backup_undo_apply(found[0][1]):
+            kept = backup_undo_keep(found[0][1])
+            failed = backup_undo_apply(found[0][1])
+            later = [p for p in before if p not in profile_ids() and os.path.isdir(profile_folder(p))]
+            if later:
+                listed = load("profiles.json", {})
+                store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [*profile_ids(), *later]})
+            if failed:
                 raise OSError("held")
         except (OSError, shutil.Error):
             raise ValueError(T("The undo couldn't finish. Close other programs that may hold your settings, then try again"))
@@ -22965,7 +23010,7 @@ def restore_undo(pin=None):
         listed = load("profiles.json", {})
         active = listed.get("active") if isinstance(listed, dict) else ""
         backup_adopt(active if active in profile_ids() else "")
-    return {"profile": PROFILE["id"]}
+    return {"profile": PROFILE["id"], "kept": kept}
 
 
 def note_start():

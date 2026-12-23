@@ -5118,7 +5118,10 @@ async function bkRestore(pin) {
 async function bkUndo(pin) {
   if (pinFirst(bkUndo, pin)) return;
   const r = await work(api('/api/restore', { action: 'undo', pin }), null, null, true);
-  if (r) { toast(T('Your settings from before the restore are back')); profileReload(); }
+  if (!r) return;
+  BK.undo = null;
+  if (!r.kept) { toast(T('Your settings from before the restore are back')); return profileReload(); }
+  BK.done = { title: T('Your settings from before the restore are back'), notes: [T('What was here until now is kept in {folder}', { folder: r.kept })] }; P.focusKey = 'bk-continue'; renderPanel();
 }
 function backupRows() {
   if (!API) return [];
@@ -5142,7 +5145,8 @@ function backupRows() {
       { kind: 'row', key: 'bk-no', label: T('Don’t restore'), act: () => { BK.info = null; P.confirm = null; renderPanel(); } },
     ] : []),
     ...(BK.undo ? [{ kind: 'row', key: 'bk-undo', label: T('Undo the last restore'), warn: c === 'bk-undo',
-      sub: c === 'bk-undo' ? T('Brings back what the restore replaced. Press {button} again', { button: btn('a', 1) }) : T('Brings back the settings from before it'),
+      sub: c === 'bk-undo' ? T('What changed since {when} goes: play time, favourites and the profiles it added. A copy is kept. Press {button} again', { when: fmtWhen(BK.undo.at), button: btn('a', 1) })
+        : T('Brings back the settings from before the restore of {when}', { when: fmtWhen(BK.undo.at) }),
       act: () => c === 'bk-undo' ? (P.confirm = null, bkUndo()) : (P.confirm = 'bk-undo', renderPanel()) }] : []),
   ];
 }
