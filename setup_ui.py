@@ -313,6 +313,22 @@ def remove_old_install(old):
         shutil.rmtree(old, ignore_errors=True)
 
 
+HELD_WAIT = 5  # seconds a rename is tried again for
+
+
+def rename_when_free(src, dst):
+    """A rename, tried again for a few seconds while Windows says a file in the folder is open: a copy that was just stopped
+    lets go of its files a moment later (its web view closes after it)."""
+    end = time.monotonic() + HELD_WAIT
+    while True:
+        try:
+            return os.rename(src, dst)
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.25)
+
+
 def stop_copies(folder, only_ours=False):
     """Ends Ultra Front End running from this folder (the window and the helper in the tray), and no other copy. Not this
     program, nor the one-file exe's own launcher that started it (its parent): killing that would end it with -1.
@@ -539,7 +555,7 @@ class Api:
         if os.path.isdir(dst):  # an empty start made there earlier: set aside, not deleted
             os.replace(dst, f"{dst}.before-{int(time.time())}")
         try:
-            os.rename(src, dst)  # same drive: instant
+            rename_when_free(src, dst)  # same drive: instant
         except OSError:  # a file in it is open, or it's another drive: copied beside it, and the whole copy takes the place
             if rename_only:
                 return

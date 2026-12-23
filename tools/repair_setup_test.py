@@ -69,7 +69,7 @@ def cut(want, source=SERVER, **stubs):
 
 def method(source, cls, name, **stubs):
     """One method of a class (or several: a list), as functions (their `self` is whatever is passed), with the names of its file and `stubs`."""
-    ns = cut(["os", "shutil", "time", "json", "remove_old_install", "settings_done", "stop_copies"], source, **stubs)
+    ns = cut(["os", "shutil", "time", "json", "remove_old_install", "settings_done", "stop_copies", "rename_when_free"], source, **stubs)
     for c in ast.parse(open(source, encoding="utf-8").read()).body:
         if isinstance(c, ast.ClassDef) and c.name == cls:
             for fn in c.body:
@@ -236,7 +236,7 @@ def _():
     write(os.path.join(old, "data", "clips", "other.mp4"), b"y" * 1000)
     os.makedirs(new)
     note = os.path.join(base, "note.txt")
-    ns = method(SETUP, "Api", "_move_settings", NOTE=note)
+    ns = method(SETUP, "Api", "_move_settings", NOTE=note, HELD_WAIT=0)
     ns["remove_old_install"] = ns.get("remove_old_install") or (lambda folder: shutil.rmtree(folder, ignore_errors=True))  # (before: a plain rmtree)
     real_rename, real_copytree = os.rename, shutil.copytree
 
@@ -276,6 +276,27 @@ def _():
     shutil.rmtree(os.path.join(old, "data"))
     ns["remove_old_install"](old)
     check("an old folder with no settings in it is removed as before", not os.path.exists(old))
+    # the copy that was just stopped still has a file open for a moment: the rename is tried again, nothing is copied
+    shutil.rmtree(new)
+    os.makedirs(new)
+    write(os.path.join(old, "data", "config.json"), json.dumps({"profile": {"setupDone": True}}))
+    write(os.path.join(old, "data", "clips", "big.mp4"), b"z" * 1000)
+    ns = method(SETUP, "Api", "_move_settings", NOTE=note)
+    tries, copies = [], []
+
+    def for_a_moment(src, dst, *a, **k):
+        tries.append(src)
+        if len(tries) < 3:
+            raise PermissionError(5, "Access is denied")
+        return real_rename(src, dst, *a, **k)
+
+    os.rename, shutil.copytree = for_a_moment, lambda *a, **k: copies.append(a) or real_copytree(*a, **k)
+    try:
+        ns["_move_settings"](type("S", (), {})(), os.path.join(old, "data"), os.path.join(new, "data"))
+    finally:
+        os.rename, shutil.copytree = real_rename, real_copytree
+    check("a folder held only for a moment (the copy just stopped): renamed on a later try, with no copy made",
+          os.path.isfile(os.path.join(new, "data", "clips", "big.mp4")) and not os.path.exists(os.path.join(old, "data")) and not copies and len(tries) == 3, f"{len(tries)} tries, {len(copies)} copies")
 
 
 # ---------------------------------------------------------------- 31. systems chosen with no ROMs folder set
@@ -373,7 +394,7 @@ def _():
             write(os.path.join(target, "data", "config.json"), done)
         write(note, tell or data_in)
         stopped.clear()
-        ns = method(SETUP, "Api", ["_bring_settings", "_move_settings"], NOTE=note, TARGET=target, LOCAL=mine, NAME="Ultra Front End",
+        ns = method(SETUP, "Api", ["_bring_settings", "_move_settings"], NOTE=note, TARGET=target, LOCAL=mine, NAME="Ultra Front End", HELD_WAIT=0,
                     stop_copies=lambda folder, only_ours=False: stopped.append((folder, only_ours)))
         S = type("S", (), {"work": type("W", (), {"left": ""})(), "_say": lambda self, *a: None})
         S._move_settings = ns["_move_settings"]
