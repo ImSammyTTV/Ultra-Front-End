@@ -310,14 +310,14 @@ def deleting():
               and os.path.exists(os.path.join(common, f"Taken{appid}", "t.bin")) and field(taken, "StateFlags") == "1026" and ns["steam_install_state"](st)["state"] == "downloading"
               and [(i["own"], i["status"]) for i in row] == [(False, "Downloading")] and not asked, (row, asked, ns["steam_install_state"](st)))
     # one that didn't get going when the app started (no internet yet): it isn't under way, but would start again the next time
-    waiting = manifest(apps, 37, "Waiting", "1049602", UltraFrontEnd="1", BytesToDownload="100", BytesDownloaded="50")
+    waiting = manifest(apps, 37, "Waiting", "1049602", UltraFrontEnd="1", BytesToDownload="100", BytesDownloaded="50", name='The "Wait"')
     open(os.path.join(common, "Waiting", "w.bin"), "w").close()
     said = fails(ns["steam_stop"], "steam-37")
     del asked[:]
     ns["resume_steam_downloads"]()
     st = ns["ci"](ns["vdf"](ns["read"](waiting)), "AppState")
     check("one that isn't under way can be stopped too: it no longer starts with the app, and its files stay", not said and not asked and ns["steam_install_state"](st)["state"] == "stopped"
-          and st["BytesDownloaded"] == "50" and os.path.exists(os.path.join(common, "Waiting", "w.bin")), (said, asked, st))
+          and st["BytesDownloaded"] == "50" and os.path.exists(os.path.join(common, "Waiting", "w.bin")) and '"The \\"Wait\\""' in ns["read"](waiting), (said, asked, st))
     check("stopping one that is stopped already is fine", not fails(ns["steam_stop"], "steam-37") and field(waiting, "UltraFrontEnd") == "0")
     # the game's own folder is a link the person made to a folder on another drive
     far = tempfile.mkdtemp(dir=TMP)

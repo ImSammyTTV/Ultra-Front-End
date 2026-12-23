@@ -15535,6 +15535,7 @@ def steam_stop(game_id, remove=False):
         raise ValueError(T("No such download"))
     if not remove:  # (not under way now, but it would start again with the app: it didn't get going at the last start, or it failed)
         if own_mark(st) == "1":
+            st = {k: v.replace('\\"', '"') if isinstance(v, str) else v for k, v in st.items()}  # (vdf() leaves a quote in a name as it is written)
             steam_download.write_acf(os.path.dirname(acf), appid, {**st, "StateFlags": str(2 | 512 | 1024), "UltraFrontEnd": "0"})
         return
     apps, folder = os.path.dirname(acf), ci(st, "installdir")
