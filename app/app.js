@@ -672,6 +672,7 @@ async function watchRunning() {
     && paused.size === PAUSED.size && [...paused].every(x => PAUSED.has(x));
   QUICK = new Set(r.quick || []);
   if (same) return;
+  if (D.open && D.a === 1 && canPause(D.game) && paused.has(D.game.id)) D.a = 0;  // Pause goes and Close game takes its place: the highlight to Resume
   PAUSED = paused;
   for (const gid of RUN) if (!next.has(gid)) window.addonEmit?.('game:exit', { game: LIB.find(g => g.id === gid) || { id: gid } });
   if ([...next].some(gid => !RUN.has(gid))) sendPadMap();  // a game started: the in-game menu takes the UI scale and sounds from now
@@ -691,9 +692,15 @@ async function resumeGame(g) {
   try { await api('/api/running/resume', { id: g.id }); } catch (e) { toast(e.message); }
 }
 // Quick Resume: freeze this game and carry on later (Play or Resume wakes it)
+const PAUSING = new Set();  // on their way: another press does nothing
 async function pauseGame(g) {
-  try { await api('/api/running/pause', { id: g.id }); toast(T('{title} paused. Save games are safest: a restart closes it.', { title: g.title }), 5000); watchRunning(); }
-  catch (e) { toast(e.message, 5000); }
+  if (PAUSING.has(g.id)) return;
+  PAUSING.add(g.id);
+  try {
+    await api('/api/running/pause', { id: g.id }); toast(T('{title} paused. Save games are safest: a restart closes it.', { title: g.title }), 5000);
+    await watchRunning();
+  } catch (e) { toast(e.message, 5000); }
+  PAUSING.delete(g.id);
 }
 async function setQuick(g, on) {
   try {

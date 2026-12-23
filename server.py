@@ -9334,6 +9334,8 @@ def quick_pause(game_id):
     if game_id not in load(QUICK_GAMES, []):
         raise ValueError(T("Turn Quick Resume on for this game first"))
     with QUICK_LOCK:
+        if game_id in paused_games():  # pressed twice: frozen again, one Resume would no longer wake it
+            return
         found = anti_cheat(game_dir(game_id))
         if found:
             raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=found))
