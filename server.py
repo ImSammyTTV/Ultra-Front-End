@@ -15378,9 +15378,12 @@ def launch(game):
         if launch_opts(game["id"]).get("after"):
             AFTER_DUE.add(game["id"])
         INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
-        session_start(game["id"])  # Still captures from now until it ends belong to this game
+        if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
+            session_start(game["id"])  # Still captures from now until it ends belong to this game
     try:
         started = start_game(game, L)
+        if started != "unpacking" and unpacks_first(game, L):  # (started by another program after all: see launch-instead.json)
+            session_start(game["id"])
         if started != "unpacking":  # that one is recorded once it has unpacked and started
             record_play(game["id"])
         return started
@@ -15608,6 +15611,18 @@ def steam_direct(appid):
     return subprocess.Popen([exe, *args], cwd=rec["dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def launch_note(game_id):
+    """What the page is told of a launch, once: its display mode couldn't be used, its arguments weren't added."""
+    note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(game_id, [])] if n), ""
+    return note
+
+
+def unpacks_first(game, L):
+    """A zipped game for an emulator that can't read archives: it is unpacked before it starts."""
+    return (L["type"] == "emu" and os.path.splitext(L["rom"])[1].lower() in ARCHIVES and not ZIP_OK.search(os.path.basename(L["emu"]))
+            and game.get("system") not in ZIP_GAMES)
+
+
 def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
     acc = load("accounts.json", {}).get("steam") or {} if uri.startswith("steam://install/") else {}
@@ -15651,12 +15666,12 @@ def start_game(game, L):
             apply_bios(game.get("system"), wait=False)  # the console's BIOS files set up in its emulator first (not waiting on an install already doing it)
         except Exception:
             log_error()
-        if (os.path.splitext(rom)[1].lower() in ARCHIVES and not ZIP_OK.search(os.path.basename(L["emu"]))
-                and game.get("system") not in ZIP_GAMES):
-            # this emulator can't read archives: unpack (once, kept for next time) in the background, then start it
+        if unpacks_first(game, L):  # once, kept for next time, in the background; then it starts
             def unpack_and_run():
                 try:
-                    run_emulator(game, L, unpacked_rom(game, L))
+                    ready = unpacked_rom(game, L)
+                    session_start(game["id"])  # from now: the time it took to unpack isn't play time
+                    run_emulator(game, L, ready)
                     record_play(game["id"])
                 except Exception as e:
                     UNPACK_ERRORS[game["id"]] = str(e) or T("The game couldn't be unpacked")
@@ -19651,7 +19666,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({"items": items, **({"error": error} if error and not items else {})})
         if path == "/api/unpack":
             gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
-            return self.reply({"unpacking": gid_ in UNPACKING, "error": UNPACK_ERRORS.get(gid_, "")})
+            busy = gid_ in UNPACKING
+            return self.reply({"unpacking": busy, "error": UNPACK_ERRORS.get(gid_, ""), "note": "" if busy else launch_note(gid_)})
         if path == "/api/hero":
             g = STATE["byId"].get((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0])
             if not g:
@@ -19925,7 +19941,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not g:
                     raise ValueError(T("Game not found"))
                 result = launch(g)
-                note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(g["id"], [])] if n), ""
+                note = launch_note(g["id"])
                 if not g["installed"]:
                     note_install(g)  # (Settings: follows how far the store has got, see INSTALLS)
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})

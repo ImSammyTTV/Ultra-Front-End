@@ -216,6 +216,60 @@ def sleep_when_done():
     check("one that is paused doesn't", slept == ["sleep"], slept)
 
 
+# ---------------------------------------------------------------- 2. a zipped game's session
+def launcher(calls, **stubs):
+    """launch(), with everything around it only noted in `calls`."""
+    note = lambda name: lambda *a, **k: calls.append((name, a[0] if a and isinstance(a[0], str) else a[0]["id"] if a and isinstance(a[0], dict) else None))
+    return cut(["launch", "UNPACKING", "UNPACK_ERRORS", *(["launch_note"] if "launch_note" in NAMES else [])], **{**dict(RUNNING={}, RUN_NOW={}, SBS={}, paused_games=dict, config=lambda: {"keepOnScreen": False}, run_before=NOTHING,
+                 launch_opts=lambda g: {}, session_start=note("session"), session_end=note("end"), record_play=note("played"), apply_bios=NOTHING,
+                 run_emulator=note("emulator"), local_spawn=note("other program")), **stubs})
+
+
+def settled(ns, seconds=5):
+    end = time.time() + seconds
+    while ns["UNPACKING"] and time.time() < end:
+        time.sleep(0.02)
+
+
+@part("2. A zipped game: its session begins when the game does")
+def zipped_session():
+    calls, emu, rom = [], os.path.join(TMP, "emus", "emu.exe"), os.path.join(TMP, "roms", "disc.zip")
+    write(emu)
+    write(rom, b"zip")
+    game = {"id": "disc", "system": "PlayStation 2", "launch": {"type": "emu", "emu": emu, "rom": rom, "exts": [".iso"]}}
+
+    def unpacked(g, L):
+        time.sleep(0.2)
+        calls.append(("unpacked", g["id"]))
+        return "disc.iso"
+    ns = launcher(calls, unpacked_rom=unpacked)
+    got = ns["launch"](game)
+    settled(ns)
+    check("unpacked, then its session, then the emulator", got == "unpacking" and [c[0] for c in calls] == ["unpacked", "session", "emulator", "played"], calls)
+    ns["LAUNCH_NOTES"]["disc"] = ["no arguments"]
+    ns["DISPLAY_NOTE"][0] = "no such mode"
+    check("  what it couldn't do is told once", (ns["launch_note"]("disc"), ns["launch_note"]("disc")) == ("no such mode no arguments", ""))
+
+    def broken(g, L):
+        raise ValueError("damaged")
+    calls.clear()
+    ns = launcher(calls, unpacked_rom=broken)
+    ns["launch"](game)
+    settled(ns)
+    check("one that can't be unpacked has none, and isn't on its way any more", "session" not in [c[0] for c in calls] and not ns["LAUNCHING"] and ns["UNPACK_ERRORS"] == {"disc": "damaged"}, calls)
+    calls.clear()
+    write(os.path.join(TMP, "roms", "disc.iso"))
+    ns = launcher(calls)
+    ns["launch"]({**game, "launch": {**game["launch"], "rom": os.path.join(TMP, "roms", "disc.iso")}})
+    check("a game that isn't zipped: its session first, as before", [c[0] for c in calls] == ["session", "emulator", "played"], calls)
+    calls.clear()
+    ns = launcher(calls)
+    with open(os.path.join(ns["DATA"], "launch-instead.json"), "w", encoding="utf-8") as f:
+        json.dump({"disc": [emu]}, f)
+    ns["launch"](game)
+    check("one another program starts still gets its session, once", sorted(c[0] for c in calls) == ["other program", "played", "session"], calls)
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))

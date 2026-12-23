@@ -1433,7 +1433,9 @@ async function watchUnpack(g) {
     let r;
     try { r = await api('/api/unpack?id=' + encodeURIComponent(g.id)); } catch { return; }
     if (r.error) return toast(T("{title} couldn't start: {error}", { title: g.title, error: r.error }), Math.max(5000, r.error.length * 70));
-    if (!r.unpacking) return void (g.lastPlayed = Date.now() / 1000);  // played once it's unpacked and started
+    if (r.unpacking) continue;
+    if (r.note) toast(r.note, 6000);
+    return void (g.lastPlayed = Date.now() / 1000);  // played once it's unpacked and started
   }
 }
 // The launch screen covers everything while it's up: B takes it down (and tells the helper to stop holding it on top)
