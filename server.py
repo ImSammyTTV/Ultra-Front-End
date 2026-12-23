@@ -14107,19 +14107,11 @@ def system_power(action):
 
 
 def steam_downloads():
-    """What Steam is downloading or has queued, from its app manifests, plus anything the frontend is unpacking."""
+    """What Steam is downloading or has queued, from its app manifests (own: the app downloads it itself), plus anything the
+    frontend is unpacking."""
     out = []
-    sp = steam_path()
-    libs = [sp] if sp else []
-    if sp:
-        try:
-            for v in (ci(vdf(read(os.path.join(sp, "steamapps", "libraryfolders.vdf"))), "libraryfolders") or {}).values():
-                if isinstance(v, dict) and v.get("path"):
-                    libs.append(v["path"])
-        except OSError:
-            pass
     seen = set()
-    for lib in dict.fromkeys(os.path.normcase(os.path.normpath(p)) for p in libs):
+    for lib in steam_libraries():
         for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
             try:
                 st = ci(vdf(read(acf)), "AppState") or {}
@@ -14131,8 +14123,9 @@ def steam_downloads():
                 continue
             seen.add(appid)
             g = next((x for x in STATE["games"] if str(x.get("appid")) == str(appid)), {})
-            out.append({"id": g.get("id", ""), "title": ci(st, "name") or appid, "cover": g.get("cover", ""), "done": done, "total": total,
-                        "status": N("Downloading") if flags & 1536 else N("Update queued") if flags & 2 else N("Queued")})
+            own, stopped = ci(st, "UltraFrontEnd") in ("0", "1"), ci(st, "UltraFrontEnd") == "0"
+            out.append({"id": f"steam-{appid}" if own else g.get("id", ""), "title": ci(st, "name") or appid, "cover": g.get("cover", ""), "done": done, "total": total, "own": own,
+                        "status": N("Stopped") if stopped else N("Downloading") if flags & 1536 else N("Update queued") if flags & 2 else N("Queued")})
     for gid in list(UNPACKING):
         g = STATE["byId"].get(gid) or {}
         out.append({"id": gid, "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "done": 0, "total": 0, "status": N("Unpacking")})
@@ -14180,13 +14173,16 @@ def steam_libraries():
 
 def steam_install_state(st):
     """How far Steam has got with a game, from its manifest's AppState: {state, pct (None when not known), done, total} with state
-    installed, downloading, staging (writing what was downloaded), paused, queued or unknown. Bytes are the current phase's."""
+    installed, downloading, staging (writing what was downloaded), paused, queued, stopped (the app's own download, stopped by the
+    person) or unknown. Bytes are the current phase's."""
     if not isinstance(st, dict) or not st:
         return {"state": "unknown", "pct": None, "done": 0, "total": 0}
     flags = whole(ci(st, "StateFlags"))
     fetched, to_fetch, staged, to_stage = (big(ci(st, k)) for k in ("BytesDownloaded", "BytesToDownload", "BytesStaged", "BytesToStage"))
     if flags & 4 and not flags & STEAM_BUSY:
         return {"state": "installed", "pct": 100, "done": 0, "total": 0}
+    if ci(st, "UltraFrontEnd") == "0":
+        return {"state": "stopped", "pct": None, "done": 0, "total": 0}
     staging = bool(flags & STEAM_STAGING) or (to_fetch > 0 and fetched >= to_fetch and to_stage > 0 and staged < to_stage)
     done, total = (staged, to_stage) if staging and to_stage else (fetched, to_fetch)
     pct = min(100, done * 100 // total) if total else None
@@ -14227,10 +14223,10 @@ def note_install(g):
 
 
 def adopt_steam_installs():
-    """After a scan: a game Steam itself is downloading (started in Steam, not here) is followed too."""
+    """After a scan: a game Steam itself is downloading (started in Steam, not here) is followed too, and one whose download here was stopped."""
     for appid in list(STEAM_PENDING):
         g = STATE["byId"].get(f"steam-{appid}")
-        if g and not g["installed"] and g["id"] not in INSTALLS and steam_read_state(appid, steam_libraries())["state"] in ("queued", "downloading", "staging", "paused"):
+        if g and not g["installed"] and g["id"] not in INSTALLS and steam_read_state(appid, steam_libraries())["state"] in ("queued", "downloading", "staging", "paused", "stopped"):
             note_install(g)
 
 
@@ -14286,18 +14282,20 @@ def watch_installs():
 
 
 def installs_view():
-    """For the page (in the ping): the installs followed, by game id. A Steam game downloaded here (Mac) has its own
-    figures (own: no store named), or the reason it stopped (state error, text)."""
+    """For the page (in the ping): the installs followed, by game id. A Steam game downloaded here has its own figures (own: no
+    store named, and it can be stopped), or the reason it stopped (state error, text)."""
     own = sys.modules.get("steam_download")
     with INSTALLS_LOCK:
         out = {}
         for gid, e in INSTALLS.items():
             d = own and e["appid"] and own.DOWNLOADS.get(int(e["appid"]))
             if d and d["state"] == "error":
-                out[gid] = {"store": e["store"], "title": e["title"], "state": "error", "text": d["text"]}
+                out[gid] = {"store": e["store"], "title": e["title"], "state": "error", "own": True, "text": d["text"]}
             elif d and d["state"] == "downloading":
-                out[gid] = {"store": e["store"], "title": e["title"], "state": "downloading", "own": True, "done": d["done"], "total": d["total"],
+                out[gid] = {"store": e["store"], "title": e["title"], "state": "downloading", "own": True, "stopping": d["stop"], "done": d["done"], "total": d["total"],
                             "pct": min(100, d["done"] * 100 // d["total"]) if d["total"] else None}
+            elif e["state"]["state"] == "stopped":  # (before the app was opened this time)
+                out[gid] = {"store": e["store"], "title": e["title"], "state": "error", "own": True, "text": T("Stopped. Press Install to carry on")}
             else:
                 out[gid] = {"store": e["store"], "title": e["title"], **({k: e["state"][k] for k in ("state", "pct", "done", "total")} if e["appid"] else {"state": "other"})}
         return out
@@ -15393,15 +15391,16 @@ def steam_home():
     return own_steam_library()
 
 
-def steam_get(appid):
+def steam_get(appid, plan_only=False):
     """Starts downloading a Steam game. What can be refused (signed out, not owned, no version for this system, no space)
     is refused here, before anything is written. A Mac that can run Windows games (win_layer.py) downloads the Windows
-    version of a game that has no Mac one, into Steam for Windows' library there."""
+    version of a game that has no Mac one, into Steam for Windows' library there. plan_only: nothing is started, what it
+    would download is given back (steam_stop)."""
     import steam_download
     steam_download.T = T
     appid = int(appid)
     with steam_download.LOCK:
-        if (steam_download.DOWNLOADS.get(appid) or {}).get("state") == "downloading":
+        if (steam_download.DOWNLOADS.get(appid) or {}).get("state") in ("downloading", "removing") and not plan_only:
             return "started"
     acc = load("accounts.json", {}).get("steam") or {}
     if not acc.get("token"):
@@ -15412,12 +15411,12 @@ def steam_get(appid):
     windows = False
     try:
         try:
-            plan = steam_download.prepare(appid, acc, steam_home())
+            plan = steam_download.prepare(appid, acc, steam_home(), room=not plan_only)
         except steam_download.NoVersion:  # no Mac version: its Windows one, on a Mac that can run those (else refused as before)
             wl = win_layer_here()
             if not wl:
                 raise
-            plan, windows = steam_download.prepare(appid, acc, wl.steam_root(), "windows"), True
+            plan, windows = steam_download.prepare(appid, acc, wl.steam_root(), "windows", room=not plan_only), True
     except steam_download.SignedOut:
         raise SignedOut(T("Steam signed you out. Sign in again in Settings \u203a Accounts")) from None
     except (OSError, TimeoutError) as e:
@@ -15426,6 +15425,8 @@ def steam_get(appid):
     except (KeyError, IndexError, TypeError, struct.error, steam_download.zipfile.BadZipFile):
         log_error()
         raise ValueError(T("Steam sent something unexpected. Try again in a minute")) from None
+    if plan_only:
+        return plan
     if plan["launch"]:
         kept = load("steam-direct.json", {})
         kept[str(appid)] = {"dir": os.path.join(plan["apps"], "common", plan["installdir"]), **plan["launch"], **({"windows": True} if windows else {})}
@@ -15440,8 +15441,64 @@ def steam_get(appid):
     return "started"
 
 
+def own_manifest(appid):
+    """(manifest, its AppState) of a game this app is downloading, or has stopped downloading. ("", {}) for one that is
+    installed or that Steam itself is downloading: it writes a manifest of its own, without this app's mark."""
+    for lib in steam_libraries():
+        acf = os.path.join(lib, "steamapps", f"appmanifest_{appid}.acf")
+        try:
+            st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
+        except OSError:
+            continue
+        if ci(st, "UltraFrontEnd") in ("0", "1") and not whole(ci(st, "StateFlags")) & 4 and ci(st, "installdir"):
+            return acf, st
+    return "", {}
+
+
+def steam_stop(game_id, remove=False):
+    """Stops a Steam game this app is downloading: what is there stays, and Install carries on from it. remove: what it put
+    on the disk is deleted too (also for one stopped before). Never a download of Steam's own."""
+    import steam_download
+    steam_download.T = T
+    m = re.fullmatch(r"steam-(\d{1,10})", game_id)
+    appid = int(m.group(1)) if m else 0
+    d = steam_download.DOWNLOADS.get(appid)
+    if d and d["state"] == "downloading":
+        steam_download.stop(appid)
+        if not remove:
+            return
+    if d and remove and d.get("ended") and not d["ended"].wait(90):  # (a piece on a slow connection ends first)
+        raise ValueError(T("It's still stopping. Try again in a minute"))
+    acf, st = own_manifest(appid)
+    if not acf or not remove:
+        raise ValueError(T("No such download"))
+    apps, folder = os.path.dirname(acf), ci(st, "installdir")
+    for other in glob.glob(os.path.join(apps, "appmanifest_*.acf")):  # (some games share one folder)
+        if os.path.normcase(other) != os.path.normcase(acf) and str(ci(vdf(read(other, STEAM_FILE_LIMIT)), "AppState", "installdir")).lower() == folder.lower():
+            raise ValueError(T("Another game uses the same folder, so nothing was deleted"))
+    with steam_download.LOCK:
+        if (steam_download.DOWNLOADS.get(appid) or {}).get("state") in ("downloading", "removing"):  # (Install was pressed again meanwhile)
+            raise ValueError(T("No such download"))
+        steam_download.DOWNLOADS[appid] = {**(d or {}), "state": "removing"}
+    try:
+        steam_download.remove({**(d["plan"] if d else steam_get(appid, plan_only=True)), "apps": apps, "installdir": folder})
+    except BaseException:
+        with steam_download.LOCK:
+            steam_download.DOWNLOADS.pop(appid)
+            if d:
+                steam_download.DOWNLOADS[appid] = d
+        raise
+    with steam_download.LOCK:
+        steam_download.DOWNLOADS.pop(appid)
+    with INSTALLS_LOCK:
+        INSTALLS.pop(game_id, None)
+    kept = load("steam-direct.json", {})
+    if kept.pop(str(appid), None):
+        store("steam-direct.json", kept)
+
+
 def resume_steam_downloads():
-    """Downloads stopped by quitting the app carry on when it starts again."""
+    """Downloads stopped by quitting the app carry on when it starts again (not one the person stopped)."""
     wl = win_layer_here()
     for acf in glob.glob(os.path.join(steam_home(), "steamapps", "appmanifest_*.acf")) + glob.glob(os.path.join(
             wl.steam_root() if wl else own_steam_library() if not MAC else os.devnull, "steamapps", "appmanifest_*.acf")):
@@ -20399,6 +20456,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/downloads/sleep":  # the Downloads page's Sleep when done
                 return self.reply(sleep_after_set(body.get("on")))
+            if path == "/api/downloads/stop":  # {id, remove}: a Steam game this app downloads itself
+                steam_stop(str(body.get("id") or ""), bool(body.get("remove")))
+                return self.reply({"ok": True, "installs": installs_view()})
             if path in ("/api/downloads/cancel", "/api/downloads/retry"):  # the Downloads page: one job of the install queue, by its id
                 job = body.get("job")  # (a number: not "id", which the helper only takes as text)
                 if not isinstance(job, int) or isinstance(job, bool):
