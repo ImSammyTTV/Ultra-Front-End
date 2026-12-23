@@ -22066,7 +22066,7 @@ def save_backup(game_id, reason="auto", force=False, protect=()):
         return {"made": None, "why": "busy"}
 
 
-def save_backup_now(g, reason, force=False, protect=(), folders=None):
+def save_backup_now(g, reason, force=False, protect=(), folders=None, prune=True):
     """save_backup's work, with the game already marked busy. Of `folders` when given, else of its save folders."""
     import zipfile
     kind, found = save_sources(g)
@@ -22163,7 +22163,8 @@ def save_backup_now(g, reason, force=False, protect=(), folders=None):
             raise
         break
     save_state(g["id"], sig=sig, folders=folders, last=time.time(), tooLarge=False, note="")
-    save_prune(g["id"], save_settings()["keep"], {os.path.basename(target), *protect})
+    if prune:
+        save_prune(g["id"], save_settings()["keep"], {os.path.basename(target), *protect})
     return {"made": os.path.basename(target), "files": done, "locked": locked, "skipped": skipped, "folders": folders}
 
 
@@ -22182,9 +22183,9 @@ def save_zip_key(name):
 
 
 def save_prune(game_id, keep, protect=()):
-    """Keeps the newest `keep` backups of the game. Only files this feature named (SAVE_ZIP) in the game's own folder in
+    """Keeps the newest `keep` backups of the game, and as many of those made before a restore, counted apart, so trying
+    backups out doesn't push the good ones off the end. Only files this feature named (SAVE_ZIP) in the game's own folder in
     DATA/save-backups are ever removed, only when they open as one of its backups, and never one in `protect`."""
-    import zipfile
     folder = save_backup_dir(game_id)
     if keep not in SAVE_KEEP or os.path.islink(folder) or not os.path.isdir(folder) or save_path_inside(folder, save_root()) is None:
         return []
@@ -22194,16 +22195,14 @@ def save_prune(game_id, keep, protect=()):
             if SAVE_ZIP.fullmatch(e.name) and not e.is_symlink() and e.is_file(follow_symlinks=False):
                 found.append(e)
     found.sort(key=lambda e: save_zip_key(e.name), reverse=True)
-    removed = []
-    for e in found[keep:]:
-        if e.name in protect or save_path_inside(e.path, folder) is None:
-            continue
-        try:
-            with zipfile.ZipFile(e.path) as z:
-                meta = json.loads(z.read("backup.json").decode("utf-8")) if z.getinfo("backup.json").file_size < 1024 ** 2 else {}
-        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+    removed, count = [], {True: 0, False: 0}
+    for e in found:
+        meta = save_read_manifest(e.path)
+        if not meta or meta.get("id") != game_id:
             continue  # not one of ours after all: left where it is
-        if not isinstance(meta, dict) or meta.get("id") != game_id:
+        kind = meta.get("reason") == "before-restore"
+        count[kind] += 1
+        if count[kind] <= keep or e.name in protect or save_path_inside(e.path, folder) is None:
             continue
         try:
             os.remove(e.path)
@@ -22412,7 +22411,7 @@ def save_restore(game_id, name):
             except OSError:
                 raise ValueError(T("The save folder isn't there and can't be made again, so nothing was restored"))
             # the folder as it is now, first: a restore can be undone by restoring this one
-            safety = save_backup_now(g, "before-restore", force=True, protect={name}, folders=folders) if folders else {"why": "empty"}
+            safety = save_backup_now(g, "before-restore", force=True, folders=folders, prune=False) if folders else {"why": "empty"}
             if safety.get("why") == "too large":
                 raise ValueError(T("The save folder is too large to back up first, so nothing was restored"))
             if not safety.get("made") and safety.get("why") != "empty":
@@ -22424,6 +22423,12 @@ def save_restore(game_id, name):
                 if n.isdigit() and int(n) < len(safety.get("folders") or []) and rel:
                     held.add(os.path.normcase(os.path.normpath(os.path.join(safety["folders"][int(n)], *rel.split("/")))))
             if any(t == h or t.startswith(h + os.sep) for t in (os.path.normcase(p[3]) for p in plan) for h in held):
+                if safety.get("made"):  # (a copy of what is still there: each try would leave another)
+                    try:
+                        os.remove(os.path.join(save_backup_dir(game_id), safety["made"]))
+                    except OSError:
+                        pass
+                    save_state(game_id, sig=None)
                 raise ValueError(T("Some save files are in use and couldn't be backed up first, so nothing was restored. Close the game and try again"))
             restored, failed = 0, []
             for info, folder, rel, target, member in plan:
@@ -22433,6 +22438,8 @@ def save_restore(game_id, name):
                 except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError):
                     failed.append(member)
     save_state(game_id, sig=None)  # the next session's backup is made whatever the folder looks like then
+    if restored:
+        save_prune(game_id, save_settings()["keep"], {name, safety.get("made")})
     return {"restored": restored, "safety": safety.get("made"), "failed": failed[:50]}
 
 
