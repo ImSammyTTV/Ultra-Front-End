@@ -14997,60 +14997,144 @@ def year_view(year=None):
 UNPACK_ERRORS, UNPACKING = {}, set()  # read by the page through /api/unpack while it waits for a zipped game
 
 
+def unpacked_note(dest):
+    """What the .done note beside an unpacked game says: the archive's size and date, and the files that archive brought as
+    {path: [size, modified]} (None: the person's own version was left there). None for the files in a note from before they were kept."""
+    try:
+        text = read(dest + ".done")
+    except OSError:
+        return "", None
+    try:
+        note = json.loads(text)
+        return str(note["stamp"]), dict(note["files"])
+    except (ValueError, KeyError, TypeError):
+        return text if re.fullmatch(r"\d+:\d+", text) else "", None
+
+
+def unpacked_same(dest, src):
+    """The files of an unpacked game that are exactly the .zip's (by checksum), for a copy whose note names none."""
+    import zipfile
+    import zlib
+    same = {}
+    with zipfile.ZipFile(src) as z:
+        for m in z.infolist():
+            path = os.path.join(dest, m.filename)
+            if not os.path.isfile(path) or os.path.getsize(path) != m.file_size:
+                continue
+            crc = 0
+            with open(path, "rb") as f:
+                while chunk := f.read(1024 * 1024):
+                    crc = zlib.crc32(chunk, crc)
+            if crc == m.CRC:
+                same[m.filename] = [m.file_size, os.path.getmtime(path)]
+    return same
+
+
+def unpacked_drop(dest, files):
+    """Takes away what the archive brought and the game never changed. Anything else in there (a save beside the game, a
+    disk image it wrote into) is the person's: it stays, and is there again once the game is next unpacked."""
+    for rel, was in files.items():
+        path = os.path.join(dest, rel)
+        try:
+            st = os.stat(path)
+            if was and st.st_size == was[0] and abs(st.st_mtime - was[1]) <= 2:  # (a drive may round its times to 2 seconds)
+                os.chmod(path, 0o600)  # (7-Zip keeps "read-only", which can't be deleted)
+                os.remove(path)
+        except OSError:
+            pass
+    for d, _, _ in os.walk(dest, topdown=False):
+        try:
+            os.rmdir(d)  # (only an empty one goes)
+        except OSError:
+            pass
+
+
 def clean_unpacked(days=30):
     """data/unpacked holds a copy of each zipped game played with an emulator that can't open archives. A copy goes when
-    its game has left the library or hasn't been played for a month (it's unpacked again next time it's played)."""
+    its game has left the library or hasn't been played for a month (it's unpacked again next time it's played); what the
+    person's playing put or changed in there never does."""
     root = os.path.join(DATA, "unpacked")
     if not os.path.isdir(root):
         return
-    keep = {safe_name(g["id"]) for g in STATE["games"]}
-    busy = {safe_name(g) for g in set(RUN_NOW) | UNPACKING | LAUNCHING}
-    for name in os.listdir(root):
-        path = os.path.join(root, name)
-        base = name[:-5] if name.endswith(".done") else name
-        if base in busy:
+    keep = {safe_name(g["id"]): g for g in STATE["games"]}
+    for base in {re.sub(r"\.(done|part)$", "", name) for name in os.listdir(root)}:
+        if base in {safe_name(g) for g in set(RUN_NOW) | UNPACKING | LAUNCHING}:
             continue
-        marker = os.path.join(root, base + ".done")
+        dest = os.path.join(root, base)
+        shutil.rmtree(dest + ".part", ignore_errors=True)  # an unpack that was cut short
         try:
-            old = time.time() - os.path.getmtime(marker) > days * 86400 if os.path.isfile(marker) else True
-        except OSError:
-            continue
-        if base not in keep or old:
-            (shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.remove(path)) if os.path.exists(path) else None
+            if not os.path.isfile(dest + ".done") or (base in keep and time.time() - os.path.getmtime(dest + ".done") <= days * 86400):
+                continue
+            stamp, files = unpacked_note(dest)
+            if files is None:  # told from the archive itself, while that is still the one it came from; else the copy is left alone
+                src = ((keep.get(base) or {}).get("launch") or {}).get("rom") or ""
+                if not src.lower().endswith(".zip") or archive_stamp(src) != stamp:
+                    continue
+                files = unpacked_same(dest, src)
+            os.remove(dest + ".done")  # first: whatever happens next, it's unpacked again
+            unpacked_drop(dest, files)
+        except Exception:
+            log_error()
+
+
+def archive_stamp(src):
+    return f"{os.path.getsize(src)}:{int(os.path.getmtime(src))}"
 
 
 def unpacked_rom(game, L):
-    """Unpack a zipped game into data/unpacked (once; reused while the archive is unchanged) and return the game file inside."""
+    """Unpack a zipped game into data/unpacked (once; reused while the archive is unchanged) and return the game file inside.
+    It is unpacked beside its folder and moved in when complete, around what the person's playing left there."""
     src = L["rom"]
     dest = os.path.join(DATA, "unpacked", safe_name(game["id"]))
-    stamp = f"{os.path.getsize(src)}:{int(os.path.getmtime(src))}"
-    marker = dest + ".done"
+    stamp = archive_stamp(src)
+    marker, part = dest + ".done", dest + ".part"
     if os.path.isfile(marker):
         try:
             os.utime(marker)  # played now: kept by clean_unpacked for another month
         except OSError:
             pass
-    if not (os.path.isdir(dest) and os.path.isfile(marker) and read(marker) == stamp):
-        shutil.rmtree(dest, ignore_errors=True)
-        os.makedirs(dest)
+    was, brought = unpacked_note(dest)
+    if not (os.path.isdir(dest) and was == stamp):
+        if brought:  # another version of the archive: the last one's files make room first
+            os.remove(marker)
+            unpacked_drop(dest, brought)
+        shutil.rmtree(part, ignore_errors=True)
+        os.makedirs(part)
         if src.lower().endswith(".zip"):
             import zipfile
             with zipfile.ZipFile(src) as z:
-                root = os.path.realpath(dest)
+                root = os.path.realpath(part)
                 for m in z.infolist():  # never write outside the folder ("zip slip")
-                    if not os.path.realpath(os.path.join(dest, m.filename)).startswith(root + os.sep):
+                    if not os.path.realpath(os.path.join(part, m.filename)).startswith(root + os.sep):
                         raise ValueError(T("That archive has unsafe paths in it"))
-                z.extractall(dest)
+                z.extractall(part)
         else:
             sz = seven_zip()
             if not sz:
                 raise ValueError(T("Install 7-Zip to play .7z games"))
-            r = subprocess.run([sz, "x", "-y", "-spe", f"-o{dest}", src], capture_output=True, timeout=1800)
+            r = subprocess.run([sz, "x", "-y", "-spe", f"-o{part}", src], capture_output=True, timeout=1800)
             if r.returncode != 0:
                 raise ValueError(T("Couldn't unpack that .7z"))
+        import filecmp
+        unsure, brought = bool(was) and brought is None, {}  # unsure: whose a file there is can't be told (an older note, of another archive)
+        for new in [os.path.join(d, n) for d, _, ns in os.walk(part) for n in ns]:
+            rel = os.path.relpath(new, part)
+            path = os.path.join(dest, rel)
+            if os.path.isfile(path) and not filecmp.cmp(new, path, shallow=False):
+                if not unsure:  # the game wrote into it: the person's version is the one to play
+                    brought[rel] = None
+                    continue
+                os.replace(path, path + time.strftime(".old-%Y%m%d-%H%M%S"))
+            if not os.path.isfile(path):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                replace_retry(new, path)
+            brought[rel] = [os.path.getsize(path), os.path.getmtime(path)]
         with open(marker, "w", encoding="utf-8") as f:
-            f.write(stamp)
+            json.dump({"stamp": stamp, "files": brought}, f)
+        shutil.rmtree(part, ignore_errors=True)
     files = [os.path.join(d, n) for d, _, ns in os.walk(dest) for n in ns]
+    if brought:  # the archive's own: never a save beside them, or an older file put aside
+        files = [f for f in files if os.path.relpath(f, dest) in brought] or files
     for ext in L.get("exts") or []:  # the console's preferred type first (e.g. .cue before .bin), the biggest if several
         hits = [f for f in files if os.path.basename(f).lower() == ext or f.lower().endswith(ext)]
         if hits:
@@ -15105,6 +15189,12 @@ def launch(game):
         return "running"
     if game["id"] in LAUNCHING or game["id"] in BEFORE_WAITING:  # already on its way
         return "running"
+    if game["id"] in UNPACKING:  # hidden with B while it unpacks, and played again: the same unpack goes on, never a second one
+        LAUNCH_CANCEL.discard(game["id"])
+        LAUNCHING.add(game["id"])
+        if game["id"] not in UNPACKING:  # (it ended this very moment)
+            LAUNCHING.discard(game["id"])
+        return "unpacking"
     LAUNCH_NOTES.pop(game["id"], None)
     if L["type"] == "exe" and not os.path.exists(L["exe"]):
         raise ValueError(T("The selected program is missing. Change app location from the game menu."))
@@ -15404,6 +15494,7 @@ def start_game(game, L):
                     record_play(game["id"])
                 except Exception as e:
                     UNPACK_ERRORS[game["id"]] = str(e) or T("The game couldn't be unpacked")
+                    UNPACKING.discard(game["id"])  # (before LAUNCHING: launch() looks at them the other way round)
                     LAUNCHING.discard(game["id"])
                     session_end(game["id"])
                 finally:
