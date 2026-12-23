@@ -9156,8 +9156,7 @@ def watch_running():
             if RECORD["proc"] and RECORD["entry"]["game"] not in now and time.time() - RECORD["entry"]["created"] > 10:
                 stop_recording()  # the game has closed
             if now:
-                with DUCK_LOCK:
-                    duck_owed()  # one the in-game menu left quiet
+                duck_look()  # one the in-game menu left quiet
         except Exception:
             pass
 
@@ -9748,6 +9747,21 @@ def duck_owed():
             audio_sessions({pid}, owed[path])
     if back:
         store(DUCK_OWED, {p: v for p, v in owed.items() if p not in {path for path, _ in back.values()}})
+
+
+def duck_look():
+    """watch_running, while a game is open: duck_owed, when something is owed and nothing is at the volume just now. In a
+    thread of its own: Windows' sound is asked, and the watch over the running games must never wait on that."""
+    def look():
+        if DUCK_LOCK.acquire(blocking=False):
+            try:
+                duck_owed()
+            except Exception:
+                log_error()
+            finally:
+                DUCK_LOCK.release()
+    if not DUCK_LOCK.locked() and load(DUCK_OWED, None):
+        threading.Thread(target=look, daemon=True).start()
 
 
 def menu_duck(shown, at_once=False):

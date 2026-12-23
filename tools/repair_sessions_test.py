@@ -347,7 +347,7 @@ class Mixer:
 
 def ducking(**stubs):
     m, overlay = Mixer(), {"pids": [], "proc": None, "game": "g", "shown": False}
-    ns = cut(["menu_duck"] + (["duck_owed"] if "duck_owed" in NAMES else []), audio_sessions=m.sessions, process_image=lambda p: m.running.get(p, ""), config=lambda: {}, OVERLAY=overlay, **stubs)
+    ns = cut(["menu_duck"] + [n for n in ("duck_owed", "duck_look") if n in NAMES], audio_sessions=m.sessions, process_image=lambda p: m.running.get(p, ""), config=lambda: {}, OVERLAY=overlay, **stubs)
 
     def played(pid, path=r"C:\Games\Game.exe"):  # the game starts, watch_running comes by, the menu opens over it
         m.start(pid, path)
@@ -395,6 +395,36 @@ def closed_volume():
     ns["menu_duck"](False)
     check("opened and closed over a running game: quieter, stays so while it's up, then back", (seen, under, m.sessions()[0]["volume"]) == ((100, 35), 35, 100), (seen, under))
     check("  and nothing is left to put back", not ns["load"]("duck-before.json", None) and not ns["load"]("duck-owed.json", None))
+
+    ns, m, played = ducking()
+    asked, real = [], m.sessions
+    ns["audio_sessions"] = lambda *a: asked.append(a) or real(*a)
+
+    def watched(wait=0.0):
+        """watch_running comes by: how long that keeps it, and the game's volume `wait` seconds later."""
+        began = time.time()
+        if "duck_look" in ns:
+            ns["duck_look"]()
+        elif "duck_owed" in ns:  # (an older copy: watch_running did it itself, once nothing else was at the volume)
+            old = threading.Thread(target=lambda: ns["DUCK_LOCK"].acquire() and (ns["duck_owed"](), ns["DUCK_LOCK"].release()), daemon=True)
+            old.start()
+            old.join(1)
+        else:
+            return 99, None
+        took = time.time() - began
+        time.sleep(wait)
+        return took, m.sessions()[0]["volume"]
+    m.start(10, r"C:\Games\Game.exe")
+    check("while nothing is owed, a look at the running games doesn't ask Windows' sound", watched(0.2)[1] == 100 and not asked, asked)
+    played(11)
+    m.running.clear()
+    ns["menu_duck"](False)  # ended under the open menu
+    m.start(12, r"C:\Games\Game.exe")
+    with ns["DUCK_LOCK"]:  # (Windows' sound isn't answering whatever is at the volume now)
+        took, level = watched(0.2)
+    check("the watch over the running games never waits on the volume", took < 0.1 and level == 35, (took, level))
+    took, level = watched(0.5)
+    check("  and it is put back at the next look", took < 0.1 and level == 100, (took, level))
 
 
 @part("5b. Close game in the in-game menu")
