@@ -336,7 +336,7 @@ KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessi
 # other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
 # its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
 PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json", "filters.json", "first-seen.json",  # accounts, favourites and the rest, play time, saved filters, when each game first showed up
-                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
+                 "steam-owned-cache.json", "epic-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
 PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
 PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
 
@@ -2116,7 +2116,36 @@ def scan_epic_local():
     return games
 
 
+def epic_launch(g, installed, launcher):
+    """Sets whether an Epic game is installed and how it starts, from the Epic launcher as it is now (`installed`: the apps
+    it has installed)."""
+    app = g["id"][len("epic-"):]
+    uri = f"com.epicgames.launcher://apps/{g['epic']['ns']}%3A{g['epic']['cid']}%3A{app}?action={'launch' if app in installed else 'install'}&silent=true"
+    g["installed"] = app in installed
+    g["launch"] = {"type": "uri", "uri": uri} if launcher else {"type": "none", "message": N("Install the Epic Games launcher to play Epic games")}
+
+
 def scan_epic(accounts):
+    """The games on the Epic account. The last good list is kept on disk (the games only, never the sign-in), as Steam's is,
+    so a scan with no internet or a failed Epic doesn't drop the owned games from the library."""
+    who = str((accounts.get("epic") or {}).get("account_id") or "")
+    kept = load("epic-owned-cache.json", {})
+    kept = {g["id"]: g for g in kept.get("games") or () if g.get("epic")} if kept.get("account_id") == who else {}
+    try:
+        games = epic_listed(kept)
+    except (urllib.error.URLError, ValueError, KeyError) as e:
+        if kept:
+            launcher, installed = os.path.isdir(EPIC_DIR), epic_installed()
+            for g in kept.values():  # what is installed may have changed since
+                epic_launch(g, installed, launcher)
+            raise StaleScan(list(kept.values()), e) from e
+        raise
+    store("epic-owned-cache.json", {"account_id": who, "games": games})
+    return games
+
+
+def epic_listed(kept):
+    """The Epic account's games from Epic. `kept`: {id: game} from the last good list, for a game whose lookup fails now."""
     tok = epic_access()
     auth = {"Authorization": f"Bearer {tok['access_token']}", "User-Agent": EPIC_UA}
     records, cursor = [], None
@@ -2147,16 +2176,16 @@ def scan_epic(accounts):
                                 "description": item.get("description") or "", "logo": imgs.get("DieselGameBoxLogo") or "",
                                 "wide": imgs.get("DieselGameBox") or imgs.get("OfferImageWide") or ""}
             except (urllib.error.URLError, ValueError):
+                if f"epic-{app}" in kept:  # not looked up this time: the game stays as it was
+                    games.append(kept[f"epic-{app}"])
+                    epic_launch(games[-1], installed, launcher)
                 continue
         c = catalog[key]
         if c.get("dlc") or not c.get("game") or not c.get("title"):
             continue
-        uri = f"com.epicgames.launcher://apps/{ns}%3A{cid}%3A{app}?action={'launch' if app in installed else 'install'}&silent=true"
-        games.append({"id": f"epic-{app}", "title": c["title"], "group": "Epic", "source": "Epic", "installed": app in installed,
-                      "minutes": 0, "lastPlayed": 0, "cover": c.get("cover") or "",
-                      "epic": {"description": c.get("description", ""), "logo": c.get("logo", ""), "hero": c.get("wide", "")},
-                      "launch": {"type": "uri", "uri": uri} if launcher else
-                      {"type": "none", "message": N("Install the Epic Games launcher to play Epic games")}})
+        games.append({"id": f"epic-{app}", "title": c["title"], "group": "Epic", "source": "Epic", "minutes": 0, "lastPlayed": 0, "cover": c.get("cover") or "",
+                      "epic": {"description": c.get("description", ""), "logo": c.get("logo", ""), "hero": c.get("wide", ""), "ns": ns, "cid": cid}})
+        epic_launch(games[-1], installed, launcher)
     store("epic-catalog.json", catalog)
     return games
 
