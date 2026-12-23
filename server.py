@@ -5401,10 +5401,14 @@ def plain_text(markup):
     return "\n".join(line for line in (" ".join(x.split()) for x in text.split("\n")) if line not in ("", "##", "•"))
 
 
+STEAM_ANTI_CHEAT = re.compile(r"anti[-_ ]?cheat", re.I)
+
+
 def steam_store_info(appid):
     info = http_json(f"https://store.steampowered.com/api/appdetails?appids={appid}&l=english", timeout=8).get(str(appid)) or {}
     data = (info.get("data") or {}) if info.get("success") else {}
     return {"about": plain_text(data.get("about_the_game"))[:4000], "features": [x["description"] for x in data.get("categories", [])][:14],
+            "antiCheat": any(x.get("id") == 8 or STEAM_ANTI_CHEAT.search(x["description"]) for x in data.get("categories", [])) if data else None,  # (8: Valve's own; None: Steam has no page for it)
             "controller": data.get("controller_support", ""), "languages": plain_text(data.get("supported_languages")).split("\n")[0].replace(" *", "").replace("*", "").replace(" ,", ",").strip(),
             "requirements": plain_text((data.get("pc_requirements") or {}).get("minimum") if isinstance(data.get("pc_requirements"), dict) else ""),
             "achievements": (data.get("achievements") or {}).get("total", 0), "dlc": len(data.get("dlc") or []),
@@ -12817,8 +12821,8 @@ def launch_opts_clean(v):
         out["hdr"] = v["hdr"]
     if type(v.get("fps")) is int and v["fps"] in FPS_CHOICES:
         out["fps"] = v["fps"]
-    if v.get("ingame") is True:
-        out["ingame"] = True
+    if v.get("ingame") is True or v.get("ingame") == "checked":  # checked: Steam said it has no anti-cheat
+        out["ingame"] = v["ingame"]
     return out
 
 
@@ -12866,6 +12870,8 @@ def launch_opts_save(body):
     game_id, field = str(body.get("id") or ""), body.get("field")
     if game_id not in STATE["byId"]:
         raise ValueError(T("Game not found"))
+    if field == "ingame" and body.get("value") is True and steam_anti_cheat(STATE["byId"][game_id]) is None and not ingame_block(STATE["byId"][game_id]):
+        store_game(str(STATE["byId"][game_id]["appid"]))  # Steam asked once, as it's switched on
     with LAUNCH_OPTS_LOCK:  # (one change at a time: two at once would lose one)
         data = load(LAUNCH_OPTS, {})
         data = {k: c for k, c in ((k, launch_opts_clean(v)) for k, v in data.items() if isinstance(k, str)) if c} if isinstance(data, dict) else {}
@@ -12922,12 +12928,12 @@ def launch_opts_save(body):
         elif field == "ingame":  # the in-game helper: only switched on where it's offered
             if value not in (True, False):
                 raise ValueError(T("Choose one of the choices shown"))
-            block = value and ingame_block(STATE["byId"][game_id])
+            block = value and (ingame_block(STATE["byId"][game_id]) or (("unknown", "") if steam_anti_cheat(STATE["byId"][game_id]) is None else None))
             if block:
                 raise ValueError(ingame_text(*block))
             o.pop("ingame", None)
             if value:
-                o["ingame"] = True
+                o["ingame"] = "checked"
         elif field != "reset":
             raise ValueError(T("Choose one of the choices shown"))
         o = {} if field == "reset" else launch_opts_clean(o)
@@ -13092,6 +13098,18 @@ def ingame_scan(folder, known=False):
     return hit[1], hit[2]
 
 
+def steam_anti_cheat(g):
+    """Whether Steam's page for this game names an anti-cheat (Valve's own leaves nothing in the folder or among the running
+    programs): True or False, None when Steam hasn't said yet. Never asks the network. False for a game that isn't on Steam."""
+    appid = str(g.get("appid") or "")
+    if not appid:
+        return False
+    told = [(STORE_GAMES.get(appid) or (0, {}))[1], (load("info-cache.json", {}).get(g.get("id")) or {}).get("d") or {}]
+    if any(d.get("antiCheat") or any(STEAM_ANTI_CHEAT.search(str(f)) for f in d.get("features") or []) for d in told):
+        return True
+    return False if any(d.get("antiCheat") is False for d in told) else None
+
+
 def ingame_block(g):
     """Why the helper isn't offered for this game: (code, name) for ingame_text, or None when it is."""
     import ingame_loader
@@ -13104,8 +13122,7 @@ def ingame_block(g):
         return "store", "Battle.net"
     if re.search(r"riot games|riotclient", " ".join(str(x or "") for x in (L.get("exe"), L.get("uri"), g.get("folder"), game_dir(g.get("id")))), re.I):
         return "store", "Riot Games"
-    features = (STORE_GAMES.get(appid) or (0, {}))[1].get("features") or []
-    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or any(re.search(r"anti[-_ ]?cheat", str(f), re.I) for f in features):
+    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or steam_anti_cheat(g):
         return "anticheat", ""
     folder = game_dir(g["id"])
     if not folder:
@@ -13140,7 +13157,7 @@ def ingame_open(game_id, pids):
                 raise ingame_loader.Refused("notlib")
             if game_id in SBS:
                 raise ingame_loader.Refused("sbs")
-            block = ingame_block(g)
+            block = ingame_block(g) or (("unknown", "") if launch_opts(game_id).get("ingame") != "checked" and steam_anti_cheat(g) is None else None)
             if block:
                 raise ingame_loader.Refused(*block)
             folder, win = game_dir(game_id), (RUN_NOW.get(game_id) or (None, 0))[1]
@@ -15415,6 +15432,8 @@ def launch(game):
             if launch_opts(game["id"]).get("after"):
                 AFTER_DUE.add(game["id"])
             INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
+            if launch_opts(game["id"]).get("ingame") is True and steam_anti_cheat(game) is None:  # switched on before Steam was asked: asked now
+                POOL.submit(store_game, str(game["appid"]))
             if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
                 session_start(game["id"])  # Still captures from now until it ends belong to this game
         started = start_game(game, L)

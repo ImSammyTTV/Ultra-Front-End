@@ -461,6 +461,85 @@ def quick_resume():
             ingame_loader.companions = beside
 
 
+# ---------------------------------------------------------------- 7. the in-game helper and Steam's own anti-cheat
+@part("7. The in-game helper stays out of a game with Steam's own anti-cheat")
+def helper_vac():
+    import ingame_loader
+    page = lambda *cats: {"success": True, "data": {"about_the_game": "x", "categories": [{"id": i, "description": d} for i, d in cats]}}
+    many = [(100 + n, f"Feature {n}") for n in range(20)]
+    asked, pages, loaded = [], {}, []
+
+    def steam(url, **k):  # the shop's page of a game; None: no answer
+        appid = url.split("appids=")[1].split("&")[0]
+        asked.append(appid)
+        if pages.get(appid) is None:
+            raise OSError("offline")
+        return {appid: pages[appid]}
+    folder = os.path.join(TMP, "helper", "game")
+    write(os.path.join(folder, "game.exe"))
+    games = {}
+
+    def app(**more):
+        ns = cut(["launch_opts_save", "ingame_open", "store_game", "launch", "INGAME_LAUNCHED"], STATE={"byId": games}, http_json=steam, game_dir=lambda g: folder, hdr_state=NOTHING, nv_present=lambda: False, fps_exe=NOTHING,
+                 ingame_release=NOTHING, ingame_release_locked=NOTHING, open_session=lambda: {"game": "g", "start": 1000.0}, process_image=lambda p: os.path.join(folder, "game.exe"), RUN_NOW={"g": (1, 2)}, SBS={}, RUNNING={}, **more)
+        ns["INGAME_LAUNCHED"]["g"] = 999.0
+        return ns
+
+    def one(appid, *cats, known=None, **more):
+        games.clear()
+        games["g"] = {"id": "g", "title": "A game", "source": "Steam", "appid": appid, "launch": {"type": "uri", "uri": "steam://rungameid/" + appid}, **more}
+        pages[appid] = page(*cats) if cats else None
+        asked.clear()
+        loaded.clear()
+        return app()
+
+    def switched(ns, value=True):
+        try:
+            return ns["launch_opts_save"]({"id": "g", "field": "ingame", "value": value})["ingame"]
+        except ValueError as e:
+            return str(e)
+
+    kept = ingame_loader.load, ingame_loader.bundled_dll, ingame_loader.installed_dll
+    ingame_loader.load, ingame_loader.bundled_dll, ingame_loader.installed_dll = lambda pid, *a: loaded.append(pid) or "helper", lambda: "dll", lambda data: ("dll", "")
+    try:
+        said = switched(one("111", *many, (8, "Valve Anti-Cheat enabled")))
+        check("switched on for one that has it (named far down Steam's list): refused", said == "Not available: this game uses anti-cheat", said)
+        said = switched(one("112"))
+        check("Steam can't be asked: refused", "couldn" in str(said), said)
+        said = switched(one("113", (2, "Single-player")))
+        check("one without: switched on", said is True, said)
+        ns = one("113", (2, "Single-player"))
+        switched(ns)
+        ns["STORE_GAMES"].clear()  # (the app started again, no internet)
+        asked.clear()
+        check("  and used from then on, with no more asking", ns["ingame_open"]("g", [2]) is True and loaded == [2] and not asked, (loaded, asked, ns["INGAME"]["problem"]))
+        check("  a look at its launch options asks nothing either", ns["launch_opts_view"]("g")["ingame"] is True and not asked)
+
+        ns = one("114", *many, (8, "Valve Anti-Cheat enabled"))
+        name = ns["LAUNCH_OPTS"]
+        ns["store"](name, {"g": {"ingame": True}})  # switched on with an older version
+        check("one switched on before, not asked about yet: nothing is loaded", ns["ingame_open"]("g", [2]) is False and not loaded, loaded)
+        ns = one("115", (2, "Single-player"))
+        ns["store"](name, {"g": {"ingame": True}})
+        ns["store"]("info-cache.json", {"g": {"t": 1, "d": {"features": ["Single-player"], "antiCheat": False}}})
+        check("  one whose page here says it has none: used", ns["ingame_open"]("g", [2]) is True and loaded == [2], ns["INGAME"]["problem"])
+        ns = one("116")
+        ns["store"]("info-cache.json", {"g": {"t": 1, "d": {"features": ["Valve Anti-Cheat enabled"]}}})
+        check("  one whose page here names it: not offered", "anti-cheat" in ns["launch_opts_view"]("g")["ingameBlock"])
+        ns = one("", source="Epic")
+        check("one that isn't on Steam: as before", switched(ns) is True and not asked)
+
+        calls = []
+        ns = one("117", (2, "Single-player"))
+        ns["store"](name, {"g": {"ingame": True}})
+        ns.update(paused_games=dict, session_start=NOTHING, record_play=NOTHING, run_before=NOTHING, start_game=NOTHING, RUN_NOW={},
+                  POOL=type("P", (), {"submit": staticmethod(lambda fn, *a: calls.append(a) or fn(*a))}))
+        ns["launch"](games["g"])
+        check("one switched on before is asked about as it starts", calls == [("117",)] and ns["steam_anti_cheat"](games["g"]) is False, calls)
+    finally:
+        ingame_loader.load, ingame_loader.bundled_dll, ingame_loader.installed_dll = kept
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))
