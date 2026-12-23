@@ -3649,9 +3649,10 @@ function albumDelete(c = albumItems()[AL.i], after) {
   if (!c) return;
   const what = c.kind === 'video' ? 'video' : 'screenshot';
   sysMenu(what === 'video' ? T('Delete this video?') : T('Delete this screenshot?'), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Move to Recycle Bin'), ic: icon('close'), warn: true, run: async () => {
-    if (V.open && V.items[V.i]?.capture === c.id) stopVideo();  // a video still playing (or loading) keeps the file open
+    const shown = V.open && c.kind === 'video' && V.items[V.i]?.capture === c.id ? V.items[V.i] : null;
+    if (shown) stopVideo();  // a video still playing (or loading) keeps the file open
     trimRelease();
-    try { await api('/api/album/delete', { id: c.id }); } catch (e) { if (V.open) showMedia(V.i); return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
+    try { await api('/api/album/delete', { id: c.id }); } catch (e) { if (shown && V.open && V.items[V.i] === shown) showMedia(V.i); return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
     AL.all = AL.all.filter(x => x.id !== c.id);
     AL.i = clamp(AL.i, 0, Math.max(0, albumItems().length - 1));
     if (AL.open) renderAlbum();
