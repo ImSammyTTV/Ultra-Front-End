@@ -22855,7 +22855,7 @@ def restore_backup(path, pin=None):
                                    "was": PROFILE["id"]}, f, indent=1)
                     for p in gone:  # (a profile that isn't in the backup is kept whole in the undo folder, not deleted)
                         os.makedirs(os.path.join(undo, "profiles"), exist_ok=True)
-                        shutil.move(profile_folder(p), os.path.join(undo, "profiles", p))
+                        replace_retry(profile_folder(p), os.path.join(undo, "profiles", p))  # (renamed: whole or, with a file in use in it, not at all)
                     for rel in art_gone:
                         os.remove(os.path.join(DATA, rel))
                     for rel in sorted(replace):
@@ -22901,8 +22901,9 @@ def backup_undo_apply(folder):
     for rel in meta.get("movedDirs") or []:
         if re.fullmatch(rf"profiles/{_HEX8}", rel) and os.path.isdir(os.path.join(folder, rel)):
             os.makedirs(os.path.join(DATA, "profiles"), exist_ok=True)
-            shutil.rmtree(backup_rel(rel), ignore_errors=True)
-            shutil.move(os.path.join(folder, rel), backup_rel(rel))
+            if os.path.isdir(backup_rel(rel)) and not os.listdir(backup_rel(rel)):
+                os.rmdir(backup_rel(rel))
+            replace_retry(os.path.join(folder, rel), backup_rel(rel))  # (never into or over a folder that has something in it)
     for root, dirs, files in os.walk(folder):
         for name in files:
             src = os.path.join(root, name)
