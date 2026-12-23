@@ -263,6 +263,22 @@ def undo_part_way():
           and all(b"a month" in (read(os.path.join(first, n)) or b"") for n in ("overrides.json", "playlog.json")), aside)
     check("  what was written between the tries is kept beside it, over nothing", b"between" in (read(os.path.join(first, "playlog.json-later")) or b""), find(first, "playlog.json-later"))
 
+    # many files that can't be put back (here: read-only): the settings aren't locked for a second each
+    ns, data, backup, put = settings()
+    ns["restore_backup"](backup)
+    undo, pictures = ns["backup_undo_folders"]()[0][1], [f"art/{n}.png" for n in range(12)]
+    for rel in pictures:
+        write(os.path.join(undo, rel), b"old")
+        put(rel, b"new")
+        os.chmod(os.path.join(data, rel), 0o400)
+    began = time.time()
+    r = ns["restore_undo"]()
+    check("twelve files that can't be put back don't keep the settings locked for twelve seconds", bool(r.get("unfinished")) and time.time() - began < 8, round(time.time() - began, 1))
+    for rel in pictures:
+        os.chmod(os.path.join(data, rel), 0o600)
+    r = ns["restore_undo"]()
+    check("  and once they can, the next try puts them back", not r.get("unfinished") and all(read(os.path.join(data, rel)) == b"old" for rel in pictures))
+
 
 @part("13. The page after an undo")
 def undo_page():

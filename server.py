@@ -22970,7 +22970,8 @@ def backup_undo_apply(folder):
                     continue  # (never replaced, as when it is the file in use that stopped the restore)
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copy2(src, tmp)
-                replace_retry(tmp, dest)
+                # (replace_retry waits a second for a file in use, with the settings locked: not for one file after another)
+                (replace_retry if len(failed) < 3 else os.replace)(tmp, dest)
             except OSError:
                 failed.append(rel)
                 try:
