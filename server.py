@@ -6537,8 +6537,9 @@ def group_copies(games, cfg):
     a title two entries of one source share (Prey 2006 and 2017): a game merged by mistake is hidden, a duplicate only shown
     twice. The entry shown is the copy chosen in "Play from", else the installed one (of several, the last played), else the
     one with the most play time (a tie: the first found). It carries the sum of the play time and the latest last-played.
-    Favourite, hidden, collections and custom art are kept against the shown copy: when another copy becomes the shown one
-    they move across here, so writing to the shown copy's id is always the whole game's."""
+    Favourite, collections, status and custom art are kept against the shown copy: when another copy becomes the shown one
+    they move across here, so writing to the shown copy's id is always the whole game's. Hiding is marked on every copy
+    (/api/game/hide): a copy hidden on its own before the games were joined doesn't hide the game."""
     if not cfg.get("groupCopies", True):
         return
     with OVERRIDES_LOCK:
@@ -6564,11 +6565,11 @@ def group_copies(games, cfg):
             mine = overrides.get(shown["id"]) or {}
             for c in found:
                 theirs = overrides.get(c["id"]) or {}
-                for f in [f for f in COPY_FIELDS if c is not shown and f in theirs]:
+                for f in [f for f in COPY_FIELDS if c is not shown and f in theirs and f != "hidden"]:  # (a mark of hiding stays with its copy: see /api/game/hide)
                     if f == "collections":
                         mine[f] = mine.get(f, []) + [n for n in theirs[f] if n not in mine.get(f, [])]
-                    elif f in mine and f in ("cover", "hero", "logo"):
-                        continue  # the shown copy has art of its own: the other's stays with it
+                    elif f in mine and f in ("cover", "hero", "logo", "status"):
+                        continue  # the shown copy has art or a status of its own: the other's stays with it
                     else:
                         mine[f] = theirs[f]
                         if f == "cover" and "coverStill" in theirs:
@@ -19985,13 +19986,14 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(T("Game not found"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
-                    o = overrides.setdefault(g["id"], {})
-                    if body.get("hidden"):
-                        o["hidden"] = True
-                    else:
-                        o.pop("hidden", None)
-                        if not o:
-                            overrides.pop(g["id"])
+                    for i in [c["id"] for c in g.get("copies") or ()] or [g["id"]]:  # every copy of a joined game, so it stays hidden when another copy is the shown one
+                        o = overrides.setdefault(i, {})
+                        if body.get("hidden"):
+                            o["hidden"] = True
+                        else:
+                            o.pop("hidden", None)
+                            if not o:
+                                overrides.pop(i)
                     store("overrides.json", overrides)
                 g["hidden"] = bool(body.get("hidden"))
                 return self.reply({"ok": True})
