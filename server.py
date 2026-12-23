@@ -8258,6 +8258,19 @@ def autostart_copy():
 SETUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UltraFrontEnd"  # Settings > Apps entry (setup_ui.py)
 
 
+def installed_copy():
+    """Whether this is the copy Setup installed, not a download run from its own folder."""
+    if MAC or not getattr(sys, "frozen", False):
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SETUP_KEY) as k:
+            where = str(winreg.QueryValueEx(k, "InstallLocation")[0]).rstrip("\\/")
+    except OSError:
+        return False
+    return os.path.normcase(os.path.abspath(where)) == os.path.normcase(os.path.abspath(ROOT))
+
+
 def note_installed_version():
     """Settings > Apps shows the version Setup installed: after this copy updates itself, it shows this one instead."""
     if not getattr(sys, "frozen", False):
@@ -10430,8 +10443,11 @@ def own_window(hwnd):
     pid = ctypes.c_ulong()
     ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
     image = process_image(pid.value)
-    # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), or Python from source
-    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT) or os.path.basename(image).lower().startswith("python"))
+    name = os.path.basename(image).lower()
+    # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), this program in another
+    # folder (a download opened while the installed copy's helper runs: its window uses that helper), or Python from source
+    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT)
+                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend", "python")) and not name.startswith("ultrafrontend-setup"))
 
 
 def frontend_window(title="Ultra Front End"):
