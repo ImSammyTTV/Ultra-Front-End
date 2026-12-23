@@ -6904,6 +6904,7 @@ def session_seen(game_id):
 
 
 def session_start(game_id):
+    SEEN_RUNNING.discard(game_id)
     if not MAC:  # (Windows only)
         dnd_for_game(True)
         game_display_start(game_id)
@@ -6926,12 +6927,13 @@ def session_start(game_id):
     threading.Timer(6, replay_start, [game_id]).start()  # instant replay, when it's on
 
 
-def session_end(game_id=None, min_age=0):
+def session_end(game_id=None, min_age=0, until=None):
+    """until: when it was last played, if that is known to be before now."""
     with SESSION_LOCK:
         sessions, now, changed, ended = load("sessions.json", []), time.time(), False, []
         for s in sessions:
             if not s.get("end") and (game_id is None or s["game"] == game_id) and now - s["start"] >= min_age:
-                close_session(s, now)
+                close_session(s, now if until is None else min(until, now))
                 changed = True
                 ended.append(s)
         if changed:
@@ -9031,6 +9033,7 @@ def hold_until_fullscreen(game_id, pid, timeout=25):
 
 
 RUN_NOW = {}  # game id -> (window, process id), kept current by watch_running
+SEEN_RUNNING = set()  # games seen in RUN_NOW since their play session began
 RUN_DIRS = [0.0, {}]
 
 
@@ -9140,6 +9143,7 @@ def watch_running():
                     now[game] = next((w for w in windows if w[1] in tree), None) or (None, min(tree))
             RUN_NOW.clear()
             RUN_NOW.update(now)
+            SEEN_RUNNING.update(now)
             if time.time() - seen_at[0] > 60:  # the open session's game is still there: kept, so a crash can't overcount
                 seen_at[0] = time.time()
                 session = open_session()
@@ -10669,6 +10673,23 @@ def pad_wait(after, overlay=False, timeout=20):
         return {"seq": PAD["seq"], "actions": [a for n, a, o in PAD["events"] if n > after and o == overlay], "pads": PAD["pads"], "map": PAD["map"]}
 
 
+def session_left(away):
+    """watch_controller, while the frontend is in front: a game started through a link has ended, so its session does too. A
+    slow one can still be loading behind the frontend: until its window was seen it gets 3 minutes, as on the launch
+    screen, and then counts as played up to `away`, when another window was last in front."""
+    session = open_session()
+    if not session or overlay_open():  # the in-game menu is up
+        return
+    game = session["game"]
+    running = RUNNING.get(game)
+    if game in RUN_NOW or game in LAUNCHING or (running and game_tree(running.pid)):  # its window is still open (say the helper restarted while it ran), or its launch screen is up
+        return
+    if game in SEEN_RUNNING:
+        session_end(min_age=20)
+    else:
+        session_end(min_age=180, until=away)
+
+
 def watch_controller():
     """In a game, hold View (Back) and press RB for a Still screenshot, or LB to record. Read straight from XInput so it
     works while the game has the screen. Also ends link-launched sessions once the frontend is back in front."""
@@ -10693,6 +10714,7 @@ def watch_controller():
     held, last_fire, last_fg, last_open, front, repeat, combo, zoom_at = {}, 0.0, 0.0, 0.0, False, {}, {}, 0.0
     trig = {}  # which triggers are down, per pad
     chord_at = {}  # when View and Start were both pressed, per pad
+    away = time.time()  # when something else than the frontend was last in front
     while True:
         time.sleep(0.016 if front else 0.04)
         now = time.time()
@@ -10700,13 +10722,11 @@ def watch_controller():
         title = ctypes.create_unicode_buffer(n + 1)
         user32.GetWindowTextW(user32.GetForegroundWindow(), title, n + 1)
         front = title.value.startswith("Ultra Front End") and frontend_in_front()
-        if front and now - last_fg > 2:  # the frontend is in front again: a game started through a link has ended
+        if not front:
+            away = now
+        elif now - last_fg > 2:
             last_fg = now
-            session = open_session()
-            running = RUNNING.get(session["game"]) if session else None
-            alive = overlay_open() or (session and session["game"] in RUN_NOW)  # the in-game menu is up, or the game's window is still open (say the helper restarted while it ran)
-            if not (running and game_tree(running.pid)) and not alive:  # a slow game can still be loading behind the frontend
-                session_end(min_age=20)
+            session_left(away)
         pads, dirs = 0, set()
         for i in range(4):
             st = State()
@@ -21004,7 +21024,7 @@ def sleep_after_tick(now):
     """Every 15 seconds while Sleep when done is on: True keeps the PC awake; once quiet long enough, it sleeps."""
     if not SLEEP_AFTER["on"]:
         return False
-    if downloads_busy() or open_session():
+    if downloads_busy() or open_session() or {*RUN_NOW, *RUNNING} - set(paused_games()):  # (a game opened outside the frontend has no session)
         SLEEP_AFTER["quiet"] = 0.0
         return True
     SLEEP_AFTER["quiet"] = SLEEP_AFTER["quiet"] or now

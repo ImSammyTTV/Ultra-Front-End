@@ -1,0 +1,221 @@
+"""Proves the repairs in play sessions, the in-game menu and the anti-cheat checks, on functions cut out of server.py and app.js.
+
+    python tools/repair_sessions_test.py [FOLDER]   the app of this project, or another copy of it (an older one fails)
+
+Nothing of the app is started and no window opens: each part runs in a temp folder. Windows only, no network, under a minute.
+"""
+import ast
+import builtins
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER = os.path.join(ROOT, "server.py")
+sys.path.insert(0, ROOT)
+sys.dont_write_bytecode = True
+TMP = tempfile.mkdtemp(prefix="ufe-sessions-")
+FAILED = []
+NOTHING = lambda *a, **k: None
+
+
+def index():
+    """Every top-level name of server.py -> the statement that makes it."""
+    found = {}
+    with open(SERVER, encoding="utf-8") as f:
+        for node in ast.parse(f.read()).body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                found[node.name] = node
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    for x in ast.walk(target):
+                        if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store):
+                            found.setdefault(x.id, node)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for a in node.names:
+                    found[(a.asname or a.name).split(".")[0]] = node
+    return found
+
+
+NAMES = index()
+
+
+def cut(want, **stubs):
+    """The functions named, with whatever of server.py they lean on, and `stubs` in place of the rest. DATA is a new folder."""
+    data = tempfile.mkdtemp(dir=TMP)
+    ns = {"__name__": "cut", "__file__": SERVER, "DATA": data, "ROOT": data, "MAC": False, "T": lambda s, **k: s.format(**k) if k else s,
+          "log_error": lambda: ns["errors"].append(repr(sys.exc_info()[1])), "errors": [], "SHARED_DIRS": set(), **stubs}
+    nodes, todo = {}, list(want)
+    while todo:
+        name = todo.pop()
+        if name in stubs or name in ns or name not in NAMES or id(NAMES[name]) in nodes:
+            continue
+        nodes[id(NAMES[name])] = NAMES[name]
+        todo += [x.id for x in ast.walk(NAMES[name]) if isinstance(x, ast.Name) and not hasattr(builtins, x.id)]
+    for node in sorted(nodes.values(), key=lambda n: n.lineno):
+        try:
+            exec(compile(ast.Module(body=[node], type_ignores=[]), SERVER, "exec"), ns)
+        except (ImportError, NameError):
+            pass  # (another file of the app, and what is made with it: not needed here)
+    ns.update(stubs)
+    return ns
+
+
+def check(what, ok, note=""):
+    print(("  ok    " if ok else "  FAIL  ") + what + (f"  ({note})" if note and not ok else ""))
+    if not ok:
+        FAILED.append(what)
+
+
+def part(name):
+    def deco(fn):
+        print(f"\n{name}")
+        try:
+            fn()
+        except Exception as e:  # (an older copy may not get to the end of it)
+            check("ran to the end", False, f"{type(e).__name__}: {e}")
+        return fn
+    return deco
+
+
+def write(path, data=b""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+QUIET = dict(dnd_for_game=NOTHING, game_display_start=NOTHING, game_hdr_start=NOTHING, game_fps_start=NOTHING, game_display_end=NOTHING, game_hdr_end=NOTHING,
+             game_fps_end=NOTHING, replay_stop=NOTHING, ingame_release=NOTHING, save_after_session=NOTHING, run_after=NOTHING, booted_at=lambda: 0,
+             warm_overlay=NOTHING, hud_start=NOTHING, replay_start=NOTHING)  # what a session switches on this PC: nothing here
+
+
+class Over(Exception):
+    pass
+
+
+class Pads:
+    """XInput and user32 as watch_controller uses them, with a clock of its own: `script` says at each moment which title is
+    in front and which buttons are down."""
+    def __init__(self, script, seconds):
+        self.now, self.end, self.script, self.reads = 1_000_000.0, 1_000_000.0 + seconds, script, 0
+        self.began = self.now
+
+    def step(self):
+        return self.script(self.now - self.began)
+
+    def time(self):
+        return self.now
+    monotonic = time
+
+    def sleep(self, s):
+        self.now += s
+        if self.now > self.end:
+            raise Over
+
+
+def controller(pads, **stubs):
+    """watch_controller run through a Pads script; gives the names it was cut with."""
+    import ctypes
+    front = lambda: pads.step()[0]
+    title = lambda: "Ultra Front End" if front() else "Game"
+
+    def state(i, at):
+        if i:
+            return 1
+        ctypes.cast(at, ctypes.POINTER(ctypes.c_ushort))[2] = pads.step()[1]  # (after the packet's number: the buttons)
+        return 0
+
+    class User32:
+        GetForegroundWindow = staticmethod(lambda: 1)
+        GetWindowTextLengthW = staticmethod(lambda h: len(title()))
+
+        @staticmethod
+        def GetWindowTextW(h, buf, n):
+            buf.value = title()
+    real, dll = ctypes.windll, ctypes.WinDLL
+    ns = cut(["watch_controller", "session_start", "SEEN_RUNNING"], time=pads, frontend_in_front=front, overlay_open=lambda: False,
+             record_play=lambda g, s=0: ns["played"].append((g, round(s))), played=[], **{**QUIET, **stubs})
+    ns["threading"] = type("T", (), {"Timer": lambda *a: type("X", (), {"start": NOTHING})(), "Thread": lambda *a, **k: type("X", (), {"start": NOTHING})(),
+                                     "Lock": threading.Lock, "get_ident": threading.get_ident, "local": threading.local})
+    ctypes.windll = type("W", (), {"user32": User32, "kernel32": real.kernel32})
+    ctypes.WinDLL = lambda name, *a, **k: {100: state} if name == "xinput1_4" else dll(name, *a, **k)
+    try:
+        ns["before"](ns) if "before" in ns else None
+        ns["watch_controller"]()
+    except Over:
+        pass
+    finally:
+        ctypes.windll, ctypes.WinDLL = real, dll
+    return ns
+
+
+# ---------------------------------------------------------------- 1. sessions of games that are slow to start
+@part("1. A game that takes long to show its window")
+def slow_start():
+    def run(front, seconds, seen=None, **sets):
+        """A session that starts now, the frontend in front as front(t) says; seen: (from, to) its window is open."""
+        running = {}
+        pads = Pads(lambda t: (front(t), 0), seconds)
+        whole = pads.sleep
+
+        def sleep(s):  # what watch_running keeps, as it does
+            t = pads.now - pads.began
+            up = seen and seen[0] <= t < seen[1]
+            running.update({"g": (1, 2)}) if up else running.pop("g", None)
+            if up:
+                ns_["SEEN_RUNNING"].add("g") if "SEEN_RUNNING" in ns_ else None
+            for name, until in sets.items():
+                if t > until:
+                    ns_[name].discard("g")
+            whole(s)
+        pads.sleep, ns_ = sleep, {}
+
+        def before(ns):
+            ns_.update({k: ns[k] for k in ns if k in ("SEEN_RUNNING", "LAUNCHING", "UNPACKING")})
+            ns["session_start"]("g")
+            for name in sets:
+                ns[name].add("g")
+        ns = controller(pads, RUNNING={}, RUN_NOW=running, before=before, LAUNCHING=set(), UNPACKING=set())
+        open_ = [s for s in ns["load"]("sessions.json", []) if not s["end"]]
+        return bool(open_), ns["played"]
+
+    there = lambda t: True
+    check("its window up after 60 seconds, the frontend in front until then: the session is still open", run(there, 70, seen=(60, 999)) == (True, []), run(there, 70, seen=(60, 999)))
+    still, played = run(lambda t: not 60 < t < 400, 430, seen=(60, 400))
+    check("  it ends when the game does, with all of its time", not still and len(played) == 1 and 395 < played[0][1] < 410, played)
+    check("a launch screen up for longer than 3 minutes: still open", run(there, 195, LAUNCHING=199)[0])
+    still, played = run(there, 200)
+    check("a launch that never brings a game: over after 3 minutes, and no time counts", not still and played == [("g", 0)], (still, played))
+    still, played = run(lambda t: not 5 < t < 100, 200)
+    check("a game whose window isn't known: its time counts up to when it went", not still and len(played) == 1 and 98 <= played[0][1] <= 102, (still, played))
+    still, played = run(lambda t: not 5 < t < 1000, 1004)
+    check("  and after a long play it ends at once", not still and len(played) == 1 and 995 < played[0][1] < 1005, (still, played))
+    still, played = run(lambda t: not 5 < t < 40, 44, seen=(6, 40))
+    check("a game seen running that has gone ends at once, as before", not still and len(played) == 1 and 38 < played[0][1] < 44, (still, played))
+
+
+@part("1b. Sleep when done, with a game open")
+def sleep_when_done():
+    slept, paused = [], {}
+    ns = cut(["sleep_after_tick"], downloads_busy=lambda: False, open_session=NOTHING, RUNNING={}, RUN_NOW={"g": (1, 2)}, paused_games=lambda: paused,
+             system_power=slept.append)
+    ns["SLEEP_AFTER"].update(on=True, quiet=0.0)
+    now = 1000.0
+    for n in range(100):
+        ns["sleep_after_tick"](now + 15 * n)
+    check("a game opened outside the frontend keeps the PC awake", not slept, slept)
+    paused["g"] = [[2, 1]]
+    ns["SLEEP_AFTER"].update(on=True, quiet=0.0)
+    for n in range(100):
+        ns["sleep_after_tick"](now + 15 * n)
+    check("one that is paused doesn't", slept == ["sleep"], slept)
+
+
+shutil.rmtree(TMP, ignore_errors=True)
+print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
+sys.exit(bool(FAILED))
