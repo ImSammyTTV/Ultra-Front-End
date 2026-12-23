@@ -221,6 +221,19 @@ def late_undo():
     check("a profile made since then is still in the list", late in ns["profile_ids"](), ns["profile_ids"]())
     check("there is nothing more to undo", not ns["backup_undo_folders"]())
 
+    # a profile's folder with only its saves in it (as an uninstall that kept the game saves leaves it), filled by a restore
+    ns, data, backup, put = settings()
+    out = tempfile.mkdtemp(dir=TMP)
+    ns["make_backup"](out)  # (with Kid in it)
+    shutil.rmtree(os.path.join(data, "profiles", KID))
+    put("profiles.json", {"active": "", "profiles": []})
+    put(f"profiles/{KID}/saves/card.mcr", b"kept by the uninstall")
+    ns["restore_backup"](os.path.join(out, os.listdir(out)[0]))
+    check("saves left in a profile's folder are that profile's again after a restore", ns["profile_ids"]() == [KID] and read(os.path.join(data, "profiles", KID, "saves", "card.mcr")) == b"kept by the uninstall")
+    ns["restore_undo"]()
+    check("  and after an undo it is out of the list again, not a profile without a name", ns["profile_ids"]() == [], ns["profile_ids"]())
+    check("  with the saves where they were", read(os.path.join(data, "profiles", KID, "saves", "card.mcr")) == b"kept by the uninstall", find(data, "card.mcr"))
+
 
 @part("13. An undo that a file in use stops part way")
 def undo_part_way():

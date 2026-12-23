@@ -23061,7 +23061,8 @@ def restore_undo(pin=None):
         try:
             kept = backup_undo_keep(found[0][1])
             failed = backup_undo_apply(found[0][1])
-            later = [p for p in before if p not in profile_ids() and os.path.isdir(profile_folder(p))]
+            # (made since the restore: its own profile.json is still there. A folder the restore only filled is as it was again)
+            later = [p for p in before if p not in profile_ids() and os.path.isfile(os.path.join(profile_folder(p), "profile.json"))]
             if later:
                 listed = load("profiles.json", {})
                 store("profiles.json", {**(listed if isinstance(listed, dict) else {}), "profiles": [*profile_ids(), *later]})
