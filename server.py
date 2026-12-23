@@ -9805,7 +9805,8 @@ def game_on_screen(session):
     g = STATE["byId"].get(session["game"]) or {}
     L = g.get("launch") or {}
     if g.get("source") == "Cloud" and L.get("type") == "uri":  # it plays in the browser: that one, while the service's page is the one showing
-        return pid if NOT_GAMES.fullmatch(name) and g["title"].split()[0].lower() in foreground_title().lower() else 0
+        service = next((title.split()[0] for _, i, title, _, _ in CLOUD if i == session["game"]), "")  # (its own name, as a word: the tile may be renamed)
+        return pid if service and NOT_GAMES.fullmatch(name) and re.search(rf"\b{re.escape(service)}\b", foreground_title(), re.I) else 0
     if not image:  # a program Windows won't let anyone look at is a protected game: none of the others is
         return pid
     app = re.match(r"shell:AppsFolder\\([^_!]+)_([^_!]+)!", str(L.get("uri") or ""), re.I)  # a Store game also runs from its package's folder

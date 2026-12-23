@@ -353,7 +353,8 @@ def menu():
         "rom-1": {"title": "Rom", "launch": {"type": "emu", "emu": r"D:\Emus\mesen\Mesen.exe", "rom": "x"}},
         "xbox-1": {"title": "Forza", "launch": {"type": "uri", "uri": r"shell:AppsFolder\Microsoft.Forza_8wekyb3d8bbwe!App"}},
         "link-1": {"title": "Linked", "launch": {"type": "uri", "uri": "com.some.launcher://play/1"}},
-        "cloud-xbox": {"title": "Xbox Cloud Gaming", "source": "Cloud", "launch": {"type": "uri", "uri": "https://www.xbox.com/play"}}})
+        "cloud-xbox": {"title": "Game Pass", "source": "Cloud", "launch": {"type": "uri", "uri": "https://www.xbox.com/play"}},  # (the tile was renamed)
+        "cloud-psremoteplay": {"title": "PS Remote Play", "source": "Cloud", "launch": {"type": "uri", "uri": "https://remoteplay.dl.playstation.net/remoteplay/"}}})
 
     def over(game, image, title="", born=0):
         """What the menu opens over: the game, or nothing (the app comes forward)."""
@@ -382,6 +383,7 @@ def menu():
     check("a Store game in its package is the game", over("xbox-1", r"C:\Program Files\WindowsApps\Microsoft.Forza_1.2.3.0_x64__8wekyb3d8bbwe\forza.exe"))
     check("cloud gaming in the browser is the game", over("cloud-xbox", chrome, "Halo | Xbox Cloud Gaming - Google Chrome", born=-60))
     check("  a film in that browser isn't", not over("cloud-xbox", chrome, "A film - Google Chrome", born=-60))
+    check("  nor a page that only has the service's name inside a word", not over("cloud-psremoteplay", chrome, "Tips for laptops - Google Chrome", born=-60))
 
 
 # ---------------------------------------------------------------- 3. a profile put aside by a restore
