@@ -10748,7 +10748,7 @@ def watch_controller():
             # The Xbox button opens the frontend, but Steam keeps that button for itself while it runs (and a Steam
             # Controller's Steam button always), so holding View + Start does the same and gets through Steam Input.
             chord = b & XINPUT_BACK and b & XINPUT_START
-            if (not front or overlay_open()) and config().get("guideOpens") and (pressed & XINPUT_GUIDE or chord) and now - last_open > 2:
+            if (pressed & XINPUT_GUIDE or chord) and now - last_open > 2 and (not front or overlay_open()) and config().get("guideOpens"):  # (the settings file last: read on a press only)
                 last_open = now
                 toggle_overlay()
             if front and not overlay_open() and chord:  # held for 3 seconds on the frontend: the page puts the buttons back (a stuck mapping can't lock anyone out)

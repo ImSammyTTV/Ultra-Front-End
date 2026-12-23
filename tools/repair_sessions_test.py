@@ -295,6 +295,23 @@ def full_disk():
     check("with room again, the next press starts it", [c[0] for c in calls] == ["session", "emulator", "played"], calls)
 
 
+@part("4. The controller while a game is in front")
+def settings_reads():
+    GUIDE, VIEW, START = 0x0400, 0x0020, 0x0010
+
+    def play(buttons, on=True, front=False):
+        reads, opened = [], []
+        controller(Pads(lambda t: (front, buttons(t)), 30), RUNNING={}, RUN_NOW={}, config=lambda: reads.append(1) or {"guideOpens": on},
+                   toggle_overlay=lambda: opened.append(1), pad_emit=NOTHING)
+        return len(reads), len(opened)
+    none = play(lambda t: 0)
+    check("half a minute of play doesn't read the settings file", none == (0, 0), none)
+    check("the Xbox button opens the menu, once a press", play(lambda t: GUIDE if 5 < t < 5.5 or 15 < t < 15.5 else 0)[1] == 2)
+    check("View and Start do too", play(lambda t: VIEW | START if 5 < t < 5.5 else 0)[1] == 1)
+    check("not when that is switched off, nor with the app in front", play(lambda t: GUIDE if 5 < t < 5.5 else 0, on=False)[1] == 0
+          and play(lambda t: GUIDE if 5 < t < 5.5 else 0, front=True)[1] == 0)
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))
