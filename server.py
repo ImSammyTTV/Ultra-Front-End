@@ -14153,7 +14153,15 @@ def system_power(action):
     if action == "sleep":
         import ctypes
         # SetSuspendState(hibernate=False). Through rundll32 its arguments are garbage, so a PC with hibernation on hibernates.
-        threading.Timer(1.0, lambda: ctypes.WinDLL("powrprof").SetSuspendState(False, False, False)).start()
+        def sleep():
+            suspend = ctypes.WinDLL("powrprof").SetSuspendState
+            suspend.restype = ctypes.c_ubyte  # (a BOOLEAN)
+            if not suspend(False, False, False):  # refused (a handheld with only Modern Standby may): the screen goes off instead, and a press wakes it
+                user32 = ctypes.WinDLL("user32")
+                user32.GetShellWindow.restype = ctypes.c_void_p
+                user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+                user32.PostMessageW(frontend_window() or user32.GetShellWindow(), 0x0112, 0xF170, 2)  # WM_SYSCOMMAND, SC_MONITORPOWER, off
+        threading.Timer(1.0, sleep).start()
         return
     cmd = {"restart": ["shutdown", "/r", "/t", "3"], "shutdown": ["shutdown", "/s", "/t", "3"]}.get(action)
     if not cmd:
