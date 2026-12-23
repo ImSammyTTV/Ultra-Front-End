@@ -84,6 +84,15 @@ def check_git(tag):
     return head
 
 
+def check_lists():
+    """The lists the app reads live from main (language packs, add-on store) must match their files: the app refuses any file
+    whose size or SHA-256 differs from its list, so a list that lags breaks every installed copy at once."""
+    for tool in ("lang_packs.py", "addon_store.py"):
+        r = run(sys.executable, os.path.join("tools", tool), "--check", check=False)
+        if r.returncode:
+            sys.exit(f"python tools/{tool} --check fails: run it without --check, commit and push the lists first.\n{r.stdout or r.stderr}")
+
+
 def check_github(repo, version):
     if run("gh", "auth", "status", "--hostname", "github.com", check=False).returncode:
         sys.exit("gh isn't signed in to github.com: run gh auth login.")
@@ -160,6 +169,7 @@ def main():
     version, repo = read_server()
     tag = f"v{version}"
     head = check_git(tag)
+    check_lists()
     check_github(repo, version)
 
     py = make_venv(args.venv) if args.venv else sys.executable
