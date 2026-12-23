@@ -855,6 +855,17 @@ def steam_suggested_id():
     return next(iter(steam_users()), None)
 
 
+def steam_counts(lib, st):
+    """Whether a manifest's game counts as installed: why, at its use in scan_steam_local."""
+    try:
+        flags = int(ci(st, "StateFlags") or 0)
+    except ValueError:
+        flags = 0
+    folder = ci(st, "installdir") and os.path.join(lib, "steamapps", "common", ci(st, "installdir"))
+    updating = flags & (2 | 256 | 512 | 1024) and bool(ci(st, "InstalledDepots"))
+    return bool((flags & 4 or updating) and folder and os.path.isdir(folder))
+
+
 def scan_steam_local():
     sp = steam_path()
     STEAM_PENDING.clear()
@@ -898,13 +909,7 @@ def scan_steam_local():
             # is still installed, though Steam can take that flag off while the update is queued or downloading: it has
             # an update flag (2 needed, 256 running, 512 paused, 1024 started) and depots already installed, which a
             # first download doesn't have yet
-            try:
-                flags = int(ci(st, "StateFlags") or 0)
-            except ValueError:
-                flags = 0
-            folder = ci(st, "installdir") and os.path.join(lib, "steamapps", "common", ci(st, "installdir"))
-            updating = flags & (2 | 256 | 512 | 1024) and bool(ci(st, "InstalledDepots"))
-            if not (flags & 4 or updating) or not (folder and os.path.isdir(folder)):
+            if not steam_counts(lib, st):
                 STEAM_PENDING.add(appid)  # (a game Steam may be downloading: see adopt_steam_installs)
                 continue
             seen.add(appid)
@@ -6755,6 +6760,46 @@ def fingerprint(path, depth, out, files=True):
         pass
 
 
+STORE_RECORDS = {"at": float("-inf"), "list": [], "read": {}, "programs": []}  # read: a store's file about a game -> (its time, whether the game is installed)
+
+
+def store_records():
+    """What the stores have installed on this PC, from their own records, so a game installed or removed in Steam, Epic or
+    another store is noticed: Steam's and Epic's file for each installed game, the Xbox app's folders, and Windows' list of
+    programs (the other stores put their games there). Looked at every 30 seconds; a file is read again only once it changed."""
+    if time.monotonic() - STORE_RECORDS["at"] < 30:
+        return STORE_RECORDS["list"]
+    was, now, out = STORE_RECORDS["read"], {}, []
+
+    def look(path, installed):
+        try:
+            changed = os.stat(path).st_mtime_ns
+            old = was.get(path)
+            now[path] = old if old and old[0] == changed else (changed, installed(read(path, STEAM_FILE_LIMIT)))
+        except (OSError, ValueError, AttributeError):  # (being written at that moment: as it was, and read again the next time)
+            if path in was and os.path.exists(path):
+                now[path] = (0, was[path][1])
+        if path in now and now[path][1]:
+            out.append(("installed " + path,))
+    for lib in steam_libraries():
+        for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
+            look(acf, lambda text, lib=lib: steam_counts(lib, ci(vdf(text), "AppState") or {}))
+    for item in glob.glob(os.path.join(EPIC_DIR, "Data", "Manifests", "*.item")):
+        look(item, lambda text: not json.loads(text).get("bIsIncompleteInstall"))
+    for root in xbox_folders():
+        try:
+            out += [("xbox " + os.path.join(root, name),) for name in os.listdir(root) if os.path.isfile(os.path.join(root, name, "Content", "MicrosoftGame.config"))]
+        except OSError:
+            pass
+    try:
+        STORE_RECORDS["programs"] = [("program " + p["key"],) for p in installed_programs()]
+    except OSError:
+        pass
+    out += STORE_RECORDS["programs"]
+    STORE_RECORDS.update(at=time.monotonic(), list=out, read=now)
+    return out
+
+
 def folder_snapshot():
     cfg, out = config(), []
     if cfg.get("romRoot"):
@@ -6763,12 +6808,12 @@ def folder_snapshot():
         if lib["type"] == "pc":  # one folder per game: only new or removed game folders matter, not what's inside
             fingerprint(lib["path"], 1, out, files=False)
             try:  # and the shortcuts directly in it
-                out += sorted(os.path.join(lib["path"], f) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url")))
+                out += [(os.path.join(lib["path"], f),) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url"))]
             except OSError:
                 pass
         elif lib["type"] not in ("game", "folder", "link"):  # (a folder tile doesn't change with what's in it: a big movies folder isn't walked)
             fingerprint(lib["path"], 4, out)
-    return sorted(out)
+    return sorted(out + store_records())
 
 
 def in_use(path):
