@@ -6159,8 +6159,9 @@ def warm_details():
         all_news()  # so the News page opens instantly
     except Exception:
         pass
+    cache = load("info-cache.json", {})  # read once (it is a big file): a game whose entry went stale meanwhile only costs remote_info a second look
     for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
-        if info_fresh(load("info-cache.json", {}).get(g["id"]), g):
+        if info_fresh(cache.get(g["id"]), g):
             continue
         try:
             appid = steam_appid_for(g) if g.get("appid") or config()["onlineCovers"] else None
@@ -6169,12 +6170,13 @@ def warm_details():
             pass
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
     if config()["onlineCovers"]:  # then the scores for games whose details were saved without them
+        cache = load("info-cache.json", {})  # again, now that the lookups above have saved theirs
         for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
             try:
-                had = has_scores(load("info-cache.json", {}).get(g["id"], {}).get("d", {}))
+                if g["id"] not in cache or has_scores((cache[g["id"]] or {}).get("d", {})):
+                    continue  # nothing saved to add to, or it has them already
                 fill_metacritic(g)
-                if not had:
-                    time.sleep(1.5)
+                time.sleep(1.5)
             except Exception:
                 pass
 
@@ -6849,14 +6851,34 @@ def tidy_genres(raw):
     return out
 
 
+GENRES_OF = [None, {}]  # [(time, size) of info-cache.json when it was read, {game id: genres} from it]
+
+
+def cached_genres():
+    """The genres of every game with saved details. That file is big and the page asks for the library often: it is read
+    again only when it has changed."""
+    path = os.path.join(DATA, "info-cache.json")
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    memo = GENRES_OF[:]  # (one list swapped whole: another thread never sees a key with the wrong genres)
+    if key is None or key != memo[0]:
+        info = load("info-cache.json", {})
+        memo = [key, {i: tidy_genres((((h or {}).get("d") or {}).get("genres"))) for i, h in info.items()}]
+        GENRES_OF[:] = memo
+    return memo[1]
+
+
 def public_games():
-    cfg, info, modes, opts = config(), load("info-cache.json", {}), load(GAME_DISPLAY, {}), launch_opts_all()
+    cfg, genres, modes, opts = config(), cached_genres(), load(GAME_DISPLAY, {}), launch_opts_all()
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
              "sbs": bool(DEV_BUILD and sbs_kind(g)),  # a PC game its menu offers Play side by side for (dev builds only: it still needs work)
-             "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
+             "genres": genres.get(g["id"], [])}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
 
