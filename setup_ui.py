@@ -297,6 +297,12 @@ def old_install():
     return "" if same or not os.path.isfile(os.path.join(OLD_TARGET, "UltraFrontEnd.exe")) else OLD_TARGET
 
 
+def remove_old_install(old):
+    """The old install's folder goes, unless its settings are still in it: they are moved out, never deleted unseen."""
+    if not os.path.isdir(os.path.join(old, "data")):
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def stop_copies(folder):
     """Ends Ultra Front End running from this folder (the window and the helper in the tray), and no other copy. Not this
     program, nor the one-file exe's own launcher that started it (its parent): killing that would end it with -1."""
@@ -489,7 +495,7 @@ class Api:
         keep_chosen_language()
         if old:
             self._say(T("Removing the old copy…"), 0.97)
-            shutil.rmtree(old, ignore_errors=True)  # its settings are in the new folder now
+            remove_old_install(old)  # (its settings are in the new folder now, or it stays)
         self._say(T("Done"), 1.0)
 
     def _move_settings(self, src, dst):
@@ -506,7 +512,14 @@ class Api:
             return
         if os.path.isdir(dst):  # an empty start made there earlier: set aside, not deleted
             os.replace(dst, f"{dst}.before-{int(time.time())}")
-        shutil.move(src, dst)
+        try:
+            os.rename(src, dst)  # same drive: instant
+        except OSError:  # a file in it is open, or it's another drive: copied beside it, and the whole copy takes the place
+            part = f"{dst}.moving"
+            shutil.rmtree(part, ignore_errors=True)  # (what a try before left)
+            shutil.copytree(src, part)
+            os.replace(part, dst)
+            shutil.rmtree(src, ignore_errors=True)
         try:
             with open(NOTE, encoding="utf-8") as f:
                 noted = f.read().strip()

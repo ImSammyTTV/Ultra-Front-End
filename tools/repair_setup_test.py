@@ -67,6 +67,17 @@ def cut(want, source=SERVER, **stubs):
     return ns
 
 
+def method(source, cls, name, **stubs):
+    """One method of a class, as a function (its `self` is whatever is passed), with the names of its file and `stubs`."""
+    ns = cut(["os", "shutil", "time", "json", "remove_old_install"], source, **stubs)
+    for c in ast.parse(open(source, encoding="utf-8").read()).body:
+        if isinstance(c, ast.ClassDef) and c.name == cls:
+            for fn in c.body:
+                if isinstance(fn, ast.FunctionDef) and fn.name == name:
+                    exec(compile(ast.Module(body=[fn], type_ignores=[]), source, "exec"), ns)
+    return ns
+
+
 def check(what, ok, note=""):
     print(("  ok    " if ok else "  FAIL  ") + what + (f"  ({note})" if note and not ok else ""))
     if not ok:
@@ -178,6 +189,61 @@ def _():
     finally:
         tempfile.TemporaryFile = real
         del sys.frozen
+
+
+# ---------------------------------------------------------------- 17. Setup moving an old install's settings
+@part("17. an old install's settings: a move that failed halfway is done again, and the old folder isn't deleted with what wasn't copied")
+def _():
+    import json
+    base = os.path.join(TMP, "s17")
+    old, new = os.path.join(base, "Programs", "old"), os.path.join(base, "App")
+    held = os.path.join(old, "data", "clips", "held.mp4")
+    write(os.path.join(old, "UltraFrontEnd.exe"), b"exe")
+    write(os.path.join(old, "data", "config.json"), json.dumps({"profile": {"setupDone": True}}))
+    write(held, b"x" * 1000)
+    write(os.path.join(old, "data", "clips", "other.mp4"), b"y" * 1000)
+    os.makedirs(new)
+    note = os.path.join(base, "note.txt")
+    ns = method(SETUP, "Api", "_move_settings", NOTE=note)
+    ns["remove_old_install"] = ns.get("remove_old_install") or (lambda folder: shutil.rmtree(folder, ignore_errors=True))  # (before: a plain rmtree)
+    real_rename, real_copytree = os.rename, shutil.copytree
+
+    def locked(src, dst, *a, **k):  # (a file in the folder is open: Windows refuses the rename)
+        if os.path.normcase(src) == os.path.normcase(os.path.dirname(held).rsplit(os.sep, 1)[0]):
+            raise PermissionError(5, "Access is denied")
+        return real_rename(src, dst, *a, **k)
+
+    def no_space(src, dst, *a, **k):  # (copies what it can, config.json first, and the disk is full)
+        real_copytree(src, dst, *a, ignore=lambda d, names: [n for n in names if n in ("clips",)], **k)
+        raise OSError(28, "No space left on device")
+
+    os.rename, shutil.copytree = locked, no_space
+    try:
+        failed = False
+        try:
+            ns["_move_settings"](type("S", (), {})(), os.path.join(old, "data"), os.path.join(new, "data"))
+        except OSError:
+            failed = True
+        os.rename, shutil.copytree = locked, real_copytree  # Try again: the folder is still held, the disk has room
+        ns["_move_settings"](type("S", (), {})(), os.path.join(old, "data"), os.path.join(new, "data"))
+        ns["remove_old_install"](old)  # what the install does next
+    finally:
+        os.rename, shutil.copytree = real_rename, real_copytree
+    check("the first try fails and says so", failed)
+    check("Try again moves the settings and the clips", os.path.isfile(os.path.join(new, "data", "clips", "held.mp4")) and os.path.isfile(os.path.join(new, "data", "config.json")))
+    check("  nothing is lost: every file is in the new folder", all(os.path.isfile(os.path.join(new, "data", "clips", n)) for n in ("held.mp4", "other.mp4")))
+    check("  no half-copy is left beside it", not os.path.exists(os.path.join(new, "data.moving")))
+    check("  the old folder is gone once its settings are", not os.path.exists(old))
+    # two finished setups: the old one's settings stay, so does its folder
+    write(os.path.join(old, "UltraFrontEnd.exe"), b"exe")
+    write(os.path.join(old, "data", "config.json"), json.dumps({"profile": {"setupDone": True}}))
+    write(os.path.join(old, "data", "clips", "mine.mp4"), b"z")
+    ns["_move_settings"](type("S", (), {})(), os.path.join(old, "data"), os.path.join(new, "data"))
+    ns["remove_old_install"](old)
+    check("settings still in the old folder (the new one is set up already): the folder is left alone", os.path.isfile(os.path.join(old, "data", "clips", "mine.mp4")))
+    shutil.rmtree(os.path.join(old, "data"))
+    ns["remove_old_install"](old)
+    check("an old folder with no settings in it is removed as before", not os.path.exists(old))
 
 
 # ---------------------------------------------------------------- the end
