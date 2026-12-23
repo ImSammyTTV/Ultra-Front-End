@@ -408,6 +408,59 @@ def close_order():
     check("the volume first, then the menu, then the game", did == ["volume", "menu gone", "game closed", "session"], did)
 
 
+# ---------------------------------------------------------------- 6. Quick Resume and anti-cheat
+@part("6. Quick Resume never pauses a game with anti-cheat")
+def quick_resume():
+    import ingame_loader
+    games, dirs, frozen = {}, {}, []
+
+    def add(name, *files, **more):
+        folder = os.path.join(TMP, "quick", name)
+        for f in files or ("game.exe",):
+            write(os.path.join(folder, f), b"x")
+        games[name] = {"id": name, "title": name, "source": "Steam", "launch": {"type": "uri", "uri": "steam://rungameid/1"}, **more}
+        dirs[name] = folder
+        return name
+
+    ns = cut(["quick_set", "quick_pause", "RUN_NOW"], STATE={"byId": games}, game_dir=lambda g: dirs.get(g, ""), game_pids=lambda g: {99999999}, freeze=lambda p, on: frozen.append(p) or True,
+             process_birth=lambda p: 1, session_end=NOTHING, frontend_window=NOTHING, raise_window=NOTHING)
+
+    def tries(name):
+        """(whether it could be switched on, whether it could be paused though it was on, what was said)"""
+        said = []
+        for fn in (lambda: ns["quick_set"](name, True), lambda: (ns["store"]("quickresume.json", [name]), ns["quick_pause"](name))):
+            try:
+                fn()
+            except ValueError as e:
+                said.append(str(e))
+        ns["store"]("paused.json", {})
+        return 2 - len(said), said
+    plain = add("Plain", "game.exe", r"Data\Levels\one.pak")
+    check("one without can be switched on and paused", tries(plain) == (2, []) and frozen == [99999999], (tries(plain), frozen))
+    for f in (r"TslGame\Binaries\Win64\BattlEye\BEService_x64.exe", r"Game\Binaries\Win64\EasyAntiCheat\x.dll", r"EasyAntiCheat\x.dll", r"a\Install_EasyAntiCheat.bat"):
+        got = tries(add("G" + str(len(games)), "game.exe", f))
+        check(f"refused: {f}", got[0] == 0 and all("anti-cheat" in s for s in got[1]), got)
+    check("a game Steam's own anti-cheat covers: refused", tries(add("CS2", appid="730"))[0] == 0)
+    check("one whose folder isn't known: refused", tries(add("Lost"))[0] == 2 and bool(dirs.pop("Lost")) and tries("Lost")[0] == 0)
+    rom = add("Rom", source="Emulators", launch={"type": "emu", "emu": "x.exe", "rom": "y"})
+    dirs.pop(rom)
+    check("an emulated game: as before", tries(rom) == (2, []), tries(rom))
+    loose = add("Loose", launch={"type": "exe", "exe": os.path.join(TMP, "quick", "Loose", "game.exe"), "noFolder": True})
+    dirs.pop(loose)
+    check("a program with its own folder: looked for there", tries(loose) == (2, []), tries(loose))
+    write(os.path.join(TMP, "quick", "Loose", "x", "BEClient_x64.dll"))
+    ns.get("INGAME_SCANS", {}).clear()
+    check("  and found there", tries(loose)[0] == 0)
+    if "quick_block" in ns:
+        beside, ingame_loader.companions = ingame_loader.companions, lambda pid, folder: ["explorer.exe", "EasyAntiCheat_EOS.exe"]
+        try:
+            check("anti-cheat running with it: not paused", tries(plain)[0] == 1, tries(plain))
+            ingame_loader.companions = lambda pid, folder: None
+            check("the running programs can't be listed: not paused", tries(plain)[0] == 1, tries(plain))
+        finally:
+            ingame_loader.companions = beside
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))

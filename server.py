@@ -9271,11 +9271,10 @@ def hud_battery():
 
 # ---------- Quick Resume (Windows): freeze a running game, to carry on later while the PC stays on ----------
 # Off unless switched on for that game (its ⋯ menu). Freezing a game's programs can break online play and trips anti-cheat,
-# so a game with anti-cheat in its folder is never frozen. What's frozen is kept in a file, so it can still be woken after
-# the helper restarts; quitting the app wakes everything.
+# so a game with anti-cheat is never frozen, nor a PC game that couldn't be checked for it (quick_block). What's frozen is
+# kept in a file, so it can still be woken after the helper restarts; quitting the app wakes everything.
 QUICK_GAMES, QUICK_PAUSED = "quickresume.json", "paused.json"
 QUICK_LOCK = threading.Lock()
-ANTI_CHEAT = re.compile(r"easyanticheat|battleye|^beclient|^beservice|vanguard|xigncode|gameguard|nprotect|faceit|punkbuster|ricochet", re.I)
 
 
 def paused_games():
@@ -9308,18 +9307,24 @@ def game_dir(game_id):
     return next((d for d, g in game_folders().items() if g == game_id), "")
 
 
-def anti_cheat(folder):
-    """The name of anti-cheat software found in the game's folder (two levels down), or ''."""
-    if not folder or not os.path.isdir(folder):
-        return ""
-    top = folder.rstrip("\\/")
-    for root, dirs, files in os.walk(top):
-        hit = next((n for n in dirs + files if ANTI_CHEAT.search(n)), "")
-        if hit:
-            return hit
-        if root[len(top):].count(os.sep) >= 2:
-            dirs[:] = []
-    return ""
+def quick_block(game_id, known=False):
+    """Why a game can't be paused: (code, name) for ingame_text, or None when it can. The in-game helper's own check for
+    anti-cheat; one that can't be done counts as anti-cheat. known: what the last look at its folder found will do."""
+    g = STATE["byId"].get(game_id) or {}
+    L = g.get("launch") or {}
+    if g.get("source") == "Emulators" or L.get("type") == "emu":  # emulated games, and the ports beside them, have none
+        return None
+    if str(g.get("appid") or "") in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or ""):
+        return "anticheat", ""
+    folder = game_dir(game_id)
+    if not folder and L.get("type") == "exe":  # (one whose folder doesn't tell which game is running still has one to look in)
+        folder = os.path.dirname(L.get("exe") or "")
+        if os.path.normcase(os.path.normpath(folder)) in SHARED_DIRS:
+            folder = ""
+    if not folder:
+        return "unknown", ""
+    status, found = ingame_scan(folder, known)
+    return None if status == "ok" else ("anticheat", found) if status == "found" else ("unknown", "")
 
 
 def game_pids(game_id):
@@ -9343,10 +9348,15 @@ def quick_pause(game_id):
     with QUICK_LOCK:
         if game_id in paused_games():  # pressed twice: frozen again, one Resume would no longer wake it
             return
-        found = anti_cheat(game_dir(game_id))
-        if found:
-            raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=found))
+        block = quick_block(game_id)
         pids = game_pids(game_id)
+        if not block and pids:  # and none running with it (its launcher, a service from its folder)
+            import ingame_loader
+            beside = ingame_loader.companions((RUN_NOW.get(game_id) or (None, 0))[1] or min(pids), game_dir(game_id))
+            found = next(filter(None, map(ingame_loader.blocked_name, beside or [])), "")
+            block = ("anticheat", found) if found else ("unknown", "") if beside is None else None
+        if block:
+            raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=block[1]) if block[1] else ingame_text(*block))
         if not pids:
             raise ValueError(T("The game isn't running"))
         import ctypes
@@ -9385,9 +9395,9 @@ def quick_wake_all():
 def quick_set(game_id, on):
     games = [g for g in load(QUICK_GAMES, []) if g != game_id]
     if on:
-        found = anti_cheat(game_dir(game_id))
-        if found:
-            raise ValueError(T("This game uses anti-cheat ({found}), so Quick Resume stays off", found=found))
+        block = quick_block(game_id)
+        if block:
+            raise ValueError(T("This game uses anti-cheat ({found}), so Quick Resume stays off", found=block[1]) if block[1] else ingame_text(*block))
         games.append(game_id)
     else:
         quick_wake(game_id)
@@ -9780,8 +9790,11 @@ def overlay_process(warm):
 def warm_overlay():
     """Made ahead while the game is still starting (so no window of ours appears once it's playing): opening the menu
     is then only the slide."""
-    if getattr(sys, "frozen", False) and open_session() and not overlay_alive():
+    session = open_session()
+    if getattr(sys, "frozen", False) and session and not overlay_alive():
         overlay_process(warm=True)
+    if session and session["game"] in load(QUICK_GAMES, []):
+        quick_block(session["game"])  # its folder looked through now, so the menu's Pause game needn't wait for it
 
 
 def overlay_wake(want, timeout=25):
@@ -10201,7 +10214,7 @@ def overlay_state(tip=False):
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "replay": replay_length() if REPLAY["proc"] else 0, "hud": hud_mode(), "savestate": bool(state_keys(OVERLAY["game"])),
-            "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
+            "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not quick_block(OVERLAY["game"], known=True)),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None, **PAGE_LOOK,
             **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
 
@@ -13071,9 +13084,9 @@ def ingame_text(code, found=""):
             "nogame": T("Couldn’t tell which program is the game, so nothing was loaded")}.get(code) or T("The helper didn’t start in this game")
 
 
-def ingame_scan(folder):
+def ingame_scan(folder, known=False):
     hit = INGAME_SCANS.get(folder)
-    if not hit or time.time() - hit[0] > 600:
+    if not hit or time.time() - hit[0] > 600 and not known:
         import ingame_loader
         hit = INGAME_SCANS[folder] = (time.time(), *ingame_loader.scan_folder(folder))
     return hit[1], hit[2]

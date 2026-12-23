@@ -22,10 +22,10 @@ SCAN_DEPTH, SCAN_MAX = 6, 60000  # how far into a game's folder the anti-cheat s
 LOAD_WAIT, READY_WAIT = 5.0, 2.0  # seconds for LoadLibraryW to return in the game, then for the helper to say it's ready
 
 # Known anti-cheat, by file, folder, module or process name (whole names, case ignored). A false match only ever means the
-# helper isn't offered.
+# helper (or Quick Resume, which goes by the same check) isn't offered.
 ANTI_CHEAT = re.compile(r"""^(
-    easyanticheat.* | start_protected_game\.exe | eaanticheat.* |                   # EasyAntiCheat, EA's own
-    beservice.* | beclient.* | battleye.* |                                          # BattlEye
+    .*easyanticheat.* | start_protected_game\.exe | eaanticheat.* |                 # EasyAntiCheat, EA's own
+    beservice.* | beclient.* | .*battleye.* |                                        # BattlEye
     vg[ck](\.(exe|sys|dll))? | vgtray\.exe | riot\ vanguard |                       # Riot Vanguard
     gameguard.* | npggnt.* | npgg.*\.des | gamemon.*\.des | nprotect.* |            # nProtect GameGuard
     xhunter.* | .*\.xem | xigncode.* |                                               # XIGNCODE
