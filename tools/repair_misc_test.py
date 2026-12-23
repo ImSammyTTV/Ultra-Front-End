@@ -169,18 +169,18 @@ def album_page():
     app = os.path.join(TREE, "app", "app.js")
     funcs = js_function(app, "albumDelete") + "\n" + js_function(app, "trimRelease")
 
-    def go(fails):
+    def go(fails, moved="", kind="video"):
         code = funcs + """
 const log = []; let menu;
 const sysMenu = (t, items) => { menu = items; }, T = s => s, icon = () => '', albumItems = () => [c], clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-const AL = { i: 0, all: [c = { id: 'a', kind: 'video' }], open: false }, V = { open: true, items: [{ capture: 'a' }], i: 0 };
+const AL = { i: 0, all: [c = { id: 'a', kind: '%s' }], open: false }, V = { open: true, items: [{ capture: 'a' }, { capture: 'b' }], i: 0 };
 function stopVideo() { log.push('stop'); } function showMedia(i) { log.push('show' + i); } function renderAlbum() {} function toast(m) { log.push('toast'); }
 function $(s) { return s === '#trimmer video' ? { pause() {}, removeAttribute() { log.push('trim'); }, load() {} } : null; }
-async function api() { log.push('api'); if (%s) throw new Error('boom'); }
+async function api() { log.push('api'); %s if (%s) throw new Error('boom'); }
 if (typeof trimRelease === 'undefined') globalThis.trimRelease = () => {};
 albumDelete(c);
 menu[1].run().then(() => console.log(JSON.stringify(log)));
-""" % ("true" if fails else "false")
+""" % (kind, moved, "true" if fails else "false")
         code = code.replace("const log = []; let menu;", "var c; const log = []; let menu;")
         return node_run(code)
     log = go(False)
@@ -188,6 +188,10 @@ menu[1].run().then(() => console.log(JSON.stringify(log)));
     check("  the trimmer's video lets go of the file too", "trim" in log and log.index("trim") < log.index("api"), f"{log}")
     log = go(True)
     check("a refused delete shows the video again", "show0" in log and log.index("show0") > log.index("api"), f"{log}")
+    log = go(True, "V.i = 1;")
+    check("  but not when another one is on screen by then (it would start that one again)", not any(x.startswith("show") for x in log), f"{log}")
+    log = go(True, "", "screenshot")
+    check("a screenshot stops and shows nothing", "stop" not in log and not any(x.startswith("show") for x in log) and "api" in log, f"{log}")
 
 
 # ---------------------------------------------------------------- 37. a recording the PC stopped in the middle of
@@ -226,11 +230,14 @@ def recording_start():
     fake = types.SimpleNamespace(Popen=Proc, PIPE=-1, DEVNULL=-3, CREATE_NO_WINDOW=NOWIN)
     ns = cut(["start_recording", "record_note", "RECORD"], CAPTURES=os.path.join(data, "captures"), ffmpeg_path=lambda: "ffmpeg.exe",
              video_encoder=lambda f: ("libx264", ["-preset", "ultrafast", "-g", "30"]), speaker_audio=speaker, subprocess=fake, load=load, store=store,
-             queue_extra=NOTHING)
+             queue_extra=NOTHING, end_with_helper=lambda proc: CAPTURED.update(tied=proc))
     ns["start_recording"]("game1")
     args = CAPTURED["args"]
     flags = args[args.index("-movflags") + 1] if "-movflags" in args else ""
     check("the video is written in pieces (fragmented mp4)", "frag_keyframe" in flags and "empty_moov" in flags and args.index("-movflags") < len(args) - 2, f"{flags}")
+    check("  no piece is longer than 10 s, whatever the encoder's keyframes", "-frag_duration" in args and args[args.index("-frag_duration") + 1] == "10000000", f"{args}")
+    check("  and each piece is on disk at once (not kept back until 256 KB have come)", "-flush_packets" in args and args[args.index("-flush_packets") + 1] == "1", f"{args}")
+    check("the recorder is tied to the helper, so it never goes on recording alone", CAPTURED.get("tied") is ns["RECORD"]["proc"] and CAPTURED.get("tied") is not None)
     deadline = time.time() + 3
     while time.time() < deadline and not (load("recording.json", {}).get("video_start")):
         time.sleep(0.05)
@@ -259,6 +266,19 @@ def crash_file(path, seconds=2.0):
     p.wait()
 
 
+def recover(ns, load, ffmpeg):
+    """record_recover as the helper's start calls it: with the note as it is now, and now as the start of the run. (The one
+    before took no note: it read the file itself, 20 s later.)"""
+    note = load("recording.json", None)
+    try:
+        ns["record_recover"](ffmpeg, note, time.time() + 1)
+    except TypeError:
+        ns["record_recover"](ffmpeg)
+
+
+SILENCE = bytes(48000 * 4 * 2)  # two seconds, as s16le stereo
+
+
 @part("37. A recording that was cut off is found at the next start, with its sound")
 def recording_recover():
     if not FFMPEG or "args" not in CAPTURED:
@@ -282,25 +302,108 @@ def recording_recover():
         open(p, "wb").write(b"x")
     store("recording.json", {"entry": {"id": "own-5", "kind": "video", "file": "own-5.mp4", "created": start, "game": "game1", "duration": 0}, "raw": "own-5.raw",
                              "info": {"rate": 48000, "channels": 2, "align": 4, "format": "s16le", "start": start}, "video_start": start + 0.1})
-    ns = cut(["record_recover", "add_sound", "add_capture"], DATA=data, CAPTURES=caps, load=load, store=store)
-    ns["record_recover"](FFMPEG)
+    ns = cut(["record_recover", "add_sound", "add_capture", "RECORD"], DATA=data, CAPTURES=caps, load=load, store=store)
+    recover(ns, load, FFMPEG)
     listed = load("captures.json", [])
     check("it is in the Album", [e["id"] for e in listed] == ["own-5"] and listed[0]["duration"] > 0, f"{listed}")
     done = open(video, "rb").read()
-    check("  as an ordinary mp4 that plays", ffmpeg_ok(video) and b"moof" not in done and done.find(b"moov") < done.find(b"mdat"))
+    check("  as an ordinary mp4 that plays", ffmpeg_ok(video) and b"moof" not in done and b"mvex" not in done)
     check("  with its sound", streams(video)["audio"] and streams(video)["video"], f"{streams(video)}")
     check("  and the notes, the sound file and the other left-over files are gone", not os.path.exists(os.path.join(data, "recording.json")) and not os.path.exists(raw)
           and not any(os.path.exists(p) for p in leftover), f"{os.listdir(caps)}")
-    ns["record_recover"](FFMPEG)
+    recover(ns, load, FFMPEG)
     check("a second start adds nothing again", len(load("captures.json", [])) == 1)
-    # a note whose video is in the Album already (the stop got as far as add_capture): not added twice
+    # a note whose video is in the Album already (the stop got as far as add_capture, and only the note stayed)
     store("recording.json", {"entry": {"id": "own-5", "file": "own-5.mp4", "created": start}, "raw": "own-5.raw", "info": {}, "video_start": 0})
-    ns["record_recover"](FFMPEG)
+    before = open(video, "rb").read()
+    recover(ns, load, FFMPEG)
     check("a video already in the Album is not added twice", len(load("captures.json", [])) == 1)
+    check("  and keeps its sound: it is not put through the recorder again", streams(video)["audio"] and open(video, "rb").read() == before, f"{streams(video)}")
+    check("  its note is gone", not os.path.exists(os.path.join(data, "recording.json")))
+    # the stop got as far as the sound, but not into the Album: finished again, and the sound it has stays
+    store("captures.json", [])
+    store("recording.json", {"entry": {"id": "own-5", "kind": "video", "file": "own-5.mp4", "created": start}, "raw": "own-5.raw", "info": {}, "video_start": 0})
+    recover(ns, load, FFMPEG)
+    check("a video that has its sound but isn't in the Album goes in with the sound", [e["id"] for e in load("captures.json", [])] == ["own-5"] and streams(video)["audio"], f"{streams(video)}")
     # no recorder yet: the note stays for the next start
     store("recording.json", {"entry": {"id": "own-6", "file": "own-6.mp4", "created": start}, "raw": "own-6.raw", "info": {}, "video_start": 0})
-    ns["record_recover"](None)
+    recover(ns, load, None)
     check("without ffmpeg the note is kept for the next start", os.path.exists(os.path.join(data, "recording.json")))
+    # a note that is not what the app writes: nothing breaks, and it is cleared away
+    store("recording.json", {"entry": {"id": "own-9", "file": 5, "created": "x"}, "raw": 7, "info": [1], "video_start": "soon"})
+    recover(ns, load, FFMPEG)
+    check("a note that makes no sense is cleared away", not os.path.exists(os.path.join(data, "recording.json")) and len(load("captures.json", [])) == 1)
+    # cut off before the first piece was written: the file is there, with no picture in it
+    empty = os.path.join(caps, "own-3.mp4")
+    crash_file(empty)
+    whole = open(empty, "rb").read()
+    open(empty, "wb").write(whole[:whole.index(b"moof") - 4])
+    store("recording.json", {"entry": {"id": "own-3", "kind": "video", "file": "own-3.mp4", "created": start}, "raw": "own-3.raw", "info": {}, "video_start": 0})
+    recover(ns, load, FFMPEG)
+    check("a recording cut off before its first piece is not put in the Album as a video of nothing", [e["id"] for e in load("captures.json", [])] == ["own-5"]
+          and not os.path.exists(empty) and not os.path.exists(os.path.join(data, "recording.json")), f"{load('captures.json', [])} {os.listdir(caps)}")
+
+
+@part("37. A recording begun right after the start, and a recorder that is still running")
+def recording_meanwhile():
+    if not FFMPEG or "args" not in CAPTURED:
+        print("  (no ffmpeg on this PC, or the part before it didn't run: skipped)")
+        return
+    data = tempfile.mkdtemp(dir=TMP)
+    caps = os.path.join(data, "captures")
+    os.makedirs(caps)
+    load, store = jstore(data)
+    old_video, old_raw = os.path.join(caps, "own-5.mp4"), os.path.join(caps, "own-5.raw")
+    crash_file(old_video)
+    open(old_raw, "wb").write(SILENCE)
+    start = time.time() - 2
+    old_note = {"entry": {"id": "own-5", "kind": "video", "file": "own-5.mp4", "created": start, "game": "game1", "duration": 0}, "raw": "own-5.raw",
+                "info": {"rate": 48000, "channels": 2, "align": 4, "format": "s16le", "start": start}, "video_start": start + 0.1}
+    store("recording.json", old_note)
+    ns = cut(["record_recover", "add_sound", "add_capture", "RECORD"], DATA=data, CAPTURES=caps, load=load, store=store)
+    # the helper starts (it reads the note), and inside its first 20 s a new recording begins: its note replaces the old one
+    since = time.time()
+    time.sleep(0.05)
+    new_note = {"entry": {"id": "own-8", "kind": "video", "file": "own-8.mp4", "created": time.time()}, "raw": "own-8.raw", "info": {}, "video_start": 0}
+    store("recording.json", new_note)
+    mine = os.path.join(caps, "own-8.raw"), os.path.join(caps, "own-8.mp4.joined.mp4")  # (closed for a moment between two steps of its stop)
+    for p in mine:
+        open(p, "wb").write(b"x")
+    try:
+        ns["record_recover"](FFMPEG, old_note, since)
+    except TypeError:
+        ns["record_recover"](FFMPEG)  # (the one before: it reads the file 20 s on, and finds the new recording's note)
+    check("the video of the run before is still found, with its sound", [e["id"] for e in load("captures.json", [])] == ["own-5"] and streams(old_video)["audio"], f"{load('captures.json', [])}")
+    check("the new recording keeps its note", load("recording.json", {}).get("entry", {}).get("id") == "own-8", f"{load('recording.json', None)}")
+    check("  and its sound and joined files", all(os.path.exists(p) for p in mine), f"{os.listdir(caps)}")
+    check("  while the old sound file is gone", not os.path.exists(old_raw))
+
+    # a recorder of the run before that is still writing the video (it was not tied to the helper then)
+    data = tempfile.mkdtemp(dir=TMP)
+    caps = os.path.join(data, "captures")
+    os.makedirs(caps)
+    load, store = jstore(data)
+    video, raw = os.path.join(caps, "own-5.mp4"), os.path.join(caps, "own-5.raw")
+    args = list(CAPTURED["args"])
+    args[0] = FFMPEG
+    args[args.index("-i") + 1] = "testsrc=size=320x240:rate=30"
+    args[args.index("-i"):args.index("-i")] = ["-re"]
+    args[-1] = video
+    del args[args.index("-progress"):args.index("-progress") + 2]
+    writer = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+    try:
+        time.sleep(2.5)
+        open(raw, "wb").write(SILENCE)
+        store("recording.json", old_note)
+        ns = cut(["record_recover", "add_sound", "add_capture", "RECORD"], DATA=data, CAPTURES=caps, load=load, store=store)
+        recover(ns, load, FFMPEG)
+        check("a video its recorder is still writing is left for the next start: not in the Album half done", load("captures.json", []) == [], f"{load('captures.json', [])}")
+        check("  with its note and its sound kept", os.path.exists(os.path.join(data, "recording.json")) and os.path.exists(raw), f"{os.listdir(caps)}")
+    finally:
+        writer.kill()
+        writer.wait()
+    recover(ns, load, FFMPEG)
+    check("once the recorder is gone it goes in, with its sound", [e["id"] for e in load("captures.json", [])] == ["own-5"] and streams(video)["audio"] and ffmpeg_ok(video), f"{load('captures.json', [])}")
 
 
 @part("37. Stopping a recording always leaves an ordinary mp4")
@@ -322,11 +425,15 @@ def recording_stop():
         kill = NOTHING
     audio = {"stop": threading.Event(), "thread": threading.Thread(target=NOTHING), "file": os.path.join(caps, "own-7.raw"), "info": {}, "video_start": 0.0}
     audio["thread"].start()  # (no sound came: the speakers were silent, or there was no way to listen)
-    ns = cut(["stop_recording", "add_sound", "add_capture", "RECORD"], DATA=data, CAPTURES=caps, load=load, store=store, ffmpeg_path=lambda: FFMPEG)
+    seen = []
+    real = types.SimpleNamespace(**{k: getattr(subprocess, k) for k in ("PIPE", "DEVNULL", "TimeoutExpired", "SubprocessError")}, CREATE_NO_WINDOW=NOWIN,
+                                 run=lambda args, **kw: (seen.append((args, kw)), subprocess.run(args, **kw))[1])
+    ns = cut(["stop_recording", "add_sound", "add_capture", "RECORD"], DATA=data, CAPTURES=caps, load=load, store=store, ffmpeg_path=lambda: FFMPEG, subprocess=real)
     ns["RECORD"].update(proc=Proc(), entry={"id": "own-7", "kind": "video", "file": "own-7.mp4", "created": time.time() - 2, "duration": 0}, audio=audio)
     ns["stop_recording"]()
     done = open(video, "rb").read()
-    check("a recording without sound is written as an ordinary mp4 too", ffmpeg_ok(video) and b"moof" not in done and done.find(b"moov") < done.find(b"mdat"))
+    check("a recording without sound is written as an ordinary mp4 too", ffmpeg_ok(video) and b"moof" not in done and b"mvex" not in done)
+    check("  in one pass over the file (the index is not moved to the front: a second pass over several GB)", len(seen) == 1 and "+faststart" not in seen[0][0], f"{[a for a, k in seen]}")
     check("  it is in the Album", [e["id"] for e in load("captures.json", [])] == ["own-7"])
     check("  and the note of it is gone", not os.path.exists(os.path.join(data, "recording.json")))
 
@@ -352,7 +459,7 @@ console.log(JSON.stringify(out));""" % row
 # ---------------------------------------------------------------- 43. sleep on a PC that only has Modern Standby
 @part("43. Sleep: the screen goes off when Windows refuses to sleep")
 def sleep_press():
-    def run(answer):
+    def run(answer, standby=1):
         seen = []
 
         class Fn:
@@ -361,6 +468,8 @@ def sleep_press():
 
             def __call__(self, *a):
                 seen.append((self.name, a))
+                if self.name == "GetPwrCapabilities":  # (old trees never ask)
+                    a[0].raw = bytes(20) + bytes([standby]) + bytes(55)
                 return answer if self.name == "SetSuspendState" else 1
 
         class Dll:
@@ -368,7 +477,8 @@ def sleep_press():
                 fn = Fn(name)
                 object.__setattr__(self, name, fn)
                 return fn
-        fake = types.SimpleNamespace(WinDLL=lambda name: Dll(), c_ubyte=int, c_void_p=int, c_uint=int, c_size_t=int, c_ssize_t=int)
+        fake = types.SimpleNamespace(WinDLL=lambda name: Dll(), c_ubyte=int, c_void_p=int, c_uint=int, c_size_t=int, c_ssize_t=int,
+                                     create_string_buffer=lambda n: types.SimpleNamespace(raw=bytes(n)))
         timer = types.SimpleNamespace(Timer=lambda t, fn: types.SimpleNamespace(start=fn))
         ns = cut(["system_power"], threading=timer, frontend_window=lambda: 777, SYSTEM32="C:/Windows/System32")
         real = sys.modules.get("ctypes")
@@ -381,7 +491,9 @@ def sleep_press():
     seen = run(1)
     check("a PC that sleeps is only asked to sleep", [s[0] for s in seen] == ["SetSuspendState"] and seen[0][1] == (False, False, False), f"{seen}")
     seen = run(0)
-    check("one that refuses has its screen turned off (SC_MONITORPOWER, off) on the app's window", ("PostMessageW", (777, 0x0112, 0xF170, 2)) in seen, f"{seen}")
+    check("a Modern Standby PC that refuses has its screen turned off (SC_MONITORPOWER, off) on the app's window", ("PostMessageW", (777, 0x0112, 0xF170, 2)) in seen, f"{seen}")
+    seen = run(0, standby=0)
+    check("any other PC that refuses keeps its screen on (a controller couldn't wake a dark one)", "PostMessageW" not in [s[0] for s in seen] and seen[0][0] == "SetSuspendState", f"{seen}")
 
 
 # ---------------------------------------------------------------- 46. PIN after Exit
