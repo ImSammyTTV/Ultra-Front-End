@@ -4686,7 +4686,7 @@ function panelItems() {
     { kind: 'head', label: T('Privacy') },
     { kind: 'row', label: T('Count me as a user'), value: onOff(!!d.options.countMe), sub: T('Once a day, tells the app’s maker that someone is using it: a random number, the app’s version, your Windows version and language. Nothing about your games or accounts. Turn it off and your count is deleted'), act: () => setOpt('countMe') },
     { kind: 'head', label: T('Power') },
-    { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
+    { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs a game, an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
     ...powerSettingRows(),
     // only on a PC with a battery (a handheld or a laptop)
     ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),

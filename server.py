@@ -21000,7 +21000,7 @@ def busy_with():
 
 
 # Kept awake while the app itself downloads or installs something (an emulator, launcher or extra in the queue, its own
-# update, a zipped game being unpacked): SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) from one thread of its
+# update, a zipped game being unpacked, a Steam game it downloads itself): SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) from one thread of its
 # own, cleared with ES_CONTINUOUS as soon as nothing is left. Never ES_DISPLAY_REQUIRED: the screen still turns off. Windows
 # drops the request by itself if the thread or the app ends. Installs a store runs itself aren't seen here.
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
@@ -21075,9 +21075,16 @@ def sleep_after_tick(now):
     return True
 
 
+def own_downloading():
+    """Whether a Steam game is being downloaded by the app itself. Not part of busy_with: that also holds up profile switches
+    and restores, which hours of downloading needn't."""
+    own = sys.modules.get("steam_download")
+    return bool(own) and any(d["state"] == "downloading" for d in list(own.DOWNLOADS.values()))
+
+
 def downloading_now():
     return (any(j["state"] in ("waiting", "installing") for j in QUEUE["jobs"]) or bool(UNPACKING)
-            or UPDATE["state"] == "downloading")
+            or UPDATE["state"] == "downloading" or own_downloading())
 
 
 def watch_keep_awake(every=3):
@@ -23124,7 +23131,7 @@ def update_step(action=None):
             download_update(rel)
             store("update.json", {**load("update.json", {}), "ready": digest})
         UPDATE["state"], UPDATE["error"] = "ready", ""
-        busy = busy_with()
+        busy = busy_with() or ("install" if own_downloading() else "")  # (the new version ends this one, and a game's download with it)
         if busy:
             if action == "install":
                 UPDATE["error"] = Tv(BUSY_UNTIL[busy])
