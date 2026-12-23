@@ -7559,7 +7559,7 @@ def delete_capture(capture_id):
                 time.sleep(.1)
             if not recycle(path):  # (once: a file too big for the bin asks a question each time)
                 raise ValueError(T("That couldn't be moved to the Recycle Bin"))
-        store("captures.json", [e for e in own if e["id"] != capture_id])
+        store("captures.json", [e for e in load("captures.json", []) if e["id"] != capture_id])  # (read again: a recording may have been finished during the wait)
     else:
         if not any(e["id"] == capture_id for e in still_library()):
             raise ValueError(T("That capture wasn't found"))

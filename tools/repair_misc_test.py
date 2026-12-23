@@ -126,10 +126,10 @@ def js_function(path, name):
 # ---------------------------------------------------------------- 21. deleting a video that is still open
 @part("21. Deleting a recording that the player still has open")
 def album_delete():
-    def run(hold):
+    def run(hold, meanwhile=False):
         """delete_capture on a file another reader holds for `hold` seconds. Recycling is replaced by a move, which Windows
-        refuses on a file that is open (the same as the real thing does)."""
-        folder = os.path.join(TMP, f"album{hold}")
+        refuses on a file that is open (the same as the real thing does). meanwhile: a recording is finished during the wait."""
+        folder = os.path.join(TMP, f"album{hold}{meanwhile}")
         os.makedirs(folder)
         path = os.path.join(folder, "own-1.mp4")
         with open(path, "wb") as f:
@@ -149,6 +149,8 @@ def album_delete():
                  still_library=lambda: [])
         reader = open(path, "rb")  # (what the server keeps open while it answers the player)
         threading.Timer(hold, reader.close).start()
+        if meanwhile:
+            threading.Timer(hold / 2, lambda: store("captures.json", load("captures.json", []) + [{"id": "own-2", "file": "own-2.mp4"}])).start()
         try:
             ns["delete_capture"]("own-1")
             result = "deleted"
@@ -159,6 +161,8 @@ def album_delete():
     result, calls, still, listed = run(0.8)
     check("a file the player lets go of a moment later is deleted", result == "deleted" and not still and not listed, f"{result}")
     check("  and the Recycle Bin was asked once", calls == 1, f"{calls}")
+    result, calls, still, listed = run(0.8, True)
+    check("a recording that is finished during the wait stays in the Album", result == "deleted" and [e["id"] for e in listed] == ["own-2"], f"{result} {listed}")
     result, calls, still, listed = run(5)
     check("a file that stays open is refused, with the Album entry kept", result == "That couldn't be moved to the Recycle Bin" and still and len(listed) == 1, f"{result}")
     check("  and the Recycle Bin was asked once, not in a loop", calls == 1, f"{calls}")
