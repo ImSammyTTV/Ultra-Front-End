@@ -9,7 +9,8 @@ With --silent (how winget runs it: --setup --silent, and --uninstall --silent) t
 keeps the settings on uninstall, and exits 0 when it worked, 1 when it didn't.
 
 Runs before the helper (server.py) is imported, so Setup never makes a data folder beside the download. Settings aren't
-copied: the installed app finds the ones the copy used before where they are (server.data_folder).
+copied: the installed app finds the ones the copy used before where they are (server.data_folder). Only where that is a
+rename (the same drive) do they come into the new folder; on another drive they stay, and the last page says where.
 """
 import base64
 import ctypes
@@ -297,19 +298,30 @@ def old_install():
     return "" if same or not os.path.isfile(os.path.join(OLD_TARGET, "UltraFrontEnd.exe")) else OLD_TARGET
 
 
+def settings_done(folder):
+    """Whether a data folder holds a finished setup."""
+    try:
+        with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
+            return bool((json.load(f).get("profile") or {}).get("setupDone"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def remove_old_install(old):
     """The old install's folder goes, unless its settings are still in it: they are moved out, never deleted unseen."""
     if not os.path.isdir(os.path.join(old, "data")):
         shutil.rmtree(old, ignore_errors=True)
 
 
-def stop_copies(folder):
+def stop_copies(folder, only_ours=False):
     """Ends Ultra Front End running from this folder (the window and the helper in the tray), and no other copy. Not this
-    program, nor the one-file exe's own launcher that started it (its parent): killing that would end it with -1."""
+    program, nor the one-file exe's own launcher that started it (its parent): killing that would end it with -1.
+    only_ours: for a folder that is not the app's own (Downloads): nothing but a program named like Ultra Front End."""
     enc = base64.b64encode(folder.rstrip("\\").encode("utf-16-le")).decode()
+    ours = " -and $_.Name -match '^(ultrafrontend|ultra front end|game frontend)'" if only_ours else ""
     script = (f"$d = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{enc}')) + '\\'; "
               f"Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {os.getpid()} -and $_.Id -ne {os.getppid()} -and $_.Path -and "
-              f"$_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }} | Stop-Process -Force")
+              f"$_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase){ours} }} | Stop-Process -Force")
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(script.encode("utf-16-le")).decode()],
                    capture_output=True, timeout=60, creationflags=NO_WINDOW)
 
@@ -388,7 +400,7 @@ def remove_home_app():
 class Work:
     """What the page shows while Setup or Uninstall runs."""
     def __init__(self):
-        self.progress, self.step, self.error, self.done, self.kept = 0.0, "", "", False, True
+        self.progress, self.step, self.error, self.done, self.kept, self.left = 0.0, "", "", False, True, ""  # left: where settings stayed
 
 
 class Api:
@@ -421,7 +433,7 @@ class Api:
 
     def state(self):
         w = self.work
-        return {"progress": w.progress, "step": w.step, "error": w.error, "done": w.done, "kept": w.kept}
+        return {"progress": w.progress, "step": w.step, "error": w.error, "done": w.done, "kept": w.kept, "left": w.left}
 
     def install(self, want_desktop, count_me=False):
         self.work = Work()
@@ -452,6 +464,7 @@ class Api:
             self._say(T("Moving your settings to the new folder…"), 0.06)
             stop_copies(old)
             self._move_settings(os.path.join(old, "data"), os.path.join(TARGET, "data"))
+        self._bring_settings()
         if os.path.isfile(exe):  # a copy that's still closing can be renamed, not overwritten: the app removes the old one later
             try:
                 os.remove(exe)
@@ -498,23 +511,38 @@ class Api:
             remove_old_install(old)  # (its settings are in the new folder now, or it stays)
         self._say(T("Done"), 1.0)
 
-    def _move_settings(self, src, dst):
+    def _bring_settings(self):
+        """A plain download run before Setup keeps its settings beside it, and the installed app goes on using them there: where
+        that is a rename (the same drive, so instant at any size) they come into the new folder, else they stay and are named."""
+        try:
+            with open(NOTE, encoding="utf-8") as f:
+                noted = f.read().strip()
+        except OSError:
+            return
+        new = os.path.join(TARGET, "data")
+        same = lambda a, b: os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+        if (not noted or os.path.basename(noted.rstrip("\\/")).lower() != "data" or same(noted, new) or same(noted, os.path.join(LOCAL, NAME, "data"))
+                or not settings_done(noted) or settings_done(new)):  # (the app's own app data folder is safe where it is)
+            return
+        if os.path.splitdrive(os.path.abspath(noted))[0].lower() == os.path.splitdrive(os.path.abspath(TARGET))[0].lower():
+            self._say(T("Moving your settings to the new folder…"), 0.06)
+            stop_copies(os.path.dirname(os.path.abspath(noted)), only_ours=True)
+            self._move_settings(noted, new, rename_only=True)
+        if os.path.isdir(noted) and not same(noted, new) and settings_done(noted):
+            self.work.left = os.path.abspath(noted)  # (the last page says where)
+
+    def _move_settings(self, src, dst, rename_only=False):
         """The old install's data folder into the new one: a rename on the same drive. One that's already set up there is
-        kept, and the note of where the settings are points at the new place."""
-        def set_up(folder):
-            try:
-                import json
-                with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
-                    return bool((json.load(f).get("profile") or {}).get("setupDone"))
-            except (OSError, ValueError, AttributeError):
-                return False
-        if not os.path.isdir(src) or set_up(dst):
+        kept, and the note of where the settings are points at the new place. rename_only: no copy when the rename fails."""
+        if not os.path.isdir(src) or settings_done(dst):
             return
         if os.path.isdir(dst):  # an empty start made there earlier: set aside, not deleted
             os.replace(dst, f"{dst}.before-{int(time.time())}")
         try:
             os.rename(src, dst)  # same drive: instant
         except OSError:  # a file in it is open, or it's another drive: copied beside it, and the whole copy takes the place
+            if rename_only:
+                return
             part = f"{dst}.moving"
             shutil.rmtree(part, ignore_errors=True)  # (what a try before left)
             shutil.copytree(src, part)

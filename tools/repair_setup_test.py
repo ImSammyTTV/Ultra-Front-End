@@ -68,12 +68,12 @@ def cut(want, source=SERVER, **stubs):
 
 
 def method(source, cls, name, **stubs):
-    """One method of a class, as a function (its `self` is whatever is passed), with the names of its file and `stubs`."""
-    ns = cut(["os", "shutil", "time", "json", "remove_old_install"], source, **stubs)
+    """One method of a class (or several: a list), as functions (their `self` is whatever is passed), with the names of its file and `stubs`."""
+    ns = cut(["os", "shutil", "time", "json", "remove_old_install", "settings_done", "stop_copies"], source, **stubs)
     for c in ast.parse(open(source, encoding="utf-8").read()).body:
         if isinstance(c, ast.ClassDef) and c.name == cls:
             for fn in c.body:
-                if isinstance(fn, ast.FunctionDef) and fn.name == name:
+                if isinstance(fn, ast.FunctionDef) and fn.name in ([name] if isinstance(name, str) else name):
                     exec(compile(ast.Module(body=[fn], type_ignores=[]), source, "exec"), ns)
     return ns
 
@@ -319,6 +319,81 @@ console.log(JSON.stringify(out));
     check("  in a field E types the letter: no action", out["e,true,true"] is None or out["e,true,true"] is False, str(out["e,true,true"]))
     check("  Space is still Select, W still no action in a panel, arrows as before", out["  ,true,false".replace("  ", " ", 1)] == "ok" and out["w,true,false"] in (None, False) and out["arrowleft,true,false"] == "left")
     check("no panel open: E is still Next", out["e,false,false"] == "nextTab")
+
+
+# ---------------------------------------------------------------- 48. a plain download's settings beside it
+@part("48. Setup: a plain download's settings come into the new folder on the same drive, and are named when they stay")
+def _():
+    import json
+    base = os.path.join(TMP, "s48")
+    target, mine = os.path.join(base, "Ultra-Front-End", "App"), os.path.join(base, "AppData")
+    note = os.path.join(mine, "Ultra Front End", "settings-folder.txt")
+    stopped = []
+    done = json.dumps({"profile": {"setupDone": True}})
+
+    def setup(name, data_in, new_done=False, tell=None):
+        """A fresh state: settings in `data_in`, the note naming `tell` (default: it), and the object that stands for Api."""
+        shutil.rmtree(target, ignore_errors=True)
+        os.makedirs(target)  # (Setup makes it before this)
+        write(os.path.join(data_in, "config.json"), done)
+        write(os.path.join(data_in, "clips", "big.mp4"), b"x" * 1000)
+        if new_done:
+            write(os.path.join(target, "data", "config.json"), done)
+        write(note, tell or data_in)
+        stopped.clear()
+        ns = method(SETUP, "Api", ["_bring_settings", "_move_settings"], NOTE=note, TARGET=target, LOCAL=mine, NAME="Ultra Front End",
+                    stop_copies=lambda folder, only_ours=False: stopped.append((folder, only_ours)))
+        S = type("S", (), {"work": type("W", (), {"left": ""})(), "_say": lambda self, *a: None})
+        S._move_settings = ns["_move_settings"]
+        return ns, S()
+
+    dl = os.path.join(base, "Downloads", "data")
+    ns, s = setup("same drive", dl)
+    ns["_bring_settings"](s)
+    check("same drive: the settings and clips are in the new folder", os.path.isfile(os.path.join(target, "data", "clips", "big.mp4")) and os.path.isfile(os.path.join(target, "data", "config.json")))
+    check("  the old data folder is gone, the note points at the new one", not os.path.exists(dl) and read(note) == os.path.join(target, "data"))
+    check("  only copies of the app in that folder were stopped", stopped == [(os.path.dirname(dl), True)], str(stopped))
+    check("  nothing is said to stay behind", s.work.left == "")
+
+    real_rename = os.rename
+    os.rename = lambda a, b: (_ for _ in ()).throw(PermissionError(5, "Access is denied")) if os.path.normcase(a) == os.path.normcase(dl) else real_rename(a, b)
+    try:
+        ns, s = setup("held", dl)
+        ns["_bring_settings"](s)
+    finally:
+        os.rename = real_rename
+    check("a folder that can't be renamed (a file is open): it stays whole, no copy is made", os.path.isfile(os.path.join(dl, "clips", "big.mp4")) and not os.path.exists(os.path.join(target, "data.moving")) and not os.path.exists(os.path.join(target, "data", "config.json")))
+    check("  and its place is named for the last page", s.work.left == os.path.abspath(dl), s.work.left)
+
+    real_drive = os.path.splitdrive
+    os.path.splitdrive = lambda p: ("D:" if "Downloads" in p else "C:", p)
+    try:
+        ns, s = setup("other drive", dl)
+        ns["_bring_settings"](s)
+    finally:
+        os.path.splitdrive = real_drive
+    check("another drive: left where it is, named, and nothing stopped", os.path.isfile(os.path.join(dl, "config.json")) and s.work.left == os.path.abspath(dl) and not stopped, f"{s.work.left} {stopped}")
+
+    ns, s = setup("app data", os.path.join(mine, "Ultra Front End", "data"))
+    ns["_bring_settings"](s)
+    check("the settings in the app's own app data folder stay where they are, unnamed", os.path.isfile(os.path.join(mine, "Ultra Front End", "data", "config.json")) and s.work.left == "" and not stopped)
+    ns, s = setup("already", dl, new_done=True)
+    ns["_bring_settings"](s)
+    check("a new folder that is set up already is left alone", os.path.isfile(os.path.join(dl, "config.json")) and s.work.left == "" and not stopped)
+    ns, s = setup("not data", os.path.join(base, "Downloads", "stuff"))
+    ns["_bring_settings"](s)
+    check("a folder not named data is never moved", os.path.isfile(os.path.join(base, "Downloads", "stuff", "config.json")) and not stopped)
+
+    seen = []
+    real_run = subprocess.run
+    subprocess.run = lambda args, **k: seen.append(__import__("base64").b64decode(args[-1]).decode("utf-16-le"))
+    try:
+        ns = cut(["stop_copies"], SETUP, subprocess=subprocess, NO_WINDOW=0)
+        ns["stop_copies"](os.path.join(base, "Downloads"), only_ours=True)
+        ns["stop_copies"](os.path.join(base, "Downloads"))
+    finally:
+        subprocess.run = real_run
+    check("stopping in Downloads names the app's exe only; the app's own folder as before", len(seen) == 2 and "ultrafrontend" in seen[0] and "ultrafrontend" not in seen[1], str(seen)[:200])
 
 
 # ---------------------------------------------------------------- the end
