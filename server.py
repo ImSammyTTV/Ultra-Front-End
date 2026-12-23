@@ -13110,6 +13110,21 @@ def steam_anti_cheat(g):
     return False if any(d.get("antiCheat") is False for d in told) else None
 
 
+def ingame_asked(g):
+    """A helper switched on before Steam was asked (by an older version): asked as the game starts. No anti-cheat: kept with
+    the launch option as launch_opts_save keeps it, so the game needn't be asked about, or online, the next time."""
+    if steam_anti_cheat(g) is None:
+        store_game(str(g["appid"]))
+    if steam_anti_cheat(g) is not False:
+        return
+    with LAUNCH_OPTS_LOCK:
+        data = load(LAUNCH_OPTS, {})
+        o = data.get(g["id"]) if isinstance(data, dict) else None
+        if isinstance(o, dict) and o.get("ingame") is True:
+            o["ingame"] = "checked"
+            store(LAUNCH_OPTS, data)
+
+
 def ingame_block(g):
     """Why the helper isn't offered for this game: (code, name) for ingame_text, or None when it is."""
     import ingame_loader
@@ -15432,8 +15447,8 @@ def launch(game):
             if launch_opts(game["id"]).get("after"):
                 AFTER_DUE.add(game["id"])
             INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
-            if launch_opts(game["id"]).get("ingame") is True and steam_anti_cheat(game) is None:  # switched on before Steam was asked: asked now
-                POOL.submit(store_game, str(game["appid"]))
+            if launch_opts(game["id"]).get("ingame") is True and game.get("appid"):  # switched on before Steam was asked: asked now
+                POOL.submit(ingame_asked, game)
             if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
                 session_start(game["id"])  # Still captures from now until it ends belong to this game
         started = start_game(game, L)

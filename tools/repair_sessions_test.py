@@ -529,13 +529,32 @@ def helper_vac():
         ns = one("", source="Epic")
         check("one that isn't on Steam: as before", switched(ns) is True and not asked)
 
-        calls = []
-        ns = one("117", (2, "Single-player"))
-        ns["store"](name, {"g": {"ingame": True}})
-        ns.update(paused_games=dict, session_start=NOTHING, record_play=NOTHING, run_before=NOTHING, start_game=NOTHING, RUN_NOW={},
-                  POOL=type("P", (), {"submit": staticmethod(lambda fn, *a: calls.append(a) or fn(*a))}))
-        ns["launch"](games["g"])
-        check("one switched on before is asked about as it starts", calls == [("117",)] and ns["steam_anti_cheat"](games["g"]) is False, calls)
+        def started(appid, *cats, known=None):
+            """A game whose helper an older version switched on, started from the library: (the app, what Steam was asked, what
+            is kept for the game, whether the helper is then used with no internet after the app has started again)."""
+            ns = one(appid, *cats)
+            ns["store"](name, {"g": {"ingame": True, "fps": 60}})
+            if known is not None:
+                ns["store"]("info-cache.json", {"g": {"t": 1, "d": {"antiCheat": known}}})
+            ns.update(paused_games=dict, session_start=NOTHING, record_play=NOTHING, run_before=NOTHING, start_game=NOTHING, RUN_NOW={},
+                      POOL=type("P", (), {"submit": staticmethod(lambda fn, *a: fn(*a))}))
+            ns["launch"](games["g"])
+            was = list(asked)
+            ns["STORE_GAMES"].clear()
+            ns["store"]("info-cache.json", {})
+            pages[appid] = None
+            ns["RUN_NOW"], ns["INGAME_LAUNCHED"]["g"] = {"g": (1, 2)}, 999.0
+            return ns, was, ns["load"](name, {}).get("g"), ns["ingame_open"]("g", [2]) is True and loaded == [2]
+        ns, was, opts, used = started("117", (2, "Single-player"))
+        check("one switched on before is asked about as it starts", was == ["117"], was)
+        check("  the answer is kept with its other launch options", opts == {"ingame": "checked", "fps": 60}, opts)
+        check("  so it's used the next time too, with no internet", used, ns["INGAME"]["problem"])
+        ns, was, opts, used = started("118", *many, (8, "Valve Anti-Cheat enabled"))
+        check("  one with anti-cheat: nothing changes for it, and nothing is loaded", was == ["118"] and opts == {"ingame": True, "fps": 60} and not used, (was, opts, used))
+        ns, was, opts, used = started("119")
+        check("  Steam can't be asked: the same, and it's asked again the next time", was == ["119"] and opts == {"ingame": True, "fps": 60} and not used, (was, opts, used))
+        ns, was, opts, used = started("120", (2, "Single-player"), known=False)
+        check("  one whose page here says it has none: kept without asking", not was and opts == {"ingame": "checked", "fps": 60} and used, (was, opts, used))
     finally:
         ingame_loader.load, ingame_loader.bundled_dll, ingame_loader.installed_dll = kept
 
