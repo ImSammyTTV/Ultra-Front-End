@@ -2093,7 +2093,9 @@ def epic_installed():
     apps = set()
     for item in glob.glob(os.path.join(EPIC_DIR, "Data", "Manifests", "*.item")):
         try:
-            apps.add(json.loads(read(item)).get("AppName"))
+            m = json.loads(read(item))
+            if not m.get("bIsIncompleteInstall"):  # (half installed: it isn't here yet)
+                apps.add(m.get("AppName"))
         except ValueError:
             pass
     return apps
@@ -14250,6 +14252,7 @@ def install_tick(now=None):
                 done.append(gid)
         elif now - e["since"] > INSTALL_GIVE_UP["other"]:
             done.append(gid)
+            SLEEP_AFTER["unsure"] = True  # (its store may still be downloading: Sleep when done doesn't take it for finished)
         elif now - e["scanned"] > INSTALL_RESCAN:
             rescan = True
     if rescan:
@@ -21019,7 +21022,9 @@ def exec_state(flags):
 # finds them installed: those stores keep no progress that can be read), and the app's own install queue (emulators,
 # launchers, tools). Sleep when done keeps the PC awake while any of that is busy, then puts it to sleep once all of it has
 # been quiet for a few minutes (the gaps between one Steam download and the next are short). Never while a game is running.
-SLEEP_AFTER = {"on": False, "quiet": 0.0}
+# unsure: another store's install was given up on by time and may still be going, so it only switches itself off then, and
+# Windows' own sleep timer (and the store) decide.
+SLEEP_AFTER = {"on": False, "quiet": 0.0, "unsure": False}
 SLEEP_QUIET = 240  # seconds of nothing downloading before it sleeps
 
 
@@ -21056,7 +21061,7 @@ def downloads_busy():
 
 
 def sleep_after_set(on):
-    SLEEP_AFTER.update(on=bool(on), quiet=0.0)
+    SLEEP_AFTER.update(on=bool(on), quiet=0.0, unsure=False)
     return downloads_view()
 
 
@@ -21070,7 +21075,8 @@ def sleep_after_tick(now):
     SLEEP_AFTER["quiet"] = SLEEP_AFTER["quiet"] or now
     if now - SLEEP_AFTER["quiet"] >= SLEEP_QUIET:
         SLEEP_AFTER.update(on=False, quiet=0.0)
-        system_power("sleep")
+        if not SLEEP_AFTER["unsure"]:
+            system_power("sleep")
         return False
     return True
 
