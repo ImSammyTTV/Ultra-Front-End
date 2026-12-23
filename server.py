@@ -9403,20 +9403,52 @@ def running_resume(game_id):
     return bool(hwnd)
 
 
+CLOSING = set()  # games Close game is closing: the page no longer counts them as running, and Play waits until they're gone
+
+
+def close_programs(pids, wait=5):
+    """Close game: the windows are asked to close first, as their own X does, because an emulator may write its saves only on
+    the way out (Mesen). What is still there after a few seconds (it asks whether to quit, or doesn't listen) is ended. One
+    whose windows have gone gets as long again: it is quitting, and may still be writing."""
+    born = {p: process_birth(p) for p in pids if p and p != os.getpid()}
+    alive = lambda p: process_birth(p) == born[p]  # (its pid may be some other program's by now)
+    asked, since = False, time.time()
+    try:
+        for hwnd, _ in sbs_windows(set(born)):
+            asked = bool(sbs_api()[0].PostMessageW(hwnd, 0x0010, 0, 0)) or asked  # WM_CLOSE
+    except Exception:
+        log_error()
+    while asked:
+        left, spent = {p for p in born if born[p] and alive(p)}, time.time() - since
+        if not left or spent > 2 * wait or (spent > wait and sbs_windows(left)):
+            break
+        time.sleep(0.1)
+    for p in born:
+        if alive(p):
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def running_close(game_id):
-    quick_wake(game_id)
-    entry = RUN_NOW.pop(game_id, None)
-    if game_id in SBS:  # side by side: both copies this app started, and nothing else
-        sbs_close(game_id)
-    elif entry and MAC:
-        for pid in process_tree(entry[1]):
-            try:
-                os.kill(pid, 15)  # SIGTERM: asked to quit
-            except OSError:
-                pass
-    elif entry:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(entry[1])], capture_output=True)
-    session_end(game_id)
+    if game_id in CLOSING:  # pressed twice: the first one is at it
+        return
+    CLOSING.add(game_id)
+    try:
+        quick_wake(game_id)
+        entry = RUN_NOW.get(game_id)
+        if game_id in SBS:  # side by side: both copies this app started, and nothing else
+            sbs_close(game_id)
+        elif entry and MAC:
+            for pid in process_tree(entry[1]):
+                try:
+                    os.kill(pid, 15)  # SIGTERM: asked to quit
+                except OSError:
+                    pass
+        elif entry:
+            close_programs(process_tree(entry[1]))
+        session_end(game_id)
+    finally:
+        RUN_NOW.pop(game_id, None)
+        CLOSING.discard(game_id)
 
 
 def hold_steam_launch(game_id, timeout=30):
@@ -10226,10 +10258,16 @@ def overlay_action(action):
     else:  # put away, ready for the next time: hidden by its own program (it waits on /api/overlay/wake)
         overlay_show(False)
     if action == "close":
-        for pid in pids:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
-        session_end(game)
-        open_frontend()
+        CLOSING.add(game)
+        try:
+            threading.Thread(target=open_frontend, daemon=True).start()  # at once: the game may take a few seconds to save and close, behind it
+            close_programs(pids)
+            session_end(game)
+        finally:
+            RUN_NOW.pop(game, None)
+            CLOSING.discard(game)
+        if frontend_window() and not frontend_in_front() and not open_session():  # (a game kept the screen until it was gone; not over one started meanwhile)
+            open_frontend()
     elif pids:
         focus_process(pids[0], timeout=6)
         if action == "screenshot":
@@ -13484,6 +13522,7 @@ def sbs_api():
         u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [H, ctypes.POINTER(W.DWORD)], W.DWORD
         for f in (u.IsWindowVisible, u.IsIconic, u.IsZoomed, u.IsWindow, u.BringWindowToTop, u.SetForegroundWindow):
             f.argtypes = [H]
+        u.PostMessageW.argtypes = [H, W.UINT, W.WPARAM, W.LPARAM]
         u.GetWindow.argtypes, u.GetWindow.restype = [H, W.UINT], H
         u.GetClassNameW.argtypes = [H, ctypes.c_wchar_p, ctypes.c_int]
         u.GetWindowRect.argtypes = [H, ctypes.POINTER(W.RECT)]
@@ -13659,8 +13698,7 @@ def sbs_resume(game_id):
 
 def sbs_close(game_id):
     """Close game: both copies and what they started, and only those (each as game_tree still finds it)."""
-    for pid in sbs_pids(game_id):
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    close_programs(sbs_pids(game_id))
 
 
 def sbs_start(game_id):
@@ -15217,6 +15255,8 @@ def launch(game):
     L = game["launch"]
     if L["type"] == "none":  # (the text is English when the library was read: worded again here, in the page's language)
         raise NoEmulator(T("Choose an emulator for {system} in Settings › Systems", system=L["system"]) if L.get("system") else Tv(L["message"]))
+    while game["id"] in CLOSING:  # Play pressed while it is still closing: started again once it's gone
+        time.sleep(0.1)
     if game["id"] in paused_games():
         running_resume(game["id"])
         return "running"
@@ -19494,7 +19534,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(update_view())
         if path == "/api/running":
             paused = paused_games()
-            return self.reply({"games": list(dict.fromkeys([*RUN_NOW, *paused])), "folders": len(RUN_DIRS[1]), "paused": list(paused),
+            return self.reply({"games": [g for g in dict.fromkeys([*RUN_NOW, *paused]) if g not in CLOSING], "folders": len(RUN_DIRS[1]), "paused": list(paused),
                                "quick": load(QUICK_GAMES, [])})
         if path == "/api/stats/year":  # ?y=2026: the Play Stats "Your year" view (no y: this year)
             y = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("y") or [""])[0]

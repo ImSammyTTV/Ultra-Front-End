@@ -50,7 +50,9 @@ friends, downloads, and the power options (Sleep, Restart, Shut down, Exit). Res
 
 Press **Xbox**, **Steam** or **View + Start** in a game started from the frontend. It has volume, music, screenshots,
 recording, **Pause game** (if Quick Resume is on for that game), **Go to Home menu** (the game keeps running) and
-**Close game**, which asks for a second press. While it's open, your controller works the menu, not the game.
+**Close game**, which closes it with one press. The game is asked to close first, so it can save, and is ended after a few
+seconds if it doesn't. Anything you haven't saved in the game itself is lost. While the menu is open, your controller works
+the menu, not the game.
 
 ### Sound and no input in Quick Access (Experimental)
 

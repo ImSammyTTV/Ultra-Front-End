@@ -712,11 +712,14 @@ async function setQuick(g, on) {
   } catch (e) { toast(e.message, 5000); }
 }
 const canPause = g => RUN.has(g.id) && QUICK.has(g.id) && !PAUSED.has(g.id);
-// Close game closes it with one press
+// Close game closes it with one press. It shows as closed at once; the helper answers when it has gone, which takes a few
+// seconds when the game saves on its way out
 const askClose = g => closeRunning(g);
 async function closeRunning(g) {
-  try { await api('/api/running/close', { id: g.id }); RUN.delete(g.id); showRunning(); toast(T('{title} closed', { title: g.title })); watchRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions(); }
+  RUN.delete(g.id); showRunning(); if (LIB.length) buildRow(false); if (D.open) renderActions();
+  try { await api('/api/running/close', { id: g.id }); toast(T('{title} closed', { title: g.title })); }
   catch (e) { toast(e.message); }
+  watchRunning();
 }
 // Animated covers (SteamGridDB) all play, all the time: on the home row, and on the Library or search page while it's open
 // (watchAnims; a closed page is hidden, not gone, so its covers would keep playing unseen). The helper serves light copies
