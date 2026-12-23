@@ -15531,8 +15531,12 @@ def steam_stop(game_id, remove=False):
     if d and remove and d.get("ended") and not d["ended"].wait(90):  # (a piece on a slow connection ends first)
         raise ValueError(T("It's still stopping. Try again in a minute"))
     acf, st = own_manifest(appid)
-    if not acf or not remove:
+    if not acf:
         raise ValueError(T("No such download"))
+    if not remove:  # (not under way now, but it would start again with the app: it didn't get going at the last start, or it failed)
+        if own_mark(st) == "1":
+            steam_download.write_acf(os.path.dirname(acf), appid, {**st, "StateFlags": str(2 | 512 | 1024), "UltraFrontEnd": "0"})
+        return
     apps, folder = os.path.dirname(acf), ci(st, "installdir")
     for other in glob.glob(os.path.join(apps, "appmanifest_*.acf")):  # (some games share one folder)
         if os.path.normcase(other) != os.path.normcase(acf) and str(ci(vdf(read(other, STEAM_FILE_LIMIT)), "AppState", "installdir")).lower() == folder.lower():

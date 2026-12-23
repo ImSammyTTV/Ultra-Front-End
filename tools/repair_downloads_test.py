@@ -258,7 +258,7 @@ def stopping():
 @part("3. Stop and delete")
 def deleting():
     lib, away = tempfile.mkdtemp(dir=TMP), tempfile.mkdtemp(dir=TMP)
-    apps = os.path.join(lib, "steamapps")
+    apps, asked = os.path.join(lib, "steamapps"), []
     root, common = os.path.join(apps, "common", "Game"), os.path.join(apps, "common")
     ns = stop_ns(lib)
     ns["store"]("steam-direct.json", {"30": {"dir": root}, "5": {"dir": "x"}})
@@ -297,6 +297,28 @@ def deleting():
     check("a download of Steam's own is never touched", fails(ns["steam_stop"], "steam-33", True) and fails(ns["steam_stop"], "steam-33") and os.path.exists(theirs)
           and os.path.exists(os.path.join(common, "Steams", "s.bin")) and field(theirs, "StateFlags") == "1026")
     check("a made-up id is refused", fails(ns["steam_stop"], "../x", True) == "No such download")
+    # one of the app's own that Steam carried on with: Steam's figures are in its manifest, beside what is left of the app's mark
+    for appid, mark in ((35, "0"), (36, "1")):
+        taken = manifest(apps, appid, f"Taken{appid}", "1026", UltraFrontEnd=mark, BytesToDownload="100", BytesDownloaded="50", BytesToStage="100", BytesStaged="0")
+        open(os.path.join(common, f"Taken{appid}", "t.bin"), "w").close()
+        st = ns["ci"](ns["vdf"](ns["read"](taken)), "AppState")
+        row = [i for i in ns["steam_downloads"]() if i["title"] == f"Game {appid}"]
+        del asked[:]
+        ns["steam_get"] = lambda appid, plan_only=False: asked.append(appid)
+        ns["resume_steam_downloads"]()
+        check(f"one Steam has carried on with is Steam's (the app's mark still says {mark})", bool(fails(ns["steam_stop"], f"steam-{appid}", True)) and bool(fails(ns["steam_stop"], f"steam-{appid}"))
+              and os.path.exists(os.path.join(common, f"Taken{appid}", "t.bin")) and field(taken, "StateFlags") == "1026" and ns["steam_install_state"](st)["state"] == "downloading"
+              and [(i["own"], i["status"]) for i in row] == [(False, "Downloading")] and not asked, (row, asked, ns["steam_install_state"](st)))
+    # one that didn't get going when the app started (no internet yet): it isn't under way, but would start again the next time
+    waiting = manifest(apps, 37, "Waiting", "1049602", UltraFrontEnd="1", BytesToDownload="100", BytesDownloaded="50")
+    open(os.path.join(common, "Waiting", "w.bin"), "w").close()
+    said = fails(ns["steam_stop"], "steam-37")
+    del asked[:]
+    ns["resume_steam_downloads"]()
+    st = ns["ci"](ns["vdf"](ns["read"](waiting)), "AppState")
+    check("one that isn't under way can be stopped too: it no longer starts with the app, and its files stay", not said and not asked and ns["steam_install_state"](st)["state"] == "stopped"
+          and st["BytesDownloaded"] == "50" and os.path.exists(os.path.join(common, "Waiting", "w.bin")), (said, asked, st))
+    check("stopping one that is stopped already is fine", not fails(ns["steam_stop"], "steam-37") and field(waiting, "UltraFrontEnd") == "0")
     # two games in one folder
     shared = manifest(apps, 34, "Steams", "1538", UltraFrontEnd="0")
     check("a folder another game uses too is left alone", "same folder" in fails(ns["steam_stop"], "steam-34", True) and os.path.exists(shared) and os.path.exists(os.path.join(common, "Steams", "s.bin")))
