@@ -21,6 +21,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "server.py")
+sys.path.insert(0, ROOT)  # (ingame_loader.py)
 TMP = tempfile.mkdtemp(prefix="ufe-serious-")
 CHILDREN, FAILED = [], []
 NOTHING = lambda *a, **k: None
@@ -504,9 +505,11 @@ while True:
 
 @part("4. Pause pressed twice, then Resume")
 def pause():
-    path = os.path.join(TMP, "count.txt")
+    folder = os.path.join(TMP, "counter")  # (a game whose folder isn't known is never paused)
+    os.makedirs(folder)
+    path = os.path.join(folder, "count.txt")
     p = child(COUNTER, path)
-    ns = cut(["quick_pause", "quick_wake", "paused_games", "process_tree"], RUN_NOW={}, session_end=NOTHING, frontend_window=lambda: 0, game_dir=lambda g: "",
+    ns = cut(["quick_pause", "quick_wake", "paused_games", "process_tree"], RUN_NOW={}, session_end=NOTHING, frontend_window=lambda: 0, game_dir=lambda g: folder,
              game_pids=lambda g: ns["process_tree"](p.pid))
 
     def runs():
