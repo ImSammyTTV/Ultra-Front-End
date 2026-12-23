@@ -6507,24 +6507,31 @@ def saved_filters():
 FIRST_SEEN_LOCK = threading.Lock()
 
 
-def note_first_seen(games):
+def note_first_seen(games, listed=None):
     """When each game first showed up in this profile's library, kept in first-seen.json as {game id: time}, for the
     Library's "Recently added" order. The first scan (no file yet) can't know: a game already there gets the time its file
     arrived when that is known (ROMs), else 0, which sorts after every game seen from then on. A game that is new on a
-    later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"]."""
+    later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"].
+    `listed` = {"steam": id, "epic": id} for the accounts whose own list came back in this scan: the first time one is
+    seen (marked "@steam" in the file), the whole list is new at once, so it counts as the first scan for those games."""
+    listed = listed or {}
     try:
         with FIRST_SEEN_LOCK:
             seen = load("first-seen.json", None)
             first = not isinstance(seen, dict)
             seen = {} if first else seen
             now, changed = int(time.time()), first
+            fresh = tuple(p + "-" for p in listed if seen.get("@" + p) != listed[p])  # (an account just signed in, or another one)
             for g in games.values():
                 ids = [c["id"] for c in g.get("copies") or ()] or [g["id"]]
                 for i in ids:
                     if i not in seen:
-                        seen[i] = int(g.get("added") or 0) if first else int(g.get("added") or now)
+                        seen[i] = int(g.get("added") or 0) if first or i.startswith(fresh) else int(g.get("added") or now)
                         changed = True
                 g["firstSeen"] = min([seen[i] for i in ids if seen.get(i)] or [0])
+            for p in listed:
+                if seen.get("@" + p) != listed[p]:
+                    seen["@" + p], changed = listed[p], True
             if changed:
                 store("first-seen.json", seen)
     except (OSError, ValueError, TypeError):
@@ -6746,7 +6753,8 @@ def scan_all():
         ART.pop(k, None)
     if gen != PROFILE["gen"]:  # the profile changed while this ran: the scan the switch started tells the new one's library
         return
-    note_first_seen(games)
+    note_first_seen(games, {p: str((accounts[p] or {}).get(k) or "linked") for label, p, k in (("Steam account", "steam", "steamid"), ("Epic account", "epic", "account_id"))
+                            if label in counts and p in accounts})  # (the accounts whose own list came back: a first sign-in is not a purchase)
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     try:
         adopt_steam_installs()
