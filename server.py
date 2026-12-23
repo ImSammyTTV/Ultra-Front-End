@@ -7214,6 +7214,16 @@ def record_note(entry, audio):
         pass
 
 
+def record_empty(video):
+    """A recording cut off before its first piece was on disk: a few hundred bytes with no picture in them."""
+    try:
+        with open(video, "rb") as f:
+            head = f.read(1 << 16)
+    except OSError:
+        return False
+    return len(head) < 1 << 16 and b"moof" not in head and b"mdat" not in head
+
+
 def record_recover(ffmpeg, note, since):
     """A while after the start: a recording the last run never finished (a crash, a power cut) goes into the Album with what
     was kept, and the sound and joined files nothing names any more are removed. note: recording.json as it was when this
@@ -7231,7 +7241,14 @@ def record_recover(ffmpeg, note, since):
         if os.path.isfile(video) and in_use(video):
             return  # (something still writes or reads it, a recorder left running: looked at again at the next start)
         # (one in the Album already was finished, and only its note stayed: it is not touched again)
-        if os.path.isfile(video) and os.path.getsize(video) and not any(e.get("id") == entry.get("id") for e in load("captures.json", [])):
+        if not os.path.isfile(video) or any(e.get("id") == entry.get("id") for e in load("captures.json", [])):
+            pass
+        elif record_empty(video):  # (it would be a video of nothing in the Album)
+            try:
+                os.remove(video)
+            except OSError:
+                pass
+        else:
             made = entry.get("created")
             entry["duration"] = max(0, os.path.getmtime(video) - made) if isinstance(made, (int, float)) else 0
             add_sound(ffmpeg, video, {"file": raw, "info": note["info"] if isinstance(note.get("info"), dict) else {}, "video_start": note.get("video_start") or 0})
@@ -7270,7 +7287,7 @@ def start_recording(game):
     RECORD["audio"] = audio
     RECORD["proc"] = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-f", "lavfi", "-i", "ddagrab=framerate=60:draw_mouse=0,hwdownload,format=bgra",
                                        "-c:v", encoder[0], *encoder[1], "-pix_fmt", "yuv420p", "-t", "3600",
-                                       "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "10000000",  # (a file that plays up to the last keyframe, even if the PC dies; no piece longer than 10 s, however rare an encoder's keyframes are)
+                                       "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "10000000", "-flush_packets", "1",  # (a file that plays up to the last keyframe, even if the PC dies; no piece longer than 10 s, however rare an encoder's keyframes are, and each on disk at once)
                                        os.path.join(CAPTURES, stamp + ".mp4")],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     end_with_helper(RECORD["proc"])  # (a helper that dies takes the recorder with it: record_recover finishes the video at the next start)
