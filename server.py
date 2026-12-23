@@ -15373,14 +15373,14 @@ def launch(game):
             log_error()
     if L["type"] != "uri" and not L.get("handoff"):
         LAUNCHING.add(game["id"])
-    if game.get("installed", True):  # (not for a store's install link: time in its install dialog isn't play time)
-        run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
-        if launch_opts(game["id"]).get("after"):
-            AFTER_DUE.add(game["id"])
-        INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
-        if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
-            session_start(game["id"])  # Still captures from now until it ends belong to this game
     try:
+        if game.get("installed", True):  # (not for a store's install link: time in its install dialog isn't play time)
+            run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
+            if launch_opts(game["id"]).get("after"):
+                AFTER_DUE.add(game["id"])
+            INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
+            if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
+                session_start(game["id"])  # Still captures from now until it ends belong to this game
         started = start_game(game, L)
         if started != "unpacking" and unpacks_first(game, L):  # (started by another program after all: see launch-instead.json)
             session_start(game["id"])

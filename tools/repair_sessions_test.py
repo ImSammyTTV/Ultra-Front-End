@@ -270,6 +270,31 @@ def zipped_session():
     check("one another program starts still gets its session, once", sorted(c[0] for c in calls) == ["other program", "played", "session"], calls)
 
 
+@part("3. A launch on a full disk")
+def full_disk():
+    calls, emu = [], os.path.join(TMP, "emus", "emu.exe")
+    write(emu)
+    game = {"id": "disc", "system": "PlayStation 2", "launch": {"type": "emu", "emu": emu, "rom": "disc.iso", "exts": [".iso"]}}
+    full = [True]
+    ns = launcher(calls)
+
+    def begins(game_id):
+        if full[0]:
+            raise OSError(28, "No space left on device")
+        calls.append(("session", game_id))
+    ns["session_start"] = begins
+    try:
+        ns["launch"](game)
+        said = ""
+    except OSError as e:
+        said = str(e)
+    check("it says so, and the game isn't on its way", "No space" in said and not ns["LAUNCHING"], (said, ns["LAUNCHING"]))
+    full[0] = False
+    calls.clear()
+    ns["launch"](game)
+    check("with room again, the next press starts it", [c[0] for c in calls] == ["session", "emulator", "played"], calls)
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))
