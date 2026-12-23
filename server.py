@@ -9151,6 +9151,9 @@ def watch_running():
                     session_seen(session["game"])
             if RECORD["proc"] and RECORD["entry"]["game"] not in now and time.time() - RECORD["entry"]["created"] > 10:
                 stop_recording()  # the game has closed
+            if now:
+                with DUCK_LOCK:
+                    duck_owed()  # one the in-game menu left quiet
         except Exception:
             pass
 
@@ -9703,6 +9706,7 @@ def overlay_show(shown):
 
 
 DUCK_BEFORE = "duck-before.json"  # {program id: volume}: the game's volume as it was before the menu lowered it
+DUCK_OWED = "duck-owed.json"  # {program file: volume}: the same by program, for one that ends while it's still lowered
 DUCK_LOCK = threading.Lock()
 
 
@@ -9720,20 +9724,38 @@ def duck_fade(start, end, at_once=False):
             time.sleep(0.05)
 
 
-def menu_duck(shown):
+def duck_owed():
+    """Windows starts a program as loud as it last was. One that ended while it was still lowered would play that quietly from
+    then on, and more quietly each time: as loud as it was before, once it plays again. (DUCK_LOCK is held.)"""
+    owed = {} if load(DUCK_BEFORE, None) else load(DUCK_OWED, None) or {}  # (not under the menu)
+    back = {x["pid"]: (path, x["volume"]) for x in (audio_sessions() if owed else []) for path in [process_image(x["pid"]).lower()] if path in owed}
+    for pid, (path, now) in back.items():
+        if round(owed[path] * DUCK_TO) <= now < owed[path]:  # (else its volume was changed since, or never kept)
+            audio_sessions({pid}, owed[path])
+    if back:
+        store(DUCK_OWED, {p: v for p, v in owed.items() if p not in {path for path, _ in back.values()}})
+
+
+def menu_duck(shown, at_once=False):
     """The game plays more quietly while the in-game menu is up (if it keeps its sound: see menuSound), and as loud as it was
     once the menu goes. What it was is kept in a file, so a crash can't leave a game quiet: the next start puts it back."""
     with DUCK_LOCK:
         try:
             before = load(DUCK_BEFORE, {})
             if before:  # put back first, whatever is asked: lowering twice would remember the lowered volume
-                duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown)
+                duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown or at_once)
+                there = {process_image(int(p)).lower() for p in before}  # (still running now: its volume did go back)
+                store(DUCK_OWED, {p: v for p, v in (load(DUCK_OWED, None) or {}).items() if p not in there})
                 store(DUCK_BEFORE, None)
+            if shown:
+                duck_owed()
             pids = set(OVERLAY["pids"])
             if not shown or not pids or not (config().get("menuSound", True) or OVERLAY.get("ingame")):  # (the helper keeps it playing too)
                 return
             now = {str(x["pid"]): x["volume"] for x in audio_sessions() if x["pid"] in pids and not x["muted"]}
             if now:
+                paths = {process_image(int(p)).lower(): v for p, v in now.items()}
+                store(DUCK_OWED, {**(load(DUCK_OWED, None) or {}), **{p: v for p, v in paths.items() if p}})
                 store(DUCK_BEFORE, now)
                 duck_fade(now, {p: round(v * DUCK_TO) for p, v in now.items()})
         except Exception:
@@ -10260,6 +10282,7 @@ def overlay_action(action):
         bring_back_game(pids)
         time.sleep(0.1)
     if action == "close":  # the game's over: the menu goes with it
+        menu_duck(False, True)  # its volume first, while it's still there to be set
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         overlay_finish(proc)
     else:  # put away, ready for the next time: hidden by its own program (it waits on /api/overlay/wake)

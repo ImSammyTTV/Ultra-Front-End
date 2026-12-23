@@ -329,6 +329,85 @@ def settings_reads():
           and play(lambda t: GUIDE if 5 < t < 5.5 else 0, front=True)[1] == 0)
 
 
+# ---------------------------------------------------------------- 5. the game's volume under the in-game menu
+class Mixer:
+    """Windows' volume mixer: a program starts as loud as it last was, and one that has ended can't be set any more."""
+    def __init__(self):
+        self.kept, self.running = {}, {}
+
+    def start(self, pid, path):
+        self.running[pid] = path
+
+    def sessions(self, pids=None, level=None):
+        for p in self.running:
+            if pids is not None and p in pids:
+                self.kept[self.running[p]] = level
+        return [{"pid": p, "name": "", "volume": self.kept.get(path, 100), "muted": False} for p, path in self.running.items()]
+
+
+def ducking(**stubs):
+    m, overlay = Mixer(), {"pids": [], "proc": None, "game": "g", "shown": False}
+    ns = cut(["menu_duck"] + (["duck_owed"] if "duck_owed" in NAMES else []), audio_sessions=m.sessions, process_image=lambda p: m.running.get(p, ""), config=lambda: {}, OVERLAY=overlay, **stubs)
+
+    def played(pid, path=r"C:\Games\Game.exe"):  # the game starts, watch_running comes by, the menu opens over it
+        m.start(pid, path)
+        if "duck_owed" in ns:
+            ns["duck_owed"]()
+        overlay["pids"] = [pid]
+        before = m.sessions()[0]["volume"]
+        ns["menu_duck"](True)
+        return before, m.sessions()[0]["volume"]
+    return ns, m, played
+
+
+@part("5. The game's volume after Close game in the in-game menu")
+def closed_volume():
+    ns, m, played = ducking()
+    seen = []
+    for pid in (11, 12, 13):
+        seen.append(played(pid))
+        fade = threading.Thread(target=ns["menu_duck"], args=[False])  # what the menu going away does
+        ns["menu_duck"](False, True) if "at_once" in ns["menu_duck"].__code__.co_varnames else None
+        fade.start()
+        time.sleep(0.12)  # and the game is gone this soon after
+        m.running.clear()
+        fade.join()
+    check("closed from the menu three times: as loud as ever", seen == [(100, 35)] * 3 and m.kept[r"C:\Games\Game.exe"] == 100, (seen, m.kept))
+
+    ns, m, played = ducking()
+    seen = []
+    for pid in (11, 12, 13):
+        seen.append(played(pid))
+        m.running.clear()  # it ends by itself, the menu open over it
+        ns["menu_duck"](False)
+    check("ended under the open menu: loud again the next time it plays", seen == [(100, 35)] * 3, seen)
+    m.start(14, r"C:\Games\Game.exe")
+    m.sessions({14}, 20)
+    if "duck_owed" in ns:
+        ns["duck_owed"]()
+    check("  but not over a volume chosen since", m.sessions()[0]["volume"] == 20)
+
+    ns, m, played = ducking()
+    m.sessions({}, 0)
+    seen = played(11)
+    ns["duck_owed"]() if "duck_owed" in ns else None
+    under = m.sessions()[0]["volume"]
+    ns["menu_duck"](False)
+    check("opened and closed over a running game: quieter, stays so while it's up, then back", (seen, under, m.sessions()[0]["volume"]) == ((100, 35), 35, 100), (seen, under))
+    check("  and nothing is left to put back", not ns["load"]("duck-before.json", None) and not ns["load"]("duck-owed.json", None))
+
+
+@part("5b. Close game in the in-game menu")
+def close_order():
+    did = []
+    note = lambda name: lambda *a, **k: did.append(name)
+    ns = cut(["overlay_action"], OVERLAY={"proc": type("P", (), {"pid": 1})(), "game": "g", "pids": [2], "shown": True}, MEDIA_KEYS={}, ingame_menu=NOTHING, menu_duck=note("volume"),
+             subprocess=type("S", (), {"run": note("menu gone")}), overlay_finish=NOTHING, open_frontend=NOTHING, close_programs=note("game closed"), session_end=note("session"),
+             frontend_window=NOTHING, frontend_in_front=NOTHING, open_session=NOTHING, RUN_NOW={}, CLOSING=set())
+    ns["overlay_action"]("close")
+    check("the volume first, then the menu, then the game", did == ["volume", "menu gone", "game closed", "session"], did)
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))
