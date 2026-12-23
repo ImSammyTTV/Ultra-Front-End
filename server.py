@@ -14175,7 +14175,7 @@ def steam_downloads():
                 continue
             seen.add(appid)
             g = next((x for x in STATE["games"] if str(x.get("appid")) == str(appid)), {})
-            own, stopped = ci(st, "UltraFrontEnd") in ("0", "1"), ci(st, "UltraFrontEnd") == "0"
+            own, stopped = bool(own_mark(st)), own_mark(st) == "0"
             out.append({"id": f"steam-{appid}" if own else g.get("id", ""), "title": ci(st, "name") or appid, "cover": g.get("cover", ""), "done": done, "total": total, "own": own,
                         "status": N("Stopped") if stopped else N("Downloading") if flags & 1536 else N("Update queued") if flags & 2 else N("Queued")})
     for gid in list(UNPACKING):
@@ -14202,6 +14202,14 @@ STEAM_STAGING = 2097152 | 4194304
 def big(v):
     """A byte count from a value in a file that anyone could have edited; 0 for anything else."""
     return int(v) if isinstance(v, str) and v.isdigit() and len(v) < 16 else 0
+
+
+def own_mark(st):
+    """This app's mark in the manifest of a game it downloads itself: "1" under way, "0" stopped by the person, "" for any
+    other. Once Steam has written the file again (it adds figures this app never writes) the download is Steam's, whatever
+    is left of the mark."""
+    mark = ci(st, "UltraFrontEnd")
+    return mark if mark in ("0", "1") and not any(ci(st, k) is not None for k in ("BytesToStage", "BytesStaged", "StagingSize", "TargetBuildID")) else ""
 
 
 def steam_libraries():
@@ -14233,7 +14241,7 @@ def steam_install_state(st):
     fetched, to_fetch, staged, to_stage = (big(ci(st, k)) for k in ("BytesDownloaded", "BytesToDownload", "BytesStaged", "BytesToStage"))
     if flags & 4 and not flags & STEAM_BUSY:
         return {"state": "installed", "pct": 100, "done": 0, "total": 0}
-    if ci(st, "UltraFrontEnd") == "0":
+    if own_mark(st) == "0":
         return {"state": "stopped", "pct": None, "done": 0, "total": 0}
     staging = bool(flags & STEAM_STAGING) or (to_fetch > 0 and fetched >= to_fetch and to_stage > 0 and staged < to_stage)
     done, total = (staged, to_stage) if staging and to_stage else (fetched, to_fetch)
@@ -15503,7 +15511,7 @@ def own_manifest(appid):
             st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
         except OSError:
             continue
-        if ci(st, "UltraFrontEnd") in ("0", "1") and not whole(ci(st, "StateFlags")) & 4 and ci(st, "installdir"):
+        if own_mark(st) and not whole(ci(st, "StateFlags")) & 4 and ci(st, "installdir"):
             return acf, st
     return "", {}
 
@@ -15557,7 +15565,7 @@ def resume_steam_downloads():
             wl.steam_root() if wl else own_steam_library() if not MAC else os.devnull, "steamapps", "appmanifest_*.acf")):
         try:
             st = ci(vdf(read(acf, STEAM_FILE_LIMIT)), "AppState") or {}
-            if ci(st, "UltraFrontEnd") == "1" and ci(st, "StateFlags") != "4" and whole(ci(st, "appid")):
+            if own_mark(st) == "1" and ci(st, "StateFlags") != "4" and whole(ci(st, "appid")):
                 steam_get(ci(st, "appid"))
                 g = STATE["byId"].get(f"steam-{ci(st, 'appid')}")
                 if g and not g["installed"]:
