@@ -7473,8 +7473,12 @@ def delete_capture(capture_id):
     entry = next((e for e in own if e["id"] == capture_id), None)
     if entry:
         path = os.path.join(CAPTURES, os.path.basename(entry["file"]))
-        if os.path.exists(path) and not recycle(path):
-            raise ValueError(T("That couldn't be moved to the Recycle Bin"))
+        if os.path.exists(path):
+            wait = time.time() + 2  # the player that was just closed (or the trimmer) lets go of the file a moment later
+            while in_use(path) and time.time() < wait:
+                time.sleep(.1)
+            if not recycle(path):  # (once: a file too big for the bin asks a question each time)
+                raise ValueError(T("That couldn't be moved to the Recycle Bin"))
         store("captures.json", [e for e in own if e["id"] != capture_id])
     else:
         if not any(e["id"] == capture_id for e in still_library()):
