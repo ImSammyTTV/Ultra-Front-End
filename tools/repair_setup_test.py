@@ -288,6 +288,39 @@ def _():
     check("a place Windows won't let it make: the choice still goes through, with no folder", saved and not saved[-1].get("romRoot"))
 
 
+# ---------------------------------------------------------------- 40. Q and E in the setup guide
+@part("40. the setup guide (a panel) takes Q / E / Page up / Page down for Back and Next, and a field still types them")
+def _():
+    src = read(APPJS).replace("\r\n", "\n")
+    line = re.search(r"^  let act = KEYS\[k\].*$", src, re.M)
+    table = re.search(r"^const (PANEL_TAB_KEYS|LETTER_KEYS) = \{.*?\};", src, re.M | re.S)
+    keys = re.search(r"^const KEYS = \{.*?\};", src, re.M | re.S)
+    check("the line that turns a key into an action is found", bool(line and keys))
+    if not (line and keys):
+        return
+    extra = "".join(m.group(0) + "\n" for m in re.finditer(r"^const (PANEL_TAB_KEYS|LETTER_KEYS) = \{.*?\};", src, re.M | re.S))
+    js = keys.group(0) + "\n" + extra + """
+function act(k, panel, typing) { const P = { open: panel };\n%s\n return act; }
+const out = {};
+for (const [k, panel, typing] of [['e', true, false], ['q', true, false], ['pagedown', true, false], ['pageup', true, false], ['e', true, true],
+    [' ', true, false], ['w', true, false], ['e', false, false], ['arrowleft', true, false]]) out[[k, panel, typing]] = act(k, panel, typing);
+console.log(JSON.stringify(out));
+""" % line.group(0).strip()
+    f = os.path.join(TMP, "keys40.js")
+    write(f, js)
+    r = subprocess.run(["node", f], capture_output=True, text=True, timeout=30)
+    check("it runs", r.returncode == 0, (r.stderr or "")[-200:])
+    if r.returncode:
+        return
+    import json
+    out = json.loads(r.stdout)
+    check("in a panel: E is Next, Q is Back", out["e,true,false"] == "nextTab" and out["q,true,false"] == "prevTab", str(out))
+    check("  and Page down / Page up the same", out["pagedown,true,false"] == "nextTab" and out["pageup,true,false"] == "prevTab")
+    check("  in a field E types the letter: no action", out["e,true,true"] is None or out["e,true,true"] is False, str(out["e,true,true"]))
+    check("  Space is still Select, W still no action in a panel, arrows as before", out["  ,true,false".replace("  ", " ", 1)] == "ok" and out["w,true,false"] in (None, False) and out["arrowleft,true,false"] == "left")
+    check("no panel open: E is still Next", out["e,false,false"] == "nextTab")
+
+
 # ---------------------------------------------------------------- the end
 for d, dirs, names in os.walk(TMP):
     for name in dirs + names:
