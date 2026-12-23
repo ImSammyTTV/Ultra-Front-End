@@ -16874,9 +16874,6 @@ def move_to_home():
                 failed.append(held_inside(src) or os.path.basename(src))
     finally:
         MOVING[0] = False
-    for src, dst in done:
-        if under(dst, EMU_HOME):
-            fix_emulator_settings(dst, src, dst)
     if plan["roms"] and plan["roms"] in done:
         cfg["romRoot"] = plan["roms"][1]
     for e in (cfg.get("emulators") or {}).values():
@@ -16890,6 +16887,12 @@ def move_to_home():
         if isinstance(l.get("args"), list):
             l["args"] = [moved_path(a, done) if isinstance(a, str) and os.path.isabs(a) else a for a in l["args"]]
     store("config.json", cfg)
+    for src, dst in done:  # (after the new places are saved: whatever goes wrong in here, the app no longer points at the old ones)
+        if under(dst, EMU_HOME):
+            try:
+                fix_emulator_settings(dst, src, dst)
+            except Exception:
+                log_error()
     mapping = {}
     for old_id, sources in before.items():
         for first, args in sources:

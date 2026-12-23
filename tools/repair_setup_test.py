@@ -123,6 +123,31 @@ def _():
     check("a read-only file that names the old folder doesn't raise", went_on)
     check("  the read-only file is left as it was", read(os.path.join(folder, "a.ini")) == f"path={old}\n")
     check("  a writable one after it is still fixed", read(os.path.join(folder, "b.ini")) == f"path={new}\n")
+    # the whole move: whatever goes wrong with an emulator's settings files, the new places are saved first
+    import json
+    base = os.path.join(TMP, "move5")
+    old_emus, home = os.path.join(base, "Emulators"), os.path.join(base, "Ultra-Front-End")
+    write(os.path.join(old_emus, "Dolphin", "Dolphin.exe"))
+    cfg = {"emulators": {"GameCube": {"path": os.path.join(old_emus, "Dolphin", "Dolphin.exe")}}, "libraries": []}
+    saved, did = [], []
+
+    def broken(*a):
+        did.append(f"settings after {len(saved)} save(s)")
+        raise RuntimeError("something else in the settings files")
+
+    ns = cut(["move_to_home"], busy_with=lambda: "", config=lambda: cfg, STATE={"games": []}, SCAN_LOCK=threading.Lock(), MOVING=[False],
+             EMU_HOME=os.path.join(home, "Emulators"), fix_emulator_settings=broken,
+             home_move_plan=lambda c: {"roms": None, "emus": [(os.path.join(old_emus, "Dolphin"), os.path.join(home, "Emulators", "Dolphin"))], "why": ""},
+             store=lambda name, d, *a: saved.append(json.loads(json.dumps(d))), rekey_games=lambda m: did.append("rekey"), scan=lambda: did.append("scan"))
+    try:
+        ns["move_to_home"]()
+        went_on = True
+    except Exception:
+        went_on = False
+    there = os.path.join(home, "Emulators", "Dolphin", "Dolphin.exe")
+    check("the whole move: the folder is moved and the new place saved before its settings files are touched",
+          os.path.isfile(there) and bool(saved) and saved[0]["emulators"]["GameCube"]["path"] == there and did[:1] == ["settings after 1 save(s)"], str(did))
+    check("  a failure in those files doesn't stop it: the games are matched and looked for again", went_on and did[1:] == ["rekey", "scan"], str(did))
 
 
 # ---------------------------------------------------------------- 6. leaving the Systems step drops waiting launchers
