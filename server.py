@@ -1430,7 +1430,10 @@ def epic_store_open(slug):
     items = (DISCOVER["view"] or {}).get("items") or []
     if not any(i.get("epic") == slug for i in items):
         raise ValueError(T("That offer has ended"))
-    open_link(f"com.epicgames.launcher://store/p/{slug}" if os.path.isdir(EPIC_DIR) else f"https://store.epicgames.com/p/{slug}")
+    if not os.path.isdir(EPIC_DIR):
+        return open_link(f"https://store.epicgames.com/p/{slug}")
+    open_target(f"com.epicgames.launcher://store/p/{slug}")
+    bring_forward("epicgameslauncher.exe", timeout=30)
 
 
 DISCOVER_LOCK = threading.Lock()
@@ -1675,7 +1678,9 @@ def wishlist_open(appid):
         return open_link(item["url"])
     if not re.fullmatch(r"\d{1,10}", appid):
         raise ValueError(T("Not a Steam game"))
-    open_link(f"steam://store/{appid}" if steam_path() else f"https://store.steampowered.com/app/{appid}/")
+    if steam_path():
+        return open_in_steam(f"steam://store/{appid}")
+    open_link(f"https://store.steampowered.com/app/{appid}/")
 
 
 # ---------------------------------------------------------------- IsThereAnyDeal (Store > Prices)
@@ -15648,6 +15653,19 @@ def steam_direct(appid):
     return subprocess.Popen([exe, *args], cwd=rec["dir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+STORE_WINDOWS = {"com.epicgames.launcher": ("epicgameslauncher.exe",), "amazon-games": ("amazon games.exe", "amazon games ui.exe")}  # a store's links -> the programs its window is of
+
+
+def open_install(uri):
+    """A store's install link: its window comes in front of the frontend (Windows opens it behind), to say yes in."""
+    if uri.startswith("steam://"):
+        return open_in_steam(uri)
+    open_target(uri)
+    exe = STORE_WINDOWS.get(uri.split(":", 1)[0].lower())
+    if exe:
+        bring_forward(exe, timeout=30)
+
+
 def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
     acc = load("accounts.json", {}).get("steam") or {} if uri.startswith("steam://install/") else {}
@@ -15674,6 +15692,8 @@ def start_game(game, L):
             LAUNCHING.add(game["id"])
             hold_steam_launch(game["id"])
             local_spawn([steam, "-silent", L["uri"]], os.path.dirname(steam))  # -silent: no main Steam window
+        elif not game.get("installed", True):
+            open_install(L["uri"])
         else:
             open_target(L["uri"])
         return
@@ -19214,8 +19234,8 @@ def set_autologon(on, password=""):
 
 
 def bring_forward(exe, title="", timeout=10):
-    """Bring a program's window in front of the fullscreen frontend once it shows (Windows opens it behind). By its .exe,
-    or by its title when the program runs as another account (an administrator who approved the prompt) and can't be read."""
+    """Bring a program's window in front of the fullscreen frontend once it shows (Windows opens it behind). By its .exe
+    (or a few names of it), or by its title when the program runs as another account (an administrator who approved the prompt) and can't be read."""
     if MAC:
         return
     import ctypes
@@ -19229,7 +19249,7 @@ def bring_forward(exe, title="", timeout=10):
         deadline = time.time() + timeout
         while time.time() < deadline and FOCUS[0] == token:
             time.sleep(0.3)
-            found = list(windows_of(exe)) or ([user32.FindWindowW("#32770", title)] if title else [])
+            found = [w for x in ([exe] if isinstance(exe, str) else exe) for w in windows_of(x)] or ([user32.FindWindowW("#32770", title)] if title else [])
             if found and found[0]:
                 take_foreground(found[0])
                 return
@@ -21034,7 +21054,7 @@ def downloads_view():
         others = [(gid, e) for gid, e in INSTALLS.items() if not e["appid"]]
     for gid, e in others:
         g = STATE["byId"].get(gid) or {}
-        items.append({"id": gid, "title": e["title"], "cover": g.get("cover", ""), "done": 0, "total": 0, "status": T("Installing in {store}", store=e["store"] or T("its store"))})
+        items.append({"id": gid, "title": e["title"], "cover": g.get("cover", ""), "done": 0, "total": 0, "status": T("Finish the install in {store}", store=e["store"] or T("its store"))})
     for j in QUEUE["jobs"]:
         if j["state"] in ("installing", "waiting"):
             items.append({"id": "", "title": j["emulator"], "cover": "", "done": 0, "total": 0, "pct": j.get("progress") if j["state"] == "installing" else None,

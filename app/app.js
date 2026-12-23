@@ -754,7 +754,7 @@ function instText(i, g) {
   if (i.own) return [T('Downloading'), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })].filter(Boolean).join(' · ');
   return { downloading: [T('Downloading in {store}', { store }), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })],
     staging: [T('Installing in {store}', { store }), pct], paused: [T('Paused in {store}', { store }), pct], queued: [T('Queued in {store}', { store })] }[i.state]?.filter(Boolean).join(' · ')
-    || T('Installing in {store}…', { store });
+    || (i.state === 'other' ? T('Finish the install in {store}', { store }) : T('Installing in {store}…', { store }));  // other: a store that keeps no figures, and may still be asking where to put it
 }
 const dlBadge = g => {
   if (!needsInstall(g)) return '';
