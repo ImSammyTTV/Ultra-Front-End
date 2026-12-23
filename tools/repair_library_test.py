@@ -188,6 +188,20 @@ def hidden_copy():
     o = files["overrides.json"]
     check("a copy hidden on its own does not hide the joined game", not (o.get("steam-9") or {}).get("hidden"), o)
     check("  its mark stays with it, for when the games are not joined", (o.get("epic-x") or {}).get("hidden") is True, o)
+    files["overrides.json"] = {"steam-9": {"hidden": True, "favorite": True}}  # hidden as one game in 1.3.0 to 1.3.4: the mark is on the shown copy only
+    ns["group_copies"](games(), {"groupCopies": True})
+    other = games()
+    other["steam-9"]["installed"], other["epic-x"]["installed"] = False, True  # the other copy becomes the shown one
+    ns["group_copies"](other, {"groupCopies": True})
+    o = files["overrides.json"]
+    check("a game hidden by an earlier version stays hidden when another copy becomes the shown one",
+          list(other) == ["epic-x"] and (o.get("epic-x") or {}).get("hidden") is True and (o.get("steam-9") or {}).get("hidden") is True, o)
+    check("  its favourite went across with it", (o.get("epic-x") or {}).get("favorite") is True, o)
+    files["overrides.json"] = {"steam-9": {"hidden": True}}
+    alone = games()
+    ns["group_copies"](alone, {"groupCopies": True})
+    del alone["steam-9"]  # (its account is disconnected: the other copy is all that is left)
+    check("  and when the copy that was shown is gone", (files["overrides.json"].get("epic-x") or {}).get("hidden") is True, files["overrides.json"])
     files["overrides.json"] = {"steam-9": {"status": "playing"}, "epic-x": {"status": "finished", "favorite": True}}
     ns["group_copies"](games(), {"groupCopies": True})
     o = files["overrides.json"]

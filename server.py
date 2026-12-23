@@ -6553,7 +6553,8 @@ def group_copies(games, cfg):
     one with the most play time (a tie: the first found). It carries the sum of the play time and the latest last-played.
     Favourite, collections, status and custom art are kept against the shown copy: when another copy becomes the shown one
     they move across here, so writing to the shown copy's id is always the whole game's. Hiding is marked on every copy
-    (/api/game/hide): a copy hidden on its own before the games were joined doesn't hide the game."""
+    (/api/game/hide, and here for a game whose shown copy has the mark): a copy that is not the shown one and was hidden
+    on its own before the games were joined doesn't hide the game."""
     if not cfg.get("groupCopies", True):
         return
     with OVERRIDES_LOCK:
@@ -6594,6 +6595,10 @@ def group_copies(games, cfg):
                     overrides.pop(c["id"], None)
             if mine:
                 overrides[shown["id"]] = mine
+            for c in found if mine.get("hidden") else ():  # a game hidden while only its shown copy was marked (1.3.0 to 1.3.4): every copy is, as /api/game/hide does now
+                theirs = overrides.get(c["id"]) or {}
+                if not theirs.get("hidden"):
+                    theirs["hidden"], overrides[c["id"]], changed = True, theirs, True
             shown["copies"] = [{"id": c["id"], "source": c.get("source"), "installed": c["installed"]} for c in found]
             shown["minutes"], shown["lastPlayed"] = sum(c["minutes"] for c in found), max(c["lastPlayed"] for c in found)
             for c in found:
