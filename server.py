@@ -13543,7 +13543,7 @@ def sbs_api():
         k.CloseHandle.argtypes = [H]
         a.OpenProcessToken.argtypes = [H, W.DWORD, ctypes.POINTER(H)]
         a.GetTokenInformation.argtypes = [H, ctypes.c_int, H, W.DWORD, ctypes.POINTER(W.DWORD)]
-        SBS_API.extend([u, k, a, proto])
+        SBS_API[:] = [u, k, a, proto]  # (set whole: Close game asks here too, and two first calls at once must not both add theirs)
     return SBS_API
 
 
