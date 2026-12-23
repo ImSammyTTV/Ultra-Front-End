@@ -9849,6 +9849,8 @@ def toggle_overlay():
         return open_frontend()
     adopt_game()
     session = open_session()
+    if session and session["game"] in CLOSING:  # Close game is at it (the game may be asking something, in front again): no menu over that
+        return open_frontend()
     running = RUNNING.get(session["game"]) if session else None
     tree = game_tree(running.pid) if running else sbs_pids(session["game"]) if session else set()  # (side by side: both copies)
     if session and not tree:  # a launcher that handed over, or a store game: its own window if watch_running knows it (also when the

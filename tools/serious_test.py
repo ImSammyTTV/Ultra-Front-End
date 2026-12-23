@@ -410,6 +410,13 @@ def menu():
     screen["tree"] = set()
     check("a Steam game in its folder is the game", over("steam-1", r"D:\Steam\steamapps\common\Game\bin\game.exe"))
     check("  one started from another folder isn't", not over("steam-1", r"D:\Other\game.exe", born=60))
+    ns["RUN_NOW"]["steam-1"] = (None, 4321)  # its window is known, but Close game is at it
+    ns.get("CLOSING", set()).add("steam-1")
+    shown.clear()
+    ns["toggle_overlay"]()
+    check("  while Close game is closing it the menu doesn't open over it: the app does", shown == ["frontend"], shown)
+    ns.get("CLOSING", set()).clear()
+    ns["RUN_NOW"].clear()
     check("an emulator the helper lost sight of is the game", over("rom-1", r"D:\Emus\Mesen\Mesen.exe"))
     check("  the desktop in front of it isn't", not over("rom-1", windows + r"\explorer.exe"))
     check("a Store game in its package is the game", over("xbox-1", r"C:\Program Files\WindowsApps\Microsoft.Forza_1.2.3.0_x64__8wekyb3d8bbwe\forza.exe"))
