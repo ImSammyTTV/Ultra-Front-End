@@ -69,7 +69,7 @@ def cut(want, source=SERVER, **stubs):
 
 def method(source, cls, name, **stubs):
     """One method of a class (or several: a list), as functions (their `self` is whatever is passed), with the names of its file and `stubs`."""
-    ns = cut(["os", "shutil", "time", "json", "remove_old_install", "settings_done", "stop_copies", "rename_when_free"], source, **stubs)
+    ns = cut(["os", "shutil", "time", "json", "remove_old_install", "settings_done", "stop_copies", "rename_when_free", "subprocess"], source, **stubs)
     for c in ast.parse(open(source, encoding="utf-8").read()).body:
         if isinstance(c, ast.ClassDef) and c.name == cls:
             for fn in c.body:
@@ -418,6 +418,37 @@ def _():
     check("a folder that can't be renamed (a file is open): it stays whole, no copy is made", os.path.isfile(os.path.join(dl, "clips", "big.mp4")) and not os.path.exists(os.path.join(target, "data.moving")) and not os.path.exists(os.path.join(target, "data", "config.json")))
     check("  and its place is named for the last page", s.work.left == os.path.abspath(dl), s.work.left)
 
+    os.rename = lambda a, b: (_ for _ in ()).throw(PermissionError(5, "Access is denied")) if os.path.normcase(a) == os.path.normcase(dl) else real_rename(a, b)
+    try:
+        ns, s = setup("held, with a start already in the new folder", dl)
+        write(os.path.join(target, "data", "lang", "de.json"), "{}")  # (the language chosen in an earlier Setup: no finished setup)
+        ns["_bring_settings"](s)
+    finally:
+        os.rename = real_rename
+    check("held, and the new folder had a start of its own: that is put back, nothing is set aside for good",
+          os.path.isfile(os.path.join(target, "data", "lang", "de.json")) and sorted(os.listdir(target)) == ["data"] and os.path.isfile(os.path.join(dl, "config.json")), str(os.listdir(target)))
+
+    real_replace = os.replace
+    os.replace = lambda a, b: (_ for _ in ()).throw(PermissionError(5, "Access is denied"))
+    try:
+        ns, s = setup("the new folder's own start can't be set aside", dl)
+        write(os.path.join(target, "data", "lang", "de.json"), "{}")
+        try:
+            ns["_bring_settings"](s)
+            went_on = True
+        except Exception:
+            went_on = False
+    finally:
+        os.replace = real_replace
+    check("a move that goes wrong never stops the install: the settings stay, and are named", went_on and os.path.isfile(os.path.join(dl, "clips", "big.mp4")) and s.work.left == os.path.abspath(dl), s.work.left)
+
+    ns, s = setup("home app", dl)
+    write(os.path.join(dl, "windows-home-app", "AppxManifest.xml"), "<Package/>")
+    ns["_bring_settings"](s)
+    check("settings with the full-screen home app in them (Windows starts it from there): left in place, named, nothing stopped",
+          os.path.isfile(os.path.join(dl, "windows-home-app", "AppxManifest.xml")) and not os.path.exists(os.path.join(target, "data")) and s.work.left == os.path.abspath(dl) and not stopped, f"{s.work.left} {stopped}")
+    shutil.rmtree(dl)
+
     real_drive = os.path.splitdrive
     os.path.splitdrive = lambda p: ("D:" if "Downloads" in p else "C:", p)
     try:
@@ -447,6 +478,35 @@ def _():
     finally:
         subprocess.run = real_run
     check("stopping in Downloads names the app's exe only; the app's own folder as before", len(seen) == 2 and "ultrafrontend" in seen[0] and "ultrafrontend" not in seen[1], str(seen)[:200])
+
+    # for real, on stand-ins of this test's own (Windows' sort.exe under other names, waiting for input) in this test's folder
+    tool = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "sort.exe")
+    if os.path.isfile(tool):
+        down, away = os.path.abspath(os.path.join(base, "Down loads")), os.path.abspath(os.path.join(base, "Elsewhere"))
+        exes = {"the app": os.path.join(down, "UltraFrontEnd.exe"), "a second download": os.path.join(down, "UltraFrontEnd (1).exe"),
+                "another program": os.path.join(down, "SomeGame.exe"), "the app elsewhere": os.path.join(away, "UltraFrontEnd.exe")}
+        running = {}
+        try:
+            for name, exe in exes.items():
+                write(exe, open(tool, "rb").read())
+                running[name] = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+            time.sleep(0.3)
+            ns = cut(["stop_copies"], SETUP)
+            ns["stop_copies"](down, only_ours=True)
+            ended = set()
+            for name, p in running.items():
+                try:
+                    p.wait(timeout=2 if name in ("the app", "a second download") else 0.3)
+                    ended.add(name)
+                except subprocess.TimeoutExpired:
+                    pass
+            check("for real: the app's copies in that folder are ended, another program there and the app elsewhere are not",
+                  ended == {"the app", "a second download"}, str(sorted(ended)))
+        finally:
+            for p in running.values():
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
 
 
 # ---------------------------------------------------------------- the end

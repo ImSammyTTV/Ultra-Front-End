@@ -540,10 +540,14 @@ class Api:
         if (not noted or os.path.basename(noted.rstrip("\\/")).lower() != "data" or same(noted, new) or same(noted, os.path.join(LOCAL, NAME, "data"))
                 or not settings_done(noted) or settings_done(new)):  # (the app's own app data folder is safe where it is)
             return
-        if os.path.splitdrive(os.path.abspath(noted))[0].lower() == os.path.splitdrive(os.path.abspath(TARGET))[0].lower():
+        home_app = os.path.isdir(os.path.join(noted, "windows-home-app"))  # (Windows starts the home app from where its files are: they stay)
+        if not home_app and os.path.splitdrive(os.path.abspath(noted))[0].lower() == os.path.splitdrive(os.path.abspath(TARGET))[0].lower():
             self._say(T("Moving your settings to the new folder…"), 0.06)
-            stop_copies(os.path.dirname(os.path.abspath(noted)), only_ours=True)
-            self._move_settings(noted, new, rename_only=True)
+            try:
+                stop_copies(os.path.dirname(os.path.abspath(noted)), only_ours=True)
+                self._move_settings(noted, new, rename_only=True)
+            except (OSError, subprocess.SubprocessError):  # (they stay where they are, and the install goes on)
+                pass
         if os.path.isdir(noted) and not same(noted, new) and settings_done(noted):
             self.work.left = os.path.abspath(noted)  # (the last page says where)
 
@@ -552,12 +556,16 @@ class Api:
         kept, and the note of where the settings are points at the new place. rename_only: no copy when the rename fails."""
         if not os.path.isdir(src) or settings_done(dst):
             return
+        aside = ""
         if os.path.isdir(dst):  # an empty start made there earlier: set aside, not deleted
-            os.replace(dst, f"{dst}.before-{int(time.time())}")
+            aside = f"{dst}.before-{int(time.time())}"
+            os.replace(dst, aside)
         try:
             rename_when_free(src, dst)  # same drive: instant
         except OSError:  # a file in it is open, or it's another drive: copied beside it, and the whole copy takes the place
             if rename_only:
+                if aside:  # (nothing came, so what was there goes back)
+                    os.replace(aside, dst)
                 return
             part = f"{dst}.moving"
             shutil.rmtree(part, ignore_errors=True)  # (what a try before left)
