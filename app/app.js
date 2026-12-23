@@ -5749,7 +5749,7 @@ const DL_KIND = { update: T('Update'), extra: T('Optional tool'), launcher: T('G
 // The games their stores are installing now (INST, from the ping), with their entries in the library
 const gameDownloads = () => Object.entries(INST).map(([id, i]) => ({ g: LIB.find(x => x.id === id), i })).filter(x => x.g && needsInstall(x.g));
 function downloadsRow(d) {
-  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length + gameDownloads().length, failed = downloadsFailed(jobs).length;
+  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length + gameDownloads().filter(x => x.i.state !== 'error').length, failed = downloadsFailed(jobs).length;
   return { kind: 'row', key: 'sys-downloads', ic: icon('download'), label: T('Downloads'), value: active + failed ? String(active + failed) : '',
     sub: [active && Tn(active, '{n} downloading or waiting', '{n} downloading or waiting'), failed && Tn(failed, '{n} failed', '{n} failed')].filter(Boolean).join(' · ') || T('What is installing or updating, and what went wrong'),
     act: () => setView('downloads') };

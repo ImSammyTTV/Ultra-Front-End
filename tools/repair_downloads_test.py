@@ -362,6 +362,10 @@ let INST = { 'steam-1': { state: 'downloading', own: true } };"""
 (async () => { ownDownloadMenu('steam-1', 'G'); menus[0][0].run(); menus[0][1].run(); const n = asked.length; menus[1][0].run(); const m = asked.length; menus[1][1].run();
 INST = { 'steam-1': { state: 'error', own: true } }; ownDownloadMenu('steam-1', 'G'); menus[2][0].run(); console.log(JSON.stringify([asked, n, m, launched, menus.map(m => m.length)])); })();""")
     check("stopping keeps the files; deleting them asks first; a stopped one can carry on", said == '[[{"id":"steam-1","remove":false},{"id":"steam-1","remove":true}],1,1,1,[2,2,2]]', said)
+    said = page("const gameDownloads", "// a failure still shown", base + """
+const needsInstall = g => true, Tn = (n, one) => T(one, { n }), setView = () => {}, downloadsFailed = () => [];
+const one = downloadsRow({}).sub; INST = { 'steam-1': { state: 'error', own: true } }; console.log(one + '|' + downloadsRow({}).value);""")
+    check("a stopped download isn't counted as downloading or waiting in Settings", said == "1 downloading or waiting|", said)
 
 
 # ---------------------------------------------------------------- 5. busy
