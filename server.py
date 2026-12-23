@@ -21427,6 +21427,22 @@ def asleep_ms():
     return ctypes.windll.kernel32.GetTickCount64() - unbiased.value // 10000
 
 
+PIN_GONE = [0]  # looks in a row at the window of the app, with none there and no page asking
+
+
+def pin_relock(window):
+    """The window is closed (Exit, Alt+F4) and no page has asked for a while, twice running: the profile's PIN is asked again
+    when the app is opened next. (The helper stays in the tray, so nothing else would end the run the PIN was entered in.)
+    Not while a game runs: the app's window is out of the way then."""
+    pid = PROFILE["id"]
+    if window or time.time() - LAST_PING[0] < 30 or pid not in PIN_OPEN or not has_pin(pid) or busy_with() == "game":
+        PIN_GONE[0] = 0
+        return
+    PIN_GONE[0] += 1
+    if PIN_GONE[0] >= 2:
+        PIN_OPEN.discard(pid)
+
+
 def watch_wake():
     last = asleep_ms()
     while True:
@@ -21436,6 +21452,7 @@ def watch_wake():
             if now - last > 20000:
                 woke()
             last = now
+            pin_relock(frontend_window())
         except Exception:
             log_error()
 
