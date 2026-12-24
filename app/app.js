@@ -1465,7 +1465,9 @@ function askShared(g, emulator) {
 async function launchGame(g, told) {  // told: it was said that the saves are shared, and Play was pressed
   if (S.busy || !g) return;
   if (RUN.has(g.id)) return resumeGame(g);  // never a second copy
-  if (!told) window.addonEmit?.('game:start', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } });
+  // (add-ons hear of a start that is one: for a profile other than the first, once the helper has had nothing to say first)
+  const starting = () => window.addonEmit?.('game:start', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } }), asked = API && !told && !!PROFILE.id;
+  if (!asked) starting();
   // The game's own logo alone in the middle, over its art dimmed behind; its name in large type until (or unless) a
   // logo is found. Everything already looked up for the details screen is reused, so this is usually instant.
   const L = $('#launch'), bg = L.querySelector('.lbg'), logo = L.querySelector('.llogo'), title = L.querySelector('.lt');
@@ -1495,6 +1497,7 @@ async function launchGame(g, told) {  // told: it was said that the saves are sh
         if (!over) { done(); askShared(g, emulator); }  // (over: B took the launch screen down meanwhile)
         return;
       }
+      if (asked) starting();
       if (r.unpacking) {  // a zipped game the emulator can't open: the helper unpacks it once, then starts it
         L.querySelector('.ls').textContent = T('Unpacking');
         watchUnpack(g);
