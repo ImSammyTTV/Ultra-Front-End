@@ -465,7 +465,7 @@ def restore():
     write_over, move, held = ns["replace_retry"], shutil.move, [True]
 
     def refused(src, dst):
-        if "restore-stage" in src:
+        if "restore-stage" in src or "restore-undo" in src and held[0]:
             raise PermissionError("held")
         write_over(src, dst)
 

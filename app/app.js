@@ -5108,7 +5108,7 @@ const pinFirst = (fn, pin) => PROFILE.pin && pin === undefined && (askPin(T('PIN
 async function bkRestore(pin) {
   if (pinFirst(bkRestore, pin)) return;
   const r = await work(api('/api/restore', { action: 'restore', path: BK.path, pin }), null, null, true);
-  if (!r) return;
+  if (!r) return bkLoad();  // (one that couldn't put everything back can be undone)
   BK.info = null; BK.undo = { at: Date.now() / 1000 };
   const notes = [...(r.accounts ? [] : [T('Your accounts weren’t in the backup: connect them again in Settings › Accounts.')]),
     ...(r.missing.length ? [T('These folders or programs from the backup aren’t on this PC, so set them up again: {list}.', { list: r.missing.slice(0, 6).join('; ') + (r.missing.length > 6 ? ' ' + T('and {n} more', { n: r.missing.length - 6 }) : '') })] : [])];
@@ -5118,7 +5118,12 @@ async function bkRestore(pin) {
 async function bkUndo(pin) {
   if (pinFirst(bkUndo, pin)) return;
   const r = await work(api('/api/restore', { action: 'undo', pin }), null, null, true);
-  if (r) { toast(T('Your settings from before the restore are back')); profileReload(); }
+  if (!r) return;
+  if (!r.unfinished) BK.undo = null;
+  if (!r.kept && !r.unfinished) { toast(T('Your settings from before the restore are back')); return profileReload(); }
+  // (one that couldn't finish says so here, not in a toast: part of it is done, and Continue starts the page again with that)
+  BK.done = { title: r.unfinished ? T('Undo the last restore') : T('Your settings from before the restore are back'),
+    notes: [...(r.unfinished ? [r.unfinished] : []), ...(r.kept ? [T('What was here until now is kept in {folder}', { folder: r.kept })] : [])] }; P.focusKey = 'bk-continue'; renderPanel();
 }
 function backupRows() {
   if (!API) return [];
@@ -5142,7 +5147,8 @@ function backupRows() {
       { kind: 'row', key: 'bk-no', label: T('Don’t restore'), act: () => { BK.info = null; P.confirm = null; renderPanel(); } },
     ] : []),
     ...(BK.undo ? [{ kind: 'row', key: 'bk-undo', label: T('Undo the last restore'), warn: c === 'bk-undo',
-      sub: c === 'bk-undo' ? T('Brings back what the restore replaced. Press {button} again', { button: btn('a', 1) }) : T('Brings back the settings from before it'),
+      sub: c === 'bk-undo' ? T('What changed since {when} goes: play time, favourites and the profiles it added. A copy is kept. Press {button} again', { when: fmtWhen(BK.undo.at), button: btn('a', 1) })
+        : T('Brings back the settings from before the restore of {when}', { when: fmtWhen(BK.undo.at) }),
       act: () => c === 'bk-undo' ? (P.confirm = null, bkUndo()) : (P.confirm = 'bk-undo', renderPanel()) }] : []),
   ];
 }
@@ -5205,7 +5211,7 @@ function saveRows() {
   const d = SV.data, g = SV.game, c = P.confirm;
   if (!d) return [{ kind: 'note', label: T('Loading…') }];
   if (!d.covered) return [{ kind: 'note', label: T('Save backups are for PC games. Emulated games keep their saves per profile.') }];
-  const where = d.folders.join(' · ');
+  const where = d.folders.join(' · '), from = b => b.folders?.join(' · ') || where;  // (a backup goes back where it was made from)
   const status = d.tooLarge ? d.note : d.missing ? T('The chosen save folder isn’t there: {folder}', { folder: d.chosen }) : !d.folders.length ? T('No save folder known · choose one')
     : !d.on ? T('Backups are off in Settings › General') : d.last ? T('Last backup: {when}', { when: fmtWhen(d.last) }) : T('Backed up after the game is next played and closed');
   return [
@@ -5218,10 +5224,10 @@ function saveRows() {
     ...d.backups.map(b => {
       const k = 'sv-' + b.name, first = c === k + '-1', second = c === k + '-2';
       return { kind: 'row', key: k, ic: icon('reset'), warn: first || second, label: fmtWhen(b.time) + (b.reason === 'before-restore' ? ' · ' + T('before a restore') : ''), value: fmtSize(b.size),
-        sub: second ? T("Last check: the save files in {folder} are replaced with this backup's. Press {button} to restore",{ folder: where, button: btn('a', 1) })
-          : first ? T('This replaces the current save files in {folder}. If the game syncs saves to the cloud, the store may ask which to keep. Press {button} again to go on', { folder: where, button: btn('a', 1) })
-          : Tn(b.files, '{n} file', '{n} files') + (b.locked ? ' · ' + T('{n} in use were left out', { n: b.locked }) : ''),
-        act: () => d.running ? toast(T('Close {title} first, then restore its saves', { title: g.title }), 4000) : !d.folders.length ? toast(T('Choose the save folder first'), 4000)
+        sub: second ? T("Last check: the save files in {folder} are replaced with this backup's. Press {button} to restore",{ folder: from(b), button: btn('a', 1) })
+          : first ? T('This replaces the current save files in {folder}. If the game syncs saves to the cloud, the store may ask which to keep. Press {button} again to go on', { folder: from(b), button: btn('a', 1) })
+          : Tn(b.files, '{n} file', '{n} files') + (d.folders.length ? '' : ' · ' + from(b)) + (b.locked ? ' · ' + T('{n} in use were left out', { n: b.locked }) : ''),
+        act: () => d.running ? toast(T('Close {title} first, then restore its saves', { title: g.title }), 4000) : b.usable === false ? toast(T('Choose the save folder first') + ': ' + from(b), 6000)
           : second ? svRestore(b) : (P.confirm = first ? k + '-2' : k + '-1', renderPanel()) };
     }),
     { kind: 'row', key: 'sv-back', ic: icon('back'), label: T('Back'), act: closePanel },

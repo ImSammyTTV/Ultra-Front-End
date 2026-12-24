@@ -38,6 +38,7 @@
   .btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
   .check { display: flex; align-items: center; gap: 12px; margin-top: 22px; font-size: 16px; color: var(--text); cursor: pointer; width: fit-content; }
+  .check[hidden] { display: none; }
   .check input { appearance: none; width: 22px; height: 22px; border-radius: 7px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .35); display: grid; place-items: center; cursor: pointer; }
   .check input:checked { background: var(--accent); box-shadow: none; }
   .check input:checked::after { content: ""; width: 6px; height: 11px; border: solid #04121f; border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
@@ -98,6 +99,7 @@
   <section class="view" id="v-uninstall">
     <p>This removes Ultra Front End from this PC: the app, its Start menu and desktop shortcuts, starting with Windows, and the Keep games on screen setting. Your games and emulators aren't touched.</p>
     <label class="check"><input type="checkbox" id="wipe"> Also delete my settings, artwork, captures and recordings</label>
+    <label class="check" id="dropRow" hidden><input type="checkbox" id="drop"> Also delete the game saves and save backups kept with them</label>
     <div class="actions"><button class="btn danger" id="remove">Uninstall</button><button class="btn ghost" id="keep">Cancel</button></div>
   </section>
 
@@ -159,7 +161,10 @@ async function start() {
   MODE = i.mode;
   $('#ver').textContent = i.mode === 'uninstall' ? T('Uninstall') : T('Version {version}', { version: i.version });
   $('#foot').textContent = i.mode === 'uninstall' ? i.target : T('Installs to {folder}', { folder: i.target });
-  if (i.mode === 'uninstall') return show('uninstall');
+  if (i.mode === 'uninstall') {  // the second tick only when there are saves to lose, and the first is ticked
+    $('#wipe').onchange = () => { $('#dropRow').hidden = !(i.saves && $('#wipe').checked); $('#drop').checked = false; };
+    return show('uninstall');
+  }
   $('#lang').hidden = false;
   $('#langName').textContent = i.langName || 'English';
   $('#intro').innerHTML = i.installed
@@ -198,8 +203,10 @@ $('#x').onclick = () => api().close();
 $('#remove').onclick = async () => {
   $('#workText').textContent = T('Removing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
-  await api().uninstall($('#wipe').checked);
-  follow(s => { $('#removedText').innerHTML = T('<b>Ultra Front End has been removed.</b>') + (s.kept ? ' ' + T('Your settings and captures were kept, so they’re there if you install it again.') : ''); show('removed'); });
+  await api().uninstall($('#wipe').checked, $('#drop').checked);
+  follow(s => { $('#removedText').innerHTML = T('<b>Ultra Front End has been removed.</b>') + (s.kept ? ' ' + T('Your settings and captures were kept, so they’re there if you install it again.') : '');
+    if (s.saves.length) $('#removedText').append(' ' + T('Your game saves and save backups are still in {folder}', { folder: s.saves.join(' · ') }));
+    show('removed'); });
 };
 $('#keep').onclick = () => api().close();
 $('#bye').onclick = () => api().close();
