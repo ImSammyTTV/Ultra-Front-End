@@ -3646,7 +3646,8 @@ function openTrim(c) {
   v.addEventListener('timeupdate', () => { if (!v.paused && v.currentTime >= TR.end) v.pause(); trimDraw(); });
   document.body.classList.add('trim-open'); tick(600, .07); trimDraw();
 }
-function closeTrim() { $('#trimmer video')?.pause(); TR.open = false; document.body.classList.remove('trim-open'); tick(420, .06); }
+function trimRelease() { const v = $('#trimmer video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }  // lets go of the file, so it can be deleted
+function closeTrim() { trimRelease(); TR.open = false; document.body.classList.remove('trim-open'); tick(420, .06); }
 function trimDraw() {
   const box = $('#trimmer'), d = TR.dur || 1, pct = t => `${(t / d) * 100}%`, v = box.querySelector('video');
   box.querySelector('.tr-keep').style.cssText = `left:${pct(TR.start)};width:${pct(TR.end - TR.start)}`;
@@ -3680,7 +3681,10 @@ function albumDelete(c = albumItems()[AL.i], after) {
   if (!c) return;
   const what = c.kind === 'video' ? 'video' : 'screenshot';
   sysMenu(what === 'video' ? T('Delete this video?') : T('Delete this screenshot?'), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Move to Recycle Bin'), ic: icon('close'), warn: true, run: async () => {
-    try { await api('/api/album/delete', { id: c.id }); } catch (e) { return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
+    const shown = V.open && c.kind === 'video' && V.items[V.i]?.capture === c.id ? V.items[V.i] : null;
+    if (shown) stopVideo();  // a video still playing (or loading) keeps the file open
+    trimRelease();
+    try { await api('/api/album/delete', { id: c.id }); } catch (e) { if (shown && V.open && V.items[V.i] === shown) showMedia(V.i); return toast(/404/.test(e.message) ? T('This needs the latest frontend update.') : e.message); }
     AL.all = AL.all.filter(x => x.id !== c.id);
     AL.i = clamp(AL.i, 0, Math.max(0, albumItems().length - 1));
     if (AL.open) renderAlbum();
