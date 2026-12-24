@@ -10933,6 +10933,7 @@ def page_look_set(scale, sound):
     if isinstance(sound, int) and not isinstance(sound, bool) and 0 <= sound <= 100:
         PAGE_LOOK["sound"] = sound
 XSTATE = {}  # XInput slot: (when, buttons, lt, rt, lx, ly, rx, ry), the latest of each pad, for the controller tester
+OTHER_PADS = {}  # a PlayStation or Switch pad's device path: (buttons, lt, rt, lx, ly, rx, ry) as XInput would say it (see other_pad_reader)
 
 
 def pad_emit(action, src="xinput"):
@@ -10940,7 +10941,8 @@ def pad_emit(action, src="xinput"):
         now = time.time()
         # A Steam Controller reaches us twice: through its own report and, in a game Steam started, as XInput. Its own report
         # wins while it's in use; the XInput copies (whose repeats fall at other moments) would move the highlight twice.
-        if src == "steam":
+        # So does a PlayStation or Switch pad ("other").
+        if src in ("steam", "other"):
             PAD["steam_seen"] = now
         elif src != "helper" and now - PAD.get("steam_seen", 0) < 1.5:
             return
@@ -11015,17 +11017,23 @@ def watch_controller():
         elif now - last_fg > 2:
             last_fg = now
             session_left(away)
-        pads, dirs = 0, set()
-        for i in range(4):
-            st = State()
-            if get_state(i, ctypes.byref(st)) != 0:
+        pads, dirs, others = 0, {}, dict(OTHER_PADS)
+        for i in [i for i in held if i not in others and i not in range(4)]:  # switched off or unplugged
+            del held[i]
+        for i in (*others, *range(4)):  # (the others first: Steam can show the same pad as an Xbox one too)
+            st, other = State(), i in others
+            src = "other" if other else "xinput"
+            if other:
+                st.pad = Pad(*others[i])
+            elif get_state(i, ctypes.byref(st)) != 0:
                 held.pop(i, None)
                 XSTATE.pop(i, None)
                 continue
-            pads += 1
             b, was = st.pad.buttons, held.get(i, 0)
             held[i] = b
-            XSTATE[i] = (now, b, st.pad.lt, st.pad.rt, st.pad.lx, st.pad.ly, st.pad.rx, st.pad.ry)
+            if not other:
+                pads += 1
+                XSTATE[i] = (now, b, st.pad.lt, st.pad.rt, st.pad.lx, st.pad.ly, st.pad.rx, st.pad.ry)
             pressed = b & ~was
             if b & XINPUT_BACK and pressed & XINPUT_Y and now - last_fire > 1 and REPLAY["proc"]:  # View + Y: instant replay
                 last_fire = now
@@ -11039,6 +11047,8 @@ def watch_controller():
             if (pressed & XINPUT_GUIDE or chord) and now - last_open > 2 and (not front or overlay_open()) and config().get("guideOpens"):  # (the settings file last: read on a press only)
                 last_open = now
                 toggle_overlay()
+            if other and not overlay_open():  # the frontend's own page reads these pads itself (poll in app.js): never each press twice
+                continue
             if front and not overlay_open() and chord:  # held for 3 seconds on the frontend: the page puts the buttons back (a stuck mapping can't lock anyone out)
                 since = chord_at.setdefault(i, now)
                 if since and now - since > 3:
@@ -11054,10 +11064,10 @@ def watch_controller():
                 continue
             for bit, action in PAD_BUTTONS.items():
                 if pressed & bit:
-                    pad_emit(action)
+                    pad_emit(action, src)
             for name, level in (("pageUp", st.pad.lt), ("pageDown", st.pad.rt)):  # LT and RT, once each press: a page of a long list
                 if level > 128 and not trig.get((i, name)):
-                    pad_emit(name)
+                    pad_emit(name, src)
                 trig[i, name] = level > 128
             if b & 0x00C0 == 0x00C0 and pressed & 0x00C0:  # L3 and R3 together: zoom back to normal (a post in News)
                 pad_emit("zoomReset")
@@ -11068,17 +11078,17 @@ def watch_controller():
             for d, bit in PAD_DIRS.items():
                 stick = {"up": ly > dead, "down": ly < -dead, "left": lx < -dead, "right": lx > dead}[d]
                 if b & bit or stick:
-                    dirs.add(d)
+                    dirs.setdefault(d, src)
         PAD["pads"] = pads
         for d in ("up", "down", "left", "right"):  # held directions repeat like a key: once, then steadily after a pause
             if d not in dirs:
                 repeat.pop(d, None)
             elif d not in repeat:
                 repeat[d] = now + 0.38
-                pad_emit(d)
+                pad_emit(d, dirs[d])
             elif now >= repeat[d]:
                 repeat[d] = now + 0.11
-                pad_emit(d)
+                pad_emit(d, dirs[d])
 
 
 def adopt_game():
@@ -15070,6 +15080,8 @@ def pad_in_use():
         sticks = [int.from_bytes(r[i:i + 2], "little", signed=True) for i in (10, 12)]
         if r[2] or r[3] or r[4] & 0xFE or any(abs(v) > 9000 for v in sticks):
             return True
+    if PAD_MOUSE["active"] and any(other_pad_busy(p) for p in list(OTHER_PADS.values())):  # (only then: a game may be played through keys made from one)
+        return True
     try:
         xinput = KEY_GUARD.get("xinput") or ctypes.WinDLL("xinput1_4")
         KEY_GUARD["xinput"] = xinput
@@ -15261,8 +15273,96 @@ def steam_button_reader(path, active):
     active.discard(path)
 
 
-def steam_hid_paths():
-    """The device paths of Valve's controller interfaces connected now."""
+# PlayStation and Switch pads: Windows doesn't show them as Xbox pads, so XInput never has them, and the page only reads
+# them while it's in front. For the in-game menu, the captures and the pointer the helper reads their own reports here.
+# Nothing is ever sent to the pad, so a game, Steam or a browser using it notices nothing.
+OTHER_PAD_ID = re.compile(r"vid[_&][0-9a-f]{0,4}(054c|057e)[_&]pid[_&](05c4|09cc|0ce6|0df2|2009)")  # (over Bluetooth: vid&0002054c_pid&09cc)
+PAD_HAT = (0x1, 0x9, 0x8, 0xA, 0x2, 0x6, 0x4, 0x5)  # up, then clockwise; 8 or more: not pressed
+PAD_FACE = ((0x20, 0x1000), (0x40, 0x2000), (0x10, 0x4000), (0x80, 0x8000))  # by place: the bottom one is A, the right one B
+PAD_SONY = ((0x01, 0x100), (0x02, 0x200), (0x10, 0x20), (0x20, 0x10), (0x40, 0x40), (0x80, 0x80))  # L1, R1, Create or Share, Options, L3, R3
+
+
+def other_pad_state(product, r, size):
+    """A PlayStation or Switch pad's report -> (buttons, lt, rt, lx, ly, rx, ry) as XInput would say it; None for a report
+    that says nothing about its buttons. The PlayStation and Home buttons are left alone: Steam and games use them."""
+    bits = lambda byte, table: sum(bit for mask, bit in table if byte & mask)
+    hat = lambda v: PAD_HAT[v] if v < 8 else 0
+    if product == "2009":  # Switch Pro
+        whole_axis = lambda v: max(-32768, min(32767, v))
+        if r[0] in (0x21, 0x30, 0x31):
+            right, mid, left = r[3], r[4], r[5]
+            b = (bits(right, ((4, 0x1000), (8, 0x2000), (1, 0x4000), (2, 0x8000), (0x40, 0x200))) | bits(left, ((2, 0x1), (1, 0x2), (8, 0x4), (4, 0x8), (0x40, 0x100)))
+                 | bits(mid, ((1, 0x20), (2, 0x10), (8, 0x40), (4, 0x80))))
+            axes = [whole_axis((v - 2048) * 22) for i in (6, 9) for v in (r[i] | (r[i + 1] & 0xF) << 8, r[i + 1] >> 4 | r[i + 2] << 4)]
+            return (b, 255 * (left >> 7), 255 * (right >> 7), *axes)
+        if r[0] == 0x3F:  # over Bluetooth, before anything asked it for more
+            b = (bits(r[1], ((1, 0x1000), (2, 0x2000), (4, 0x4000), (8, 0x8000), (0x10, 0x100), (0x20, 0x200))) | bits(r[2], ((1, 0x20), (2, 0x10), (4, 0x40), (8, 0x80))) | hat(r[3]))
+            lx, ly, rx, ry = (int.from_bytes(r[i:i + 2], "little") - 0x8000 for i in (4, 6, 8, 10))
+            return (b, 255 * (r[1] >> 6 & 1), 255 * (r[1] >> 7), lx, -ly - 1, rx, -ry - 1)
+        return None
+    dualsense = product in ("0ce6", "0df2")
+    if r[0] == 0x01:  # by cable, or the short report over Bluetooth, which a DualSense lays out like a DualShock 4
+        at, full = 1, dualsense and size == 64
+    elif dualsense and r[0] == 0x31:
+        at, full = 2, True
+    elif not dualsense and r[0] == 0x11 and r[1] & 0x80:
+        at, full = 3, False
+    else:
+        return None
+    sticks, (face, more, lt, rt) = r[at:at + 4], (r[at + n] for n in ((7, 8, 4, 5) if full else (4, 5, 7, 8)))
+    lx, ly, rx, ry = (v * 257 - 32768 for v in sticks)
+    return (hat(face & 0xF) | bits(face, PAD_FACE) | bits(more, PAD_SONY), lt, rt, lx, -ly - 1, rx, -ry - 1)
+
+
+def other_pad_busy(p):
+    """A button is down, or a stick or trigger pushed (as pad_in_use has it for the others)."""
+    return bool(p[0]) or p[1] > 30 or p[2] > 30 or any(abs(v) > 9000 for v in p[3:])
+
+
+def other_pad_reader(path, active):
+    """Keeps OTHER_PADS up to date for one pad until it's gone; watch_controller and browser.controller act on it."""
+    import ctypes
+    import ctypes.wintypes as W
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p]
+    k32.ReadFile.argtypes = [ctypes.c_void_p, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.CreateFileW(path, 0x80000000, 3, None, 3, 0, None)  # read, shared with whatever else uses it
+    if h in (None, ctypes.c_void_p(-1).value):
+        active.discard(path)
+        return
+    product, buf, got = OTHER_PAD_ID.search(path.lower()).group(2), ctypes.create_string_buffer(1024), W.DWORD()  # (a DualShock 4's reports are 547 long over Bluetooth)
+    # Each read asks for one report, as long as this pad's are. Given more room, Windows hands over every report that
+    # waited in one go, the oldest first: a button let go in the last of them would stay down here.
+    hid, parsed, caps = ctypes.windll.hid, ctypes.c_void_p(), (ctypes.c_ushort * 32)()
+    hid.HidD_GetPreparsedData.restype = ctypes.c_ubyte
+    hid.HidD_GetPreparsedData.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+    if hid.HidD_GetPreparsedData(h, ctypes.byref(parsed)) and parsed.value:
+        hid.HidP_GetCaps(parsed, caps)  # (usage, usage page, then how long a report it sends is)
+        hid.HidD_FreePreparsedData(parsed)
+    size = caps[2] if 10 <= caps[2] <= 1024 else 1024
+    try:
+        while k32.ReadFile(h, buf, size, ctypes.byref(got), None):  # waits for each report
+            state = other_pad_state(product, buf[:16], got.value) if got.value >= 10 else None
+            if state:
+                OTHER_PADS[path] = state
+    finally:
+        OTHER_PADS.pop(path, None)
+        k32.CloseHandle(h)
+        active.discard(path)
+
+
+def pad_hid_reader(path):
+    """What reads a device with this path: a Steam Controller, a PlayStation or Switch pad, or nothing (None)."""
+    path = path.lower()
+    return steam_button_reader if "vid_28de" in path else other_pad_reader if OTHER_PAD_ID.search(path) else None
+
+
+def pad_hid_paths():
+    """The device paths of the controllers connected now that are read through their own reports."""
     import ctypes
     import ctypes.wintypes as W
 
@@ -15288,21 +15388,21 @@ def steam_hid_paths():
         ctypes.cast(buf, ctypes.POINTER(W.DWORD))[0] = 8
         if setup.SetupDiGetDeviceInterfaceDetailW(devs, ctypes.byref(iface), buf, 1024, None, None):
             path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
-            if "vid_28de" in path.lower():
+            if pad_hid_reader(path):
                 found.append(path)
     setup.SetupDiDestroyDeviceInfoList(devs)
     return found
 
 
 def watch_steam_button():
-    """Keep a reader on each Valve controller interface, picking up controllers as they connect."""
+    """Keep a reader on each Valve controller interface and PlayStation or Switch pad, picking up controllers as they connect."""
     active = set()
     while True:
-        for path in steam_hid_paths():
+        for path in pad_hid_paths():
             if path not in active:
                 active.add(path)
-                threading.Thread(target=steam_button_reader, args=[path, active], daemon=True).start()
-        time.sleep(30)
+                threading.Thread(target=pad_hid_reader(path), args=[path, active], daemon=True).start()
+        time.sleep(5)
 
 
 def played_seconds(p, game_id, sessions=None):
@@ -18653,6 +18753,22 @@ def profile_save_args(L, args, system, rom, pid):
     return args
 
 
+def saves_shared(game, told):
+    """Whether this game's emulator keeps one set of saves for every profile and the profile in use hasn't been told: the
+    page then says so before anything starts, once for each emulator. `told`: it was, and Play was pressed."""
+    L, pid = game["launch"], PROFILE["id"]
+    name = os.path.basename(L.get("emu") or "").lower() if L["type"] == "emu" else ""
+    if not pid or not name or game["id"] in RUN_NOW or not os.path.exists(L["emu"]) or any(re.search(pattern, name) for pattern, *_ in PROFILE_SAVES):
+        return False
+    p = load("profile.json", {}, profile_folder(pid))
+    known = p.get("savesShared") or []
+    if name in known:
+        return False
+    if told and p:  # (a file that couldn't be read just now is left as it is: its name and picture are in it)
+        store("profile.json", {**p, "savesShared": [*known, name]}, profile_folder(pid))
+    return not told
+
+
 # --- which systems are chosen
 def sync_systems(counts):
     with CONFIG_LOCK:
@@ -20375,6 +20491,8 @@ class Handler(SimpleHTTPRequestHandler):
                 g = STATE["byId"].get(body.get("id"))
                 if not g:
                     raise ValueError(T("Game not found"))
+                if "told" in body and saves_shared(g, bool(body["told"])):
+                    return self.reply({"savesShared": True})  # nothing is started: the page says so, and Play there asks again
                 result = launch(g)
                 note = launch_note(g["id"])
                 if not g["installed"]:

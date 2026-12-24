@@ -2,7 +2,7 @@
 Access › Controller mouse) and the PC's own web browser when it's opened with the Browser button.
 
 Left stick moves the pointer, A clicks, right stick scrolls, the d-pad is the arrow keys.
-Xbox-style pads are read through XInput, a Steam Controller through its own reports."""
+Xbox-style pads are read through XInput, a Steam Controller, PlayStation or Switch pad through its own reports."""
 import ctypes
 import ctypes.wintypes as W
 import os
@@ -149,6 +149,7 @@ def controller(closed, active, engage, press):
     else:
         xinput = None
     state, point = State(), W.POINT()
+    own = -9.0  # when a PlayStation or Switch pad was last in use
     prev, repeat, held_click, carry, last = None, {}, False, [0.0, 0.0, 0.0, 0.0], time.perf_counter()
     while not closed.wait(0.01):
         now = time.perf_counter()
@@ -161,6 +162,12 @@ def controller(closed, active, engage, press):
                 pads.append((p.buttons, (p.lx, p.ly, p.rx, p.ry)))
         if server.PAD_RAW[0] and time.time() - server.PAD_RAW[1] < 0.5:
             pads.append(steam_state(server.PAD_RAW[0]))
+        others = list(server.OTHER_PADS.values())
+        if any(server.other_pad_busy(p) for p in others):
+            own = now
+        if now - own < 0.5:  # Steam can show the same pad as an Xbox one too, its buttons in other places
+            pads = []
+        pads += [(p[0], p[3:]) for p in others]
         for held, values in pads:
             buttons |= held
             for n, v in enumerate(values):

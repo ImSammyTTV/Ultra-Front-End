@@ -1478,11 +1478,20 @@ async function openEmulatorFor(g) {
   await openPanel('systems');
   if (P.data?.platforms?.some(x => x.name === g.system)) { P.system = g.system; P.side = false; setView('system'); }
 }
-async function launchGame(g) {
+// The first time a profile plays in an emulator whose saves everyone shares: said before the game starts
+function askShared(g, emulator) {
+  sysMenu(g.title, [
+    { ic: ICON_PLAY, label: T('Play'), run: () => launchGame(g, true) },
+    { ic: icon('close'), label: T('Not now'), run: () => {} }],
+    T('{emulator} has one set of saves for all profiles. Saving here can replace someone else’s save.', { emulator }));
+}
+async function launchGame(g, told) {  // told: it was said that the saves are shared, and Play was pressed
   if (S.busy || !g) return;
   if (RUN.has(g.id)) return resumeGame(g);  // never a second copy
   if (g.installed === false && INST[g.id]?.own && INST[g.id].state === 'downloading') return ownDownloadMenu(g.id, g.title);  // (on its way: Install is Stop now)
-  window.addonEmit?.('game:start', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } });
+  // (add-ons hear of a start that is one: for a profile other than the first, once the helper has had nothing to say first)
+  const starting = () => window.addonEmit?.('game:start', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } }), asked = API && !told && !!PROFILE.id;
+  if (!asked) starting();
   // The game's own logo alone in the middle, over its art dimmed behind; its name in large type until (or unless) a
   // logo is found. Everything already looked up for the details screen is reused, so this is usually instant.
   const L = $('#launch'), bg = L.querySelector('.lbg'), logo = L.querySelector('.llogo'), title = L.querySelector('.lt');
@@ -1506,7 +1515,13 @@ async function launchGame(g) {
   LAUNCH = { id: g.id, done };
   if (API) {
     try {
-      const r = await api('/api/launch', { id: g.id });
+      const r = await api('/api/launch', { id: g.id, told: !!told });
+      if (r.savesShared) {
+        const emulator = await emulatorName(g);
+        if (!over) { done(); askShared(g, emulator); }  // (over: B took the launch screen down meanwhile)
+        return;
+      }
+      if (asked) starting();
       if (r.unpacking) {  // a zipped game the emulator can't open: the helper unpacks it once, then starts it
         L.querySelector('.ls').textContent = T('Unpacking');
         watchUnpack(g);
