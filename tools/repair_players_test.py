@@ -374,7 +374,7 @@ def shared():
     body_src = src[src.index('            if path == "/api/launch":\n'):]
     body_src = "def ask(self, path, body):\n" + "\n".join(line[8:] for line in body_src[:body_src.index("            if path == ", 20)].split("\n"))
     games, started = {}, []
-    ns = cut("server.py", ["saves_shared", "load", "store"], PROFILE=profile, RUN_NOW=playing, STATE={"byId": games}, DISPLAY_NOTE=[""], LAUNCH_NOTES={}, launch=lambda g: started.append(g["id"]), note_install=NOTHING)
+    ns = cut("server.py", ["saves_shared", "launch_note", "load", "store"], PROFILE=profile, RUN_NOW=playing, STATE={"byId": games}, DISPLAY_NOTE=[""], LAUNCH_NOTES={}, launch=lambda g: started.append(g["id"]), note_install=NOTHING)
     exec(body_src, ns)
 
     def play(name, told=False, gid="g"):

@@ -126,7 +126,7 @@ def watcher():
     write(os.path.join(games, "Linked.lnk"))
     write(os.path.join(games, "Web.url"))
     cfg = {"romRoot": "", "libraries": [{"type": "pc", "path": games}]}
-    ns = cut(["folder_snapshot"], config=lambda: cfg)
+    ns = cut(["folder_snapshot"], config=lambda: cfg, store_records=lambda: [])  # (what the stores have installed is not this PC's business here)
     snap = ns["folder_snapshot"]()  # (the old one raises TypeError here: strings and tuples don't sort together)
     check("the snapshot is made with a folder and shortcuts together", len(snap) == 3, snap)
     check("  the shortcuts are in it", any(e[0].endswith("Linked.lnk") for e in snap) and any(e[0].endswith("Web.url") for e in snap))
