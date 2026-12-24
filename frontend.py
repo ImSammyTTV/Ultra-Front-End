@@ -112,8 +112,10 @@ def replace_old_helper():
     # a dev build and a release of the same version are different apps (a dev build asks for its key first): the one
     # opened replaces the other's helper wherever it is, as a newer version does
     older = older or (ping.get("dev") or "") != server.DEV_BUILD
-    # nor does a download's helper stay once Setup has installed the app: the installed one takes over, and starts at sign-in from then on
-    older = older or server.installed_copy()
+    # nor does a download's helper stay once Setup has installed the app: the installed one takes over, and starts at sign-in from
+    # then on. Not while it's scanning or installing something, which would be cut off (an update waits for those too)
+    working = (ping.get("scan") or {}).get("active") or (ping.get("work") or {}).get("install")
+    older = older or server.installed_copy() and not working
     if not image or (os.path.normcase(os.path.dirname(image)) != os.path.normcase(server.ROOT) and not older):
         # a copy somewhere else of the same version (dist\, another download) keeps its own helper: this one uses it. An
         # older version's helper is replaced wherever it is: the installed app (Setup) next to an old download started

@@ -132,19 +132,22 @@ def _():
         for o in others:
             o.kill()
 
-    def takes_over(installed):
+    def takes_over(installed, **doing):
         up, exe = [True], os.path.join(TMP, "launcher.exe")
         open(exe, "w").close()
         server = types.SimpleNamespace(
             BUILD="2-2", VERSION="1.3.4", DEV_BUILD="", PORT=1, ROOT=r"C:\Ultra-Front-End\App", SYSTEM32=r"C:\none", version_key=lambda v: v, load=lambda *a: {},
             process_image=lambda pid: r"C:\Users\a\Downloads\UltraFrontEnd.exe" if pid == 5 else exe, installed_copy=lambda: installed, read_key=lambda: "")
-        answers = {"/api/ping": {"build": "1-1", "version": "1.3.4", "dev": "", "pid": 5}, "/api/running": {"games": []}, "/api/overlay": {"open": False}}
+        answers = {"/api/ping": {"build": "1-1", "version": "1.3.4", "dev": "", "pid": 5, **doing}, "/api/running": {"games": []}, "/api/overlay": {"open": False}}
         ns = cut("frontend.py", ["replace_old_helper"], server=server, TRAY={}, helper_get=answers.get, helper_up=lambda: up[0],
                  sys=types.SimpleNamespace(frozen=True, argv=["x"], executable=exe), helper_open=lambda *a, **k: up.__setitem__(0, False),
                  urllib=types.SimpleNamespace(request=types.SimpleNamespace(Request=lambda *a, **k: None, urlopen=lambda *a, **k: up.__setitem__(0, False))))
         return ns["replace_old_helper"]()
     check("the installed copy takes over from a download's helper of the same version", takes_over(True) is True)
     check("a download leaves another copy's helper alone, as before", takes_over(False) is False)
+    check("  with nothing going on there, said or not", takes_over(True, scan={"active": False}, work={"install": None, "art": {"done": 1, "total": 9}}) is True and takes_over(True, work=None) is True)
+    check("  not while that helper is scanning the library", takes_over(True, scan={"active": True}, work=None) is False)
+    check("  nor while it is installing an emulator", takes_over(True, scan={"active": False}, work={"install": {"name": "x", "progress": 40}}) is False)
 
 
 # ---------------------------------------------------------------- 2. two accounts, one install
