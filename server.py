@@ -350,7 +350,7 @@ KEEP = {"config.json", "accounts.json", "overrides.json", "playlog.json", "sessi
 # other one has its own copy of these files in profiles/<id>, with its name, icon and time zone in profile.json there and
 # its picture beside it; profiles.json lists them and says which is in use. Everything else is shared by all of them.
 PROFILE_FILES = {"accounts.json", "overrides.json", "playlog.json", "sessions.json", "filters.json", "first-seen.json",  # accounts, favourites and the rest, play time, saved filters, when each game first showed up
-                 "steam-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
+                 "steam-owned-cache.json", "epic-owned-cache.json", "wishlist-seen.json", "discover-cache.json", "prices-cache.json"}  # what came from those accounts
 PROFILE = {"id": "", "gen": 0}  # the profile in use ("" the first) and how many times that has changed since the start
 PINNED = threading.local()  # files: {profile file: (folder, when)} this thread last read, so its write goes back there (store)
 
@@ -1619,7 +1619,7 @@ def gog_item(product):
     release = str(product.get("release_date") or "")
     soon = release[:10] > time.strftime("%Y-%m-%d")
     try:
-        date = int(calendar.timegm(time.strptime(release[:10], "%Y-%m-%d")))
+        date = int(calendar.timegm(time.strptime(release[:10], "%Y-%m-%d"))) + 10 * 3600  # (mid-morning UTC: that same day on the card and the calendar from Hawaii to New Zealand)
     except ValueError:
         date = 0
     return {"appid": "gog:" + pid, "name": product.get("title") or f"GOG game {pid}", "shop": "GOG",
@@ -2142,7 +2142,39 @@ def scan_epic_local():
     return games
 
 
+def epic_launch(g, installed, launcher):
+    """Sets whether an Epic game is installed and how it starts, from the Epic launcher as it is now (`installed`: the apps
+    it has installed)."""
+    app = g["id"][len("epic-"):]
+    uri = f"com.epicgames.launcher://apps/{g['epic']['ns']}%3A{g['epic']['cid']}%3A{app}?action={'launch' if app in installed else 'install'}&silent=true"
+    g["installed"] = app in installed
+    g["launch"] = {"type": "uri", "uri": uri} if launcher else {"type": "none", "message": N("Install the Epic Games launcher to play Epic games")}
+
+
 def scan_epic(accounts):
+    """The games on the Epic account. The last good list is kept on disk (the games only, never the sign-in), as Steam's is,
+    so a scan with no internet or a failed Epic doesn't drop the owned games from the library."""
+    who = str((accounts.get("epic") or {}).get("account_id") or "")
+    kept = load("epic-owned-cache.json", {})
+    try:
+        kept = {g["id"]: g for g in kept["games"] if g["epic"]["ns"] and g["epic"]["cid"]} if kept["account_id"] == who else {}
+    except (KeyError, TypeError):  # (none kept yet, or a file that isn't such a list: it must never stop Epic being asked)
+        kept = {}
+    try:
+        games = epic_listed(kept)
+    except (urllib.error.URLError, ValueError, KeyError) as e:
+        if kept:
+            launcher, installed = os.path.isdir(EPIC_DIR), epic_installed()
+            for g in kept.values():  # what is installed may have changed since
+                epic_launch(g, installed, launcher)
+            raise StaleScan(list(kept.values()), e) from e
+        raise
+    store("epic-owned-cache.json", {"account_id": who, "games": games})
+    return games
+
+
+def epic_listed(kept):
+    """The Epic account's games from Epic. `kept`: {id: game} from the last good list, for a game whose lookup fails now."""
     tok = epic_access()
     auth = {"Authorization": f"Bearer {tok['access_token']}", "User-Agent": EPIC_UA}
     records, cursor = [], None
@@ -2173,16 +2205,16 @@ def scan_epic(accounts):
                                 "description": item.get("description") or "", "logo": imgs.get("DieselGameBoxLogo") or "",
                                 "wide": imgs.get("DieselGameBox") or imgs.get("OfferImageWide") or ""}
             except (urllib.error.URLError, ValueError):
+                if f"epic-{app}" in kept:  # not looked up this time: the game stays as it was
+                    games.append(kept[f"epic-{app}"])
+                    epic_launch(games[-1], installed, launcher)
                 continue
         c = catalog[key]
         if c.get("dlc") or not c.get("game") or not c.get("title"):
             continue
-        uri = f"com.epicgames.launcher://apps/{ns}%3A{cid}%3A{app}?action={'launch' if app in installed else 'install'}&silent=true"
-        games.append({"id": f"epic-{app}", "title": c["title"], "group": "Epic", "source": "Epic", "installed": app in installed,
-                      "minutes": 0, "lastPlayed": 0, "cover": c.get("cover") or "",
-                      "epic": {"description": c.get("description", ""), "logo": c.get("logo", ""), "hero": c.get("wide", "")},
-                      "launch": {"type": "uri", "uri": uri} if launcher else
-                      {"type": "none", "message": N("Install the Epic Games launcher to play Epic games")}})
+        games.append({"id": f"epic-{app}", "title": c["title"], "group": "Epic", "source": "Epic", "minutes": 0, "lastPlayed": 0, "cover": c.get("cover") or "",
+                      "epic": {"description": c.get("description", ""), "logo": c.get("logo", ""), "hero": c.get("wide", ""), "ns": ns, "cid": cid}})
+        epic_launch(games[-1], installed, launcher)
     store("epic-catalog.json", catalog)
     return games
 
@@ -6160,8 +6192,11 @@ def warm_details():
         all_news()  # so the News page opens instantly
     except Exception:
         pass
+    cache = load("info-cache.json", {})  # read once (it is a big file): a game whose entry went stale meanwhile only costs remote_info a second look
+    fresh = {g["id"] for g in STATE["games"] if info_fresh(cache.get(g["id"]), g)}
+    cache = None  # (only the answer is kept: the lookups below can take hours on a big library, and a game may be running)
     for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
-        if info_fresh(load("info-cache.json", {}).get(g["id"]), g):
+        if g["id"] in fresh:
             continue
         try:
             appid = steam_appid_for(g) if g.get("appid") or config()["onlineCovers"] else None
@@ -6170,12 +6205,15 @@ def warm_details():
             pass
         time.sleep(1.5)  # gentle on Steam / Wikipedia rate limits
     if config()["onlineCovers"]:  # then the scores for games whose details were saved without them
+        cache = load("info-cache.json", {})  # again, now that the lookups above have saved theirs
+        need = {i for i, h in cache.items() if isinstance(h, dict) and isinstance(h.get("d"), dict) and not has_scores(h["d"])}
+        cache = None
         for g in sorted(STATE["games"], key=lambda x: -(x.get("lastPlayed") or 0)):
             try:
-                had = has_scores(load("info-cache.json", {}).get(g["id"], {}).get("d", {}))
+                if g["id"] not in need:
+                    continue  # nothing saved to add to, or it has them already
                 fill_metacritic(g)
-                if not had:
-                    time.sleep(1.5)
+                time.sleep(1.5)
             except Exception:
                 pass
 
@@ -6506,24 +6544,37 @@ def saved_filters():
 FIRST_SEEN_LOCK = threading.Lock()
 
 
-def note_first_seen(games):
+def note_first_seen(games, listed=None):
     """When each game first showed up in this profile's library, kept in first-seen.json as {game id: time}, for the
     Library's "Recently added" order. The first scan (no file yet) can't know: a game already there gets the time its file
     arrived when that is known (ROMs), else 0, which sorts after every game seen from then on. A game that is new on a
-    later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"]."""
+    later scan is stamped with that moment. A game's grouped copies count as one: the earliest known. Sets g["firstSeen"].
+    `listed` = {"steam": id, "epic": id} for the accounts whose own list came back in this scan: the first time one is
+    seen (marked "@steam" in the file), the whole list is new at once, so it counts as the first scan for those games.
+    An account with no mark yet was either just signed in or listed by a version from before the marks: the second when
+    most of its games that aren't installed are known already (only its list can have brought those), and then a game
+    that is new in it is stamped now like any other."""
+    listed = listed or {}
     try:
         with FIRST_SEEN_LOCK:
             seen = load("first-seen.json", None)
             first = not isinstance(seen, dict)
             seen = {} if first else seen
             now, changed = int(time.time()), first
+            away = [c["id"] for g in games.values() for c in g.get("copies") or (g,) if not c.get("installed")]
+            known = lambda p: [i in seen for i in away if i.startswith(p + "-")]
+            fresh = tuple(p + "-" for p in listed if seen.get("@" + p) != listed[p]  # (an account just signed in, or another one)
+                          and ("@" + p in seen or 2 * sum(known(p)) <= len(known(p))))
             for g in games.values():
                 ids = [c["id"] for c in g.get("copies") or ()] or [g["id"]]
                 for i in ids:
                     if i not in seen:
-                        seen[i] = int(g.get("added") or 0) if first else int(g.get("added") or now)
+                        seen[i] = int(g.get("added") or 0) if first or i.startswith(fresh) else int(g.get("added") or now)
                         changed = True
                 g["firstSeen"] = min([seen[i] for i in ids if seen.get(i)] or [0])
+            for p in listed:
+                if seen.get("@" + p) != listed[p]:
+                    seen["@" + p], changed = listed[p], True
             if changed:
                 store("first-seen.json", seen)
     except (OSError, ValueError, TypeError):
@@ -6536,8 +6587,10 @@ def group_copies(games, cfg):
     a title two entries of one source share (Prey 2006 and 2017): a game merged by mistake is hidden, a duplicate only shown
     twice. The entry shown is the copy chosen in "Play from", else the installed one (of several, the last played), else the
     one with the most play time (a tie: the first found). It carries the sum of the play time and the latest last-played.
-    Favourite, hidden, collections and custom art are kept against the shown copy: when another copy becomes the shown one
-    they move across here, so writing to the shown copy's id is always the whole game's."""
+    Favourite, collections, status and custom art are kept against the shown copy: when another copy becomes the shown one
+    they move across here, so writing to the shown copy's id is always the whole game's. Hiding is marked on every copy
+    (/api/game/hide, and here for a game whose shown copy has the mark): a copy that is not the shown one and was hidden
+    on its own before the games were joined doesn't hide the game."""
     if not cfg.get("groupCopies", True):
         return
     with OVERRIDES_LOCK:
@@ -6563,11 +6616,11 @@ def group_copies(games, cfg):
             mine = overrides.get(shown["id"]) or {}
             for c in found:
                 theirs = overrides.get(c["id"]) or {}
-                for f in [f for f in COPY_FIELDS if c is not shown and f in theirs]:
+                for f in [f for f in COPY_FIELDS if c is not shown and f in theirs and f != "hidden"]:  # (a mark of hiding stays with its copy: see /api/game/hide)
                     if f == "collections":
                         mine[f] = mine.get(f, []) + [n for n in theirs[f] if n not in mine.get(f, [])]
-                    elif f in mine and f in ("cover", "hero", "logo"):
-                        continue  # the shown copy has art of its own: the other's stays with it
+                    elif f in mine and f in ("cover", "hero", "logo", "status"):
+                        continue  # the shown copy has art or a status of its own: the other's stays with it
                     else:
                         mine[f] = theirs[f]
                         if f == "cover" and "coverStill" in theirs:
@@ -6578,6 +6631,10 @@ def group_copies(games, cfg):
                     overrides.pop(c["id"], None)
             if mine:
                 overrides[shown["id"]] = mine
+            for c in found if mine.get("hidden") else ():  # a game hidden while only its shown copy was marked (1.3.0 to 1.3.4): every copy is, as /api/game/hide does now
+                theirs = overrides.get(c["id"]) or {}
+                if not theirs.get("hidden"):
+                    theirs["hidden"], overrides[c["id"]], changed = True, theirs, True
             shown["copies"] = [{"id": c["id"], "source": c.get("source"), "installed": c["installed"]} for c in found]
             shown["minutes"], shown["lastPlayed"] = sum(c["minutes"] for c in found), max(c["lastPlayed"] for c in found)
             for c in found:
@@ -6744,7 +6801,8 @@ def scan_all():
         ART.pop(k, None)
     if gen != PROFILE["gen"]:  # the profile changed while this ran: the scan the switch started tells the new one's library
         return
-    note_first_seen(games)
+    note_first_seen(games, {p: str((accounts[p] or {}).get(k) or "linked") for label, p, k in (("Steam account", "steam", "steamid"), ("Epic account", "epic", "account_id"))
+                            if label in counts and p in accounts})  # (the accounts whose own list came back: a first sign-in is not a purchase)
     STATE.update(games=list(games.values()), byId=games, errors=errors, problems=problems, counts=counts, scanned=time.time())
     try:
         adopt_steam_installs()
@@ -6826,7 +6884,7 @@ def folder_snapshot():
         if lib["type"] == "pc":  # one folder per game: only new or removed game folders matter, not what's inside
             fingerprint(lib["path"], 1, out, files=False)
             try:  # and the shortcuts directly in it
-                out += [(os.path.join(lib["path"], f),) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url"))]
+                out += [(os.path.join(lib["path"], f),) for f in os.listdir(lib["path"]) if f.lower().endswith((".lnk", ".url"))]  # (one-item tuples like the folders: the sort below can't mix them with strings)
             except OSError:
                 pass
         elif lib["type"] not in ("game", "folder", "link"):  # (a folder tile doesn't change with what's in it: a big movies folder isn't walked)
@@ -6890,14 +6948,38 @@ def tidy_genres(raw):
     return out
 
 
+GENRES_OF = [None, {}]  # [(time, size) of info-cache.json when it was read, {game id: genres} from it]
+
+
+def cached_genres():
+    """The genres of every game with saved details. That file is big and the page asks for the library often: it is read
+    again only when it has changed."""
+    path = os.path.join(DATA, "info-cache.json")
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    memo = GENRES_OF[:]  # (one list swapped whole: another thread never sees a key with the wrong genres)
+    if key is None or key != memo[0]:
+        memo = [key, {}]
+        for i, h in load("info-cache.json", {}).items():
+            try:
+                memo[1][i] = tidy_genres(((h or {}).get("d") or {}).get("genres"))
+            except (AttributeError, TypeError):  # (an entry not in today's shape, maybe of a game long gone: it can't take the whole list down)
+                pass
+        GENRES_OF[:] = memo
+    return memo[1]
+
+
 def public_games():
-    cfg, info, modes, opts = config(), load("info-cache.json", {}), load(GAME_DISPLAY, {}), launch_opts_all()
+    cfg, genres, modes, opts = config(), cached_genres(), load(GAME_DISPLAY, {}), launch_opts_all()
     return [{**{k: v for k, v in list(g.items()) if k not in ("launch", "fallbackCover", "epic", "folder")},  # (list: a request may add a key meanwhile)
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
              "sbs": bool(DEV_BUILD and sbs_kind(g)),  # a PC game its menu offers Play side by side for (dev builds only: it still needs work)
-             "genres": tidy_genres(((info.get(g["id"]) or {}).get("d") or {}).get("genres"))}
+             "genres": genres.get(g["id"], [])}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
 
@@ -20228,13 +20310,14 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(T("Game not found"))
                 with OVERRIDES_LOCK:  # (one change at a time: two at once would lose one)
                     overrides = load("overrides.json", {})
-                    o = overrides.setdefault(g["id"], {})
-                    if body.get("hidden"):
-                        o["hidden"] = True
-                    else:
-                        o.pop("hidden", None)
-                        if not o:
-                            overrides.pop(g["id"])
+                    for i in [c["id"] for c in g.get("copies") or ()] or [g["id"]]:  # every copy of a joined game, so it stays hidden when another copy is the shown one
+                        o = overrides.setdefault(i, {})
+                        if body.get("hidden"):
+                            o["hidden"] = True
+                        else:
+                            o.pop("hidden", None)
+                            if not o:
+                                overrides.pop(i)
                     store("overrides.json", overrides)
                 g["hidden"] = bool(body.get("hidden"))
                 return self.reply({"ok": True})

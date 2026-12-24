@@ -3027,7 +3027,15 @@ function renderWishlist() {
   NP.i = clamp(NP.i, 0, Math.max(0, NP.items.length - 1));
   $('#newspage .np-sub').textContent = T('Your wishlists');
   drawPageTabs();
-  const when = n => n.when || (n.date ? fmtDate(n.date) : T('Date to be announced'));
+  // (fmtDate counts days back from today: a date still to come would read "Today"; same exact/month/year split as calExact)
+  const soonDate = n => {
+    const d = new Date(n.date * 1000), z = zoneOpt(), year = t => new Date(t).toLocaleDateString('en-CA', z).slice(0, 4);
+    return n.dated === 'date_month' ? d.toLocaleDateString(LOC('en-US'), { month: 'long', year: 'numeric', ...z })
+      : ['', 'date_full'].includes(n.dated) ? d.toLocaleDateString(LOC('en-US'), { month: 'short', day: 'numeric', ...z, ...(year(d) !== year(Date.now()) && { year: 'numeric' }) })
+      : /^date/.test(n.dated) ? d.toLocaleDateString(LOC('en-US'), { year: 'numeric', ...z })
+      : T('Date to be announced');  // (the store says only "coming soon": the date it sends along is a placeholder, not one to show)
+  };
+  const when = n => n.when || (n.date ? soonDate(n) : T('Date to be announced'));
   const group = n => n.soon ? T('Coming soon') : n.off ? T('On sale') : T('Out now');
   let last = '';
   grid.innerHTML = !w ? `<div class="d-empty">${T('Loading your wishlist…')}</div>`
@@ -4019,7 +4027,7 @@ const GAME_SERVICES = [
   { id: 'battlenet', name: 'Battle.net', logo: 'battledotnet' },
   { id: 'amazon', name: 'Amazon Games', ic: icon('library') }, { id: 'xbox', name: 'Xbox', logo: 'xbox' },
 ];
-const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general', 'addon-store': 'addons', languages: 'general' };  // pages opened from a category
+const SUB_VIEW = { steam: 'accounts', epic: 'accounts', sgdb: 'accounts', ra: 'accounts', itad: 'accounts', gog: 'accounts', spotify: 'accounts', avatar: 'profile', timezone: 'profile', scores: 'artwork', windows: 'about', system: 'systems', 'add-system': 'systems', downloads: 'systems', shortcuts: 'libraries', service: 'accounts', homeapp: 'general', wake: 'general', 'addon-store': 'addons', languages: 'general' };  // pages opened from a category
 const pageMode = () => !P.game && !P.setup;
 // Sub-pages (connect Steam, pick an icon...) go back to whatever opened them: a Settings category or a setup step.
 const subReturn = () => P.returnTo || SUB_VIEW[P.view] || 'accounts';
@@ -5878,7 +5886,7 @@ function renderPanel() {
     $('#panel .pbox').dataset.word = T('Settings');
     $('#panel .pside .pcat.cur')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // on a narrow screen or at a large UI scale the row scrolls
   }
-  let title = { steam: T('Connect Steam'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), 'addon-store': T('Add-on store'), languages: T('More languages'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
+  let title = { steam: T('Connect Steam'), spotify: T('Connect Spotify'), epic: T('Connect Epic Games'), sgdb: T('Connect SteamGridDB'), ra: T('Connect RetroAchievements'), itad: T('Connect IsThereAnyDeal'), gog: T('Connect GOG wishlist'), avatar: T('Profile icon'), 'addon-store': T('Add-on store'), languages: T('More languages'), timezone: T('Time zone'), scores: T('Review scores'), homeapp: T('Windows full-screen mode home app'), windows: T('Windows and drivers'), wake: T('What can wake this PC'), system: P.system, 'add-system': T('Add a system'),
     downloads: T('Downloads'), shortcuts: T('Add games from shortcuts'), service: GAME_SERVICES.find(s => s.id === P.service)?.name, game: P.game?.title, saves: T('Save backups · {title}', { title: P.game?.title }), launchopts: T('Launch options · {title}', { title: P.game?.title }), sbs: T('Play side by side · {title}', { title: P.game?.title }),
     art: `${P.artKind === 'logo' ? T('Logo') : P.artKind === 'hero' ? T('Background') : T('Cover')} · ${P.game?.title}` }[P.view] || SETTINGS.find(c => c.id === P.view)?.label || '';
   if (P.br) title = P.br.title;
@@ -6054,7 +6062,7 @@ const ROW_SCENES = [[/^intro$/i, 'intro'], [/start with windows/i, 'boot'], [/si
   [/review scores/i, 'scores'], [/metacritic/i, 'sc-meta'], [/^steam reviews$/i, 'sc-steam'], [/^user score$/i, 'sc-user'], [/opencritic/i, 'sc-open'], [/find artwork/i, 'findart'], [/full-screen game art|^artwork and info$/i, 'art'],
   [/^weather$/i, 'weather'], [/^bambu lab$/i, 'printer'], [/add-ons folder/i, 'addonfolder'], [/check for emulator updates|^update all$/i, 'emuup'], [/^version /i, 'update'],
   [/windows and drivers/i, 'windrv'], [/setup guide/i, 'setup'], [/what can wake/i, 'wake'], [/device manager/i, 'devmgr'], [/trademarks/i, 'marks'], [/licences/i, 'doc'], [/^language$/i, 'lang']];
-const VIEW_SCENES = { steam: 'connect', epic: 'connect', ra: 'connect', itad: 'connect', gog: 'connect', sgdb: 'connect', avatar: 'avatarpick', timezone: 'tz', scores: 'detail', 'add-system': 'sysadd',
+const VIEW_SCENES = { steam: 'connect', spotify: 'connect', epic: 'connect', ra: 'connect', itad: 'connect', gog: 'connect', sgdb: 'connect', avatar: 'avatarpick', timezone: 'tz', scores: 'detail', 'add-system': 'sysadd',
   wake: 'wakedev', downloads: 'dlqueue', homeapp: 'homeapp', windows: 'windrv', system: 'system', shortcuts: 'shortcuts', 'addon-store': 'store', languages: 'lang' };
 const CAT_ROWS = { accounts: 'lib', libraries: 'folderlib', systems: 'system', hidden: 'hidden', addons: 'addon' };  // a row with nothing of its own, by its category (else its icon in a ring)
 const CAT_SCENES = { general: 'home', profile: 'name', accounts: 'lib', libraries: 'folderlib', systems: 'tabs', pad: 'padtest', artwork: 'art', hidden: 'notinst', addons: 'addon', about: 'about' };  // a category itself
