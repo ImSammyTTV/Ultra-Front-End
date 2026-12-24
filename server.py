@@ -14979,9 +14979,20 @@ def other_pad_reader(path, active):
         active.discard(path)
         return
     product, buf, got = OTHER_PAD_ID.search(path.lower()).group(2), ctypes.create_string_buffer(1024), W.DWORD()  # (a DualShock 4's reports are 547 long over Bluetooth)
+    # Each read asks for one report, as long as this pad's are. Given more room, Windows hands over every report that
+    # waited in one go, the oldest first: a button let go in the last of them would stay down here.
+    hid, parsed, caps = ctypes.windll.hid, ctypes.c_void_p(), (ctypes.c_ushort * 32)()
+    hid.HidD_GetPreparsedData.restype = ctypes.c_ubyte
+    hid.HidD_GetPreparsedData.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+    if hid.HidD_GetPreparsedData(h, ctypes.byref(parsed)) and parsed.value:
+        hid.HidP_GetCaps(parsed, caps)  # (usage, usage page, then how long a report it sends is)
+        hid.HidD_FreePreparsedData(parsed)
+    size = caps[2] if 10 <= caps[2] <= 1024 else 1024
     try:
-        while k32.ReadFile(h, buf, 1024, ctypes.byref(got), None):  # waits for each report
-            state = other_pad_state(product, buf[:16], got.value) if got.value >= 12 else None
+        while k32.ReadFile(h, buf, size, ctypes.byref(got), None):  # waits for each report
+            state = other_pad_state(product, buf[:16], got.value) if got.value >= 10 else None
             if state:
                 OTHER_PADS[path] = state
     finally:
