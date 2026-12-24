@@ -5413,10 +5413,14 @@ def plain_text(markup):
     return "\n".join(line for line in (" ".join(x.split()) for x in text.split("\n")) if line not in ("", "##", "•"))
 
 
+STEAM_ANTI_CHEAT = re.compile(r"anti[-_ ]?cheat", re.I)
+
+
 def steam_store_info(appid):
     info = http_json(f"https://store.steampowered.com/api/appdetails?appids={appid}&l=english", timeout=8).get(str(appid)) or {}
     data = (info.get("data") or {}) if info.get("success") else {}
     return {"about": plain_text(data.get("about_the_game"))[:4000], "features": [x["description"] for x in data.get("categories", [])][:14],
+            "antiCheat": any(x.get("id") == 8 or STEAM_ANTI_CHEAT.search(x["description"]) for x in data.get("categories", [])) if data else None,  # (8: Valve's own; None: Steam has no page for it)
             "controller": data.get("controller_support", ""), "languages": plain_text(data.get("supported_languages")).split("\n")[0].replace(" *", "").replace("*", "").replace(" ,", ",").strip(),
             "requirements": plain_text((data.get("pc_requirements") or {}).get("minimum") if isinstance(data.get("pc_requirements"), dict) else ""),
             "achievements": (data.get("achievements") or {}).get("total", 0), "dlc": len(data.get("dlc") or []),
@@ -6956,11 +6960,7 @@ def session_seen(game_id):
 
 
 def session_start(game_id):
-    if not MAC:  # (Windows only)
-        dnd_for_game(True)
-        game_display_start(game_id)
-        game_hdr_start(game_id)  # (after the display mode; put back before it)
-        game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
+    SEEN_RUNNING.discard(game_id)
     with SESSION_LOCK:
         sessions, now, ended = load("sessions.json", []), time.time(), []
         for s in sessions:
@@ -6969,6 +6969,11 @@ def session_start(game_id):
                 ended.append(s)
         sessions.append({"game": game_id, "start": now, "end": None})
         store("sessions.json", sessions[-3000:])
+    if not MAC:  # (Windows only. Once the session is noted: it's the session's end that puts all this back)
+        dnd_for_game(True)
+        game_display_start(game_id)
+        game_hdr_start(game_id)  # (after the display mode; put back before it)
+        game_fps_start(game_id)  # its frame-rate cap in NVIDIA's driver, before the game's program reads it
     for s in ended:  # a game still open from before (started through a link): its time counts too
         record_play(s["game"], s["end"] - s["start"])
     if MAC:
@@ -6978,12 +6983,13 @@ def session_start(game_id):
     threading.Timer(6, replay_start, [game_id]).start()  # instant replay, when it's on
 
 
-def session_end(game_id=None, min_age=0):
+def session_end(game_id=None, min_age=0, until=None):
+    """until: when it was last played, if that is known to be before now."""
     with SESSION_LOCK:
         sessions, now, changed, ended = load("sessions.json", []), time.time(), False, []
         for s in sessions:
             if not s.get("end") and (game_id is None or s["game"] == game_id) and now - s["start"] >= min_age:
-                close_session(s, now)
+                close_session(s, now if until is None else min(until, now))
                 changed = True
                 ended.append(s)
         if changed:
@@ -9083,6 +9089,7 @@ def hold_until_fullscreen(game_id, pid, timeout=25):
 
 
 RUN_NOW = {}  # game id -> (window, process id), kept current by watch_running
+SEEN_RUNNING = set()  # games seen in RUN_NOW since their play session began
 RUN_DIRS = [0.0, {}]
 
 
@@ -9192,6 +9199,7 @@ def watch_running():
                     now[game] = next((w for w in windows if w[1] in tree), None) or (None, min(tree))
             RUN_NOW.clear()
             RUN_NOW.update(now)
+            SEEN_RUNNING.update(now)
             if time.time() - seen_at[0] > 60:  # the open session's game is still there: kept, so a crash can't overcount
                 seen_at[0] = time.time()
                 session = open_session()
@@ -9199,6 +9207,8 @@ def watch_running():
                     session_seen(session["game"])
             if RECORD["proc"] and RECORD["entry"]["game"] not in now and time.time() - RECORD["entry"]["created"] > 10:
                 stop_recording()  # the game has closed
+            if now:
+                duck_look()  # one the in-game menu left quiet
         except Exception:
             pass
 
@@ -9316,11 +9326,10 @@ def hud_battery():
 
 # ---------- Quick Resume (Windows): freeze a running game, to carry on later while the PC stays on ----------
 # Off unless switched on for that game (its ⋯ menu). Freezing a game's programs can break online play and trips anti-cheat,
-# so a game with anti-cheat in its folder is never frozen. What's frozen is kept in a file, so it can still be woken after
-# the helper restarts; quitting the app wakes everything.
+# so a game with anti-cheat is never frozen, nor a PC game that couldn't be checked for it (quick_block). What's frozen is
+# kept in a file, so it can still be woken after the helper restarts; quitting the app wakes everything.
 QUICK_GAMES, QUICK_PAUSED = "quickresume.json", "paused.json"
 QUICK_LOCK = threading.Lock()
-ANTI_CHEAT = re.compile(r"easyanticheat|battleye|^beclient|^beservice|vanguard|xigncode|gameguard|nprotect|faceit|punkbuster|ricochet", re.I)
 
 
 def paused_games():
@@ -9353,18 +9362,24 @@ def game_dir(game_id):
     return next((d for d, g in game_folders().items() if g == game_id), "")
 
 
-def anti_cheat(folder):
-    """The name of anti-cheat software found in the game's folder (two levels down), or ''."""
-    if not folder or not os.path.isdir(folder):
-        return ""
-    top = folder.rstrip("\\/")
-    for root, dirs, files in os.walk(top):
-        hit = next((n for n in dirs + files if ANTI_CHEAT.search(n)), "")
-        if hit:
-            return hit
-        if root[len(top):].count(os.sep) >= 2:
-            dirs[:] = []
-    return ""
+def quick_block(game_id, known=False):
+    """Why a game can't be paused: (code, name) for ingame_text, or None when it can. The in-game helper's own check for
+    anti-cheat; one that can't be done counts as anti-cheat. known: what the last look at its folder found will do."""
+    g = STATE["byId"].get(game_id) or {}
+    L = g.get("launch") or {}
+    if g.get("source") == "Emulators" or L.get("type") == "emu":  # emulated games, and the ports beside them, have none
+        return None
+    if str(g.get("appid") or "") in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or ""):
+        return "anticheat", ""
+    folder = game_dir(game_id)
+    if not folder and L.get("type") == "exe":  # (one whose folder doesn't tell which game is running still has one to look in)
+        folder = os.path.dirname(L.get("exe") or "")
+        if os.path.normcase(os.path.normpath(folder)) in SHARED_DIRS:
+            folder = ""
+    if not folder:
+        return "unknown", ""
+    status, found = ingame_scan(folder, known)
+    return None if status == "ok" else ("anticheat", found) if status == "found" else ("unknown", "")
 
 
 def game_pids(game_id):
@@ -9388,10 +9403,15 @@ def quick_pause(game_id):
     with QUICK_LOCK:
         if game_id in paused_games():  # pressed twice: frozen again, one Resume would no longer wake it
             return
-        found = anti_cheat(game_dir(game_id))
-        if found:
-            raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=found))
+        block = quick_block(game_id)
         pids = game_pids(game_id)
+        if not block and pids:  # and none running with it (its launcher, a service from its folder)
+            import ingame_loader
+            beside = ingame_loader.companions((RUN_NOW.get(game_id) or (None, 0))[1] or min(pids), game_dir(game_id))
+            found = next(filter(None, map(ingame_loader.blocked_name, beside or [])), "")
+            block = ("anticheat", found) if found else ("unknown", "") if beside is None else None
+        if block:
+            raise ValueError(T("This game uses anti-cheat ({found}), so it can't be paused", found=block[1]) if block[1] else ingame_text(*block))
         if not pids:
             raise ValueError(T("The game isn't running"))
         import ctypes
@@ -9430,9 +9450,9 @@ def quick_wake_all():
 def quick_set(game_id, on):
     games = [g for g in load(QUICK_GAMES, []) if g != game_id]
     if on:
-        found = anti_cheat(game_dir(game_id))
-        if found:
-            raise ValueError(T("This game uses anti-cheat ({found}), so Quick Resume stays off", found=found))
+        block = quick_block(game_id)
+        if block:
+            raise ValueError(T("This game uses anti-cheat ({found}), so Quick Resume stays off", found=block[1]) if block[1] else ingame_text(*block))
         games.append(game_id)
     else:
         quick_wake(game_id)
@@ -9751,6 +9771,7 @@ def overlay_show(shown):
 
 
 DUCK_BEFORE = "duck-before.json"  # {program id: volume}: the game's volume as it was before the menu lowered it
+DUCK_OWED = "duck-owed.json"  # {program file: volume}: the same by program, for one that ends while it's still lowered
 DUCK_LOCK = threading.Lock()
 
 
@@ -9768,20 +9789,53 @@ def duck_fade(start, end, at_once=False):
             time.sleep(0.05)
 
 
-def menu_duck(shown):
+def duck_owed():
+    """Windows starts a program as loud as it last was. One that ended while it was still lowered would play that quietly from
+    then on, and more quietly each time: as loud as it was before, once it plays again. (DUCK_LOCK is held.)"""
+    owed = {} if load(DUCK_BEFORE, None) else load(DUCK_OWED, None) or {}  # (not under the menu)
+    back = {x["pid"]: (path, x["volume"]) for x in (audio_sessions() if owed else []) for path in [process_image(x["pid"]).lower()] if path in owed}
+    for pid, (path, now) in back.items():
+        if round(owed[path] * DUCK_TO) <= now < owed[path]:  # (else its volume was changed since, or never kept)
+            audio_sessions({pid}, owed[path])
+    if back:
+        store(DUCK_OWED, {p: v for p, v in owed.items() if p not in {path for path, _ in back.values()}})
+
+
+def duck_look():
+    """watch_running, while a game is open: duck_owed, when something is owed and nothing is at the volume just now. In a
+    thread of its own: Windows' sound is asked, and the watch over the running games must never wait on that."""
+    def look():
+        if DUCK_LOCK.acquire(blocking=False):
+            try:
+                duck_owed()
+            except Exception:
+                log_error()
+            finally:
+                DUCK_LOCK.release()
+    if not DUCK_LOCK.locked() and load(DUCK_OWED, None):
+        threading.Thread(target=look, daemon=True).start()
+
+
+def menu_duck(shown, at_once=False):
     """The game plays more quietly while the in-game menu is up (if it keeps its sound: see menuSound), and as loud as it was
     once the menu goes. What it was is kept in a file, so a crash can't leave a game quiet: the next start puts it back."""
     with DUCK_LOCK:
         try:
             before = load(DUCK_BEFORE, {})
             if before:  # put back first, whatever is asked: lowering twice would remember the lowered volume
-                duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown)
+                duck_fade({p: round(v * DUCK_TO) for p, v in before.items()}, before, shown or at_once)
+                there = {process_image(int(p)).lower() for p in before}  # (still running now: its volume did go back)
+                store(DUCK_OWED, {p: v for p, v in (load(DUCK_OWED, None) or {}).items() if p not in there})
                 store(DUCK_BEFORE, None)
+            if shown:
+                duck_owed()
             pids = set(OVERLAY["pids"])
             if not shown or not pids or not (config().get("menuSound", True) or OVERLAY.get("ingame")):  # (the helper keeps it playing too)
                 return
             now = {str(x["pid"]): x["volume"] for x in audio_sessions() if x["pid"] in pids and not x["muted"]}
             if now:
+                paths = {process_image(int(p)).lower(): v for p, v in now.items()}
+                store(DUCK_OWED, {**(load(DUCK_OWED, None) or {}), **{p: v for p, v in paths.items() if p}})
                 store(DUCK_BEFORE, now)
                 duck_fade(now, {p: round(v * DUCK_TO) for p, v in now.items()})
         except Exception:
@@ -9806,8 +9860,11 @@ def overlay_process(warm):
 def warm_overlay():
     """Made ahead while the game is still starting (so no window of ours appears once it's playing): opening the menu
     is then only the slide."""
-    if getattr(sys, "frozen", False) and open_session() and not overlay_alive():
+    session = open_session()
+    if getattr(sys, "frozen", False) and session and not overlay_alive():
         overlay_process(warm=True)
+    if session and session["game"] in load(QUICK_GAMES, []):
+        quick_block(session["game"])  # its folder looked through now, so the menu's Pause game needn't wait for it
 
 
 def overlay_wake(want, timeout=25):
@@ -10227,7 +10284,7 @@ def overlay_state(tip=False):
     session = open_session() or {}
     return {"open": overlay_open(), "title": g.get("title", T("Game")), "cover": g.get("cover", ""), "minutes": g.get("minutes", 0),
             "session": int((time.time() - session.get("start", time.time())) / 60), "recording": bool(RECORD["proc"]), "replay": replay_length() if REPLAY["proc"] else 0, "hud": hud_mode(), "savestate": bool(state_keys(OVERLAY["game"])),
-            "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not anti_cheat(game_dir(OVERLAY["game"]))),  # as quick_pause allows it
+            "pause": bool(OVERLAY["game"] in load(QUICK_GAMES, []) and not quick_block(OVERLAY["game"], known=True)),  # as quick_pause allows it
             "battery": PAD_BATTERY[0] if time.time() - PAD_RAW[1] < 60 else None, **PAGE_LOOK,
             **({"tip": overlay_tip(g.get("title") or T("This game"))} if tip else {})}
 
@@ -10308,6 +10365,9 @@ def overlay_action(action):
         bring_back_game(pids)
         time.sleep(0.1)
     if action == "close":  # the game's over: the menu goes with it
+        duck = threading.Thread(target=menu_duck, args=[False, True], daemon=True)  # its volume first, while it's still there to be set
+        duck.start()
+        duck.join(2)  # (no longer: the game closes all the same if Windows' sound doesn't answer; duck_owed then puts it back)
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         overlay_finish(proc)
     else:  # put away, ready for the next time: hidden by its own program (it waits on /api/overlay/wake)
@@ -10721,6 +10781,23 @@ def pad_wait(after, overlay=False, timeout=20):
         return {"seq": PAD["seq"], "actions": [a for n, a, o in PAD["events"] if n > after and o == overlay], "pads": PAD["pads"], "map": PAD["map"]}
 
 
+def session_left(away):
+    """watch_controller, while the frontend is in front: a game started through a link has ended, so its session does too. A
+    slow one can still be loading behind the frontend: until its window was seen it gets 3 minutes, as on the launch
+    screen, and then counts as played up to `away`, when another window was last in front."""
+    session = open_session()
+    if not session or overlay_open():  # the in-game menu is up
+        return
+    game = session["game"]
+    running = RUNNING.get(game)
+    if game in RUN_NOW or game in LAUNCHING or (running and game_tree(running.pid)):  # its window is still open (say the helper restarted while it ran), or its launch screen is up
+        return
+    if game in SEEN_RUNNING:
+        session_end(min_age=20)
+    else:
+        session_end(min_age=180, until=away)
+
+
 def watch_controller():
     """In a game, hold View (Back) and press RB for a Still screenshot, or LB to record. Read straight from XInput so it
     works while the game has the screen. Also ends link-launched sessions once the frontend is back in front."""
@@ -10745,6 +10822,7 @@ def watch_controller():
     held, last_fire, last_fg, last_open, front, repeat, combo, zoom_at = {}, 0.0, 0.0, 0.0, False, {}, {}, 0.0
     trig = {}  # which triggers are down, per pad
     chord_at = {}  # when View and Start were both pressed, per pad
+    away = time.time()  # when something else than the frontend was last in front
     while True:
         time.sleep(0.016 if front else 0.04)
         now = time.time()
@@ -10752,13 +10830,11 @@ def watch_controller():
         title = ctypes.create_unicode_buffer(n + 1)
         user32.GetWindowTextW(user32.GetForegroundWindow(), title, n + 1)
         front = title.value.startswith("Ultra Front End") and frontend_in_front()
-        if front and now - last_fg > 2:  # the frontend is in front again: a game started through a link has ended
+        if not front:
+            away = now
+        elif now - last_fg > 2:
             last_fg = now
-            session = open_session()
-            running = RUNNING.get(session["game"]) if session else None
-            alive = overlay_open() or (session and session["game"] in RUN_NOW)  # the in-game menu is up, or the game's window is still open (say the helper restarted while it ran)
-            if not (running and game_tree(running.pid)) and not alive:  # a slow game can still be loading behind the frontend
-                session_end(min_age=20)
+            session_left(away)
         pads, dirs = 0, set()
         for i in range(4):
             st = State()
@@ -10780,7 +10856,7 @@ def watch_controller():
             # The Xbox button opens the frontend, but Steam keeps that button for itself while it runs (and a Steam
             # Controller's Steam button always), so holding View + Start does the same and gets through Steam Input.
             chord = b & XINPUT_BACK and b & XINPUT_START
-            if (not front or overlay_open()) and config().get("guideOpens") and (pressed & XINPUT_GUIDE or chord) and now - last_open > 2:
+            if (pressed & XINPUT_GUIDE or chord) and now - last_open > 2 and (not front or overlay_open()) and config().get("guideOpens"):  # (the settings file last: read on a press only)
                 last_open = now
                 toggle_overlay()
             if front and not overlay_open() and chord:  # held for 3 seconds on the frontend: the page puts the buttons back (a stuck mapping can't lock anyone out)
@@ -12813,8 +12889,8 @@ def launch_opts_clean(v):
         out["hdr"] = v["hdr"]
     if type(v.get("fps")) is int and v["fps"] in FPS_CHOICES:
         out["fps"] = v["fps"]
-    if v.get("ingame") is True:
-        out["ingame"] = True
+    if v.get("ingame") is True or v.get("ingame") == "checked":  # checked: Steam said it has no anti-cheat
+        out["ingame"] = v["ingame"]
     return out
 
 
@@ -12862,6 +12938,8 @@ def launch_opts_save(body):
     game_id, field = str(body.get("id") or ""), body.get("field")
     if game_id not in STATE["byId"]:
         raise ValueError(T("Game not found"))
+    if field == "ingame" and body.get("value") is True and steam_anti_cheat(STATE["byId"][game_id]) is None and not ingame_block(STATE["byId"][game_id]):
+        store_game(str(STATE["byId"][game_id]["appid"]))  # Steam asked once, as it's switched on
     with LAUNCH_OPTS_LOCK:  # (one change at a time: two at once would lose one)
         data = load(LAUNCH_OPTS, {})
         data = {k: c for k, c in ((k, launch_opts_clean(v)) for k, v in data.items() if isinstance(k, str)) if c} if isinstance(data, dict) else {}
@@ -12918,12 +12996,12 @@ def launch_opts_save(body):
         elif field == "ingame":  # the in-game helper: only switched on where it's offered
             if value not in (True, False):
                 raise ValueError(T("Choose one of the choices shown"))
-            block = value and ingame_block(STATE["byId"][game_id])
+            block = value and (ingame_block(STATE["byId"][game_id]) or (("unknown", "") if steam_anti_cheat(STATE["byId"][game_id]) is None else None))
             if block:
                 raise ValueError(ingame_text(*block))
             o.pop("ingame", None)
             if value:
-                o["ingame"] = True
+                o["ingame"] = "checked"
         elif field != "reset":
             raise ValueError(T("Choose one of the choices shown"))
         o = {} if field == "reset" else launch_opts_clean(o)
@@ -13080,12 +13158,39 @@ def ingame_text(code, found=""):
             "nogame": T("Couldn’t tell which program is the game, so nothing was loaded")}.get(code) or T("The helper didn’t start in this game")
 
 
-def ingame_scan(folder):
+def ingame_scan(folder, known=False):
     hit = INGAME_SCANS.get(folder)
-    if not hit or time.time() - hit[0] > 600:
+    if not hit or time.time() - hit[0] > 600 and not known:
         import ingame_loader
         hit = INGAME_SCANS[folder] = (time.time(), *ingame_loader.scan_folder(folder))
     return hit[1], hit[2]
+
+
+def steam_anti_cheat(g):
+    """Whether Steam's page for this game names an anti-cheat (Valve's own leaves nothing in the folder or among the running
+    programs): True or False, None when Steam hasn't said yet. Never asks the network. False for a game that isn't on Steam."""
+    appid = str(g.get("appid") or "")
+    if not appid:
+        return False
+    told = [(STORE_GAMES.get(appid) or (0, {}))[1], (load("info-cache.json", {}).get(g.get("id")) or {}).get("d") or {}]
+    if any(d.get("antiCheat") or any(STEAM_ANTI_CHEAT.search(str(f)) for f in d.get("features") or []) for d in told):
+        return True
+    return False if any(d.get("antiCheat") is False for d in told) else None
+
+
+def ingame_asked(g):
+    """A helper switched on before Steam was asked (by an older version): asked as the game starts. No anti-cheat: kept with
+    the launch option as launch_opts_save keeps it, so the game needn't be asked about, or online, the next time."""
+    if steam_anti_cheat(g) is None:
+        store_game(str(g["appid"]))
+    if steam_anti_cheat(g) is not False:
+        return
+    with LAUNCH_OPTS_LOCK:
+        data = load(LAUNCH_OPTS, {})
+        o = data.get(g["id"]) if isinstance(data, dict) else None
+        if isinstance(o, dict) and o.get("ingame") is True:
+            o["ingame"] = "checked"
+            store(LAUNCH_OPTS, data)
 
 
 def ingame_block(g):
@@ -13100,8 +13205,7 @@ def ingame_block(g):
         return "store", "Battle.net"
     if re.search(r"riot games|riotclient", " ".join(str(x or "") for x in (L.get("exe"), L.get("uri"), g.get("folder"), game_dir(g.get("id")))), re.I):
         return "store", "Riot Games"
-    features = (STORE_GAMES.get(appid) or (0, {}))[1].get("features") or []
-    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or any(re.search(r"anti[-_ ]?cheat", str(f), re.I) for f in features):
+    if appid in INGAME_BLOCKED_APPS or INGAME_BLOCKED_TITLES.search(g.get("title") or "") or steam_anti_cheat(g):
         return "anticheat", ""
     folder = game_dir(g["id"])
     if not folder:
@@ -13136,7 +13240,7 @@ def ingame_open(game_id, pids):
                 raise ingame_loader.Refused("notlib")
             if game_id in SBS:
                 raise ingame_loader.Refused("sbs")
-            block = ingame_block(g)
+            block = ingame_block(g) or (("unknown", "") if launch_opts(game_id).get("ingame") != "checked" and steam_anti_cheat(g) is None else None)
             if block:
                 raise ingame_loader.Refused(*block)
             folder, win = game_dir(game_id), (RUN_NOW.get(game_id) or (None, 0))[1]
@@ -15412,14 +15516,19 @@ def launch(game):
             log_error()
     if L["type"] != "uri" and not L.get("handoff"):
         LAUNCHING.add(game["id"])
-    if game.get("installed", True):  # (not for a store's install link: time in its install dialog isn't play time)
-        run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
-        if launch_opts(game["id"]).get("after"):
-            AFTER_DUE.add(game["id"])
-        INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
-        session_start(game["id"])  # Still captures from now until it ends belong to this game
     try:
+        if game.get("installed", True):  # (not for a store's install link: time in its install dialog isn't play time)
+            run_before(game["id"])  # its launch options' "before" program (never raises), and the "after" one due at its end
+            if launch_opts(game["id"]).get("after"):
+                AFTER_DUE.add(game["id"])
+            INGAME_LAUNCHED[game["id"]] = time.time()  # started from the library: its in-game helper may be used
+            if launch_opts(game["id"]).get("ingame") is True and game.get("appid"):  # switched on before Steam was asked: asked now
+                POOL.submit(ingame_asked, game)
+            if not unpacks_first(game, L):  # (that one's session begins once it has unpacked)
+                session_start(game["id"])  # Still captures from now until it ends belong to this game
         started = start_game(game, L)
+        if started != "unpacking" and unpacks_first(game, L):  # (started by another program after all: see launch-instead.json)
+            session_start(game["id"])
         if started != "unpacking":  # that one is recorded once it has unpacked and started
             record_play(game["id"])
         return started
@@ -15724,6 +15833,18 @@ def open_install(uri):
         bring_forward(exe, timeout=30)
 
 
+def launch_note(game_id):
+    """What the page is told of a launch, once: its display mode couldn't be used, its arguments weren't added."""
+    note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(game_id, [])] if n), ""
+    return note
+
+
+def unpacks_first(game, L):
+    """A zipped game for an emulator that can't read archives: it is unpacked before it starts."""
+    return (L["type"] == "emu" and os.path.splitext(L["rom"])[1].lower() in ARCHIVES and not ZIP_OK.search(os.path.basename(L["emu"]))
+            and game.get("system") not in ZIP_GAMES)
+
+
 def start_game(game, L):
     uri = str(L.get("uri") or "") if L["type"] == "uri" else ""
     acc = load("accounts.json", {}).get("steam") or {} if uri.startswith("steam://install/") else {}
@@ -15769,12 +15890,12 @@ def start_game(game, L):
             apply_bios(game.get("system"), wait=False)  # the console's BIOS files set up in its emulator first (not waiting on an install already doing it)
         except Exception:
             log_error()
-        if (os.path.splitext(rom)[1].lower() in ARCHIVES and not ZIP_OK.search(os.path.basename(L["emu"]))
-                and game.get("system") not in ZIP_GAMES):
-            # this emulator can't read archives: unpack (once, kept for next time) in the background, then start it
+        if unpacks_first(game, L):  # once, kept for next time, in the background; then it starts
             def unpack_and_run():
                 try:
-                    run_emulator(game, L, unpacked_rom(game, L))
+                    ready = unpacked_rom(game, L)
+                    session_start(game["id"])  # from now: the time it took to unpack isn't play time
+                    run_emulator(game, L, ready)
                     record_play(game["id"])
                 except Exception as e:
                     UNPACK_ERRORS[game["id"]] = str(e) or T("The game couldn't be unpacked")
@@ -19769,7 +19890,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({"items": items, **({"error": error} if error and not items else {})})
         if path == "/api/unpack":
             gid_ = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0]
-            return self.reply({"unpacking": gid_ in UNPACKING, "error": UNPACK_ERRORS.get(gid_, "")})
+            busy = gid_ in UNPACKING
+            return self.reply({"unpacking": busy, "error": UNPACK_ERRORS.get(gid_, ""), "note": "" if busy else launch_note(gid_)})
         if path == "/api/hero":
             g = STATE["byId"].get((urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id") or [""])[0])
             if not g:
@@ -20043,7 +20165,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not g:
                     raise ValueError(T("Game not found"))
                 result = launch(g)
-                note, DISPLAY_NOTE[0] = " ".join(n for n in [DISPLAY_NOTE[0], *LAUNCH_NOTES.pop(g["id"], [])] if n), ""
+                note = launch_note(g["id"])
                 if not g["installed"]:
                     note_install(g)  # (Settings: follows how far the store has got, see INSTALLS)
                 return self.reply({"ok": True, "installing": not g["installed"], "unpacking": result == "unpacking", "note": note})
@@ -21148,7 +21270,7 @@ def sleep_after_tick(now):
     """Every 15 seconds while Sleep when done is on: True keeps the PC awake; once quiet long enough, it sleeps."""
     if not SLEEP_AFTER["on"]:
         return False
-    if downloads_busy() or open_session():
+    if downloads_busy() or open_session() or {*RUN_NOW, *RUNNING} - set(paused_games()):  # (a game opened outside the frontend has no session)
         SLEEP_AFTER["quiet"] = 0.0
         return True
     SLEEP_AFTER["quiet"] = SLEEP_AFTER["quiet"] or now

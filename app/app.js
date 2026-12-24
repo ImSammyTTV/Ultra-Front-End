@@ -1454,7 +1454,9 @@ async function watchUnpack(g) {
     let r;
     try { r = await api('/api/unpack?id=' + encodeURIComponent(g.id)); } catch { return; }
     if (r.error) return toast(T("{title} couldn't start: {error}", { title: g.title, error: r.error }), Math.max(5000, r.error.length * 70));
-    if (!r.unpacking) return void (g.lastPlayed = Date.now() / 1000);  // played once it's unpacked and started
+    if (r.unpacking) continue;
+    if (r.note) toast(r.note, 6000);
+    return void (g.lastPlayed = Date.now() / 1000);  // played once it's unpacked and started
   }
 }
 // The launch screen covers everything while it's up: B takes it down (and tells the helper to stop holding it on top)
@@ -3784,7 +3786,8 @@ async function toggleArtBg() {
 }
 function openQuick(g) {
   if (!g) return;
-  Object.assign(Q, { open: true, game: g, i: 0, items: quickItems(g) });
+  const items = quickItems(g);
+  Object.assign(Q, { open: true, game: g, i: Math.max(0, items.findIndex(it => !it.warn)), items });  // never on Close game: Y then A would lose what isn't saved
   const cover = $('#quick .q-cover');
   cover.style.setProperty('--c', colorOf(g));
   cover.style.backgroundImage = g.cover ? `url("${g.coverAnim || g.cover}")` : 'none';
