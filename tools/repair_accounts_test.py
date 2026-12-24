@@ -7,16 +7,24 @@ own on a free port of this PC where one is needed. Windows only, no network, und
 """
 import ast
 import builtins
+import http.client
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import types
+import urllib.error
+import urllib.parse
+import urllib.request
 
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="ufe-accounts-")
 FAILED = []
+os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")  # (the key's folder: never this account's own)
 sys.path.insert(0, ROOT)
 try:
     import winuser
@@ -45,8 +53,9 @@ def names_of(file):
 FILES = {}
 
 
-def cut(file, want, **stubs):
-    """The functions named, with whatever of their file they lean on, and `stubs` in place of the rest."""
+def cut(file, want, alone=False, **stubs):
+    """The functions named, with whatever of their file they lean on, and `stubs` in place of the rest. alone: only the ones
+    named, and everything else of the file they mention does nothing."""
     names = FILES.setdefault(file, names_of(file))
     ns = {"__name__": "cut", "__file__": os.path.join(ROOT, file), "MAC": False, "T": lambda s, **k: s.format(**k) if k else s, "log_error": lambda: None, **stubs}
     nodes, todo = {}, list(want)
@@ -55,6 +64,14 @@ def cut(file, want, **stubs):
         if name in ns or name not in names or id(names[name]) in nodes:
             continue
         nodes[id(names[name])] = names[name]
+        if alone and not isinstance(names[name], (ast.Import, ast.ImportFrom)):
+            for x in ast.walk(names[name]):
+                if isinstance(x, ast.Name) and x.id in names and x.id not in want:
+                    if isinstance(names[x.id], (ast.Import, ast.ImportFrom)):
+                        todo.append(x.id)
+                    else:
+                        ns.setdefault(x.id, lambda *a, **k: None)
+            continue
         todo += [x.id for x in ast.walk(names[name]) if isinstance(x, ast.Name) and not hasattr(builtins, x.id)]
     for node in sorted(nodes.values(), key=lambda n: n.lineno):
         try:
@@ -216,6 +233,127 @@ def _():
         with socket.create_connection(("127.0.0.1", port)) as c:
             check("who listens on a port, and who is connected to it", winuser.tcp_pid(port) == os.getpid() == winuser.tcp_pid(c.getsockname()[1], port))
     check("nobody on a port that's free again", winuser.tcp_pid(port) == 0)
+
+
+# ---------------------------------------------------------------- 3. the helper's key
+ALL_KEY = ["Handler", "KEY", "KEY_FILE", "KEY_COOKIE", "KEY_TEXT", "PAGE_PASSES", "make_key", "read_key", "page_pass", "secrets_equal", "NO_KEY", "LOCKED_GET", "LOCKED_POST",
+           "USER_APP_DIR"]
+MINE = [True]  # whether the program asking is this account's
+
+
+class Helper:
+    """The app's own request handler and main() on a free port, everything behind them doing nothing."""
+    def __init__(self, **more):
+        app = os.path.join(TMP, "app")
+        os.makedirs(app, exist_ok=True)
+        for name in ("index.html", "overlay.html"):
+            with open(os.path.join(app, name), "w") as f:
+                f.write("<html>page</html>")
+        import socket
+        with socket.create_server(("127.0.0.1", 0)) as s:
+            self.port = s.getsockname()[1]
+        self.done, self.notices, self.broker = [], [], {"token": "t0", "seen": 0, "out": {}, "done": {}}
+        who = types.SimpleNamespace(tcp_pid=winuser.tcp_pid if winuser else None, same_account=lambda pid: pid == os.getpid() and MINE[0])
+        self.ns = cut("server.py", ALL_KEY + ["main"], alone=True, PORT=self.port, APP=app, winuser=who, UI_LANG=["en"], LAST_PING=[0], STATE={"scanned": 5}, BUILD="source", BROKER=self.broker, BROKER_COND=threading.Condition(),
+                      VERSION="1.3.4", DEV_BUILD="", ROOT="x", PROFILE={"id": ""}, UPDATE={}, print=lambda *a: None, scan_progress=lambda: {"active": False}, work_view=lambda: {"install": "a name"},
+                      low_battery_take=lambda: self.notices.append(1) or {"text": "low"}, wu_restart_take=lambda: False, spawn_next=lambda: {},
+                      spawn_done=lambda *a: self.done.append(a), profile_locked=lambda: False, sys=types.SimpleNamespace(argv=["x"], exc_info=sys.exc_info),
+                      threading=types.SimpleNamespace(Thread=lambda **k: types.SimpleNamespace(start=lambda: None)), **more)
+        self.start()
+
+    def start(self):
+        threading.Thread(target=self.ns["main"], daemon=True).start()
+        for _ in range(100):
+            try:
+                return self.get("/api/ping")
+            except OSError:
+                time.sleep(0.05)
+
+    def get(self, path, body=None, **headers):
+        """(status, body, headers); body: a POST."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            headers = {k.replace("_", "-"): v for k, v in headers.items()}
+            if body is not None:
+                headers.update({"X-Frontend": "1", "Content-Type": "application/json"})
+            c.request("GET" if body is None else "POST", path, None if body is None else json.dumps(body), headers)
+            r = c.getresponse()
+            return r.status, r.read(), r.headers
+        finally:
+            c.close()
+
+
+@part("The helper asks for its key (49)")
+def _():
+    h = Helper()
+    job = {"id": 1, "pid": 7}
+    check("no key: nothing of the app is given", h.get("/api/scan")[0] == 403 and h.get("/api/spawn/next")[0] == 403)
+    check("  and nothing is done", h.get("/api/spawn/done", job)[0] == 403 and not h.done)
+    status, said, _ = h.get("/api/ping?notice=1")
+    said = json.loads(said)
+    check("  only whether it's there, without what it's doing", status == 200 and said["version"] == "1.3.4" and said["work"] is None and said["notice"] is None and not h.notices, said)
+    check("the install helper's own way in stays, with its own token", h.get("/api/broker/done", {"token": "t0", "job": 3, "exit": 0})[0] == 200 and h.broker["done"] == {3: 0}
+          and b"Not the install helper" in h.get("/api/broker/done", {"token": "no", "job": 4})[1])
+    key = h.ns["read_key"]()
+    check("with the key it answers", h.get("/api/scan", X_UFE_Key=key)[0] == 200 and h.get("/api/spawn/done", job, X_UFE_Key=key)[0] == 200 and h.done == [(1, 7, "")], h.done)
+    check("a wrong one, an empty one or a strange one isn't it", [h.get("/api/scan", X_UFE_Key=k)[0] for k in ("x" * 43, "", "\xe9" * 43, key + "x")] == [403] * 4)
+    check("the key still isn't enough for another website's page", h.get("/api/scan", X_UFE_Key=key, Sec_Fetch_Site="cross-site")[0] == 403)
+
+    MINE[0] = False  # a program of another account
+    page = h.get("/")
+    check("another account's browser gets no key with the page", page[0] == 200 and not page[2]["Set-Cookie"] and b"page" in page[1])
+    made = json.loads(h.get("/api/page-pass", X_UFE_Key=key)[1])["pass"]
+    page = h.get(f"/overlay.html?warm&k={made}")
+    cookie = (page[2]["Set-Cookie"] or "").split(";")[0]
+    check("a window of the app gets it with its page", cookie.endswith(key) and "HttpOnly; SameSite=Strict" in page[2]["Set-Cookie"] and key not in made)
+    check("  and its page is let in", h.get("/api/scan", Cookie="other=1; " + cookie)[0] == 200 and json.loads(h.get("/api/ping", Cookie=cookie)[1])["in"] is True)
+    h.ns["PAGE_PASSES"][made] -= 601
+    check("  an old address doesn't work again", not h.get(f"/?k={made}")[2]["Set-Cookie"])
+    MINE[0] = True
+    page = h.get("/", If_Modified_Since="Fri, 01 Jan 2100 00:00:00 GMT")
+    check("the address typed in this account's own browser, or a window from before an update: let in", page[0] == 200 and key in (page[2]["Set-Cookie"] or ""))
+    check("  not when another website opens it", not h.get("/", Sec_Fetch_Site="cross-site")[2]["Set-Cookie"])
+
+    # the app's own programs
+    front = cut("frontend.py", ["helper_open", "helper_get", "helper_up", "page_url"], server=types.SimpleNamespace(read_key=h.ns["read_key"], PORT=h.port), URL=f"http://127.0.0.1:{h.port}")
+    check("the window, the menu and the card on screen get in", front["helper_get"]("/api/scan") == {"active": False, "scanned": 5} and front["helper_up"]())
+    front["helper_open"]("/api/spawn/done", {"id": 2, "pid": 8, "error": ""}, 5)
+    check("  and hand things over", h.done[-1] == (2, 8, ""))
+    address = front["page_url"]("/overlay.html?warm").split(str(h.port), 1)[1]
+    check("  a window's address has a pass, never the key", address.startswith("/overlay.html?warm&k=") and key not in address and h.get(address)[2]["Set-Cookie"], address)
+
+    h.ns["make_key"]()  # the helper started again
+    check("each start has another key, and the last one's is worth nothing", h.ns["read_key"]() != key and h.get("/api/scan", X_UFE_Key=key)[0] == 403)
+    check("  the programs read the new one", front["helper_get"]("/api/scan") is not None)
+    check("  a page that was open is told, and gets in again when it reloads", json.loads(h.get("/api/ping", Cookie=cookie)[1])["in"] is False and h.get("/", Cookie=cookie)[2]["Set-Cookie"])
+    check("an older version's menu and card, left over from before an update, go", [json.loads(h.get(p)[1]) for p in ("/api/overlay/wake?want=open", "/api/addon-hud")] == [{"quit": True}] * 2)
+
+    h.ns["KEY_FILE"] = os.path.join(TMP, "none", "x.key")  # nowhere to keep it
+    h.ns["make_key"]()
+    check("a key that can't be kept: this account's programs still get in", h.get("/api/scan")[0] == 200)
+    MINE[0] = False
+    check("  and another account's still don't", h.get("/api/scan")[0] == 403)
+    MINE[0] = True
+
+
+@part("A new window with the helper of an older version, before an update takes over (49)")
+def _():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Old(BaseHTTPRequestHandler):  # it knows nothing of a key
+        log_message = lambda *a: None
+
+        def do_GET(self):
+            self.send_response(200 if self.path in ("/api/ping", "/api/running") else 404)
+            self.end_headers()
+            self.wfile.write(b'{"games": []}')
+    with ThreadingHTTPServer(("127.0.0.1", 0), Old) as s:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{s.server_port}"
+        for kept in ("", "a" * 43):  # no key on this PC yet, or one left by another start
+            front = cut("frontend.py", ["helper_get", "page_url"], server=types.SimpleNamespace(read_key=lambda: kept), URL=url)
+            check(f"it answers, and the page opens at its plain address ({'an old' if kept else 'no'} key)", front["helper_get"]("/api/running") == {"games": []} and front["page_url"]() == url + "/")
+        s.shutdown()
 
 
 shutil.rmtree(TMP, ignore_errors=True)

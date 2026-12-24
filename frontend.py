@@ -56,12 +56,24 @@ def helper_up():
         return False
 
 
+def helper_open(path, body=None, timeout=2):
+    """A request to the helper (a POST with `body`), with the key it asks for: read each time, as each start of it has another."""
+    headers = {"X-UFE-Key": server.read_key(), **({"Content-Type": "application/json", "X-Frontend": "1"} if body is not None else {})}
+    return urllib.request.urlopen(urllib.request.Request(URL + path, data=None if body is None else json.dumps(body).encode(), headers=headers), timeout=timeout)
+
+
 def helper_get(path):
     try:
-        with urllib.request.urlopen(URL + path, timeout=2) as r:
+        with helper_open(path) as r:
             return json.load(r)
     except (OSError, ValueError):
         return None
+
+
+def page_url(path="/"):
+    """A page's address for a window of the app, with the pass that lets it in (none from a helper of before there was a key)."""
+    made = (helper_get("/api/page-pass") or {}).get("pass")
+    return URL + path + (("&" if "?" in path else "?") + "k=" + made if made else "")
 
 
 def replace_old_helper():
@@ -116,8 +128,7 @@ def replace_old_helper():
         return not helper_up()
     if "build" in ping:  # builds from this one on leave when asked, tray icon and all
         try:
-            req = urllib.request.Request(URL + "/api/quit", data=b"{}", headers={"Content-Type": "application/json", "X-Frontend": "1"})
-            urllib.request.urlopen(req, timeout=2)
+            helper_open("/api/quit", {})
         except OSError:
             pass
         if gone(3):
@@ -404,8 +415,7 @@ def tray_icon():
 
     def rescan():
         try:
-            req = urllib.request.Request(URL + "/api/rescan", data=b"{}", headers={"Content-Type": "application/json", "X-Frontend": "1"})
-            urllib.request.urlopen(req, timeout=120)
+            helper_open("/api/rescan", {}, 120)
             icon.notify("The library was rescanned.", "Ultra Front End")
         except urllib.error.HTTPError as e:  # 423: the profile in use is locked until its PIN is entered (the helper says so in its own words)
             try:
@@ -483,7 +493,7 @@ def spawn_games():
     """Start the games the helper hands over. As the window Steam launched, this process passes Steam's controller on to them."""
     while True:
         try:
-            with urllib.request.urlopen(URL + "/api/spawn/next", timeout=30) as r:
+            with helper_open("/api/spawn/next", timeout=30) as r:
                 job = json.load(r)
             if not job:
                 continue
@@ -492,8 +502,7 @@ def spawn_games():
                 pid = server.local_spawn(job["cmd"], job["cwd"], bool(job.get("console"))).pid
             except Exception as e:  # (the prompt cancelled, say): said as it is, so the helper doesn't try again itself
                 error = str(e) or "The game didn't start"
-            body = json.dumps({"id": job["id"], "pid": pid, "error": error}).encode()
-            urllib.request.urlopen(urllib.request.Request(URL + "/api/spawn/done", data=body, headers={"Content-Type": "application/json", "X-Frontend": "1"}), timeout=5)
+            helper_open("/api/spawn/done", {"id": job["id"], "pid": pid, "error": error}, 5)
         except Exception:  # a bad reply as well: this thread must keep going for the rest of the session
             time.sleep(2)
 
@@ -592,7 +601,7 @@ def overlay():
     if not warm:  # opened cold: a still goes up first, since this program's own windows can take the focus as they're made
         still, cover = cover_up(at)
     x, y, ow, h = at["rect"]
-    window = webview.create_window("Ultra Front End Overlay", URL + "/overlay.html" + ("?warm" if warm else ""),
+    window = webview.create_window("Ultra Front End Overlay", page_url("/overlay.html" + ("?warm" if warm else "")),
                                    x=int(x / scale), y=int(y / scale), width=int(ow / scale), height=int(h / scale),
                                    on_top=True, frameless=True, easy_drag=False, background_color="#1c1d1f", hidden=True, js_api=Api())
 
@@ -633,7 +642,7 @@ def hud():
     """The card over the game for add-ons: drawn by hudcard.py as a picture with see-through pixels (no browser), so its
     edges are smooth and its glass is see-through. It never takes the focus or the clicks."""
     import hudcard
-    hudcard.run(URL, game_screen(), window_log)
+    hudcard.run(helper_open, game_screen(), window_log)
     os._exit(0)
 
 
@@ -642,7 +651,7 @@ def wait_for_wake(want):
     the game has ended (or the helper has gone)."""
     while True:
         try:
-            with urllib.request.urlopen(URL + f"/api/overlay/wake?want={want}", timeout=30) as r:
+            with helper_open(f"/api/overlay/wake?want={want}", timeout=30) as r:
                 answer = json.load(r)
         except (OSError, ValueError):
             if not helper_up():
@@ -1034,7 +1043,7 @@ def main():
         threading.Thread(target=bring_forward, daemon=True).start()
     undo_args = webview_args()
     full = "--windowed" not in sys.argv
-    window = webview.create_window("Ultra Front End", URL, fullscreen=full, background_color="#070c1a", js_api=Api())
+    window = webview.create_window("Ultra Front End", page_url(), fullscreen=full, background_color="#070c1a", js_api=Api())
     window.events.loaded += lambda: (undo_args(), window_log("page loaded"))
     webview.start(private_mode=False, storage_path=os.path.join(server.DATA, "webview"))
     window_log("window closed")

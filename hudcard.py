@@ -15,7 +15,6 @@ import math
 import os
 import threading
 import time
-import urllib.request
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -39,8 +38,8 @@ def ease(t):
 class Card:
     """Draws the pill: a soft shadow, frosted glass, a round picture, one line of words and a thin glowing bar."""
 
-    def __init__(self, url):
-        self.url = url
+    def __init__(self, ask):
+        self.ask = ask
         self.pics = {}
 
     def picture(self, path, d):
@@ -49,7 +48,7 @@ class Card:
             pic = None
             if path:
                 try:
-                    with urllib.request.urlopen(self.url + path, timeout=5) as r:
+                    with self.ask(path, timeout=5) as r:
                         pic = Image.open(io.BytesIO(r.read())).convert("RGBA")
                 except Exception:
                     pic = None
@@ -199,8 +198,8 @@ def show(hwnd, img, x, y):
     user32.ReleaseDC(None, screen)
 
 
-def run(url, screen, log=lambda m: None):
-    """The card's own loop: makes the window, then draws until there's nothing to show."""
+def run(ask, screen, log=lambda m: None):
+    """The card's own loop: makes the window, then draws until there's nothing to show. ask(path, timeout=): the helper's answer."""
     user32.SetProcessDpiAwarenessContext.restype = ctypes.c_bool
     try:
         user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # per-monitor: real pixels
@@ -221,12 +220,12 @@ def run(url, screen, log=lambda m: None):
     user32.CreateWindowExW.restype = W.HWND
     ex = 0x80000 | 0x20 | 0x8 | 0x80 | 0x8000000  # layered, transparent to clicks, topmost, tool window, no-activate
     hwnd = user32.CreateWindowExW(ex, "UltraFrontEndHUD", "Ultra Front End HUD", 0x80000000, sx, sy, 1, 1, None, None, inst, None)
-    card, state = Card(url), {"items": [], "size": 1.0, "place": "top-left", "hidden": False, "quit": False, "v": 0}
+    card, state = Card(ask), {"items": [], "size": 1.0, "place": "top-left", "hidden": False, "quit": False, "v": 0}
 
     def poll():
         while True:
             try:
-                with urllib.request.urlopen(url + "/api/addon-hud", timeout=5) as r:
+                with ask("/api/addon-hud", timeout=5) as r:
                     v = json.load(r)
                 if v.get("quit"):
                     state["quit"] = True

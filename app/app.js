@@ -1572,10 +1572,12 @@ function scanHide() {
   SC.shown = false; SC.mini = false;
   $('#scanbox')?.remove();
 }
+let keyIn = false;  // this page has had the helper's key (then losing it is worth one reload, never more)
 async function watchLibrary() {
   let r;
   try { r = await api(document.visibilityState === 'visible' ? '/api/ping?notice=1' : '/api/ping'); } catch { return; }  // (a low battery toast waits while the page is out of view)
   setOs(r.os);
+  if (r.in) keyIn = true; else if (keyIn && r.in === false) return location.reload();  // the helper started again: the page gets its new key by opening again
   if (r.notice) toast(r.notice.sub ? `${r.notice.text} · ${r.notice.sub}` : r.notice.text, 8000);  // also over the lock screen: it says nothing about anyone
   if (r.restart) askRestart();  // Windows updates installed from Settings, in the background: Windows wants a restart
   if (r.locked) return lockScreen();
