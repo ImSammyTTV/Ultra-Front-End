@@ -194,7 +194,7 @@ $('#go').onclick = async () => {
   $('#workText').textContent = T('Installing Ultra Front End…');
   $('#err').hidden = true; $('#errActions').hidden = true; show('work');
   await api().install($('#desktop').checked, $('#countme').checked);
-  follow(s => { $('#doneText').innerHTML = $('#desktop').checked ? T('<b>All set.</b> Ultra Front End is in the Start menu and on your desktop.') : T('<b>All set.</b> Ultra Front End is in the Start menu.'); show('done'); });
+  follow(s => { $('#doneText').innerHTML = $('#desktop').checked ? T('<b>All set.</b> Ultra Front End is in the Start menu and on your desktop.') : T('<b>All set.</b> Ultra Front End is in the Start menu.'); if (s.left) { const n = document.createElement('div'); n.style.marginTop = '8px'; n.style.overflowWrap = 'anywhere'; n.textContent = T('Your settings are still in {folder}.', { folder: s.left }); $('#doneText').append(n); } show('done'); });
 };
 $('#retry').onclick = () => MODE === 'uninstall' ? $('#remove').onclick() : $('#go').onclick();
 $('#open').onclick = () => api().open_app();

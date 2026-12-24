@@ -278,6 +278,22 @@ def older_copy_data(here):
     return max(found)[1] if found else None
 
 
+def can_write_in(folder):
+    """Whether Windows lets a file be made in this folder: one probe file, made and removed. (Not tempfile: Python 3.12 takes
+    "access denied" there for a taken name and tries again for hours.)"""
+    probe = os.path.join(folder, f".ufe-{os.getpid()}-{threading.get_ident()}.probe")
+    try:
+        with open(probe, "w"):
+            pass
+    except OSError:
+        return False
+    try:  # (made, so it can write here; a probe something holds for a moment must not send the settings elsewhere)
+        os.remove(probe)
+    except OSError:
+        pass
+    return True
+
+
 def data_folder():
     """Beside the exe, so a copy and its settings stay together, unless Windows won't let it write there (Program Files):
     then the user's own app data. A copy with no finished setup beside it uses the settings the last copy used, when they
@@ -298,12 +314,10 @@ def data_folder():
             if found:
                 return found
     try:
-        import tempfile
         os.makedirs(here, exist_ok=True)
-        tempfile.TemporaryFile(dir=here).close()
-        return here
     except OSError:
         return os.path.join(USER_APP_DIR, "data")
+    return here if can_write_in(here) else os.path.join(USER_APP_DIR, "data")
 
 
 DATA = data_folder()
@@ -16933,6 +16947,17 @@ def default_rom_root():
     return folder
 
 
+def default_rom_root_if_none(cfg):
+    """Choosing systems with no ROMs folder set at all: C:\\Ultra-Front-End\\ROMs is the one, so the console folders get made.
+    A folder that is set but missing (a drive that's unplugged) is left alone."""
+    if cfg.get("romRoot"):
+        return
+    try:
+        cfg["romRoot"] = default_rom_root()
+    except OSError:  # (C:\ won't let it: the guide's row still offers a folder to choose)
+        pass
+
+
 def set_rom_root(path):
     """Use this folder as the ROMs folder, with a subfolder for every system you play that doesn't have one."""
     emus = find_emulators()  # (the slow search before reading the settings it changes)
@@ -17049,8 +17074,11 @@ def fix_emulator_settings(folder, old, new):
             for a, b in pairs:
                 changed = re.sub(re.escape(a), lambda m: b, changed, flags=re.I)
             if changed != text:
-                with open(full, "w", encoding="utf-8", newline="") as fh:
-                    fh.write(changed)
+                try:  # (a read-only file is left as it is: the move still has to go on and save the new places)
+                    with open(full, "w", encoding="utf-8", newline="") as fh:
+                        fh.write(changed)
+                except OSError:
+                    continue
 
 
 def held_inside(folder):
@@ -17105,9 +17133,6 @@ def move_to_home():
                 failed.append(held_inside(src) or os.path.basename(src))
     finally:
         MOVING[0] = False
-    for src, dst in done:
-        if under(dst, EMU_HOME):
-            fix_emulator_settings(dst, src, dst)
     if plan["roms"] and plan["roms"] in done:
         cfg["romRoot"] = plan["roms"][1]
     for e in (cfg.get("emulators") or {}).values():
@@ -17121,6 +17146,12 @@ def move_to_home():
         if isinstance(l.get("args"), list):
             l["args"] = [moved_path(a, done) if isinstance(a, str) and os.path.isabs(a) else a for a in l["args"]]
     store("config.json", cfg)
+    for src, dst in done:  # (after the new places are saved: whatever goes wrong in here, the app no longer points at the old ones)
+        if under(dst, EMU_HOME):
+            try:
+                fix_emulator_settings(dst, src, dst)
+            except Exception:
+                log_error()
     mapping = {}
     for old_id, sources in before.items():
         for first, args in sources:
@@ -18473,6 +18504,8 @@ def choose_systems(systems, install):
     with_games = {s for s in ROM_FOLDERS if STATE["counts"].get(f"ROMs/{s}")}
     cfg["systems"] = picked
     cfg["systemsRemoved"] = sorted(((set(cfg.get("systemsRemoved") or []) | (with_games | old)) - set(picked)) & set(ROM_FOLDERS))  # left unticked: not added back
+    if picked:
+        default_rom_root_if_none(cfg)
     store("config.json", cfg)
     for s in picked:
         ensure_folders(s, cfg)
@@ -18486,6 +18519,7 @@ def add_system(system):
     cfg = config()
     cfg["systems"] = [s for s in ROM_FOLDERS if s in (cfg.get("systems") or []) or s == system]
     cfg["systemsRemoved"] = [s for s in cfg.get("systemsRemoved") or [] if s != system]
+    default_rom_root_if_none(cfg)
     store("config.json", cfg)
     ensure_folders(system, cfg)
     queue_install([system])
@@ -18505,9 +18539,9 @@ def unqueue(systems):
     """Take these systems out of installs still waiting their turn; a job left with none is dropped."""
     with QUEUE_COND:
         for j in QUEUE["jobs"]:
-            if j["state"] == "waiting" and not j.get("extra"):
+            if j["state"] == "waiting" and not j.get("extra") and not j.get("launcher"):
                 j["systems"] = [s for s in j["systems"] if s not in systems]
-        QUEUE["jobs"] = [j for j in QUEUE["jobs"] if j["systems"] or j.get("extra") or j["state"] != "waiting"]
+        QUEUE["jobs"] = [j for j in QUEUE["jobs"] if j["systems"] or j.get("extra") or j.get("launcher") or j["state"] != "waiting"]
 
 
 # --- installing emulators one at a time, in the background
@@ -20999,6 +21033,9 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+WRITABLE = {}  # {folder: whether files can be made in it}, for updates_off
+
+
 def updates_off():
     """Why this copy doesn't update itself, or "" when it does."""
     if MAC:
@@ -21007,10 +21044,9 @@ def updates_off():
         return T("Only the downloaded exe updates itself")
     if os.path.isdir(os.path.join(ROOT, ".git")):
         return T("This copy runs from the project folder: build it again to update")
-    import tempfile
-    try:  # os.access can't tell on Windows, so try it
-        tempfile.TemporaryFile(dir=ROOT).close()
-    except OSError:
+    if ROOT not in WRITABLE:  # os.access can't tell on Windows, so try it (once: this is asked at every page load)
+        WRITABLE[ROOT] = can_write_in(ROOT)
+    if not WRITABLE[ROOT]:
         return T("Windows won't let it change the folder it's in. Move it to a folder of your own to get updates")
     return ""
 

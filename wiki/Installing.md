@@ -20,6 +20,8 @@ C:\Ultra-Front-End
 ```
 
 Your settings are in `C:\Ultra-Front-End\App\data`. Updating never removes them, and a fresh download picks them up again.
+If you ran the plain download first, its settings come along when it is on the same drive; on another drive they stay beside
+it, and Setup's last page says where.
 
 ## Starting with Windows
 

@@ -6714,6 +6714,7 @@ setInterval(() => safely(hintsDraw), 500);  // and what loads without a press (a
 const KEYS = { arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right', enter: 'ok', escape: 'back', f2: 'system' };
 const LETTER_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'ok', backspace: 'back', o: 'options', x: 'alt', contextmenu: 'options',
   q: 'prevTab', e: 'nextTab', pageup: 'prevTab', pagedown: 'nextTab' };
+const PANEL_TAB_KEYS = { q: 'prevTab', e: 'nextTab', pageup: 'prevTab', pagedown: 'nextTab' };
 // Directions repeat on our own timer while the key is down. Controllers that Steam turns into keyboard
 // presses (Steam Input "desktop" mode) never auto-repeat, so the OS repeat can't be relied on.
 const DIRS = new Set(['up', 'down', 'left', 'right']);
@@ -6748,7 +6749,7 @@ addEventListener('keydown', e => {
   if (IS_MAC && e.metaKey) return;  // the Mac's own ⌘ shortcuts (⌘Q, ⌘H…) stay the Mac's
   if (!typing && S.optKey && k === S.optKey && (!P.open || SR.entry)) { e.preventDefault(); if (!e.repeat) input('options'); return; }
   // While typing in a field, only up/down/Enter/Esc belong to the panel; everything else types.
-  let act = KEYS[k] || (!typing && (P.open ? (k === ' ' ? 'ok' : null) : LETTER_KEYS[k]));
+  let act = KEYS[k] || (!typing && (P.open ? (k === ' ' ? 'ok' : PANEL_TAB_KEYS[k] || null) : LETTER_KEYS[k]));  // (in a panel: Space, and Q / E / Page up / Page down for the tabs and the setup guide's Back and Next)
   if (typing && (k === 'arrowleft' || k === 'arrowright')) act = null;
   if (act && DIRS.has(act)) {
     e.preventDefault();
