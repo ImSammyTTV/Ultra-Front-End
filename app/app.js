@@ -750,10 +750,11 @@ const gbOne = n => { const v = Math.round(n / 107374182.4) / 10; return fixed(v,
 function instText(i, g) {
   const store = i.store || g?.source || '', pct = i.pct != null ? `${i.pct}%` : '';
   if (i.state === 'error') return i.text || T('The download stopped');
+  if (i.stopping) return T('Stopping…');
   if (i.own) return [T('Downloading'), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })].filter(Boolean).join(' · ');
   return { downloading: [T('Downloading in {store}', { store }), pct, i.total && T('{done} of {total}', { done: gbOne(i.done), total: gbOne(i.total) })],
     staging: [T('Installing in {store}', { store }), pct], paused: [T('Paused in {store}', { store }), pct], queued: [T('Queued in {store}', { store })] }[i.state]?.filter(Boolean).join(' · ')
-    || T('Installing in {store}…', { store });
+    || (i.state === 'other' ? T('Finish the install in {store}', { store }) : T('Installing in {store}…', { store }));  // other: a store that keeps no figures, and may still be asking where to put it
 }
 const dlBadge = g => {
   if (!needsInstall(g)) return '';
@@ -777,6 +778,26 @@ function renderInstallNote() {  // "Downloading in Steam · 45% · 12.3 GB of 27
   const btn = g && g.installed === false && !RUN.has(g.id) && $('#details .d-btn.primary span');
   if (btn && btn.textContent !== installLabel(g)) btn.textContent = installLabel(g);
   el.innerHTML = i ? `<span>${esc(instText(i, g))}</span>${p != null ? `<b class="d-dlbar${i.state === 'paused' ? ' paused' : ''}"><i style="width:${p}%"></i></b>` : wait ? '<b class="d-dlbar busy"><i></i></b>' : ''}` : '';
+}
+// A Steam game the app downloads itself: stop it (what is there stays, and Install carries on from it), or stop it and delete
+// that too, which asks first. One stopped before can carry on or be deleted.
+function ownDownloadMenu(id, title, stopped = INST[id]?.state === 'error') {
+  if (INST[id]?.stopping) return toast(T('Stopping…'));
+  const stop = remove => {
+    toast(stopped ? T('Deleting…') : T('Stopping…'), 3000);
+    return api('/api/downloads/stop', { id, remove }).then(r => {
+      INST = r.installs || {}; paintInstalls();
+      if (P.open && P.view === 'downloads') renderPanel();
+      if (HUB.open && HUB.kind === 'downloads') refreshHub();
+      if (remove) toast(T('Deleted what was downloaded of {title}', { title }), 3500);
+    }, e => toast(e.message, 5000));
+  };
+  const sure = () => sysMenu(T('Delete what was downloaded?'), [{ label: T('Cancel'), ic: icon('back'), run: () => {} }, { label: T('Delete'), ic: icon('close'), warn: true, run: () => stop(true) }], title);
+  const g = LIB.find(x => x.id === id);
+  sysMenu(title, [
+    ...(!stopped ? [{ label: T('Stop and keep the files'), ic: icon('bolt'), run: () => stop(false) }] : g ? [{ label: T('Carry on downloading'), ic: icon('download'), run: () => { if (P.open) closePanel(); if (HUB.open) closeHub(); launchGame(g); } }] : []),
+    { label: stopped ? T('Delete what was downloaded') : T('Stop and delete'), ic: icon('close'), warn: true, run: sure },
+  ]);
 }
 // The store (or, for an emulated game, the console) as a small logo in the bottom-left corner of a cover: on Home, in Library
 // and in Search. Settings › General › Store badge on covers switches it off. A game from a store with no logo gets none.
@@ -1458,6 +1479,7 @@ async function openEmulatorFor(g) {
 async function launchGame(g) {
   if (S.busy || !g) return;
   if (RUN.has(g.id)) return resumeGame(g);  // never a second copy
+  if (g.installed === false && INST[g.id]?.own && INST[g.id].state === 'downloading') return ownDownloadMenu(g.id, g.title);  // (on its way: Install is Stop now)
   window.addonEmit?.('game:start', { game: { id: g.id, title: g.title, platform: g.platform, cover: g.cover } });
   // The game's own logo alone in the middle, over its art dimmed behind; its name in large type until (or unless) a
   // logo is found. Everything already looked up for the details screen is reused, so this is usually instant.
@@ -3849,7 +3871,7 @@ function renderHub() {
   const played = LIB.filter(g => !g.hidden && g.minutes), total = played.reduce((n, g) => n + g.minutes, 0);
   $('#hubpage h1').textContent = friends ? T('Friends') : stats ? T('Play Stats') : T('Downloads');
   $('#hubpage .np-sub').textContent = stats ? T('{hours} hours across {n} games', { hours: Math.round(total / 60).toLocaleString(LOC('en-US')), n: played.length })
-    : friends ? (HUB.items.length ? T('{n} online of {total}', { n: on, total: HUB.items.length }) : T('Your Steam friends')) : HUB.items.length ? T('Press {button} to pause, resume or reorder them in Steam', { button: btn('a') }) : T('Steam downloads and games being unpacked');
+    : friends ? (HUB.items.length ? T('{n} online of {total}', { n: on, total: HUB.items.length }) : T('Your Steam friends')) : HUB.items.length ? HUB.items.some(d => d.own) ? T('Press {button} to stop or change a download', { button: btn('a') }) : T('Press {button} to pause, resume or reorder them in Steam', { button: btn('a') }) : T('Steam downloads and games being unpacked');
   if (stats && HUB.yr) $('#hubpage .np-sub').innerHTML = yearHead(HUB.yr);
   if (HUB.kind === 'downloads') $('#hubpage .np-sub').innerHTML = esc($('#hubpage .np-sub').textContent) + `<span class="hub-sleep${HUB.sleep ? ' on' : ''}">${icon('moon')}${esc(HUB.sleep ? T('Sleeps when everything is done') : T('Sleep when done'))} ${btn('y', 0, 1, 1)}</span>`;
   $('#hubpage .hub-grid').innerHTML = stats && HUB.yr ? yearHTML(HUB.yr) : HUB.items.map(hubRow).join('')
@@ -3929,6 +3951,7 @@ function hubOpen() {
   if (HUB.yr) return;
   if (hubConnects()) return connectSteam();
   if (HUB.kind === 'friends') { const f = HUB.items[HUB.i]; return f && openFriendMenu(f); }
+  if (HUB.kind === 'downloads' && HUB.items[HUB.i]?.own) return ownDownloadMenu(HUB.items[HUB.i].id, HUB.items[HUB.i].title, HUB.items[HUB.i].status === 'Stopped' || undefined);
   // Steam has no way for another app to pause or reorder one download: its own Downloads page does that
   if (HUB.kind === 'downloads') return HUB.items.length && api('/api/steam/downloads', {}).then(() => toast(T('Opened Steam’s Downloads'), 3000), e => toast(e.message));
   const g = HUB.kind !== 'friends' && LIB.find(x => x.id === HUB.items[HUB.i]?.id);
@@ -4214,7 +4237,7 @@ if (API) setInterval(async () => {
   try {
     const u = await api('/api/update');
     if (u.state !== 'ready' || !u.latest) return;
-    if (Date.now() - lastActive > 180000) {
+    if (Date.now() - lastActive > 180000 && !Object.values(INST).some(i => i.own && i.state === 'downloading')) {  // (a game downloading here: the helper lets the update wait for it)
       toast(T('Updating to version {version}…', { version: u.latest }), 4000);
       return api('/api/update', { action: 'install' }).catch(() => {});
     }
@@ -4663,7 +4686,7 @@ function panelItems() {
     { kind: 'head', label: T('Privacy') },
     { kind: 'row', label: T('Count me as a user'), value: onOff(!!d.options.countMe), sub: T('Once a day, tells the app’s maker that someone is using it: a random number, the app’s version, your Windows version and language. Nothing about your games or accounts. Turn it off and your count is deleted'), act: () => setOpt('countMe') },
     { kind: 'head', label: T('Power') },
-    { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
+    { kind: 'row', label: T('Stay awake while downloading'), value: onOff(d.options.stayAwake !== false), sub: T('The PC doesn’t go to sleep while the app downloads or installs a game, an emulator, a launcher or its own update. The screen can still turn off'), act: () => setOpt('stayAwake') },
     ...powerSettingRows(),
     // only on a PC with a battery (a handheld or a laptop)
     ...(d.battery ? [{ kind: 'row', label: T('Low battery notice'), sub: T('A message when the battery runs down to this level on battery, and again at 5%. In a game it shows as a small card over it'),
@@ -5732,7 +5755,7 @@ const DL_KIND = { update: T('Update'), extra: T('Optional tool'), launcher: T('G
 // The games their stores are installing now (INST, from the ping), with their entries in the library
 const gameDownloads = () => Object.entries(INST).map(([id, i]) => ({ g: LIB.find(x => x.id === id), i })).filter(x => x.g && needsInstall(x.g));
 function downloadsRow(d) {
-  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length + gameDownloads().length, failed = downloadsFailed(jobs).length;
+  const jobs = d.queue?.jobs || [], active = jobs.filter(j => j.state === 'waiting' || j.state === 'installing').length + gameDownloads().filter(x => x.i.state !== 'error').length, failed = downloadsFailed(jobs).length;
   return { kind: 'row', key: 'sys-downloads', ic: icon('download'), label: T('Downloads'), value: active + failed ? String(active + failed) : '',
     sub: [active && Tn(active, '{n} downloading or waiting', '{n} downloading or waiting'), failed && Tn(failed, '{n} failed', '{n} failed')].filter(Boolean).join(' · ') || T('What is installing or updating, and what went wrong'),
     act: () => setView('downloads') };
@@ -5757,11 +5780,12 @@ function downloadRows(d) {
     sub: sure(j) ? again : sub, hint: T('Cancel'), act: () => cancel(j) });
   const games = gameDownloads(), none = !running.length && !waiting.length && !done.length && !failed.length && !ups.length;
   return [
-    { kind: 'note', label: none && !games.length ? T('Nothing is downloading, waiting or failed right now.') : none ? T('Games download in their own store: Steam and the others. How far they have got shows here.')
+    { kind: 'note', label: none && !games.length ? T('Nothing is downloading, waiting or failed right now.') : none ? T('Games download here or in their own store. How far they have got shows here.')
       : T('A download can be cancelled but not paused: one that is stopped starts again from the beginning.') },
-    // games handed to their store by Install (or that Steam started by itself): Steam's own figures, the others only that they're installing
+    // games handed to their store by Install (or that Steam started by itself): Steam's own figures, the others only that they're installing.
+    // One the app downloads itself can be stopped here
     ...(games.length ? [{ kind: 'head', label: T('Games') }, ...games.map(({ g, i }) => ({ kind: 'row', key: 'dlg-' + g.id, ic: icon('pad'), label: g.title,
-      value: i.pct != null ? `${i.pct}%` : '', sub: instText(i, g), bar: i.pct ?? 'busy', hint: T('Open'), act: () => { closePanel(); openDetails(g); } }))] : []),
+      value: i.pct != null ? `${i.pct}%` : '', sub: instText(i, g), bar: i.state === 'error' ? undefined : i.pct ?? 'busy', hint: T('Open'), act: () => { if (i.own) return ownDownloadMenu(g.id, g.title); closePanel(); openDetails(g); } }))] : []),
     ...(ups.length ? [{ kind: 'head', label: T('Updates available') }, { kind: 'row', key: 'dl-update-all', ic: icon('download'), label: T('Update all'), value: String(ups.length), hint: T('Update'),
       sub: ups.map(u => u.name).join(', '), act: () => api('/api/emulators/update', {}).then(r => { P.data = r; renderPanel(); watchQueue(); toast(T('Updating your emulators…'), 3000); }, e => toast(e.message)) }] : []),
     ...(running.length ? [{ kind: 'head', label: T('Downloading now') }, ...running.map(j => ({ ...row(j, [DL_KIND[j.kind], j.cancelling ? T('Stopping…') : j.stage ? progressText(j) : T('Starting…'),

@@ -58,6 +58,10 @@ class Refused(ValueError):
     pass
 
 
+class Stopped(Exception):
+    pass  # (the person stopped the download: see stop)
+
+
 class NoVersion(Refused):  # (the game isn't made for the system asked for)
     pass
 
@@ -631,11 +635,18 @@ def make_runnable(root):
                 continue
 
 
-def write_acf(apps, appid, st):
+def write_acf(apps, appid, st, tries=20):
+    """Windows refuses the swap while another program (Steam, a scan, an antivirus) is reading the file: tried again for a second."""
     path = os.path.join(apps, f"appmanifest_{appid}.acf")
     with open(path + ".part", "w", encoding="utf-8") as f:
         f.write("\n".join(vdf_dump({"AppState": st})) + "\n")
-    os.replace(path + ".part", path)
+    for attempt in range(tries):
+        try:
+            return os.replace(path + ".part", path)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.05)
 
 
 def launch_info(appid, acc, system=None):
@@ -665,9 +676,9 @@ def on_disk(root, files):
     return have
 
 
-def prepare(appid, acc, steam_root, system=None):
+def prepare(appid, acc, steam_root, system=None, room=True):
     """Signs in and reads what to download (quick, a few seconds): everything that can be refused is refused here.
-    system: "windows" on a Mac, for the game's Windows version."""
+    system: "windows" on a Mac, for the game's Windows version. room=False: the space isn't asked for (only the list of files is wanted)."""
     cm = CM()
     try:
         cm.logon(acc.get("name") or "", acc["token"], acc["steamid"]) if acc else cm.logon()
@@ -705,7 +716,7 @@ def prepare(appid, acc, steam_root, system=None):
     # a download carrying on after the app was closed: what is already in the game's folder doesn't need room again
     # (half of a 90 GB game was there, 56 GB was free, and the rest was refused for want of 90)
     need = size - on_disk(os.path.join(apps, "common", installdir), files.values())
-    if need > free:
+    if room and need > free:
         raise Refused(T("Not enough space: the game needs {need} GB, there's {free} GB free", need=round(need / 1e9, 1), free=round(free / 1e9, 1)))
     branch = ((info.get("depots") or {}).get("branches") or {}).get("public") or {}
     return {"appid": appid, "name": str(common.get("name") or appid), "installdir": installdir, "apps": apps, "servers": servers,
@@ -713,7 +724,7 @@ def prepare(appid, acc, steam_root, system=None):
             "size": size, "launch": launch_entry(info, system), "owner": str(acc.get("steamid") or "0") if acc else "0"}
 
 
-def pieces_missing(path, f):
+def pieces_missing(path, f, errors=()):
     """The pieces of a file that still have to be fetched: none for a file that is whole, None for one that isn't
     there at its full length (all of it, from an empty file). A download that was stopped part of the way through a
     file carries on with the pieces it hadn't got to: a 90 GB file that was half there used to be started again."""
@@ -723,12 +734,70 @@ def pieces_missing(path, f):
         missing = []
         with open(path, "rb") as fh:
             for c in f["chunks"]:
+                if errors:  # (stopped meanwhile: a file of 90 GB takes minutes to look through)
+                    break
                 fh.seek(c["offset"])
                 if hashlib.sha1(fh.read(c["size"])).digest() != c["sha"]:
                     missing.append(c)
         return missing
     except OSError:
         return None
+
+
+def stop(appid):
+    """Stops a download under way: the pieces being fetched end first (DOWNLOADS[appid]["ended"] is set then). What is on the
+    disk stays, and Install carries on from it."""
+    with LOCK:
+        d = DOWNLOADS.get(appid)
+        if d and d["state"] == "downloading" and not d["stop"]:
+            d["stop"] = True
+            d["errors"].append(Stopped())
+
+
+def remove(plan):
+    """Deletes what a stopped download put on the disk: the files on its own list, the folders that leaves empty and its
+    manifest. Anything else in the game's folder (a save, a mod) stays."""
+    root = os.path.join(plan["apps"], "common", safe_rel(plan["installdir"]).split("/")[0])
+    real_root = os.path.realpath(root)
+    names = {os.path.join(root, *f["name"].split("/")): f["flags"] & FLAG_DIR for f in plan["files"]}
+    names[os.path.join(root, "steam_appid.txt")] = 0
+    dirs, left = {}, 0  # dirs: folder -> whether it really is inside the game's folder (not a link to somewhere else)
+    for path, is_dir in names.items():
+        d = path if is_dir else os.path.dirname(path)
+        while d not in dirs and len(d) >= len(root):
+            real = os.path.realpath(d)
+            dirs[d] = real == real_root or real.startswith(real_root + os.sep)
+            d = os.path.dirname(d)
+        if is_dir or not dirs.get(os.path.dirname(path)) or not os.path.lexists(path):
+            continue
+        try:
+            try:
+                os.remove(path)
+            except PermissionError:  # (marked read-only)
+                os.chmod(path, 0o666)
+                os.remove(path)
+        except OSError:
+            left += 1
+    if left:  # (its manifest stays, so it can be tried again)
+        raise Refused(T("Some files couldn't be deleted. Try again in a minute"))
+    for d in sorted((d for d, inside in dirs.items() if inside), key=len, reverse=True):
+        if os.path.islink(d) or getattr(os.path, "isjunction", lambda p: False)(d):
+            continue  # (a link the person made, such as the game's folder kept on another drive: Windows would take the link away with things still behind it)
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass  # (something else is in it)
+    path = os.path.join(plan["apps"], f"appmanifest_{plan['appid']}.acf")
+    for attempt in range(20):
+        try:
+            for p in (path + ".part", path):
+                if os.path.exists(p):
+                    os.remove(p)
+            return
+        except PermissionError:  # (being read at that moment, see write_acf)
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def run(plan, on_done=None):
@@ -739,10 +808,10 @@ def run(plan, on_done=None):
     st = {"appid": str(appid), "universe": "1", "name": plan["name"], "StateFlags": str(2 | 1024 | 1048576), "installdir": plan["installdir"],
           "LastUpdated": str(int(time.time())), "SizeOnDisk": "0", "buildid": plan["buildid"], "LastOwner": plan["owner"],
           "BytesToDownload": "0", "BytesDownloaded": "0", "AutoUpdateBehavior": "0", "UltraFrontEnd": "1"}
-    prog = {"state": "downloading", "done": 0, "total": 0, "text": ""}
+    lock, errors, fds, path_of = threading.Lock(), [], {}, {}
+    prog = {"state": "downloading", "done": 0, "total": 0, "text": "", "stop": False, "errors": errors, "ended": threading.Event(), "plan": plan}
     with LOCK:
         DOWNLOADS[appid] = prog
-    lock, errors, fds, path_of = threading.Lock(), [], {}, {}
     try:
         os.makedirs(root, exist_ok=True)
         todo, links, have, size = [], [], 0, 0
@@ -753,7 +822,9 @@ def run(plan, on_done=None):
             elif f["link"]:
                 links.append((f, path))
             else:
-                miss = pieces_missing(path, f)
+                miss = pieces_missing(path, f, errors)
+                if errors:
+                    raise errors[0]
                 if miss is None or miss:
                     todo.append((f, path, miss))
                 have += 0 if miss is None else f["size"] - sum(c["size"] for c in miss)
@@ -770,6 +841,8 @@ def run(plan, on_done=None):
                     return
                 err = None
                 for attempt in range(8):
+                    if errors:
+                        return
                     host = plan["servers"][(n + attempt) % len(plan["servers"])]
                     try:
                         data = chunk_data(f["key"], cdn_get(host, f"/depot/{f['depot']}/chunk/{c['sha'].hex()}"), c)
@@ -790,7 +863,10 @@ def run(plan, on_done=None):
                     if time.time() - last[0] > 2:
                         last[0] = time.time()
                         st["BytesDownloaded"] = str(prog["done"])
-                        write_acf(apps, appid, st)
+                        try:
+                            write_acf(apps, appid, st, tries=1)
+                        except OSError:  # (only how far it has got: said again in two seconds, never the end of the download)
+                            pass
             except Exception as e:
                 errors.append(e)
             finally:
@@ -866,6 +942,13 @@ def run(plan, on_done=None):
     except SignedOut:
         prog.update(state="error", text=T("Steam signed you out. Sign in again in Settings \u203a Accounts"))
     except Exception as e:
+        if prog["stop"]:  # paused, as Steam writes it, and not one that carries on when the app starts (see resume_steam_downloads)
+            st.update(StateFlags=str(2 | 512 | 1024), UltraFrontEnd="0", BytesDownloaded=str(prog["done"]))
+            try:
+                write_acf(apps, appid, st)
+            finally:
+                prog.update(state="error", text=T("Stopped. Press Install to carry on"))
+            return
         prog.update(state="error", text=(str(e) if isinstance(e, (Refused, ConnectionError)) and str(e) else T("The download stopped. Press Install to carry on")))
         raise
     finally:
@@ -874,3 +957,4 @@ def run(plan, on_done=None):
                 os.close(fd)
             except OSError:
                 pass
+        prog["ended"].set()
