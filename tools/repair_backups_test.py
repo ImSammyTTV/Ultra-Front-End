@@ -429,7 +429,7 @@ def uninstall():
     def installed(outside=False):
         home = tempfile.mkdtemp(dir=TMP)
         app, local = os.path.join(home, "App"), os.path.join(home, "local")
-        ns = cut(["Api", "game_saves", "NAME"], "setup_ui.py", LOCAL=local, NOTE=os.path.join(local, "note.txt"), TARGET=app, PROGRAMS=home, desktop=lambda: home,
+        ns = cut(["Api", "game_saves", "NAME"], "setup_ui.py", winuser=type("Mine", (), {"someone_elses": staticmethod(lambda p: False), "keep_private": staticmethod(lambda p: True)}), LOCAL=local, NOTE=os.path.join(local, "note.txt"), TARGET=app, PROGRAMS=home, desktop=lambda: home,
                  stop_copies=NOTHING, clear_keep_on_screen=NOTHING, remove_home_app=NOTHING, version=lambda: "1", installed_version=lambda: "1", lang_name=lambda: "")
         # (this PC's registry is never touched)
         ns["winreg"] = type("winreg", (), {"HKEY_CURRENT_USER": 0, "KEY_SET_VALUE": 0, "OpenKey": staticmethod(none_there), "DeleteKey": staticmethod(none_there)})

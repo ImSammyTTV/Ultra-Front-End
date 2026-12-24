@@ -340,6 +340,7 @@ except ImportError:
 DEV_PUBLIC_KEY = "4be9e2e4140eb0a14edd4d1394770fffc3c570d3602bd11f216d117071b5b26f"  # checks those keys; the bot signs them on the Pi
 os.makedirs(DATA, exist_ok=True)
 import devkey  # noqa: E402
+import winuser  # noqa: E402
 DEV_KEYS = devkey.Keys(DATA, DEV_PUBLIC_KEY)
 
 
@@ -8496,6 +8497,19 @@ def autostart_copy():
 SETUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UltraFrontEnd"  # Settings > Apps entry (setup_ui.py)
 
 
+def installed_copy():
+    """Whether this is the copy Setup installed, not a download run from its own folder."""
+    if MAC or not getattr(sys, "frozen", False):
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SETUP_KEY) as k:
+            where = str(winreg.QueryValueEx(k, "InstallLocation")[0]).rstrip("\\/")
+    except OSError:
+        return False
+    return os.path.normcase(os.path.abspath(where)) == os.path.normcase(os.path.abspath(ROOT))
+
+
 def note_installed_version():
     """Settings > Apps shows the version Setup installed: after this copy updates itself, it shows this one instead."""
     if not getattr(sys, "frozen", False):
@@ -8508,6 +8522,13 @@ def note_installed_version():
                 winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, VERSION)
     except OSError:
         pass
+
+
+def other_account_box():
+    """The window's port is taken by the app in another Windows account (Switch user keeps it running there), or by another
+    account's program: nothing of this account's opens there."""
+    UI_LANG[0] = saved_lang() or "en"  # (no page has said it yet)
+    message_box(T("Ultra Front End is already open in another Windows account on this PC. Close it there or sign that account out, then open it again."), 0x30)
 
 
 def message_box(text, flags):
@@ -10665,6 +10686,24 @@ def process_name(pid):
     return os.path.basename(process_image(pid)) or "?"
 
 
+def process_port(pid):
+    """The helper's port a running copy of this program was started for (--port: a test copy's own), or 0 if it can't be read."""
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return 0
+    buf = ctypes.create_string_buffer(66000)  # a UNICODE_STRING, then the command line it points at
+    failed = ctypes.windll.ntdll.NtQueryInformationProcess(ctypes.c_void_p(h), 60, buf, len(buf), None)  # ProcessCommandLineInformation
+    k32.CloseHandle(ctypes.c_void_p(h))
+    text = ctypes.c_void_p.from_buffer(buf, ctypes.sizeof(ctypes.c_void_p)).value
+    if failed or not text:
+        return 0
+    said = re.search(r'\s"?--port"?\s+"?(\d+)', ctypes.wstring_at(text, int.from_bytes(buf.raw[:2], "little") // 2))
+    return int(said[1]) if said else 8137
+
+
 SYSTEM32 = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32")
 POWERSHELL = os.path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powershell.exe")
 # The command line and folder reach PowerShell as variables, so no path can break the script's quoting
@@ -10722,8 +10761,14 @@ def own_window(hwnd):
     pid = ctypes.c_ulong()
     ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
     image = process_image(pid.value)
-    # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), or Python from source
-    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT) or os.path.basename(image).lower().startswith("python"))
+    name = os.path.basename(image).lower()
+    # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), this program in another
+    # folder (a download opened while the installed copy's helper runs: its window uses that helper; not a --port test copy's,
+    # which has a helper of its own, nor Setup or the full-screen mode's home app, whose messages are titled like the page),
+    # or Python from source
+    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT) or name.startswith("python")
+                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend"))
+                            and not name.startswith(("ultrafrontend-setup", "ultrafrontendhome")) and process_port(pid.value) in (PORT, 0))
 
 
 def frontend_window(title="Ultra Front End"):
@@ -19923,6 +19968,53 @@ def log_error():
         pass
 
 
+# ---------------------------------------------------------------- who may use the helper
+# Every Windows account on the PC reaches 127.0.0.1, so a request says a key: made new at each start and kept in this
+# account's own app data, which the other accounts can't read. The app's programs (frontend.py, hudcard.py) send it as
+# X-UFE-Key. A page has it as a cookie, given with the page itself: to the app's windows, whose address carries a pass
+# (/api/page-pass), and to any browser this account runs (the address typed in, a window from before an update).
+KEY = {"value": "", "saved": False}
+KEY_FILE = os.path.join(USER_APP_DIR, f"helper-{PORT}.key")
+KEY_COOKIE = f"ufe-key-{PORT}"  # (cookies are shared by all the ports of an address: a test copy has its own)
+PAGE_PASSES = {}  # pass -> when it was made: an address is kept in the web view's history, so the key itself is never in one
+KEY_TEXT = re.compile(r"[A-Za-z0-9_-]{20,100}")
+
+
+def make_key():
+    """This start's key, once the port is this helper's. Where it can't be kept, a request is told by its program's account."""
+    import secrets
+    KEY["value"] = secrets.token_urlsafe(32)
+    try:
+        os.makedirs(USER_APP_DIR, exist_ok=True)
+        with open(KEY_FILE, "w", encoding="utf-8") as f:
+            f.write(KEY["value"])
+        KEY["saved"] = True
+    except OSError:
+        KEY["saved"] = False
+        log_error()
+
+
+def read_key():
+    """The running helper's key, for this account's other programs ("" with a helper from before there was one)."""
+    try:
+        with open(KEY_FILE, encoding="utf-8") as f:
+            kept = f.read(200).strip()
+    except (OSError, ValueError):
+        return ""
+    return kept if KEY_TEXT.fullmatch(kept) else ""  # (a damaged file's text can't be sent as a header)
+
+
+def page_pass():
+    """Good for ten minutes, for a window that's about to open."""
+    import secrets
+    now = time.monotonic()
+    for old in [p for p, t in list(PAGE_PASSES.items()) if now - t > 600]:
+        PAGE_PASSES.pop(old, None)
+    made = secrets.token_urlsafe(24)
+    PAGE_PASSES[made] = now
+    return made
+
+
 class Handler(SimpleHTTPRequestHandler):
     timeout = 30  # a client that stops mid-request gives its thread back (long polls wait in our code, not on the socket)
 
@@ -19937,6 +20029,8 @@ class Handler(SimpleHTTPRequestHandler):
         # Never inside another page: frame-ancestors for current browsers, X-Frame-Options for old ones
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        if getattr(self, "give_key", False):
+            self.send_header("Set-Cookie", f"{KEY_COOKIE}={KEY['value']}; Path=/; HttpOnly; SameSite=Strict")
         super().end_headers()
 
     def revalidate(self, f, immutable=False):
@@ -19955,6 +20049,17 @@ class Handler(SimpleHTTPRequestHandler):
     def local_host(self):
         # Blocks DNS-rebinding: only answer requests addressed to this machine.
         return self.headers.get("Host", "") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def same_account(self):
+        """Whether the program asking runs as this Windows account. (A Mac isn't asked.)"""
+        return MAC or winuser.same_account(winuser.tcp_pid(self.client_address[1], PORT))
+
+    def has_key(self):
+        cookie = re.search(rf"(?:^|;\s*){KEY_COOKIE}=([^;\s]+)", self.headers.get("Cookie", ""))
+        for sent in (self.headers.get("X-UFE-Key", ""), cookie[1] if cookie else ""):
+            if KEY["value"] and KEY_TEXT.fullmatch(sent) and secrets_equal(sent, KEY["value"]):
+                return True
+        return not KEY["saved"] and self.same_account()
 
     def reply(self, obj, code=200):
         body = json.dumps(obj).encode()
@@ -20051,8 +20156,21 @@ class Handler(SimpleHTTPRequestHandler):
         cross = self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site")
         if cross and path.startswith("/api/") and path != "/api/ping":
             return self.send_error(403)
+        known = self.has_key()
+        if not known and path in ("/api/overlay/wake", "/api/addon-hud"):  # an older version's, left over from before an update: it goes
+            return self.reply({"quit": True})
+        if not known and path.startswith("/api/") and path not in NO_KEY:
+            return self.send_error(403)
+        self.give_key = False
+        if not known and not cross and (path == "/" or path.endswith(".html")):
+            sent = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
+            made = PAGE_PASSES.pop(sent, None)  # (good once: the address stays in the web view's history)
+            if made is not None and time.monotonic() - made <= 600 or self.same_account():
+                self.give_key = True
+                for name in ("If-Modified-Since", "If-None-Match"):  # sent whole, so its cookie is sure to be taken
+                    del self.headers[name]
         lang = self.headers.get("X-Lang", "")
-        if lang == "xx" or lang_ok(lang):  # the page's language, for what the helper words for it
+        if known and (lang == "xx" or lang_ok(lang)):  # the page's language, for what the helper words for it
             UI_LANG[0] = lang
             note_lang(lang)
         if path == "/api/lang.js":
@@ -20088,9 +20206,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
             return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "os": "mac" if MAC else "windows", "pid": os.getpid(), "root": ROOT,
-                               "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
-                               "notice": low_battery_take() if not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None,
-                               "restart": not cross and not profile_locked() and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") and wu_restart_take()})  # updates installed: ask to restart  # a low battery, from the page in view
+                               "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() or not known else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
+                               "in": known,  # (a page whose key isn't this start's opens again)
+                               "notice": low_battery_take() if known and not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None,
+                               "restart": known and not cross and not profile_locked() and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") and wu_restart_take()})  # updates installed: ask to restart  # a low battery, from the page in view
+        if path == "/api/page-pass":  # for the address of a window about to open (frontend.page_url)
+            return self.reply({"pass": page_pass()})
         if path == "/api/status":  # the small icons by the clock: what the page already reads for Quick Access, without the slow parts
             return self.reply(status_view())
         if path == "/api/scan":  # polled quickly while a scan is under way, for its progress window
@@ -20376,6 +20497,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.cache = "no-store"
         # The custom header can't be sent cross-site without a CORS preflight, which we never approve.
         if not self.local_host() or self.headers.get("X-Frontend") != "1":
+            return self.send_error(403)
+        if urllib.parse.urlparse(self.path).path not in NO_KEY and not self.has_key():
             return self.send_error(403)
         if self.headers.get("X-Lang", "") == "xx" or lang_ok(self.headers.get("X-Lang", "")):
             UI_LANG[0] = self.headers["X-Lang"]
@@ -21850,9 +21973,11 @@ PIN_FAILS = {}  # profile id -> [wrong tries in a row, no tries until this pin_n
 # (answered before this check), the profile list with names and pictures, unlocking or choosing another profile, the
 # controller's presses and button map, the intro sound, and the plumbing of the helper's own programs (the window's game
 # starter, the in-game menu waiting to be shown, the install helper), which only ever carries work a refused route starts.
-LOCKED_GET = frozenset({"/api/ping", "/api/profiles", "/api/avatar", "/api/pad", "/api/spawn/next", "/api/overlay/wake", "/api/broker/next"})
+LOCKED_GET = frozenset({"/api/ping", "/api/page-pass", "/api/profiles", "/api/avatar", "/api/pad", "/api/spawn/next", "/api/overlay/wake", "/api/broker/next"})
 LOCKED_POST = frozenset({"/api/profiles/unlock", "/api/profiles/switch", "/api/padmap", "/api/introsound", "/api/spawn/done",
                          "/api/broker/out", "/api/broker/done"})
+# What answers without the helper's key: a sign that it's there, and the elevated install helper, which has a token of its own
+NO_KEY = frozenset({"/api/ping", "/api/broker/next", "/api/broker/out", "/api/broker/done"})
 
 
 class PinError(ValueError):
@@ -24186,6 +24311,7 @@ def main():
     except OSError:
         print(f"Port {PORT} is busy; the frontend helper is probably already running.")
         return
+    make_key()
     print(f"Game frontend on http://127.0.0.1:{PORT}")
     threading.Thread(target=watch_updates, daemon=True).start()  # once this copy really has the port
     threading.Thread(target=lang_pack_refresh, daemon=True).start()

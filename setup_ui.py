@@ -25,6 +25,8 @@ import threading
 import time
 import winreg
 
+import winuser
+
 NAME = "Ultra Front End"
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\UltraFrontEnd"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -35,10 +37,13 @@ HOME = os.path.join((os.environ.get("SystemDrive") or "C:") + os.sep, "Ultra-Fro
 
 def target():
     """C:\\Ultra-Front-End\\App, beside the ROMs and Emulators folders. A PC that doesn't let its users make folders on C:
-    (some school or work PCs) gets the old place in the user's own app data instead. A test can install elsewhere."""
+    (some school or work PCs) gets the old place in the user's own app data instead, and so does a second person on this PC
+    when the app there is someone else's: their settings and sign-ins aren't shared. A test can install elsewhere."""
     if os.environ.get("UFE_SETUP_TARGET"):
         return os.environ["UFE_SETUP_TARGET"]
     app = os.path.join(HOME, "App")
+    if someone_elses_copy(app, HOME):
+        return OLD_TARGET
     try:
         os.makedirs(app, exist_ok=True)
         probe = os.path.join(app, f".setup-{os.getpid()}")
@@ -47,6 +52,33 @@ def target():
         return app
     except OSError:
         return OLD_TARGET
+
+
+def someone_elses_copy(app, around=""):
+    """Whether the app (or its settings) in this folder is another Windows account's, or the folder around it is (whoever made
+    that one can put another in this one's place). Not one this account installed, going by its own Settings > Apps entry,
+    whoever made the folder."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as k:
+            mine = str(winreg.QueryValueEx(k, "InstallLocation")[0]).rstrip("\\/")
+        if os.path.normcase(os.path.abspath(mine)) == os.path.normcase(os.path.abspath(app)):
+            return False
+    except OSError:
+        pass
+    return any(p and winuser.someone_elses(p) for p in (around, app, os.path.join(app, "UltraFrontEnd.exe"), os.path.join(app, "data"),
+                                                        os.path.join(app, "data", "config.json")))
+
+
+def keep_to_this_account(app):
+    """The app's folder just made for a first install: closed to the PC's other accounts, which could read the sign-ins in it or
+    swap the program (a new folder on C: is open to all of them). Its ROMs and Emulators neighbours stay open as they were.
+    One with anything in it already is left as it is: another account may be using it."""
+    if os.path.normcase(app) == os.path.normcase(OLD_TARGET) or os.listdir(app):
+        return
+    home = os.path.dirname(app)
+    if os.path.normcase(home) == os.path.normcase(HOME) and os.listdir(home) == [os.path.basename(app)]:
+        winuser.keep_home(home)
+    winuser.keep_private(app)
 
 
 TARGET = OLD_TARGET  # set by main(): worked out only when Setup runs (this module is loaded at every start, to check for that)
@@ -262,7 +294,7 @@ def first_start_of_download():
     here = os.path.normcase(os.path.dirname(os.path.abspath(sys.executable)))
     if here in (os.path.normcase(os.path.join(HOME, "App")), os.path.normcase(OLD_TARGET)):
         return False
-    if any(os.path.isfile(os.path.join(t, "UltraFrontEnd.exe")) for t in (os.path.join(HOME, "App"), OLD_TARGET)):
+    if any(os.path.isfile(os.path.join(t, "UltraFrontEnd.exe")) and not someone_elses_copy(t) for t in (os.path.join(HOME, "App"), OLD_TARGET)):
         return False  # installed already: this download just runs (its settings are found where the installed copy keeps them)
     return not os.path.isfile(os.path.join(os.path.dirname(sys.executable), "data", "config.json"))
 
@@ -417,18 +449,18 @@ def remove_home_app():
 def settings_folders(folder):
     """The settings of the app in `folder`: its own data folder first. They can live outside it too (an older download's, or
     the user's app data when the folder wasn't writable): wherever the note says, and the app-data one. Only a folder that is
-    this app's settings (named data, with its config.json in it) counts."""
+    this app's settings (named data, with its config.json in it) counts, and never what another account made."""
     places = [os.path.join(LOCAL, NAME, "data")]
     try:
         with open(NOTE, encoding="utf-8") as f:
             places.append(f.read().strip())
     except OSError:
         pass
-    found = [os.path.abspath(os.path.join(folder, "data"))]
+    found = [] if winuser.someone_elses(folder) else [os.path.abspath(os.path.join(folder, "data"))]
     for d in places:
         d = os.path.abspath(d) if d else ""
         if (d and os.path.normcase(d) not in [os.path.normcase(f) for f in found] and os.path.basename(d).lower() == "data"
-                and os.path.isfile(os.path.join(d, "config.json"))):
+                and os.path.isfile(os.path.join(d, "config.json")) and not winuser.someone_elses(os.path.dirname(d))):
             found.append(d)
     return found
 
@@ -569,6 +601,7 @@ class Api:
         self._say(T("Closing Ultra Front End if it's open…"), 0.04)
         stop_copies(TARGET)
         os.makedirs(TARGET, exist_ok=True)
+        keep_to_this_account(TARGET)
         old = old_install()
         if old:  # installed in the old place before: its settings come too, and the old copy goes
             self._say(T("Moving your settings to the new folder…"), 0.06)
@@ -635,11 +668,14 @@ class Api:
                 or not settings_done(noted) or settings_done(new)):  # (the app's own app data folder is safe where it is)
             return
         home_app = os.path.isdir(os.path.join(noted, "windows-home-app"))  # (Windows starts the home app from where its files are: they stay)
-        if not home_app and os.path.splitdrive(os.path.abspath(noted))[0].lower() == os.path.splitdrive(os.path.abspath(TARGET))[0].lower():
+        theirs = winuser.someone_elses(os.path.dirname(os.path.abspath(noted)))  # (another account's, used by this one too: never taken from it)
+        if not home_app and not theirs and os.path.splitdrive(os.path.abspath(noted))[0].lower() == os.path.splitdrive(os.path.abspath(TARGET))[0].lower():
             self._say(T("Moving your settings to the new folder…"), 0.06)
             try:
                 stop_copies(os.path.dirname(os.path.abspath(noted)), only_ours=True)
                 self._move_settings(noted, new, rename_only=True)
+                if not os.path.isdir(noted):  # come over: closed to the PC's other accounts like the app's folder (a rename keeps the rights it had)
+                    winuser.keep_private(new)
             except (OSError, subprocess.SubprocessError):  # (they stay where they are, and the install goes on)
                 pass
         if os.path.isdir(noted) and not same(noted, new) and settings_done(noted):
@@ -678,6 +714,8 @@ class Api:
 
     def _uninstall(self, wipe):
         folder = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else TARGET
+        # made by another account that uses it too (Setup up to 1.3.4 put everyone's in one folder): only this account's part goes
+        shared = winuser.someone_elses(folder)
         self._say(T("Closing Ultra Front End…"), 0.15)
         stop_copies(folder)
         self._say(T("Removing shortcuts…"), 0.4)
@@ -706,8 +744,8 @@ class Api:
         remove_home_app()
         if wipe:
             self._say(T("Deleting your settings…"), 0.75)
-            own, *others = settings_folders(folder)
-            for d in (own, *others):
+            own = os.path.abspath(os.path.join(folder, "data"))
+            for d in settings_folders(folder):
                 saves = [] if getattr(self, "drop_saves", False) else game_saves(d)
                 if saves:  # game saves in it: they stay, unless the second tick said otherwise
                     wipe_settings(d, saves)
@@ -718,8 +756,8 @@ class Api:
                 os.remove(NOTE)
             except OSError:
                 pass
-        self.work.kept = not wipe
-        self.removal = (folder, wipe and own not in self.work.saves)  # the folder itself goes once this program has left (a running exe can't be deleted)
+        self.work.kept = not wipe or shared
+        self.removal = None if shared else (folder, wipe and own not in self.work.saves)  # the folder itself goes once this program has left (a running exe can't be deleted)
         self._say(T("Done"), 1.0)
 
     def open_app(self):

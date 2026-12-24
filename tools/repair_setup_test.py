@@ -395,6 +395,7 @@ def _():
         write(note, tell or data_in)
         stopped.clear()
         ns = method(SETUP, "Api", ["_bring_settings", "_move_settings"], NOTE=note, TARGET=target, LOCAL=mine, NAME="Ultra Front End", HELD_WAIT=0,
+                    winuser=type("Mine", (), {"someone_elses": staticmethod(lambda p: False), "keep_private": staticmethod(lambda p: True)}),
                     stop_copies=lambda folder, only_ours=False: stopped.append((folder, only_ours)))
         S = type("S", (), {"work": type("W", (), {"left": ""})(), "_say": lambda self, *a: None})
         S._move_settings = ns["_move_settings"]

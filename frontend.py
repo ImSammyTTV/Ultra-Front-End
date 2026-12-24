@@ -25,6 +25,7 @@ if __name__ == "__main__" and not MAC:  # Setup and Uninstall (Windows): their o
         sys.exit()
 
 import server  # noqa: E402
+import winuser  # noqa: E402
 
 URL = f"http://127.0.0.1:{server.PORT}"
 
@@ -56,12 +57,40 @@ def helper_up():
         return False
 
 
+def helper_open(path, body=None, timeout=2):
+    """A request to the helper (a POST with `body`), with the key it asks for: read each time, as each start of it has another."""
+    headers = {"X-UFE-Key": server.read_key(), **({"Content-Type": "application/json", "X-Frontend": "1"} if body is not None else {})}
+    return urllib.request.urlopen(urllib.request.Request(URL + path, data=None if body is None else json.dumps(body).encode(), headers=headers), timeout=timeout)
+
+
 def helper_get(path):
     try:
-        with urllib.request.urlopen(URL + path, timeout=2) as r:
+        with helper_open(path) as r:
             return json.load(r)
     except (OSError, ValueError):
         return None
+
+
+def helper_is_mine():
+    """Whether what answers on the helper's port runs as this Windows account, going by Windows and not by what it says: the
+    port is one for the whole PC, so it can be another person's copy, or a program of theirs that sends this window commands."""
+    return MAC or winuser.same_account(winuser.tcp_pid(server.PORT) or port_owner(server.PORT))
+
+
+def helper_is_theirs():
+    """Whether something that isn't this account's answers on the helper's port. Asked again before saying so: a helper that
+    is just leaving (Exit in the tray, an update) is nobody's for a moment."""
+    for _ in range(3):
+        if not helper_up() or helper_is_mine():
+            return False
+        time.sleep(0.3)
+    return True
+
+
+def page_url(path="/"):
+    """A page's address for a window of the app, with the pass that lets it in (none from a helper of before there was a key)."""
+    made = (helper_get("/api/page-pass") or {}).get("pass")
+    return URL + path + (("&" if "?" in path else "?") + "k=" + made if made else "")
 
 
 def replace_old_helper():
@@ -77,12 +106,18 @@ def replace_old_helper():
     if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION)
             and server.load("update.json", {}).get("installing") != server.full_version()):
         return False  # a newer version than this one: an old download opened by mistake uses it
-    pid = ping.get("pid") or port_owner(server.PORT)
+    pid = winuser.tcp_pid(server.PORT) or ping.get("pid") or port_owner(server.PORT)  # (from Windows first, not from what it says)
     image = server.process_image(pid) if pid else ""
     older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION)
     # a dev build and a release of the same version are different apps (a dev build asks for its key first): the one
     # opened replaces the other's helper wherever it is, as a newer version does
     older = older or (ping.get("dev") or "") != server.DEV_BUILD
+    # nor does a download's helper stay once Setup has installed the app: the installed one takes over, and starts at sign-in from
+    # then on. Not while it's scanning or installing something, which would be cut off (an update waits for those too)
+    work = ping.get("work") or {}
+    working = (ping.get("scan") or {}).get("active") or work.get("install") or any(
+        i.get("own") and i.get("state") == "downloading" for i in (work.get("installs") or {}).values())  # (own: a Steam game the app downloads itself)
+    older = older or server.installed_copy() and not working
     if not image or (os.path.normcase(os.path.dirname(image)) != os.path.normcase(server.ROOT) and not older):
         # a copy somewhere else of the same version (dist\, another download) keeps its own helper: this one uses it. An
         # older version's helper is replaced wherever it is: the installed app (Setup) next to an old download started
@@ -114,8 +149,7 @@ def replace_old_helper():
         return not helper_up()
     if "build" in ping:  # builds from this one on leave when asked, tray icon and all
         try:
-            req = urllib.request.Request(URL + "/api/quit", data=b"{}", headers={"Content-Type": "application/json", "X-Frontend": "1"})
-            urllib.request.urlopen(req, timeout=2)
+            helper_open("/api/quit", {})
         except OSError:
             pass
         if gone(3):
@@ -402,8 +436,7 @@ def tray_icon():
 
     def rescan():
         try:
-            req = urllib.request.Request(URL + "/api/rescan", data=b"{}", headers={"Content-Type": "application/json", "X-Frontend": "1"})
-            urllib.request.urlopen(req, timeout=120)
+            helper_open("/api/rescan", {}, 120)
             icon.notify("The library was rescanned.", "Ultra Front End")
         except urllib.error.HTTPError as e:  # 423: the profile in use is locked until its PIN is entered (the helper says so in its own words)
             try:
@@ -481,17 +514,19 @@ def spawn_games():
     """Start the games the helper hands over. As the window Steam launched, this process passes Steam's controller on to them."""
     while True:
         try:
-            with urllib.request.urlopen(URL + "/api/spawn/next", timeout=30) as r:
+            with helper_open("/api/spawn/next", timeout=30) as r:
                 job = json.load(r)
             if not job:
+                continue
+            if not helper_is_mine():  # not run, and no hurry to ask that program again
+                time.sleep(2)
                 continue
             pid, error = 0, ""
             try:
                 pid = server.local_spawn(job["cmd"], job["cwd"], bool(job.get("console"))).pid
             except Exception as e:  # (the prompt cancelled, say): said as it is, so the helper doesn't try again itself
                 error = str(e) or "The game didn't start"
-            body = json.dumps({"id": job["id"], "pid": pid, "error": error}).encode()
-            urllib.request.urlopen(urllib.request.Request(URL + "/api/spawn/done", data=body, headers={"Content-Type": "application/json", "X-Frontend": "1"}), timeout=5)
+            helper_open("/api/spawn/done", {"id": job["id"], "pid": pid, "error": error}, 5)
         except Exception:  # a bad reply as well: this thread must keep going for the rest of the session
             time.sleep(2)
 
@@ -590,7 +625,7 @@ def overlay():
     if not warm:  # opened cold: a still goes up first, since this program's own windows can take the focus as they're made
         still, cover = cover_up(at)
     x, y, ow, h = at["rect"]
-    window = webview.create_window("Ultra Front End Overlay", URL + "/overlay.html" + ("?warm" if warm else ""),
+    window = webview.create_window("Ultra Front End Overlay", page_url("/overlay.html" + ("?warm" if warm else "")),
                                    x=int(x / scale), y=int(y / scale), width=int(ow / scale), height=int(h / scale),
                                    on_top=True, frameless=True, easy_drag=False, background_color="#1c1d1f", hidden=True, js_api=Api())
 
@@ -631,7 +666,7 @@ def hud():
     """The card over the game for add-ons: drawn by hudcard.py as a picture with see-through pixels (no browser), so its
     edges are smooth and its glass is see-through. It never takes the focus or the clicks."""
     import hudcard
-    hudcard.run(URL, game_screen(), window_log)
+    hudcard.run(helper_open, game_screen(), window_log)
     os._exit(0)
 
 
@@ -640,7 +675,7 @@ def wait_for_wake(want):
     the game has ended (or the helper has gone)."""
     while True:
         try:
-            with urllib.request.urlopen(URL + f"/api/overlay/wake?want={want}", timeout=30) as r:
+            with helper_open(f"/api/overlay/wake?want={want}", timeout=30) as r:
                 answer = json.load(r)
         except (OSError, ValueError):
             if not helper_up():
@@ -989,6 +1024,12 @@ def serving(helper):
     return helper.is_alive()
 
 
+def other_account():
+    window_log("the helper's port is another Windows account's: not opening")
+    server.other_account_box()
+    os._exit(0)
+
+
 def main():
     logging.getLogger("pywebview").addHandler(WindowLogHandler(logging.WARNING))
     window_log(f"start {' '.join(sys.argv[1:]) or '(window)'} from parent {os.getppid()}")
@@ -1000,6 +1041,8 @@ def main():
         i = sys.argv.index("--install-broker")
         return server.install_broker(sys.argv[i + 1], sys.argv[i + 2])
     if "--background" in sys.argv:  # started at sign-in: the helper only, so the Xbox button or the tray can open the window
+        if helper_is_theirs():
+            return window_log("helper: the port is another Windows account's, leaving")
         if not helper_up() or replace_old_helper():
             helper = threading.Thread(target=server.main, daemon=True)
             helper.start()
@@ -1015,6 +1058,8 @@ def main():
         return
     if already_open():
         return
+    if helper_is_theirs():
+        return other_account()
     took_over = helper_up() and replace_old_helper()
     own = not helper_up()  # one already running (in the background, or pythonw server.py) is reused, unless it was an older build
     if own and getattr(sys, "frozen", False) and (start_helper() or helper_up()):
@@ -1026,13 +1071,15 @@ def main():
         while not helper_up() and time.time() < deadline:
             time.sleep(0.1)
         tray_icon()
+    if helper_is_theirs():  # (taken meanwhile)
+        return other_account()
     if not MAC:  # (on macOS the helper is in this program and starts games itself)
         threading.Thread(target=spawn_games, daemon=True).start()
     if took_over:
         threading.Thread(target=bring_forward, daemon=True).start()
     undo_args = webview_args()
     full = "--windowed" not in sys.argv
-    window = webview.create_window("Ultra Front End", URL, fullscreen=full, background_color="#070c1a", js_api=Api())
+    window = webview.create_window("Ultra Front End", page_url(), fullscreen=full, background_color="#070c1a", js_api=Api())
     window.events.loaded += lambda: (undo_args(), window_log("page loaded"))
     webview.start(private_mode=False, storage_path=os.path.join(server.DATA, "webview"))
     window_log("window closed")
