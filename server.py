@@ -10472,10 +10472,11 @@ def own_window(hwnd):
     name = os.path.basename(image).lower()
     # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), this program in another
     # folder (a download opened while the installed copy's helper runs: its window uses that helper; not a --port test copy's,
-    # which has a helper of its own), or Python from source
+    # which has a helper of its own, nor Setup or the full-screen mode's home app, whose messages are titled like the page),
+    # or Python from source
     return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT) or name.startswith("python")
-                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend")) and not name.startswith("ultrafrontend-setup")
-                            and process_port(pid.value) in (PORT, 0))
+                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend"))
+                            and not name.startswith(("ultrafrontend-setup", "ultrafrontendhome")) and process_port(pid.value) in (PORT, 0))
 
 
 def frontend_window(title="Ultra Front End"):

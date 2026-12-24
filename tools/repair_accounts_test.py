@@ -106,7 +106,7 @@ def _():
     ns = cut("server.py", ["own_window"], ROOT=r"C:\Ultra-Front-End\App", process_image=lambda pid: image[0])
     for path, own in ((r"C:\Ultra-Front-End\App\UltraFrontEnd.exe", True), (r"C:\Users\a\Downloads\UltraFrontEnd.exe", True),
                       (r"C:\Users\a\Downloads\UltraFrontEnd (1).old.exe", True), (r"C:\py\pythonw.exe", True), (r"C:\Windows\explorer.exe", False),
-                      (r"C:\Users\a\Downloads\UltraFrontEnd-Setup.exe", False), ("", False)):
+                      (r"C:\Users\a\Downloads\UltraFrontEnd-Setup.exe", False), (r"C:\Ultra-Front-End\App\data\windows-home-app\UltraFrontEndHome.exe", False), ("", False)):
         image[0] = path
         check(f"{'its own' if own else 'not its own'}: {path or 'unreadable'}", ns["own_window"](0) is own)
     port = [8141]  # a test copy (--port) has a helper of its own: its window isn't this helper's
