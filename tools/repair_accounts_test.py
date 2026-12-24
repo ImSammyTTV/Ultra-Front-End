@@ -333,8 +333,11 @@ def _():
     cookie = (page[2]["Set-Cookie"] or "").split(";")[0]
     check("a window of the app gets it with its page", cookie.endswith(key) and "HttpOnly; SameSite=Strict" in page[2]["Set-Cookie"] and key not in made)
     check("  and its page is let in", h.get("/api/scan", Cookie="other=1; " + cookie)[0] == 200 and json.loads(h.get("/api/ping", Cookie=cookie)[1])["in"] is True)
+    check("  its address doesn't work a second time", not h.get(f"/overlay.html?warm&k={made}")[2]["Set-Cookie"] and not h.get(f"/?k={made}")[2]["Set-Cookie"])
+    made = json.loads(h.get("/api/page-pass", X_UFE_Key=key)[1])["pass"]
     h.ns["PAGE_PASSES"][made] -= 601
-    check("  an old address doesn't work again", not h.get(f"/?k={made}")[2]["Set-Cookie"])
+    check("  nor one that was never used, ten minutes on", not h.get(f"/?k={made}")[2]["Set-Cookie"])
+    check("  nor a made-up one", not h.get("/?k=" + "a" * 32)[2]["Set-Cookie"] and not h.get("/?k=")[2]["Set-Cookie"])
     MINE[0] = True
     page = h.get("/", If_Modified_Since="Fri, 01 Jan 2100 00:00:00 GMT")
     check("the address typed in this account's own browser, or a window from before an update: let in", page[0] == 200 and key in (page[2]["Set-Cookie"] or ""))
@@ -350,6 +353,13 @@ def _():
 
     h.ns["make_key"]()  # the helper started again
     check("each start has another key, and the last one's is worth nothing", h.ns["read_key"]() != key and h.get("/api/scan", X_UFE_Key=key)[0] == 403)
+    kept = h.ns["read_key"]()
+    for damaged in ("line one\nline two", "\u2603" * 30, ""):
+        with open(h.ns["KEY_FILE"], "w", encoding="utf-8") as f:
+            f.write(damaged)
+        check(f"  a damaged key file ({len(damaged)} letters) reads as no key, and a request still goes out", h.ns["read_key"]() == "" and front["helper_get"]("/api/ping") is not None)
+    with open(h.ns["KEY_FILE"], "w", encoding="utf-8") as f:
+        f.write(kept)
     check("  the programs read the new one", front["helper_get"]("/api/scan") is not None)
     check("  a page that was open is told, and gets in again when it reloads", json.loads(h.get("/api/ping", Cookie=cookie)[1])["in"] is False and h.get("/", Cookie=cookie)[2]["Set-Cookie"])
     check("an older version's menu and card, left over from before an update, go", [json.loads(h.get(p)[1]) for p in ("/api/overlay/wake?want=open", "/api/addon-hud")] == [{"quit": True}] * 2)

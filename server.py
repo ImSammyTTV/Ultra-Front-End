@@ -19411,9 +19411,10 @@ def read_key():
     """The running helper's key, for this account's other programs ("" with a helper from before there was one)."""
     try:
         with open(KEY_FILE, encoding="utf-8") as f:
-            return f.read(200).strip()
+            kept = f.read(200).strip()
     except (OSError, ValueError):
         return ""
+    return kept if KEY_TEXT.fullmatch(kept) else ""  # (a damaged file's text can't be sent as a header)
 
 
 def page_pass():
@@ -19576,7 +19577,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.give_key = False
         if not known and not cross and (path == "/" or path.endswith(".html")):
             sent = (urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("k") or [""])[0]
-            made = PAGE_PASSES.get(sent)
+            made = PAGE_PASSES.pop(sent, None)  # (good once: the address stays in the web view's history)
             if made is not None and time.monotonic() - made <= 600 or self.same_account():
                 self.give_key = True
                 for name in ("If-Modified-Since", "If-None-Match"):  # sent whole, so its cookie is sure to be taken
