@@ -243,6 +243,28 @@ def reading():
     check("its cross button is read, and stays until the next report about buttons", len(seen) == 3 and seen[1].get(PAD, (0,))[0] == A and seen[2] == seen[1], seen)
     check("opened for reading only, and shared", opened and opened[0][1:3] == (0x80000000, 3), opened)
     check("gone when it's unplugged", not others and not active)
+    # The helper was busy for a moment and two reports waited: cross down, then let go. Windows hands over as many as the
+    # buffer has room for, the oldest first.
+    cable = lambda face: bytes([1, 128, 128, 128, 128, 0, 0, 0, face, 0]) + bytes(54)
+    for waiting, what in (([cable(0x28), cable(8)], "two reports that waited are read one after the other: a button let go is let go"),
+                          ([cable(8), cable(8)], "and a pad at rest is never read as pressing up")):
+        others, active, seen, sizes = {}, {PAD}, [], []
+
+        def read_file(h, buf, size, got, _):
+            seen.append(others.get(PAD, (0,))[0])
+            sizes.append(size)
+            n = min(len(waiting), size // 64)
+            if not n:
+                return 0
+            data = b"".join(waiting.pop(0) for _ in range(n))
+            ctypes.memmove(buf, data, len(data))
+            got._obj.value = len(data)
+            return 1
+        hid = Dll(HidD_GetPreparsedData=lambda h, ref: setattr(ref._obj, "value", 7) or 1, HidP_GetCaps=lambda parsed, caps: caps.__setitem__(2, 64))
+        ns = cut("server.py", ["other_pad_reader"], OTHER_PADS=others)
+        with Windows(kernel32=Dll(CreateFileW=lambda *a: 5, ReadFile=read_file), hid=hid):
+            ns["other_pad_reader"](PAD, active)
+        check(what, seen[1:] == ([A, 0] if "let go" in what else [0, 0]), (seen, sizes))
 
 
 @part
@@ -267,6 +289,11 @@ def menu():
     check("a pad that Steam also shows as an Xbox one presses once", did.emits == [("ok", True)], did.emits)
     did = watch([{"pad": other(), "x": xpad()}, {"pad": other(VIEW | START), "x": xpad()}, {"pad": other(VIEW | START), "x": xpad(VIEW | START)}, {"pad": other(), "x": xpad()}])
     check("and opens the menu once", did.toggles == 1, did.toggles)
+    both = lambda b=0: {"pad": other(), "x": xpad(b)}
+    did = watch([both(), both(DOWN), both(), both(A), both()], front=True, overlay=True)
+    check("with one lying unused, an Xbox pad still works the menu", did.emits == [("down", True), ("ok", True)], did.emits)
+    did = watch([idle, {"pad": other(DOWN)}] + [{}] * 60, front=True, overlay=True)
+    check("switched off with a direction held, it stops moving the menu", did.emits == [("down", True)], did.emits)
 
 
 @part
@@ -370,6 +397,11 @@ def shared():
     with open(os.path.join(folder, "profile.json")) as f:
         p = json.load(f)
     check("the profile's name and picture stay", p.get("name") == "Two" and p.get("avatar") == "fox" and p.get("savesShared") == ["mesen.exe"], p)
+    with open(os.path.join(folder, "profile.json"), "w") as f:
+        f.write('{"name": "Tw')  # (cut short, as after a power cut)
+    said, went = play("duckstation-qt-x64-ReleaseLTCG.exe"), play("duckstation-qt-x64-ReleaseLTCG.exe", told=True)
+    with open(os.path.join(folder, "profile.json")) as f:
+        check("a profile file that can't be read: still said, Play still starts, and the file is left as it is", (said, went) == ("said", "started") and f.read() == '{"name": "Tw', (said, went))
     profile["id"] = ""
     check("the first profile's games start as they always did", play("duckstation-qt-x64-ReleaseLTCG.exe") == "started")
 
@@ -386,7 +418,7 @@ def page():
     code = src[a if a >= 0 else src.index("async function launchGame"):src.index("// Refresh after returning from a game")]
     test = r"""
 const el = () => ({ classList: { add() {}, remove() {}, contains: () => false }, style: {}, querySelector: () => el(), removeAttribute() {} });
-const $ = el, S = {}, RUN = new Map(), D = {}, API = true, ICON_PLAY = '', window = { addonEmit: n => log.push(n) }, log = [];
+const $ = el, S = {}, RUN = new Map(), D = {}, API = true, ICON_PLAY = '', window = { addonEmit: n => log.push(n) }, log = [], PROFILE = { id: '0a1b2c3d' };
 const T = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k] ?? _), btn = k => k, icon = k => k, tick = () => {}, colorOf = () => '', heroOf = async () => '', detailsFor = () => null, renderStats = () => {}, openEmulatorFor = () => {};
 const toast = t => log.push('toast ' + t), emulatorName = async () => 'Mesen', setTimeout = (f, ms) => globalThis.setTimeout(f, 0);
 let LAUNCH = null, menu = null;
@@ -403,7 +435,9 @@ CODE
   await menu?.items[0]?.run(); await new Promise(r => globalThis.setTimeout(r, 50));
   const all = [...log]; menu = null; ANSWER = { ok: true };
   await launchGame({ id: 'h', title: 'Other' });
-  console.log(JSON.stringify({ asked, first, played, no, all, plain: !menu, busy: !!S.busy }));
+  const plain = !menu, at = log.length; PROFILE.id = '';
+  await launchGame({ id: 'i', title: 'Third' });
+  console.log(JSON.stringify({ asked, first, played, no, all, plain, busy: !!S.busy, other: log.slice(all.length, at), one: log.slice(at) }));
 })();
 """.replace("CODE", code)
     path = os.path.join(TMP, "page.js")
@@ -417,8 +451,9 @@ CODE
     check("it says so on the launch, with the emulator's name", asked.get("title") == "A game" and "Mesen" in asked.get("meta", ""), r)
     check("with the launch screen gone, and the game not marked as played", asked.get("busy") is False and not r["played"], r)
     check("Play and Not now; Not now starts nothing", asked.get("labels") == ["Play", "Not now"] and r["no"], r)
-    check("Play starts it, and add-ons hear of one start", r["all"] == ["game:start", "launch false", "launch true"], r["all"])
-    check("a game with nothing to say just starts", r["plain"] and not r["busy"], r)
+    check("add-ons hear of no start until Play is pressed, then of one", r["first"] == ["launch false"] and r["all"] == ["launch false", "game:start", "launch true"], r["all"])
+    check("a game with nothing to say just starts, and add-ons hear of it", r["plain"] and not r["busy"] and r["other"] == ["launch false", "game:start"], r)
+    check("for the first profile add-ons hear of the start at once, as they did", r["one"] == ["game:start", "launch false"], r["one"])
 
 
 @part
