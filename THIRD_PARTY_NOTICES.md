@@ -1,6 +1,6 @@
 # Third-party notices
 
-Ultra Front End is MIT (see [LICENSE](LICENSE)), but the Windows exe also contains the software below, each under its own licence. The full licence texts are in the [licenses](licenses) folder, which ships inside the exe and with every release.
+Ultra Front End is GPL-3.0 (see [LICENSE](LICENSE); versions up to 1.3.4 were MIT), but the Windows exe also contains the software below, each under its own licence. The full licence texts are in the [licenses](licenses) folder, which ships inside the exe and with every release.
 
 ## What the exe contains
 
@@ -93,7 +93,7 @@ The controller pictures in `app/assets` are the makers' own product images, with
 
 ## Data the app fetches
 
-None of this is part of the project or covered by its MIT licence, and none of it is bundled in the repo or the exe.
+None of this is part of the project or covered by its licence, and none of it is bundled in the repo or the exe.
 
 - Game descriptions can come from Wikipedia. That text is by Wikipedia's contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and may be shortened.
 - Genres, developers and release years can come from Wikidata, which is [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
