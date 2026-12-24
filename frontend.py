@@ -77,6 +77,16 @@ def helper_is_mine():
     return MAC or winuser.same_account(winuser.tcp_pid(server.PORT) or port_owner(server.PORT))
 
 
+def helper_is_theirs():
+    """Whether something that isn't this account's answers on the helper's port. Asked again before saying so: a helper that
+    is just leaving (Exit in the tray, an update) is nobody's for a moment."""
+    for _ in range(3):
+        if not helper_up() or helper_is_mine():
+            return False
+        time.sleep(0.3)
+    return True
+
+
 def page_url(path="/"):
     """A page's address for a window of the app, with the pass that lets it in (none from a helper of before there was a key)."""
     made = (helper_get("/api/page-pass") or {}).get("pass")
@@ -96,7 +106,7 @@ def replace_old_helper():
     if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION)
             and server.load("update.json", {}).get("installing") != server.full_version()):
         return False  # a newer version than this one: an old download opened by mistake uses it
-    pid = ping.get("pid") or port_owner(server.PORT)
+    pid = winuser.tcp_pid(server.PORT) or ping.get("pid") or port_owner(server.PORT)  # (from Windows first, not from what it says)
     image = server.process_image(pid) if pid else ""
     older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION)
     # a dev build and a release of the same version are different apps (a dev build asks for its key first): the one
@@ -502,7 +512,10 @@ def spawn_games():
         try:
             with helper_open("/api/spawn/next", timeout=30) as r:
                 job = json.load(r)
-            if not job or not helper_is_mine():
+            if not job:
+                continue
+            if not helper_is_mine():  # not run, and no hurry to ask that program again
+                time.sleep(2)
                 continue
             pid, error = 0, ""
             try:
@@ -1024,7 +1037,7 @@ def main():
         i = sys.argv.index("--install-broker")
         return server.install_broker(sys.argv[i + 1], sys.argv[i + 2])
     if "--background" in sys.argv:  # started at sign-in: the helper only, so the Xbox button or the tray can open the window
-        if helper_up() and not helper_is_mine():
+        if helper_is_theirs():
             return window_log("helper: the port is another Windows account's, leaving")
         if not helper_up() or replace_old_helper():
             helper = threading.Thread(target=server.main, daemon=True)
@@ -1041,7 +1054,7 @@ def main():
         return
     if already_open():
         return
-    if helper_up() and not helper_is_mine():
+    if helper_is_theirs():
         return other_account()
     took_over = helper_up() and replace_old_helper()
     own = not helper_up()  # one already running (in the background, or pythonw server.py) is reused, unless it was an older build
@@ -1054,7 +1067,7 @@ def main():
         while not helper_up() and time.time() < deadline:
             time.sleep(0.1)
         tray_icon()
-    if helper_up() and not helper_is_mine():  # (taken meanwhile)
+    if helper_is_theirs():  # (taken meanwhile)
         return other_account()
     if not MAC:  # (on macOS the helper is in this program and starts games itself)
         threading.Thread(target=spawn_games, daemon=True).start()

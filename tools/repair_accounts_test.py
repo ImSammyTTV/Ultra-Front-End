@@ -415,7 +415,8 @@ def _():
             return Reply()
         told.append(path)
     server = types.SimpleNamespace(PORT=1, local_spawn=lambda *a: ran.append(a) or types.SimpleNamespace(pid=9))
-    ns = cut("frontend.py", ["spawn_games", "helper_is_mine"], server=server, winuser=who, port_owner=lambda p: 0, URL="", helper_open=ask,
+    waits = []
+    ns = cut("frontend.py", ["spawn_games", "helper_is_mine"], server=server, winuser=who, port_owner=lambda p: 0, URL="", helper_open=ask, time=types.SimpleNamespace(sleep=waits.append),
              urllib=types.SimpleNamespace(request=types.SimpleNamespace(urlopen=ask, Request=lambda url, **k: types.SimpleNamespace(full_url=url))))
 
     def games(pid):
@@ -428,20 +429,32 @@ def _():
         return len(ran), len(told)
     check("a game this account's helper hands over is started", games(os.getpid()) == (2, 2), (ran, told))
     check("a command from another account's program isn't", games(4) == (0, 0), (ran, told))
+    check("  and that program isn't asked again at once", waits[-2:] == [2, 2], waits)
     check("nor one from nobody Windows can name", games(0) == (0, 0), (ran, told))
 
-    def start(pid, *argv, up=True):
-        """What main() does with this program on the port."""
+    def start(pid, *argv, up=True, leaving=False):
+        """What main() does with this program on the port. leaving: it answers once more, then it's gone."""
         whose[0], did = pid, []
-        here = [up]
+        here, asked = [up], []
+
+        def is_up():
+            asked.append(1)
+            return True if leaving and len(asked) == 1 else here[0]
+
+        def start_helper():
+            here[0] = True
+            if leaving:
+                whose[0] = os.getpid()
+            did.append("helper")
+            return True
         note = lambda name, value=None: lambda *a, **k: did.append(name) or value
         server = types.SimpleNamespace(PORT=1, DATA=TMP, main=lambda: None, note_start=note("note"), other_account_box=note("told"))
 
         def window(*a, **k):
             did.append("window")
             raise Left
-        ns = cut("frontend.py", ["main", "helper_is_mine", "other_account"], alone=True, server=server, winuser=who, port_owner=lambda p: 0, URL="", window_log=lambda *a: None, already_open=lambda: False,
-                 TRAY={"icon": None}, helper_up=lambda: here[0], replace_old_helper=note("replace", False), start_helper=lambda: here.__setitem__(0, True) or did.append("helper") or True,
+        ns = cut("frontend.py", ["main", "helper_is_mine", "helper_is_theirs", "other_account"], alone=True, server=server, winuser=who, port_owner=lambda p: 0, URL="", window_log=lambda *a: None, already_open=lambda: False,
+                 TRAY={"icon": None}, helper_up=is_up, replace_old_helper=note("replace", False), start_helper=start_helper, time=types.SimpleNamespace(sleep=lambda s: None, time=time.time),
                  sys=types.SimpleNamespace(argv=["x", *argv], frozen=True), webview_args=lambda: None, page_url=lambda: "", logging=__import__("logging"), WindowLogHandler=lambda level: __import__("logging").NullHandler(),
                  threading=types.SimpleNamespace(Thread=lambda target=None, **k: types.SimpleNamespace(start=note("thread"))), webview=types.SimpleNamespace(create_window=window),
                  os=types.SimpleNamespace(getppid=lambda: 0, getpid=os.getpid, path=os.path, _exit=leave))
@@ -456,6 +469,9 @@ def _():
     check("  the same when it took the port meanwhile", start(4, up=False) == ["helper", "told"], start(4, up=False))
     check("  at sign-in it only leaves", start(4, "--background") == [], start(4, "--background"))
     check("at sign-in with this account's helper there: left to it, as before", start(os.getpid(), "--background") == ["replace"])
+    # Exit in the tray and the app opened again at once: the old helper answers once more, then nobody has the port
+    check("a helper that's just leaving isn't taken for another account's: the app opens", start(0, up=False, leaving=True) == ["helper", "thread", "window"], start(0, up=False, leaving=True))
+    check("  nor at sign-in: this copy's own helper starts", start(0, "--background", up=False, leaving=True)[:1] == ["thread"], start(0, "--background", up=False, leaving=True))
 
 
 shutil.rmtree(TMP, ignore_errors=True)
