@@ -10394,6 +10394,24 @@ def process_name(pid):
     return os.path.basename(process_image(pid)) or "?"
 
 
+def process_port(pid):
+    """The helper's port a running copy of this program was started for (--port: a test copy's own), or 0 if it can't be read."""
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return 0
+    buf = ctypes.create_string_buffer(66000)  # a UNICODE_STRING, then the command line it points at
+    failed = ctypes.windll.ntdll.NtQueryInformationProcess(ctypes.c_void_p(h), 60, buf, len(buf), None)  # ProcessCommandLineInformation
+    k32.CloseHandle(ctypes.c_void_p(h))
+    text = ctypes.c_void_p.from_buffer(buf, ctypes.sizeof(ctypes.c_void_p)).value
+    if failed or not text:
+        return 0
+    said = re.search(r'\s"?--port"?\s+"?(\d+)', ctypes.wstring_at(text, int.from_bytes(buf.raw[:2], "little") // 2))
+    return int(said[1]) if said else 8137
+
+
 SYSTEM32 = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32")
 POWERSHELL = os.path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powershell.exe")
 # The command line and folder reach PowerShell as variables, so no path can break the script's quoting
@@ -10453,9 +10471,11 @@ def own_window(hwnd):
     image = process_image(pid.value)
     name = os.path.basename(image).lower()
     # any exe in this program's folder (whatever it's named, and the .old.exe an update leaves running), this program in another
-    # folder (a download opened while the installed copy's helper runs: its window uses that helper), or Python from source
-    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT)
-                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend", "python")) and not name.startswith("ultrafrontend-setup"))
+    # folder (a download opened while the installed copy's helper runs: its window uses that helper; not a --port test copy's,
+    # which has a helper of its own), or Python from source
+    return bool(image) and (os.path.normcase(os.path.dirname(image)) == os.path.normcase(ROOT) or name.startswith("python")
+                            or name.startswith(("ultrafrontend", "ultra front end", "game frontend")) and not name.startswith("ultrafrontend-setup")
+                            and process_port(pid.value) in (PORT, 0))
 
 
 def frontend_window(title="Ultra Front End"):

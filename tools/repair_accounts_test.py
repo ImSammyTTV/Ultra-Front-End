@@ -109,6 +109,28 @@ def _():
                       (r"C:\Users\a\Downloads\UltraFrontEnd-Setup.exe", False), ("", False)):
         image[0] = path
         check(f"{'its own' if own else 'not its own'}: {path or 'unreadable'}", ns["own_window"](0) is own)
+    port = [8141]  # a test copy (--port) has a helper of its own: its window isn't this helper's
+    ns = cut("server.py", ["own_window"], ROOT=r"C:\Ultra-Front-End\App", PORT=8137, process_image=lambda pid: image[0], process_port=lambda pid: port[0])
+    image[0] = r"C:\Users\a\Downloads\UltraFrontEnd.exe"
+    check("not its own: a test copy's window from another folder", ns["own_window"](0) is False)
+    port[0] = 0
+    check("its own when Windows won't say what that copy was started with", ns["own_window"](0) is True)
+    port[0] = 8141
+    for path in (r"C:\Ultra-Front-End\App\UltraFrontEnd.exe", r"C:\py\pythonw.exe"):
+        image[0] = path
+        check(f"as before, whatever the port: {path}", ns["own_window"](0) is True)
+    said = cut("server.py", ["process_port"])["process_port"]
+    others = [subprocess.Popen(f'"{sys.executable}" -c "import time; time.sleep(30)" {how}', creationflags=0x08000000) for how in ("--port 8141", '"--port" "8142"')]
+    try:
+        for _ in range(50):
+            if [said(o.pid) for o in others] == [8141, 8142]:
+                break
+            time.sleep(0.1)
+        check("the port a copy was started for is read from Windows", [said(o.pid) for o in others] == [8141, 8142] and said(os.getpid()) == 8137 and said(0) == 0,
+              ([said(o.pid) for o in others], said(os.getpid())))
+    finally:
+        for o in others:
+            o.kill()
 
     def takes_over(installed):
         up, exe = [True], os.path.join(TMP, "launcher.exe")
