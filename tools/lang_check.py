@@ -2,7 +2,7 @@
 
 The English text is the key. It's collected from T("..."), Tn(n, "...", "...") and N("...") in app/*.js and the in-game menu
 (app/overlay.html), from index.html's own words (text, placeholder, title and aria-label, as tStatic() in app.js translates
-them), and from T(), Tn() and N() in server.py and hud.py. Tv() is the one for texts made at run time, and isn't read.
+them), and from T(), Tn() and N() in server.py, hud.py and steam_download.py. Tv() is the one for texts made at run time, and isn't read.
 Read after those (so the dictionaries' order stays as it was): the app's own add-ons in the store (addon-store/<id>/addon.js) and the title and
 description in each one's addon.json, and the Setup program: app/setup.html (its own words and its script) and
 the T() calls in setup_ui.py.
@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 LANG_DIR = os.path.join(ROOT, "lang")  # the dictionaries kept complete here; tools/lang_packs.py copies them into lang-packs/
 JS_FILES = ["app.js", "quickaccess.js", "addons.js", "library.js"]  # in this order, so a dictionary reads roughly as the page does
-PY_FILES = ["server.py", "hud.py"]
+PY_FILES = ["server.py", "hud.py", "steam_download.py"]
 STORE_DIR = os.path.join(ROOT, "addon-store")
 OWN_ADDONS = ["bambu", "themes", "weather"]  # the app's own add-ons in the store: their words are in the dictionaries like the rest of the app's
 SETUP_FILES = ["setup_ui.py"]  # (app/setup.html is read too)
