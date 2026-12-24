@@ -25,6 +25,7 @@ if __name__ == "__main__" and not MAC:  # Setup and Uninstall (Windows): their o
         sys.exit()
 
 import server  # noqa: E402
+import winuser  # noqa: E402
 
 URL = f"http://127.0.0.1:{server.PORT}"
 
@@ -68,6 +69,12 @@ def helper_get(path):
             return json.load(r)
     except (OSError, ValueError):
         return None
+
+
+def helper_is_mine():
+    """Whether what answers on the helper's port runs as this Windows account, going by Windows and not by what it says: the
+    port is one for the whole PC, so it can be another person's copy, or a program of theirs that sends this window commands."""
+    return MAC or winuser.same_account(winuser.tcp_pid(server.PORT) or port_owner(server.PORT))
 
 
 def page_url(path="/"):
@@ -495,7 +502,7 @@ def spawn_games():
         try:
             with helper_open("/api/spawn/next", timeout=30) as r:
                 job = json.load(r)
-            if not job:
+            if not job or not helper_is_mine():
                 continue
             pid, error = 0, ""
             try:
@@ -1000,6 +1007,12 @@ def serving(helper):
     return helper.is_alive()
 
 
+def other_account():
+    window_log("the helper's port is another Windows account's: not opening")
+    server.other_account_box()
+    os._exit(0)
+
+
 def main():
     logging.getLogger("pywebview").addHandler(WindowLogHandler(logging.WARNING))
     window_log(f"start {' '.join(sys.argv[1:]) or '(window)'} from parent {os.getppid()}")
@@ -1011,6 +1024,8 @@ def main():
         i = sys.argv.index("--install-broker")
         return server.install_broker(sys.argv[i + 1], sys.argv[i + 2])
     if "--background" in sys.argv:  # started at sign-in: the helper only, so the Xbox button or the tray can open the window
+        if helper_up() and not helper_is_mine():
+            return window_log("helper: the port is another Windows account's, leaving")
         if not helper_up() or replace_old_helper():
             helper = threading.Thread(target=server.main, daemon=True)
             helper.start()
@@ -1026,6 +1041,8 @@ def main():
         return
     if already_open():
         return
+    if helper_up() and not helper_is_mine():
+        return other_account()
     took_over = helper_up() and replace_old_helper()
     own = not helper_up()  # one already running (in the background, or pythonw server.py) is reused, unless it was an older build
     if own and getattr(sys, "frozen", False) and (start_helper() or helper_up()):
@@ -1037,6 +1054,8 @@ def main():
         while not helper_up() and time.time() < deadline:
             time.sleep(0.1)
         tray_icon()
+    if helper_up() and not helper_is_mine():  # (taken meanwhile)
+        return other_account()
     if not MAC:  # (on macOS the helper is in this program and starts games itself)
         threading.Thread(target=spawn_games, daemon=True).start()
     if took_over:

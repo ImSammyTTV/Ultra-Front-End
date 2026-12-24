@@ -356,6 +356,86 @@ def _():
         s.shutdown()
 
 
+# ---------------------------------------------------------------- 4. who answers on the port
+@part("Only this account's own helper is used (50)")
+def _():
+    class Left(BaseException):
+        pass
+
+    def leave(*a):
+        raise Left
+    whose = [os.getpid()]  # the program on the port
+    who = types.SimpleNamespace(tcp_pid=lambda port: whose[0], same_account=winuser.same_account if winuser else None)
+
+    ran, told, asks = [], [], []
+    job = {"id": 1, "cmd": ["x.exe"], "cwd": "."}
+
+    def answer():
+        asks.append(1)
+        if len(asks) > 2:
+            raise Left
+        return types.SimpleNamespace(__enter__=0)
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps(job).encode()
+
+    def ask(path, body=None, timeout=2):
+        path = getattr(path, "full_url", path)
+        if path.endswith("/api/spawn/next"):
+            answer()
+            return Reply()
+        told.append(path)
+    server = types.SimpleNamespace(PORT=1, local_spawn=lambda *a: ran.append(a) or types.SimpleNamespace(pid=9))
+    ns = cut("frontend.py", ["spawn_games", "helper_is_mine"], server=server, winuser=who, port_owner=lambda p: 0, URL="", helper_open=ask,
+             urllib=types.SimpleNamespace(request=types.SimpleNamespace(urlopen=ask, Request=lambda url, **k: types.SimpleNamespace(full_url=url))))
+
+    def games(pid):
+        whose[0] = pid
+        ran.clear(), told.clear(), asks.clear()
+        try:
+            ns["spawn_games"]()
+        except Left:
+            pass
+        return len(ran), len(told)
+    check("a game this account's helper hands over is started", games(os.getpid()) == (2, 2), (ran, told))
+    check("a command from another account's program isn't", games(4) == (0, 0), (ran, told))
+    check("nor one from nobody Windows can name", games(0) == (0, 0), (ran, told))
+
+    def start(pid, *argv, up=True):
+        """What main() does with this program on the port."""
+        whose[0], did = pid, []
+        here = [up]
+        note = lambda name, value=None: lambda *a, **k: did.append(name) or value
+        server = types.SimpleNamespace(PORT=1, DATA=TMP, main=lambda: None, note_start=note("note"), other_account_box=note("told"))
+
+        def window(*a, **k):
+            did.append("window")
+            raise Left
+        ns = cut("frontend.py", ["main", "helper_is_mine", "other_account"], alone=True, server=server, winuser=who, port_owner=lambda p: 0, URL="", window_log=lambda *a: None, already_open=lambda: False,
+                 TRAY={"icon": None}, helper_up=lambda: here[0], replace_old_helper=note("replace", False), start_helper=lambda: here.__setitem__(0, True) or did.append("helper") or True,
+                 sys=types.SimpleNamespace(argv=["x", *argv], frozen=True), webview_args=lambda: None, page_url=lambda: "", logging=__import__("logging"), WindowLogHandler=lambda level: __import__("logging").NullHandler(),
+                 threading=types.SimpleNamespace(Thread=lambda target=None, **k: types.SimpleNamespace(start=note("thread"))), webview=types.SimpleNamespace(create_window=window),
+                 os=types.SimpleNamespace(getppid=lambda: 0, getpid=os.getpid, path=os.path, _exit=leave))
+        try:
+            ns["main"]()
+        except Left:
+            pass
+        return did
+    check("this account's helper: the window opens on it, as before", start(os.getpid()) == ["replace", "thread", "window"], start(os.getpid()))
+    check("no helper yet: it's started, and the window opens", start(os.getpid(), up=False) == ["helper", "thread", "window"])
+    check("another account's: the person is told, no window opens and nothing listens for commands", start(4) == ["told"], start(4))
+    check("  the same when it took the port meanwhile", start(4, up=False) == ["helper", "told"], start(4, up=False))
+    check("  at sign-in it only leaves", start(4, "--background") == [], start(4, "--background"))
+    check("at sign-in with this account's helper there: left to it, as before", start(os.getpid(), "--background") == ["replace"])
+
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{len(FAILED)} failed" if FAILED else "\nAll passed")
 sys.exit(bool(FAILED))

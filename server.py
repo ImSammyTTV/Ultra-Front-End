@@ -8286,6 +8286,13 @@ def note_installed_version():
         pass
 
 
+def other_account_box():
+    """The window's port is taken by the app in another Windows account (Switch user keeps it running there), or by another
+    account's program: nothing of this account's opens there."""
+    UI_LANG[0] = saved_lang() or "en"  # (no page has said it yet)
+    message_box(T("Ultra Front End is already open in another Windows account on this PC. Close it there or sign that account out, then open it again."), 0x30)
+
+
 def message_box(text, flags):
     import ctypes
     return ctypes.windll.user32.MessageBoxW(None, text, "Ultra Front End", flags | 0x10000 | 0x40000)  # foreground, topmost
