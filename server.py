@@ -18297,7 +18297,7 @@ def saves_shared(game, told):
     known = p.get("savesShared") or []
     if name in known:
         return False
-    if told:
+    if told and p:  # (a file that couldn't be read just now is left as it is: its name and picture are in it)
         store("profile.json", {**p, "savesShared": [*known, name]}, profile_folder(pid))
     return not told
 
