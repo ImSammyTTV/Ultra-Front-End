@@ -190,6 +190,10 @@ def _():
         with open(out, encoding="utf-16-le") as f:
             return f.read()
 
+    os.makedirs(home)
+    theirs.add(home)  # another account made C:\Ultra-Front-End before anyone installed: it could put an App of its own there later
+    check("a folder around it that is another account's: a place of this account's own, and nothing made there", setup()["TARGET"] == own_place and not os.listdir(home), os.listdir(home))
+    theirs.clear()
     ns = setup()
     check("the first account: the usual folder", ns["TARGET"] == app)
     ns["Api"]("install")._install(False)

@@ -40,7 +40,7 @@ def target():
     if os.environ.get("UFE_SETUP_TARGET"):
         return os.environ["UFE_SETUP_TARGET"]
     app = os.path.join(HOME, "App")
-    if someone_elses_copy(app):
+    if someone_elses_copy(app, HOME):
         return OLD_TARGET
     try:
         os.makedirs(app, exist_ok=True)
@@ -52,9 +52,10 @@ def target():
         return OLD_TARGET
 
 
-def someone_elses_copy(app):
-    """Whether the app (or its settings) in this folder is another Windows account's. Not one this account installed, going by
-    its own Settings > Apps entry, whoever made the folder."""
+def someone_elses_copy(app, around=""):
+    """Whether the app (or its settings) in this folder is another Windows account's, or the folder around it is (whoever made
+    that one can put another in this one's place). Not one this account installed, going by its own Settings > Apps entry,
+    whoever made the folder."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as k:
             mine = str(winreg.QueryValueEx(k, "InstallLocation")[0]).rstrip("\\/")
@@ -62,7 +63,8 @@ def someone_elses_copy(app):
             return False
     except OSError:
         pass
-    return any(winuser.someone_elses(p) for p in (app, os.path.join(app, "UltraFrontEnd.exe"), os.path.join(app, "data"), os.path.join(app, "data", "config.json")))
+    return any(p and winuser.someone_elses(p) for p in (around, app, os.path.join(app, "UltraFrontEnd.exe"), os.path.join(app, "data"),
+                                                        os.path.join(app, "data", "config.json")))
 
 
 def keep_to_this_account(app):
