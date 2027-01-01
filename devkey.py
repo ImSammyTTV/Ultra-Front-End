@@ -130,7 +130,7 @@ def check(key, public_hex, now=None, code=None):
         info = json.loads(payload)
         expiry = int(info["e"])
     except (ValueError, KeyError, TypeError):
-        return 0, "That key is damaged. Copy it again from Discord."
+        return 0, "That key is damaged. Copy it again."
     if not verify(bytes.fromhex(public_hex), payload, signature):
         return 0, "That key isn't valid for this build."
     if not same_code(info.get("m"), code or machine_code()):
@@ -211,9 +211,7 @@ a{{color:#f5a524}}
 </style></head><body><div class="card">
 <div class="tag">Dev build {html.escape(str(build))}</div>
 <h1>Enter your access key</h1>
-<p>Dev builds are for supporters and testers. In <b>#dev-previews</b> on the
-<a href="https://discord.gg/9aNNBU8Sbq" target="_blank" rel="noopener">Discord server</a>, type
-<b>/devkey code:{code}</b> and paste the key it gives you here. Each key works on this PC only.
+<p>Dev builds are for supporters and testers. Paste the key you were given for this PC here. Each key works on one PC only.
 Want access? Become a <a href="https://ko-fi.com/imsammy/tiers" target="_blank" rel="noopener">supporter on Ko-fi</a>.</p>
 <div class="code"><div><span>This PC's code</span><br><b id="pc">{code}</b></div><button id="copy">Copy</button></div>
 <textarea id="key" placeholder="UFE1...." spellcheck="false" autofocus></textarea>

@@ -1,6 +1,6 @@
 # Dev build: builds the branch you pick as a development build for supporters and testers, publishes it as the "dev"
-# pre-release (UltraFrontEnd-Dev.exe, replaced each time) and posts it in #dev-previews. Actions › Dev build › Run workflow.
-# A dev build opens only with an access key from the Discord bot's /devkey (devkey.py). Releases ignore pre-releases:
+# pre-release (UltraFrontEnd-Dev.exe, replaced each time). Actions › Dev build › Run workflow.
+# A dev build opens only with an access key (devkey.py). Releases ignore pre-releases:
 # no copy updates itself to a dev build, and What's new never lists one.
 name: Dev build
 
@@ -51,15 +51,9 @@ jobs:
           git log $range --no-merges --format='%s' > dist/dev/changes.txt
           { echo "Dev build ${{ github.run_number }}, based on $version, from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}."
             echo
-            echo "For supporters and testers: it opens with an access key from /devkey in #dev-previews on Discord."
+            echo "For supporters and testers: it opens with an access key."
             echo
             sed 's/^/- /' dist/dev/changes.txt; } > dist/dev/notes.md
           gh release delete dev --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
           gh release create dev dist/dev/UltraFrontEnd-Dev.exe --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "Dev build ${{ github.run_number }}" --notes-file dist/dev/notes.md
-
-      - name: Post in #dev-previews
-        shell: bash
-        env:
-          DISCORD_DEV_WEBHOOK: ${{ secrets.DISCORD_DEV_WEBHOOK }}
-        run: python tools/discord_dev.py "${{ github.run_number }}" dist/dev/changes.txt
