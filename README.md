@@ -72,16 +72,17 @@ no administrator prompt.
    rest of what you own.
 
 > [!NOTE]
-> **Windows may say it "protected your PC".** The app isn't code-signed. Choose **More info › Run anyway**.
+> **Windows may say it "protected your PC".** The app isn't code-signed. Choose **More info › Run anyway**, or
+> install with winget instead.
 
-**Or install with winget** *(coming soon)*
+**Or install with winget.** Open **Terminal** from the Start menu and run:
 
-```
+```powershell
 winget install ImSammyTTV.UltraFrontEnd
 ```
 
-The winget listing is waiting for Microsoft's approval, so this command doesn't work yet. Use the download above for
-now. Once the listing is live, winget skips the "protected your PC" message.
+There's no "protected your PC" message this way. winget can be a few versions behind the download; the app then updates
+itself to the latest one while you're not playing. Carry on from step 2.
 
 ---
 
