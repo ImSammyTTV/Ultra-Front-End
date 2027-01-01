@@ -329,19 +329,12 @@ BUILD = "%d-%d" % (int(os.path.getmtime(SELF_FILE)), os.path.getsize(SELF_FILE))
 QUIT = [lambda: os._exit(0)]  # how this helper leaves when a newer build takes over; Game Frontend.exe takes its tray icon down too
 VERSION = "1.3.5"  # the release this is; tools/release.py publishes it as tag v<VERSION>
 UPDATE_REPO = "ImSammyTTV/Ultra-Front-End"  # whose GitHub releases a copy of the exe keeps itself current from
-# A development build: .github/workflows/dev-build.yml sets this to its number. Such a copy opens only with an access key
-# (devkey.py), which supporters and testers get from the Discord bot's /devkey; a release leaves it empty. Any copy takes a
-# key in Settings › About › Dev builds and then updates itself to the dev builds (the "dev" pre-release) until it leaves.
-DEV_BUILD = ""
 try:  # the Mac test build's number (mac_build.py is written by .github/workflows/mac-build.yml), 0 for one built by hand
     from mac_build import MAC_BUILD
 except ImportError:
     MAC_BUILD = 0
-DEV_PUBLIC_KEY = "4be9e2e4140eb0a14edd4d1394770fffc3c570d3602bd11f216d117071b5b26f"  # checks those keys; the bot signs them on the Pi
 os.makedirs(DATA, exist_ok=True)
-import devkey  # noqa: E402
 import winuser  # noqa: E402
-DEV_KEYS = devkey.Keys(DATA, DEV_PUBLIC_KEY)
 
 
 # ---------------------------------------------------------------- storage
@@ -6979,7 +6972,7 @@ def public_games():
              "cover": web_art(g["cover"], cfg),  # our own saved copy once there is one
              "display": modes.get(g["id"]),  # the game's own display mode, if it has one
              "launchSet": len(opts.get(g["id"], {})),  # how many launch options it has (its menu says)
-             "sbs": bool(DEV_BUILD and sbs_kind(g)),  # a PC game its menu offers Play side by side for (dev builds only: it still needs work)
+             "sbs": bool(SIDE_BY_SIDE and sbs_kind(g)),  # a PC game its menu offers Play side by side for
              "genres": genres.get(g["id"], [])}
             for g in STATE["games"] if cfg["showUninstalled"] or g["installed"]]
 
@@ -7820,21 +7813,18 @@ def user_addons():
         stamp = max(os.path.getmtime(os.path.join(folder, f)) for f in os.listdir(folder))
         icon = os.path.basename(str(e.get("icon") or ""))
         q = urllib.parse.quote
-        note, locked = _addon_store_note(folder), addon_locked(folder)
+        note = _addon_store_note(folder)
         out.append({"id": str(e.get("id") or name), "title": str(e.get("title") or name), "description": str(e.get("description") or ""),
                     "author": str(e.get("author") or "You"), "version": str(e.get("version") or ""), "own": True, "dir": name,
                     "store": note is not None,  # it came from the add-on store
-                    "supporters": bool(note and note["supporters"]), "locked": locked,  # (locked: no script to run until there's a key)
                     "translations": e["translations"] if isinstance(e.get("translations"), dict) else {},  # its title and description in other languages  # (its folder: the name can differ from its id)
-                    "script": "" if locked else f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
+                    "script": f"/api/addons/file?dir={q(name)}&f={q(script)}&v={int(stamp)}",
                     "icon": f"/api/addons/file?dir={q(name)}&f={q(icon)}" if icon else "icon.png", "stamp": int(stamp)})
     return out
 
 
 def user_addon_file(folder, name):
     path = os.path.realpath(os.path.join(USER_ADDONS, os.path.basename(folder or ""), os.path.basename(name or "")))
-    if path.lower().endswith(".js") and addon_locked(os.path.dirname(path)):  # a locked supporters' add-on's code isn't served
-        return None
     return path if path.startswith(os.path.realpath(USER_ADDONS) + os.sep) and os.path.isfile(path) else None
 
 
@@ -7907,8 +7897,7 @@ def _addon_store_entry(e):
         return None
     text = lambda key, n: str(e.get(key) or "")[:n]
     return {"id": aid, "title": text("title", 60) or aid, "description": text("description", 300), "author": text("author", 60),
-            "version": text("version", 20), "script": script, "icon": icon, "files": out, "size": total,
-            "supporters": e.get("supporters") is True}  # for Ko-fi supporters and testers: needs an access key (see addon_locked)
+            "version": text("version", 20), "script": script, "icon": icon, "files": out, "size": total}
 
 
 def addon_store_list(fresh=False):
@@ -7935,15 +7924,8 @@ def _addon_store_note(folder):
         return None
     if not isinstance(note, dict) or note.get("id") != os.path.basename(folder) or not isinstance(note.get("files"), list):
         return None
-    return {"id": note["id"], "version": str(note.get("version") or ""), "supporters": note.get("supporters") is True,
+    return {"id": note["id"], "version": str(note.get("version") or ""),
             "files": [n for n in note["files"] if isinstance(n, str) and ADDON_STORE_FILE.fullmatch(n) and not ADDON_STORE_RESERVED.fullmatch(n)]}
-
-
-def addon_locked(folder):
-    """A supporters' add-on from the store with no good access key on this PC (it ran out, or there never was one): it
-    stays installed but doesn't run, and runs again once a new key is added in Settings › About › Dev builds."""
-    note = _addon_store_note(folder)
-    return bool(note and note["supporters"]) and not DEV_KEYS.ok()
 
 
 def addon_store_view(fresh=False):
@@ -7965,11 +7947,10 @@ def addon_store_view(fresh=False):
             else:
                 taken.add(name.lower())
     q = urllib.parse.quote
-    return {"error": error, "keyOk": DEV_KEYS.ok(), "addons": [{
+    return {"error": error, "addons": [{
         "id": a["id"], "title": a["title"], "description": a["description"], "author": a["author"], "version": a["version"], "size": a["size"],
         "icon": ADDON_STORE_BASE + f"{a['id']}/{q(a['icon'])}" if a["icon"] else "",
-        "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken,
-        "supporters": a["supporters"]} for a in entries]}
+        "installed": a["id"] in have, "update": a["id"] in have and have[a["id"]] != a["version"], "taken": a["id"] in taken} for a in entries]}
 
 
 # ---------- more languages ----------
@@ -8116,8 +8097,6 @@ def addon_store_install(aid):
     entry = next((a for a in addon_store_list() if a["id"] == aid), None)
     if not entry:
         raise ValueError(T("That add-on isn’t in the store"))
-    if entry["supporters"] and not DEV_KEYS.ok():
-        raise ValueError(T("{name} is for Ko-fi supporters. Add your access key in Settings › About › Dev builds first", name=entry["title"]))
     os.makedirs(USER_ADDONS, exist_ok=True)
     folder = os.path.join(USER_ADDONS, aid)
     note = _addon_store_note(folder)
@@ -8151,7 +8130,7 @@ def addon_store_install(aid):
         for name in names:
             os.replace(os.path.join(tmp, name), os.path.join(folder, name))
         with open(os.path.join(folder, ".store.json"), "w", encoding="utf-8") as f:
-            json.dump({"id": aid, "version": entry["version"], "files": names, "at": int(time.time()), **({"supporters": True} if entry["supporters"] else {})}, f)
+            json.dump({"id": aid, "version": entry["version"], "files": names, "at": int(time.time())}, f)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return {"ok": True, "id": aid, "version": entry["version"]}
@@ -13541,6 +13520,9 @@ def sbs_case_text(case):
             "closed": T("The game closed straight away"),
             "nowindow": T("The game didn't open a window within {n} seconds", n=SBS_WAIT),
             "nostart": T("Windows couldn't start the game's program")}.get(case, "")
+
+
+SIDE_BY_SIDE = False  # Play side by side is switched off: it still needs work (True offers it in the games' menus again)
 
 
 def sbs_kind(g):
@@ -20175,13 +20157,6 @@ class Handler(SimpleHTTPRequestHandler):
             note_lang(lang)
         if path == "/api/lang.js":
             return self.send_lang()
-        if DEV_BUILD and path in ("/", "/index.html") and not DEV_KEYS.ok():  # a dev build without its key: the key screen instead
-            body = devkey.page(DEV_BUILD, DEV_KEYS.state()[1])
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            return self.wfile.write(body)
         LAST_PING[0] = time.time()
         if path.startswith("/api/") and path not in LOCKED_GET and profile_locked():
             return self.reply(locked_reply(), 423)
@@ -20205,7 +20180,7 @@ class Handler(SimpleHTTPRequestHandler):
             r = pad_wait(after, bool(q.get("overlay")))
             return self.reply({**r, "map": overlay_pad_map()} if q.get("overlay") else r)  # the in-game menu: the played game's buttons
         if path == "/api/ping":
-            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "dev": DEV_BUILD, "os": "mac" if MAC else "windows", "pid": os.getpid(), "root": ROOT,
+            return self.reply({"ok": True, "scanned": STATE["scanned"], "page": page_version(), "build": BUILD, "os": "mac" if MAC else "windows", "pid": os.getpid(), "root": ROOT,
                                "version": VERSION, "scan": scan_progress(), "work": None if profile_locked() or not known else work_view(), "profile": PROFILE["id"], "locked": profile_locked(),  # (no game names behind a lock)
                                "in": known,  # (a page whose key isn't this start's opens again)
                                "notice": low_battery_take() if known and not cross and "notice=1" in urllib.parse.urlparse(self.path).query.split("&") else None,
@@ -20519,8 +20494,6 @@ class Handler(SimpleHTTPRequestHandler):
                     k in body and body[k] is not None and not isinstance(body[k], str) for k in TEXT_FIELDS) or ("pid" in body and not isinstance(body["pid"], int)):
                 raise ValueError(T("A field has the wrong type"))
             path = urllib.parse.urlparse(self.path).path
-            if path == "/api/devkey":  # the key screen and Settings › About › Dev builds
-                return self.reply(dev_action(str(body.get("action") or ""), str(body.get("key") or "")[:2000]))
             if path not in LOCKED_POST and profile_locked():
                 return self.reply(locked_reply(), 423)
             if path == "/api/spawn/done":
@@ -20550,8 +20523,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply({"ok": True})
             if path == "/api/launchopts":  # {id, field, value/path}: one change to a game's launch options
                 return self.reply(launch_opts_save(body))
-            if path.startswith("/api/sidebyside") and not DEV_BUILD:
-                raise ValueError(T("Play side by side is only in dev builds for now"))
+            if path.startswith("/api/sidebyside") and not SIDE_BY_SIDE:
+                raise ValueError("Play side by side is switched off")
             if path == "/api/sidebyside":  # {id, field, value/path}: one change to a game's side by side settings
                 return self.reply(sbs_save(body))
             if path == "/api/sidebyside/start":  # {id}: its two copies, started in the background (GET /api/sidebyside says how it went)
@@ -21396,7 +21369,7 @@ class Handler(SimpleHTTPRequestHandler):
 # open or running. The new copy takes over from this one (frontend.py replace_old_helper); if it never starts, the old exe goes
 # back and that version waits a day.
 INTRO_PLAYER = []  # Mac: the afplay playing the opening or closing sound
-UPDATE = {"state": "", "latest": None, "dev": None, "error": "", "checked": 0.0, "retry": 0.0, "done": None, "quick": 0.0,
+UPDATE = {"state": "", "latest": None, "error": "", "checked": 0.0, "retry": 0.0, "done": None, "quick": 0.0,
           "got": 0, "size": 0}  # (got / size: how far the download is, for Settings › About's bar)
 QUICK_EVERY = 60  # how often github.com is asked which release is the latest: a tiny request, not the API (no hourly limit)
 
@@ -21499,121 +21472,9 @@ def latest_release():
         store("update.json", {**load("update.json", {}), "etag": etag, "release": release})
     return release
 
-# ---------- dev builds: Settings › About › Dev builds ----------
-# A copy with a good access key (devkey.py; supporters and testers get one from the Discord bot's /devkey) can follow the dev
-# builds: the "dev" pre-release, UltraFrontEnd-Dev.exe, replaced by each run of .github/workflows/dev-build.yml. Such a copy
-# moves to whichever is newest, a dev build or a release; leaving (or the key running out) takes it back to the release.
-# A copy is known as VERSION, or VERSION+devN for dev build N (based on that release's code and newer than it).
-DEV_ASSET = "UltraFrontEnd-Dev.exe"
-
-
-def full_version():
-    return VERSION + (f"+dev{DEV_BUILD}" if DEV_BUILD else "")
-
-
-def release_rank(version):
-    """A copy's place in line: (release, dev build number or 0)."""
-    m = re.search(r"\+dev(\d+)$", version or "")
-    return version_key(version), int(m.group(1)) if m else 0
-
-
-def release_label(rel):
-    return T("{version} · Dev build {n}", version=rel["base"], n=rel["dev"]) if rel.get("dev") else rel["version"]
-
-
-def dev_channel():
-    """Whether this copy follows the dev builds: chosen in Settings (a dev build opened by hand does until told otherwise),
-    and only while its key is good."""
-    chosen = load("update.json", {}).get("channel")
-    return (chosen == "dev" if chosen else bool(DEV_BUILD)) and DEV_KEYS.ok()
-
-
-def dev_release():
-    """The newest dev build (the "dev" pre-release: its number and the release it's based on, from its notes' first line,
-    and its exe with GitHub's SHA-256), or None while there's none. Remembered in update.json with its ETag."""
-    saved = load("update.json", {})
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": UA}
-    if saved.get("dev_etag") and saved.get("dev_release"):
-        headers["If-None-Match"] = saved["dev_etag"]
-    try:
-        with urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}/releases/tags/dev", headers=headers), timeout=15) as r:
-            rel, etag = json.loads(r.read().decode("utf-8")), r.headers.get("ETag", "")
-    except urllib.error.HTTPError as e:
-        if e.code == 304:
-            return saved["dev_release"]
-        if e.code == 404:
-            return None
-        raise
-    m = re.match(r"Dev build (\d+), based on ([0-9][0-9.]*[0-9])", str(rel.get("body") or ""))
-    asset = next((a for a in rel.get("assets") or [] if a.get("name") == DEV_ASSET), None) or {}
-    url, digest = asset.get("browser_download_url", ""), str(asset.get("digest") or "").lower()
-    if not m or not rel.get("prerelease"):
-        return None
-    ok = digest.startswith("sha256:") and asset.get("size") and on_project(url, UPDATE_REPO)  # only this project's own, checked
-    notes = str(rel.get("body") or "").split("\n")
-    release = {"version": f"{m.group(2)}+dev{m.group(1)}", "base": m.group(2), "dev": int(m.group(1)), "page": str(rel.get("html_url") or ""),
-               "notes": "\n".join(l for l in notes[1:] if l.startswith("- ")),  # what changed: the list, not the instructions
-               "exe": {"url": url, "size": asset["size"], "sha256": digest[7:]} if ok else None}
-    store("update.json", {**load("update.json", {}), "dev_etag": etag, "dev_release": release})
-    return release
-
-
-def target_release(stable, dev):
-    """The release this copy should move to, or None. On the dev builds: the newest of the two, if newer than this copy. A dev
-    build that isn't (any more): back to the release, even the one it's based on. Otherwise: a newer release."""
-    have = [r for r in (stable, dev) if r and r.get("exe")]
-    if dev_channel():
-        best = max(have, key=lambda r: release_rank(r["version"]), default=None)
-        return best if best and release_rank(best["version"]) > release_rank(full_version()) else None
-    if stable and stable.get("exe") and DEV_BUILD:
-        return stable if version_key(stable["version"]) >= version_key(VERSION) else None
-    return stable if stable and stable.get("exe") and wanted_release(stable) else None
-
-
-def write_clipboard(text):
-    import ctypes
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    kernel32.GlobalAlloc.restype = kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
-    data = (text + "\0").encode("utf-16-le")
-    for _ in range(10):
-        if user32.OpenClipboard(None):
-            break
-        time.sleep(0.05)
-    else:
-        raise ValueError(T("The clipboard is busy. Try again."))
-    try:
-        user32.EmptyClipboard()
-        handle = kernel32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE: the clipboard owns it once set
-        ctypes.memmove(kernel32.GlobalLock(handle), data, len(data))
-        kernel32.GlobalUnlock(handle)
-        user32.SetClipboardData(13, handle)  # CF_UNICODETEXT
-    finally:
-        user32.CloseClipboard()
-
-
-def dev_action(action, key=""):
-    """Settings › About › Dev builds and the key screen: "copy" puts the /devkey command for this PC on the clipboard;
-    "paste" (or a key typed in) checks the key and keeps it if it's good; "join" then follows the dev builds and updates to
-    the newest now; "leave" goes back to the release."""
-    ok, why = True, ""
-    if action == "copy":
-        write_clipboard(f"/devkey code:{devkey.machine_code()}")
-    elif action == "paste" or key:
-        found = re.search(r"UFE1\.[\w-]+\.[\w-]+", key or read_clipboard())
-        ok, why = DEV_KEYS.save(found.group(0)) if found else (False, T("There's no access key on the clipboard. Copy the whole key the bot gave you, then try again."))
-    elif action in ("join", "leave"):
-        if action == "join" and not DEV_KEYS.ok():
-            ok, why = False, DEV_KEYS.state()[1] or T("Add your access key first.")
-        elif updates_off():
-            ok, why = False, updates_off()
-        else:
-            store("update.json", {**load("update.json", {}), "channel": "dev" if action == "join" else "stable"})
-            UPDATE["dev"] = None
-            threading.Thread(target=update_step, args=["install"], daemon=True).start()
-            time.sleep(0.3)
-    return {**update_view(), "ok": ok, "error": why}  # (its own error over the update's)
+def target_release(latest):
+    """The release this copy should move to (a newer one whose exe can be checked), or None."""
+    return latest if latest and latest.get("exe") and wanted_release(latest) else None
 
 
 def download_update(release):
@@ -23831,7 +23692,7 @@ def note_start():
     copy leaves an older helper running because a game had started: it works, it just waits."""
     if getattr(sys, "frozen", False):
         try:
-            store("started.json", {"version": full_version(), "build": BUILD, "at": time.time()})
+            store("started.json", {"version": VERSION, "build": BUILD, "at": time.time()})
         except OSError:
             pass
 
@@ -23931,8 +23792,7 @@ def update_step(action=None):
         if action or newer or now - UPDATE["checked"] > UPDATE_EVERY:
             UPDATE["checked"], UPDATE["state"] = now, "checking"
             UPDATE["latest"] = latest_release()
-            UPDATE["dev"] = dev_release() if dev_channel() else None
-        rel, saved = target_release(UPDATE["latest"], UPDATE.get("dev")), load("update.json", {})
+        rel, saved = target_release(UPDATE["latest"]), load("update.json", {})
         failed = saved.get("failed") if isinstance(saved.get("failed"), dict) else {}
         if rel and action and rel["version"] in failed:
             failed.pop(rel["version"])
@@ -23998,9 +23858,9 @@ def watch_updates():
     if updates_off():
         return
     saved = load("update.json", {})
-    if saved.get("installing") == full_version():  # this copy is the update: the page says so once, and reopens if it was open
+    if saved.get("installing") == VERSION:  # this copy is the update: the page says so once, and reopens if it was open
         store("update.json", {**saved, "installing": None, "reopen": False,
-                              "updated": {"version": release_label({"version": VERSION, "base": VERSION, "dev": DEV_BUILD}), "from": saved.get("from"),
+                              "updated": {"version": VERSION, "from": saved.get("from"),
                                           "notes": (saved.get("release") or {}).get("notes", "")}})
         if saved.get("reopen"):
             threading.Thread(target=open_frontend, daemon=True).start()
@@ -24018,20 +23878,17 @@ def watch_updates():
 
 def update_view():
     saved = load("update.json", {})
-    if MAC:  # the Mac test builds: no dev builds or access keys there
+    if MAC:
         rel = UPDATE["latest"] if (UPDATE["latest"] or {}).get("build", 0) > MAC_BUILD else None
-        return {"version": VERSION, "dev": "", "mac": MAC_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
+        return {"version": VERSION, "mac": MAC_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
                 **({"progress": min(100, round(UPDATE["got"] * 100 / UPDATE["size"])), "got": UPDATE["got"], "size": UPDATE["size"]}
                    if UPDATE["state"] == "downloading" and UPDATE["size"] else {}),
-                "latest": rel["version"] if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated"), "devCode": None}
-    rel = target_release(UPDATE["latest"] or saved.get("release"), (UPDATE.get("dev") or saved.get("dev_release")) if dev_channel() else None)
-    expiry, why = DEV_KEYS.state()
-    return {"version": VERSION, "dev": DEV_BUILD, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
+                "latest": rel["version"] if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated")}
+    rel = target_release(UPDATE["latest"] or saved.get("release"))
+    return {"version": VERSION, "off": updates_off(), "state": UPDATE["state"], "error": UPDATE["error"],
             **({"progress": min(100, round(UPDATE["got"] * 100 / UPDATE["size"])), "got": UPDATE["got"], "size": UPDATE["size"]}
                if UPDATE["state"] == "downloading" and UPDATE["size"] else {}),
-            "latest": release_label(rel) if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated"),
-            # Settings › About › Dev builds: this PC's code for /devkey, the key's state, and whether it follows the dev builds
-            "devCode": devkey.machine_code(), "devUntil": expiry, "devWhy": why, "devChannel": dev_channel()}
+            "latest": rel["version"] if rel else None, "notes": rel.get("notes", "") if rel else "", "updated": saved.get("updated")}
 
 
 # ---------- the Mac test builds update themselves ----------

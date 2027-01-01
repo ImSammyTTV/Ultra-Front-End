@@ -108,8 +108,7 @@ with what you expected, what happened and `errors.log` from `C:\Ultra-Front-End\
 
 Free and open source (GPL-3.0), made by one developer, ImSammyTTV. No account, ads or tracking, and your library
 stays on your PC. The only count is one you choose: **Count me as a user** (off unless you turn it on). If you'd like to say thanks, you can [buy me a drink on Ko-fi](https://ko-fi.com/imsammy).
-The app stays free for everyone; [Ko-fi supporters](https://ko-fi.com/imsammy/tiers) (A$5 a month) also get early access
-to development builds.
+The app stays free for everyone.
 
 <details>
 <summary><b>What it connects to</b></summary>

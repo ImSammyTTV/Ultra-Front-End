@@ -278,7 +278,7 @@ def genres():
     state = {"games": [{"id": "a", "installed": True, "cover": "", "minutes": 0}, {"id": "b", "installed": True, "cover": "", "minutes": 0}]}
     files["info-cache.json"] = {"a": {"d": {"genres": ["Racing video game"]}}}
     path = os.path.join(TMP, "info-cache.json")
-    ns = cut(["public_games", "tidy_genres"], load=load, store=store, STATE=state, DATA=TMP, GAME_DISPLAY="display.json", DEV_BUILD=False,
+    ns = cut(["public_games", "tidy_genres"], load=load, store=store, STATE=state, DATA=TMP, GAME_DISPLAY="display.json", SIDE_BY_SIDE=False,
              config=lambda: {"showUninstalled": True}, web_art=lambda c, cfg: c, launch_opts_all=lambda: {}, sbs_kind=lambda g: None)
 
     def listed():

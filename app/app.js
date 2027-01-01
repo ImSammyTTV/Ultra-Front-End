@@ -4172,55 +4172,11 @@ function updateRows(u) {
     || (u.latest ? T('Version {version} is available', { version: u.latest }) : u.state === 'current' ? T('This is the newest version') : T('Looks for new versions every few hours'));
   // a bar while it works: how far the download is, or a sliding one while it checks or installs
   const bar = u.error ? null : u.state === 'downloading' ? u.progress ?? 'busy' : ['checking', 'installing'].includes(u.state) ? 'busy' : null;
-  // a dev build says so here, and only here (Dev build 5: its number from the Dev build workflow)
-  return [{ kind: 'info', label: T('Version {version}', { version: u.version }) + (u.dev ? ' · ' + T('Dev build {n}', { n: u.dev }) : '') + (u.mac ? ' · ' + T('Mac test build {n}', { n: u.mac }) : ''), sub: note, ...(bar != null ? { bar } : {}) },
+  return [{ kind: 'info', label: T('Version {version}', { version: u.version }) + (u.mac ? ' · ' + T('Mac test build {n}', { n: u.mac }) : ''), sub: note, ...(bar != null ? { bar } : {}) },
     // one press: it checks, downloads, and the frontend opens again on the new version (never over a game)
     ...(u.off ? [] : [{ kind: 'row', label: u.latest ? T('Update now to version {version}', { version: u.latest }) : T('Check for updates'),
       sub: u.latest ? T('The frontend closes and opens again on the new version') : T('If there’s a new version, it installs and the frontend opens again on it'),
-      act: () => updateNow('install') }]),
-    ...devRows(u)];
-}
-// Dev builds, for supporters and testers: this PC's code goes to the Discord bot's /devkey, its key comes back on the
-// clipboard, and the app then updates itself to the dev builds (and back to the normal version when they leave)
-function devRows(u) {
-  if (!API || u.devCode == null) return [];
-  const until = u.devUntil ? new Date(u.devUntil * 1000).toLocaleDateString(LOC('en-US'), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  const head = { kind: 'head', label: T('Dev builds') };
-  if (u.devChannel) return [head,
-    { kind: 'info', label: T('You’re on the dev builds'), sub: T('It updates to each new dev build by itself. Your key works until {date}.', { date: until }) },
-    { kind: 'row', key: 'dev-leave', label: T('Leave dev builds'), warn: P.confirm === 'dev-leave',
-      sub: P.confirm === 'dev-leave' ? T('Press {button} again to go back to the normal version', { button: btn('a') }) : T('Goes back to the normal version. Your games and settings stay as they are'),
-      act: () => { if (P.confirm !== 'dev-leave') { P.confirm = 'dev-leave'; return renderPanel(); } P.confirm = null; devAct('leave'); } }];
-  return [head,
-    // (always shown, not only beside the list: it's how anyone finds out how to get them)
-    { kind: 'note', label: T('Try new versions early, for Ko-fi supporters (ko-fi.com/imsammy) and testers. Copy the /devkey command below, paste it in #dev-previews on Discord, then copy the key the bot sends back.') },
-    { kind: 'row', key: 'dev-code', lite: true, ic: icon('discord'), label: T('Copy /devkey command'), value: u.devCode, sub: T('Copies /devkey code:{code}, with this PC’s code', { code: u.devCode }), act: () => devAct('copy') },
-    { kind: 'row', key: 'dev-key', lite: true, ic: icon('key'), label: T('Use the key I copied'), sub: u.devWhy || (until ? T('Key added. It works on this PC until {date}', { date: until }) : T('Checks the access key on the clipboard')), act: () => devAct('paste') },
-    ...(u.devUntil ? [{ kind: 'row', key: 'dev-join', primary: true, label: T('Switch to dev builds'), sub: T('Downloads the newest dev build. The frontend closes and opens again on it'), act: () => devAct('join') }] : [])];
-}
-async function devAct(action) {
-  let r;
-  try { r = await api('/api/devkey', { action }); } catch (e) { return toast(e.message); }
-  if (P.data) P.data.update = r;
-  renderPanel();
-  if (!r.ok) return toast(r.error, 6000);
-  if (action === 'copy') toast(T('Copied. Paste it in #dev-previews on Discord'), 4000);
-  else if (action === 'paste') toast(T('Key added'), 3000);
-  else followSwitch(r, action);
-}
-// Joining or leaving goes all the way by itself (download, then install): About follows it to the end, past the moment
-// the download is ready, and says where it's going rather than asking for Update now
-async function followSwitch(u, action) {
-  toast(action === 'join' ? T('Switching to dev builds…') : T('Going back to the normal version…'), 4000);
-  for (let i = 0; i < 480 && ['checking', 'downloading', 'ready', 'installing'].includes(u.state); i++) {
-    await new Promise(r => setTimeout(r, 500));
-    try { u = await api('/api/update'); } catch { return; }  // the helper is changing over: the new one opens the frontend again
-    if (P.data) P.data.update = u;
-    if (P.open && P.view === 'about') renderPanel();
-  }
-  if (u.error) toast(u.error, 6000);
-  else if (u.state === 'installed') toast(T('Version {version} takes over the next time the frontend opens', { version: u.latest }), 5000);
-  else if (!u.latest) toast(action === 'join' ? T('There’s no dev build newer than this version yet') : T('You have the newest version'), 5000);
+      act: () => updateNow('install') }])];
 }
 async function updateNow(action) {
   let u;

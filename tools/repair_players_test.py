@@ -458,8 +458,8 @@ CODE
 
 @part
 def promise():
-    """The website and the answers don't promise saves for each profile in every emulator"""
-    for name in ("site/index.html", "discord-bot/faq.json"):
+    """The website doesn't promise saves for each profile in every emulator"""
+    for name in ("site/index.html",):
         with open(os.path.join(ROOT, name), encoding="utf-8") as f:
             text = f.read()
         check(name, "favourites and saves" not in text and re.search(r"others share one set", text))

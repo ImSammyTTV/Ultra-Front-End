@@ -11,6 +11,6 @@ and share the code; it doesn't give permission to use the name or the logo.
 **Please don't**
 - Call a changed version "Ultra Front End", or a name that could be mistaken for it
 - Use the logo, or one that looks like it, for your version
-- Share builds, keys or dev builds in a way that suggests they come from this project
+- Share builds in a way that suggests they come from this project
 
 If you're not sure, ask on [GitHub](https://github.com/ImSammyTTV/Ultra-Front-End/issues).

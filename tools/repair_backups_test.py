@@ -127,7 +127,7 @@ def find(folder, name):
 def settings():
     """A data folder with settings, a backup of it from before the profile Kid, and then Kid with a save."""
     ns = cut(["make_backup", "restore_backup", "restore_undo", "backup_undo_folders", "backup_status", "profile_ids"], busy_with=lambda: "", scan=NOTHING,
-             pin_check=NOTHING, forget_profile=NOTHING, full_version=lambda: "1", backup_missing=lambda cfg: [])
+             pin_check=NOTHING, forget_profile=NOTHING, backup_missing=lambda cfg: [])
     data, out = ns["DATA"], tempfile.mkdtemp(dir=TMP)
     put = lambda rel, obj: write(os.path.join(data, rel), obj)
     put("config.json", {"which": "backup"})

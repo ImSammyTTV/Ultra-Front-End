@@ -430,7 +430,7 @@ def menu():
 @part("3. A profile that a restore put aside")
 def restore():
     ns = cut(["make_backup", "restore_backup", "restore_undo", "backup_undo_folders"], busy_with=lambda: "", scan=NOTHING, pin_check=NOTHING, forget_profile=NOTHING,
-             full_version=lambda: "1", backup_missing=lambda cfg: [])
+             backup_missing=lambda cfg: [])
     data, out, kid = ns["DATA"], os.path.join(TMP, "backups"), "aabbccdd"
     os.makedirs(out)
     put = lambda rel, obj: write(os.path.join(data, rel), json.dumps(obj).encode())

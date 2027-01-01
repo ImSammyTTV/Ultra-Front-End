@@ -373,7 +373,7 @@ const one = downloadsRow({}).sub; INST = { 'steam-1': { state: 'error', own: tru
 def busy():
     SD.DOWNLOADS.clear()
     put = []
-    ns = cut(["update_step", "downloading_now", "busy_with"], updates_off=lambda: False, latest_tag=lambda: "", latest_release=lambda: {}, dev_channel=lambda: False,
+    ns = cut(["update_step", "downloading_now", "busy_with"], updates_off=lambda: False, latest_tag=lambda: "", latest_release=lambda: {},
              target_release=lambda *a: {"version": "9", "exe": {"sha256": "x"}}, frontend_exe=lambda: "x.exe", exe_build=lambda e: 1, BUILD=1, update_paths=lambda: ("", SERVER, ""),
              frontend_window=lambda: 0, file_sha256=lambda p: "x", install_update=lambda *a, **k: put.append(1), overlay_open=lambda: False, Tv=lambda s: s, UNPACKING=set())
     ns["store"]("update.json", {"ready": "x"})

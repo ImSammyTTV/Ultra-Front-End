@@ -104,14 +104,11 @@ def replace_old_helper():
     if not ping or ping.get("build") in (server.BUILD, "source"):
         return False
     if (server.version_key(ping.get("version") or "0") > server.version_key(server.VERSION)
-            and server.load("update.json", {}).get("installing") != server.full_version()):
+            and server.load("update.json", {}).get("installing") != server.VERSION):
         return False  # a newer version than this one: an old download opened by mistake uses it
     pid = winuser.tcp_pid(server.PORT) or ping.get("pid") or port_owner(server.PORT)  # (from Windows first, not from what it says)
     image = server.process_image(pid) if pid else ""
     older = server.version_key(ping.get("version") or "0") < server.version_key(server.VERSION)
-    # a dev build and a release of the same version are different apps (a dev build asks for its key first): the one
-    # opened replaces the other's helper wherever it is, as a newer version does
-    older = older or (ping.get("dev") or "") != server.DEV_BUILD
     # nor does a download's helper stay once Setup has installed the app: the installed one takes over, and starts at sign-in from
     # then on. Not while it's scanning or installing something, which would be cut off (an update waits for those too)
     work = ping.get("work") or {}
@@ -542,48 +539,12 @@ def already_open():
     if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
         return False
     user32 = ctypes.windll.user32
-    if other_build_window():
-        return False
     hwnd = server.frontend_window()
     if hwnd:
         if user32.IsIconic(ctypes.c_void_p(hwnd)):  # restoring a fullscreen window that isn't minimized would knock it out of fullscreen
             user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
         user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
     return True
-
-
-def other_build_window():
-    """A dev build opened while a release's window is open, or the other way round: they're different apps (a dev build asks
-    for its key first), so that window is closed and this one takes over (replace_old_helper then stops its helper). Not while
-    a game is going or the in-game menu is open: then it's left alone, as for a second start."""
-    if not getattr(sys, "frozen", False):
-        return False
-    ping = helper_get("/api/ping")
-    if not ping or (ping.get("dev") or "") == server.DEV_BUILD:
-        return False
-    running, menu = helper_get("/api/running"), helper_get("/api/overlay")
-    if running is None or menu is None or running.get("games") or menu.get("open") or menu.get("recording"):
-        return False
-    import ctypes
-    user32 = ctypes.windll.user32
-    # its window is found through its helper's folder: usually not this one (the installed app and a downloaded dev build)
-    pid = ping.get("pid") or port_owner(server.PORT)
-    folder = os.path.normcase(os.path.dirname(server.process_image(pid) or "")) if pid else ""
-    user32.FindWindowExW.restype = ctypes.c_void_p
-    user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
-    hwnd = None
-    while folder:
-        hwnd = user32.FindWindowExW(None, hwnd, None, "Ultra Front End")
-        if not hwnd or os.path.normcase(os.path.dirname(server.process_image(window_pid(hwnd)) or "")) == folder:
-            break
-    if not folder or not hwnd:
-        return False
-    user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)  # WM_CLOSE: it closes as if its X was pressed
-    deadline = time.time() + 10
-    while user32.IsWindow(ctypes.c_void_p(hwnd)) and time.time() < deadline:
-        time.sleep(0.2)
-    window_log(f"closed the {'release' if server.DEV_BUILD else 'dev build'}'s window to take over")
-    return not user32.IsWindow(ctypes.c_void_p(hwnd))
 
 
 MINIMIZERS = "overlay-games.json"  # {game program: True if it minimizes when it loses the focus}, learned as the menu opens

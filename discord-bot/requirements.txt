@@ -1,2 +1,0 @@
-discord.py==2.4.0
-cryptography==51.0.1

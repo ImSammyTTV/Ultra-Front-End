@@ -136,9 +136,9 @@ def _():
         up, exe = [True], os.path.join(TMP, "launcher.exe")
         open(exe, "w").close()
         server = types.SimpleNamespace(
-            BUILD="2-2", VERSION="1.3.4", DEV_BUILD="", PORT=1, ROOT=r"C:\Ultra-Front-End\App", SYSTEM32=r"C:\none", version_key=lambda v: v, load=lambda *a: {},
+            BUILD="2-2", VERSION="1.3.4", PORT=1, ROOT=r"C:\Ultra-Front-End\App", SYSTEM32=r"C:\none", version_key=lambda v: v, load=lambda *a: {},
             process_image=lambda pid: r"C:\Users\a\Downloads\UltraFrontEnd.exe" if pid == 5 else exe, installed_copy=lambda: installed, read_key=lambda: "")
-        answers = {"/api/ping": {"build": "1-1", "version": "1.3.4", "dev": "", "pid": 5, **doing}, "/api/running": {"games": []}, "/api/overlay": {"open": False}}
+        answers = {"/api/ping": {"build": "1-1", "version": "1.3.4", "pid": 5, **doing}, "/api/running": {"games": []}, "/api/overlay": {"open": False}}
         ns = cut("frontend.py", ["replace_old_helper"], server=server, TRAY={}, helper_get=answers.get, helper_up=lambda: up[0],
                  sys=types.SimpleNamespace(frozen=True, argv=["x"], executable=exe), helper_open=lambda *a, **k: up.__setitem__(0, False),
                  urllib=types.SimpleNamespace(request=types.SimpleNamespace(Request=lambda *a, **k: None, urlopen=lambda *a, **k: up.__setitem__(0, False))))
@@ -310,7 +310,7 @@ class Helper:
         self.done, self.notices, self.broker = [], [], {"token": "t0", "seen": 0, "out": {}, "done": {}}
         who = types.SimpleNamespace(tcp_pid=winuser.tcp_pid if winuser else None, same_account=lambda pid: pid == os.getpid() and MINE[0])
         self.ns = cut("server.py", ALL_KEY + ["main"], alone=True, PORT=self.port, APP=app, winuser=who, UI_LANG=["en"], LAST_PING=[0], STATE={"scanned": 5}, BUILD="source", BROKER=self.broker, BROKER_COND=threading.Condition(),
-                      VERSION="1.3.4", DEV_BUILD="", ROOT="x", PROFILE={"id": ""}, UPDATE={}, print=lambda *a: None, scan_progress=lambda: {"active": False}, work_view=lambda: {"install": "a name"},
+                      VERSION="1.3.4", ROOT="x", PROFILE={"id": ""}, UPDATE={}, print=lambda *a: None, scan_progress=lambda: {"active": False}, work_view=lambda: {"install": "a name"},
                       low_battery_take=lambda: self.notices.append(1) or {"text": "low"}, wu_restart_take=lambda: False, spawn_next=lambda: {},
                       spawn_done=lambda *a: self.done.append(a), profile_locked=lambda: False, sys=types.SimpleNamespace(argv=["x"], exc_info=sys.exc_info),
                       threading=types.SimpleNamespace(Thread=lambda **k: types.SimpleNamespace(start=lambda: None)), **more)
